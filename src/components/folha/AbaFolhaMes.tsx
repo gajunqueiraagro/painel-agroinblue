@@ -38,6 +38,8 @@ import { lerReciboDoArquivo } from '@/lib/folha/reciboDoArquivo';
 import { FolhaDaCaixaDialog } from '@/components/financeiro-v2/FolhaDaCaixaDialog';
 import { LancamentoDaFolha } from './LancamentoDaFolha';
 import { useVerDocumento } from './useVerDocumento';
+import { ExportarFolhaMes } from './ExportarFolhaMes';
+import { useCliente } from '@/contexts/ClienteContext';
 
 type Coluna = 'nome' | 'fazenda' | 'previsto' | 'recibo' | 'diferenca' | 'pago_em' | 'situacao' | 'falta' | 'acoes';
 /** px medidos para a janela de 1126 (≈ 950 de tabela): Funcionário é a elástica (o inteiro no `title`) */
@@ -69,6 +71,7 @@ export function AbaFolhaMes({ clienteId, onFicha }: { clienteId: string; onFicha
   const { data: folha, isLoading, error } = useFolhaDoMes(clienteId, competencia, tipo);
   const { data: lista } = useFuncionarios(clienteId);
   const { fazendas } = useFazenda();
+  const { clienteAtual } = useCliente();
   const codigo = useMemo(() => codigosDasFazendas(fazendas), [fazendas]);
   const atuacaoDe = useMemo(() => new Map((lista?.funcionarios ?? []).map(f => [f.id, f.atuacao])), [lista]);
   const api = useFolhaApi();
@@ -148,6 +151,8 @@ export function AbaFolhaMes({ clienteId, onFicha }: { clienteId: string; onFicha
           <div className="min-w-0 flex-1"><SeletorPeriodo modo="ano-mes" modoUnico periodo={periodo} onPeriodoChange={setPeriodo} /></div>
           <Segmentado altura={ALTURA_F} fonte={FONTE_F} valor={tipo} onEscolher={setTipo}
             opcoes={TIPOS_DA_FOLHA.map(o => ({ valor: o.valor, rotulo: <span className="inline-block w-[96px] text-center">{o.rotulo}</span> }))} />
+          {/* FOLHA-EXPORTAR-01 — PDF e Excel do mês (só lê; lugar fixo de 96px) */}
+          <ExportarFolhaMes clienteId={clienteId} clienteNome={clienteAtual?.nome ?? ''} folha={folha} funcionarios={lista?.funcionarios ?? []} codigo={codigo} onErro={setErro} />
         </div>
         {/* a 2ª linha cabe numa só de 1126px para cima; mais estreita, Arrastar e Confirmar descem para uma linha própria (antes passavam
             da borda e a página rolava de lado ao abrir a prévia — gate de deslocamento a 750/814/1000) */}
