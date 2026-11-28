@@ -30,8 +30,8 @@ describe('a planilha da declaração', () => {
     expect(linhas[13][3]).toBe(125);                    // o total do IAGRO
     expect(linhas[13][7]).toBeNull();                   // há troca de faixa sem número: o total dela não se inventa
   });
-  it('o "Saldo Real" das fêmeas em 3 faixas (Gabriel 28/11): 13-36 é UM bloco (mescla de 2), 37+ separado (as vacas), como na tela', () => {
-    expect(mesclas).toContainEqual({ linha: 6, coluna: 11, linhas: 2 });
-    expect([linhas[6][11], linhas[7][11], linhas[8][11]]).toEqual([0, null, 90]);
+  it('o "Saldo Real" das fêmeas: a fazenda sem novilhas no mapa (só vacas) = fêmeas 13+ UM bloco (mescla de 3), como na tela', () => {
+    expect(mesclas).toContainEqual({ linha: 6, coluna: 11, linhas: 3 });
+    expect([linhas[6][11], linhas[7][11], linhas[8][11]]).toEqual([90, null, null]);
   });
 });

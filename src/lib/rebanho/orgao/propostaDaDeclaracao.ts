@@ -256,8 +256,12 @@ export function propostaDaDeclaracao(e: EntradaDaProposta): { fazendas: Proposta
       const desmamaVelha = capJovem[f.id] - zero;
       const ate36 = s === 'F' ? cat(f, 'novilhas') : cat(f, 'garrotes');
       const acima36 = s === 'F' ? cat(f, 'vacas') : cat(f, 'bois') + cat(f, 'touros');
-      const grupos: { de: Faixa; ate: Faixa; cab: number }[] = [
-        { de: 0, ate: 0, cab: zero }, { de: 1, ate: 2, cab: desmamaVelha + ate36 }, { de: 3, ate: 3, cab: acima36 }];
+      /* a fazenda que NÃO separa novilhas de vacas no mapa (fêmeas: novilhas = 0 e há vacas): a separação em 13-36 × 37+ seria inventada
+         (os ± se anulam — BG 28/11: 0 × 203 e 554 × 362); as fêmeas 13+ ficam UM bloco, uma diferença só */
+      const naoSepara = s === 'F' && ate36 === 0 && acima36 > 0;
+      const grupos: { de: Faixa; ate: Faixa; cab: number }[] = naoSepara
+        ? [{ de: 0, ate: 0, cab: zero }, { de: 1, ate: 3, cab: desmamaVelha + acima36 }]
+        : [{ de: 0, ate: 0, cab: zero }, { de: 1, ate: 2, cab: desmamaVelha + ate36 }, { de: 3, ate: 3, cab: acima36 }];
       out.sistema[s] = grupos.map((g) => {
         const props = linhas.filter((l) => l.faixa >= g.de && l.faixa <= g.ate).map((l) => l.proposto);
         const proposto = props.some((p) => p === null) ? null : props.reduce<number>((a, p) => a + (p ?? 0), 0);

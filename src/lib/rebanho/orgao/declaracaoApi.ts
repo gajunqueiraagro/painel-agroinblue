@@ -34,6 +34,8 @@ export interface DeclaracaoApi {
   subirPdf: (caminho: string, arquivo: File) => Promise<Resultado<true>>;
   /** F3 v3: o endereço assinado (5 min) para abrir o comprovante guardado */
   urlDoArquivo: (caminho: string) => Promise<Resultado<string>>;
+  /** o mapa (P1) do mês está fechado? A autoridade é `get_status_pilares_fechamento` (oficial = fechado). */
+  mapaFechado: (fazendaId: string, anoMes: string) => Promise<Resultado<boolean>>;
 }
 
 const ehObj = (v: unknown): v is Record<string, unknown> => typeof v === 'object' && v !== null && !Array.isArray(v);
@@ -138,5 +140,11 @@ export const declaracaoApiDoBanco: DeclaracaoApi = {
     const { data, error } = await supabase.storage.from(BUCKET_DO_ORGAO).createSignedUrl(caminho, 300);
     if (error || !data?.signedUrl) { console.error('[declaração ao órgão] url', error); return { ok: false, erro: 'Não consegui abrir o comprovante.' }; }
     return { ok: true, dados: data.signedUrl };
+  },
+  async mapaFechado(fazendaId, anoMes) {
+    const { data, error } = await (supabase as any).rpc('get_status_pilares_fechamento', { _fazenda_id: fazendaId, _ano_mes: anoMes });
+    if (error) return { ok: false, erro: fraseDoErroDoOrgao(error) };
+    const p1 = ehObj(data) && ehObj(data.p1_mapa_pastos) ? data.p1_mapa_pastos : null;
+    return { ok: true, dados: !!p1 && p1.status === 'oficial' };
   },
 };
