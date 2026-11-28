@@ -33,7 +33,7 @@ import { TAMANHO_MAXIMO } from '@/hooks/useLancamentoDocumentos';
 import { useLarguraDaJanela } from '@/hooks/useLarguraDaJanela';
 import { fraseDeFormatoNaoAceito, type RegraDeAceite } from '@/lib/arquivo/aceitarArquivo';
 import { cn } from '@/lib/utils';
-import { useCaixaDeBoletos, type LerArquivoDaCaixa } from '@/hooks/useCaixaDeBoletos';
+import { useCaixaDeBoletos, type LerArquivoDaCaixa, type VinculoApi } from '@/hooks/useCaixaDeBoletos';
 import { FolhaDaCaixaDialog } from './FolhaDaCaixaDialog';
 import { ResumoDoContadorDialog } from './ResumoDoContadorDialog';
 import type { EntradaDoResumo } from '@/hooks/useResumoDaCaixa';
@@ -45,6 +45,10 @@ import type { CaixaApi, ItemDaCaixa } from '@/lib/financeiro/boleto/caixaApi';
 import type { ParcelaApi } from '@/lib/financeiro/boleto/boletoDaParcela';
 import { dataBR, valorBR, type Selo, type Tom } from '@/lib/financeiro/boleto/caixaDeBoletos';
 import { textoDaChegada } from '@/lib/financeiro/boleto/chegadasDaCaixa';
+import { fraseDaSugestao, virouDoVinculado } from '@/lib/financeiro/boleto/vincularDaCaixa';
+import { lancamentosParaVincular, lancamentosPerto } from '@/lib/financeiro/boleto/vincularApi';
+import { useSugestoesDeVinculo, lidoDaLinha, type SugestaoDaLinha } from '@/hooks/useSugestoesDeVinculo';
+import { VincularALancamentoDialog } from '@/components/financeiro-v2/VincularALancamentoDialog';
 import {
   ABAS_DA_CAIXA_V2, ROTULO_DA_ACAO, contarAResolver, nomeDoRemetente, tituloDaAcao, virouDaEntrada,
   type AbaDaCaixaV2, type Acao, type GrupoDaCaixa, type LinhaDaCaixa, type ResumoDaNota,
@@ -78,7 +82,15 @@ const BOTAO_S = cn(BOTAO, 'border-border bg-card hover:bg-muted');
 const BOTAO_X = cn(BOTAO, 'border-border bg-card text-muted-foreground hover:bg-muted');
 
 /* ── as colunas (px medidos: a 918 o modal tem ~900 e a tabela ~880; "No sistema" é a elástica) ── */
-const COLS_A_RESOLVER = [86, 150, 40, 136, 76, 86, null, 176] as const;
+/* CAIXA-VINCULAR-01: o "O que fazer" ganhou "Vincular…" (e "Anexar" com a sugestão única): 176 → 230; quem cede é o "No sistema" */
+const COLS_A_RESOLVER = [86, 150, 40, 136, 76, 86, null, 230] as const;
+/** CAIXA-VINCULAR-01: o arquivo anexado a um lançamento (Resolvidos) */
+const SELO_ANEXADO: Selo = { texto: 'Anexado', tom: 'ok' };
+/** CAIXA-VINCULAR-01: "Vincular…" em TODA linha que tem arquivo e ainda pede gesto (a sem anexo / Gmail / recusada / lendo não têm o que anexar) */
+const SEM_ARQUIVO: ReadonlySet<LinhaDaCaixa['tipo']> = new Set(['lendo', 'senha', 'sem_anexo', 'recusado', 'gmail']);
+export const podeVincularALinha = (l: LinhaDaCaixa): boolean => !l.feito && l.acoes.length > 0 && !SEM_ARQUIVO.has(l.tipo);
+/** o boleto/nota que o BANCO já ligou a um candidato: o "Vincular" dele manda (a sugestão nova não aparece por cima) */
+const temVinculoDoBanco = (l: LinhaDaCaixa): boolean => l.acoes.includes('vincular_boleto') || l.acoes.includes('vincular_nota');
 const COLS_RESOLVIDOS = [86, 190, 40, 150, 116, null, 116, 120] as const;
 const COLS_IGNORADOS = [86, 190, 40, 150, 116, null, 116, 140] as const;
 /** As colunas de cada tabela (o cabeçalho do grupo e a linha vazia ocupam todas). */
@@ -137,16 +149,40 @@ function CelulaDaSenha({ nome, sugestoes, aoTentar }: { nome: string; sugestoes:
 }
 
 /** Os botões da linha: o 1º dourado; "Vincular" com mais de um candidato abre a escolha (menu da casa). */
-function AcoesDaLinha({ l, ocupado, sugestoes, aoAgir, aoTentarSenha }: {
+function AcoesDaLinha({ l, ocupado, sugestoes, aoAgir, aoTentarSenha, vinculo, aoVincular, aoAnexar }: {
   l: LinhaDaCaixa; ocupado: boolean; sugestoes: string[];
   aoAgir: (a: Acao, lancamentos?: string[]) => void; aoTentarSenha: (s: string) => void;
+  /** CAIXA-VINCULAR-01: a sugestão de vínculo da linha (a única exata vira "Anexar"); o modal e o anexar */
+  vinculo?: SugestaoDaLinha; aoVincular?: () => void; aoAnexar?: (lancamentoId: string) => void;
 }) {
   if (l.acoes.includes('senha')) return <CelulaDaSenha nome={l.arquivo} sugestoes={sugestoes} aoTentar={aoTentarSenha} />;
   const candidatos = l.previa?.ok === true && !(l.previa.jaExiste && l.previa.situacao.lancamentos.length) ? l.previa.candidatos : [];
+  const podeVincular = !!aoVincular && podeVincularALinha(l);
+  const unica = podeVincular && !l.rateio && !temVinculoDoBanco(l) ? vinculo?.unica ?? null : null;
+  const anexarTitulo = unica ? `anexa ao lançamento ${fraseDaSugestao(unica).titulo} e vai para Resolvidos (desfaz em Resolvidos)` : '';
   return (
     <span className="flex items-center justify-end gap-1" onClick={(e) => e.stopPropagation()}>
+      {unica && aoAnexar && (
+        <button type="button" className={BOTAO_P} disabled={ocupado} title={anexarTitulo} onClick={() => aoAnexar(unica.id)} data-testid="acao-anexar">Anexar</button>
+      )}
       {l.acoes.map((a, i) => {
-        const cls = i === 0 ? BOTAO_P : a === 'ignorar' ? BOTAO_X : BOTAO_S;
+        const cls = i === 0 && !unica ? BOTAO_P : a === 'ignorar' ? BOTAO_X : BOTAO_S;
+        /* o "Vincular…" vai logo antes do "Ignorar" — exceto quando o Ignorar é o 1º (o antigo: ele segue sendo o dourado), aí vai depois */
+        const vincularAntes = podeVincular && a === 'ignorar' ? (
+          <button key="vincular-a-lancamento" type="button" className={BOTAO_S} disabled={ocupado} onClick={aoVincular}
+            title="escolher o lançamento para anexar este arquivo (os mais prováveis no topo; nada escolhido sozinho)" data-testid="acao-vincular-a-lancamento">Vincular…</button>
+        ) : null;
+        if (vincularAntes) {
+          const ignorar = (
+            <button key={a} type="button" className={cls} disabled={ocupado} title={tituloDaAcao(a, l)} data-testid={`acao-${a}`}
+              onClick={() => aoAgir(a)}>{ROTULO_DA_ACAO[a]}</button>
+          );
+          if (i === 0) return [ignorar, vincularAntes];
+          return [vincularAntes, (
+            <button key={a} type="button" className={cls} disabled={ocupado} title={tituloDaAcao(a, l)} data-testid={`acao-${a}`}
+              onClick={() => aoAgir(a)}>{ROTULO_DA_ACAO[a]}</button>
+          )];
+        }
         if (a === 'vincular_boleto' && candidatos.length > 1) {
           return (
             <DropdownMenu key={a}>
@@ -177,10 +213,15 @@ function AcoesDaLinha({ l, ocupado, sugestoes, aoAgir, aoTentarSenha }: {
   );
 }
 
-function LinhaAResolver({ l, selecionada, ocupado, sugestoes, arquivos, aoVer, aoBaixar, aoAgir, aoTentarSenha }: {
+function LinhaAResolver({ l, selecionada, ocupado, sugestoes, arquivos, aoVer, aoBaixar, aoAgir, aoTentarSenha, vinculo, aoVincular, aoAnexar }: {
   l: LinhaDaCaixa; selecionada: boolean; ocupado: boolean; sugestoes: string[]; arquivos: readonly ArquivoDaLinha[];
   aoVer: () => void; aoBaixar: (fonte: string) => void; aoAgir: (a: Acao, lancamentos?: string[]) => void; aoTentarSenha: (s: string) => void;
+  vinculo?: SugestaoDaLinha; aoVincular?: () => void; aoAnexar?: (lancamentoId: string) => void;
 }) {
+  /* CAIXA-VINCULAR-01 (Gabriel 06:03): a linha mostra PARA ONDE vai — o lançamento sugerido (data, valor, status) e o porquê no title.
+     Só quando o banco não achou candidato (o "Vincular" do boleto/nota de hoje manda) e a linha não é de rateio. */
+  const sug = vinculo?.melhor && !l.rateio && !temVinculoDoBanco(l) && podeVincularALinha(l) ? fraseDaSugestao(vinculo.melhor) : null;
+  const noSistema = sug ? { selo: { texto: sug.selo, tom: sug.tom } satisfies Selo, texto: sug.texto, titulo: sug.titulo } : l.noSistema;
   return (
     <tr className={cn(LINHA, 'cursor-pointer hover:bg-muted/50', selecionada && 'bg-blue-50', l.antigo && 'text-muted-foreground')} onClick={aoVer}
       data-testid="linha-da-caixa" data-chave={l.chave}>
@@ -190,14 +231,15 @@ function LinhaAResolver({ l, selecionada, ocupado, sugestoes, arquivos, aoVer, a
       <td className={TD_REGUA_TEXTO} title={l.emitente ?? undefined}>{l.emitente ?? '—'}</td>
       <td className={cn(TD_REGUA_NUM, 'text-left')}>{dataBR(l.vencimento)}</td>
       <td className={TD_REGUA_NUM}>{valorBR(l.valor)}</td>
-      <td className={TD_REGUA} title={l.noSistema.titulo} data-testid="no-sistema">
+      <td className={TD_REGUA} title={noSistema.titulo} data-testid="no-sistema">
         <span className="flex min-w-0 items-center">
-          {l.noSistema.selo && <SeloDaCaixa s={l.noSistema.selo} />}
-          <span className="min-w-0 truncate">{l.noSistema.texto}</span>
+          {noSistema.selo && <SeloDaCaixa s={noSistema.selo} />}
+          <span className="min-w-0 truncate">{noSistema.texto}</span>
         </span>
       </td>
       <td className={TD_REGUA}>
-        <AcoesDaLinha l={l} ocupado={ocupado} sugestoes={sugestoes} aoAgir={aoAgir} aoTentarSenha={aoTentarSenha} />
+        <AcoesDaLinha l={l} ocupado={ocupado} sugestoes={sugestoes} aoAgir={aoAgir} aoTentarSenha={aoTentarSenha}
+          vinculo={vinculo} aoVincular={aoVincular} aoAnexar={aoAnexar} />
       </td>
     </tr>
   );
@@ -345,7 +387,7 @@ function LinhaResolvida({ e, virou: v, quem, ocupado, selecionada, arquivos, aoV
   const virou = v.texto;
   return (
     <tr className={cn(LINHA, 'cursor-pointer hover:bg-muted/50', selecionada && 'bg-blue-50')} onClick={aoVer} data-testid="linha-resolvida">
-      <td className={TD_REGUA}><SeloDaCaixa s={e.estado === 'nota' ? TIPO.nota : e.estado === 'folha' ? TIPO.folha : TIPO.boleto} /></td>
+      <td className={TD_REGUA}><SeloDaCaixa s={e.estado === 'nota' ? TIPO.nota : e.estado === 'folha' ? TIPO.folha : e.estado === 'vinculado' ? SELO_ANEXADO : TIPO.boleto} /></td>
       <td className={TD_REGUA_TEXTO} title={e.arquivoNome ?? undefined}>{e.arquivoNome ?? '—'}</td>
       <td className={TD_REGUA}><VerEBaixar arquivos={arquivos} aoVer={aoVer} aoBaixar={aoBaixar} /></td>
       {/* 118610: o arrastado não tem remetente — "arrastado · quem" */}
@@ -359,7 +401,8 @@ function LinhaResolvida({ e, virou: v, quem, ocupado, selecionada, arquivos, aoV
         <span className="flex justify-end" onClick={(x) => x.stopPropagation()}>
           <button type="button" className={BOTAO_X} disabled={ocupado} onClick={aoDesfazer} data-testid="desfazer-resolvido"
             title={v.guardadoId ? 'volta para A resolver e o boleto sai da caixa (nada se apaga); "Guardar" de novo reabre o mesmo boleto'
-              : 'volta para A resolver; o boleto fica na caixa e o lançamento fica como está'}>Desfazer</button>
+              : e.estado === 'vinculado' ? 'volta para A resolver e o arquivo sai do lançamento (o anexo é cancelado com o motivo; nada se apaga)'
+                : 'volta para A resolver; o boleto fica na caixa e o lançamento fica como está'}>Desfazer</button>
         </span>
       </td>
     </tr>
@@ -391,7 +434,7 @@ function LinhaIgnorada({ tipo, arquivo, de, chegou, motivo, em, ocupado, selecio
 const motivoSugerido = (ls: readonly LinhaDaCaixa[]): MotivoDeIgnorar | null =>
   ls.every((l) => l.antigo) ? 'antigo' : ls.every((l) => l.tipo === 'nada' || l.tipo === 'sem_anexo' || l.tipo === 'gmail') ? 'nao_e_documento' : null;
 
-export function CaixaDeBoletosDialog({ clienteId, clienteNome, aoFechar, api, parcela, ler, entrada, hoje, aoLancarNota, folha, intervaloMs }: {
+export function CaixaDeBoletosDialog({ clienteId, clienteNome, aoFechar, api, parcela, ler, entrada, hoje, aoLancarNota, folha, intervaloMs, vincular }: {
   clienteId: string; clienteNome?: string | null; aoFechar: () => void;
   /** a bancada sintética injeta a API e o leitor; a tela de verdade usa os do banco e do pdfjs */
   api?: CaixaApi; parcela?: ParcelaApi; ler?: LerArquivoDaCaixa; entrada?: EntradaEmailApi; hoje?: string;
@@ -401,8 +444,10 @@ export function CaixaDeBoletosDialog({ clienteId, clienteNome, aoFechar, api, pa
   intervaloMs?: number;
   /** FOLHA-NA-CAIXA-01: a bancada e o teste injetam o banco da folha e o divisor de PDF */
   folha?: { api?: FolhaCaixaApi; dividir?: (b: Uint8Array, g: number[][]) => Promise<Divisao>; resumo?: ResumoCaixaApi };
+  /** CAIXA-VINCULAR-01: a bancada e o teste injetam as leituras dos lançamentos (sugestão da linha e o modal) */
+  vincular?: { perto?: typeof lancamentosPerto; lista?: typeof lancamentosParaVincular; vinculo?: VinculoApi };
 }) {
-  const caixa = useCaixaDeBoletos(clienteId, { api, parcela, ler, entrada, hoje, podeLancar: !!aoLancarNota, intervaloMs });
+  const caixa = useCaixaDeBoletos(clienteId, { api, parcela, ler, entrada, hoje, podeLancar: !!aoLancarNota, intervaloMs, vinculo: vincular?.vinculo });
   const largura = useLarguraDaJanela();
   const aoLado = largura >= LARGURA_DO_PAINEL_AO_LADO;
   const [aba, setAba] = useState<AbaDaCaixaV2>('a_resolver');
@@ -416,8 +461,11 @@ export function CaixaDeBoletosDialog({ clienteId, clienteNome, aoFechar, api, pa
   const [aIgnorar, setAIgnorar] = useState<LinhaDaCaixa[] | null>(null);
   const [folhaAberta, setFolhaAberta] = useState<{ linha: LinhaDaCaixa; entrada: EntradaDaFolha; desfazer?: boolean } | null>(null);
   const [resumoAberto, setResumoAberto] = useState<{ linha: LinhaDaCaixa; entrada: EntradaDoResumo } | null>(null);
+  /* CAIXA-VINCULAR-01: a linha cujo modal "Vincular a um lançamento" está aberto */
+  const [vinculando, setVinculando] = useState<LinhaDaCaixa | null>(null);
 
   const linhas = useMemo(() => caixa.grupos.flatMap((g) => g.linhas), [caixa.grupos]);
+  const vinculos = useSugestoesDeVinculo(clienteId, linhas, caixa.beneficiarioDaFonte, vincular?.perto ?? lancamentosPerto);
   const linhaSel = linhas.find((l) => l.chave === selecionada) ?? null;
   /** Os arquivos de uma linha (os que têm arquivo guardado), na ordem das fontes: o PDF já vem à frente (`linhasDasFontes`) e é ele
    *  que o "Ver" abre. */
@@ -561,7 +609,9 @@ export function CaixaDeBoletosDialog({ clienteId, clienteNome, aoFechar, api, pa
                         <LinhaAResolver key={`${g.chave}|${l.chave}`} l={l} selecionada={selecionada === l.chave} ocupado={!!caixa.ocupado}
                           sugestoes={caixa.sugestoes} arquivos={arquivosDe(l.fontes)} aoVer={() => void ver(vistaDaLinha(l))}
                           aoBaixar={(f) => void baixar(f)} aoAgir={(a, ls) => void agir(l, a, ls)}
-                          aoTentarSenha={(s) => caixa.tentarSenha(l.fontes[0], s)} />
+                          aoTentarSenha={(s) => caixa.tentarSenha(l.fontes[0], s)}
+                          vinculo={vinculos[l.chave]} aoVincular={() => { setFrase(null); setVinculando(l); }}
+                          aoAnexar={(id) => { setFrase(null); void caixa.vincularALancamento(l, id).then(setFrase); }} />
                       )),
                     ])}
                     {caixa.grupos.length === 0 && (
@@ -580,7 +630,7 @@ export function CaixaDeBoletosDialog({ clienteId, clienteNome, aoFechar, api, pa
                   </tr></thead>
                   <tbody>
                     {caixa.resolvidos.map((e) => {
-                      const v = virouDaEntrada(e, caixa.lista?.itens ?? null, caixa.detalhes[e.id]);
+                      const v = e.estado === 'vinculado' ? virouDoVinculado(caixa.detalhes[e.id]?.nota) : virouDaEntrada(e, caixa.lista?.itens ?? null, caixa.detalhes[e.id]);
                       return (
                         <LinhaResolvida key={e.id} e={e} virou={v} quem={caixa.detalhes[e.id]?.quem ?? null} ocupado={!!caixa.ocupado} selecionada={selecionada === `entrada:${e.id}`}
                           arquivos={arquivosDe([e.id])} aoVer={() => void ver(vistaDaEntrada(e))} aoBaixar={(f) => void baixar(f)}
@@ -652,6 +702,38 @@ export function CaixaDeBoletosDialog({ clienteId, clienteNome, aoFechar, api, pa
       {resumoAberto && (
         <ResumoDoContadorDialog entrada={resumoAberto.entrada} clienteNome={clienteNome} api={folha?.resumo} folhaApi={folha?.api} aoFechar={() => setResumoAberto(null)}
           aoAplicado={() => { void caixa.folhaFeita(resumoAberto.linha).then((r) => setFrase(r)); }} />
+      )}
+      {caixa.valorAConfirmar && (
+        /* CAIXA-VINCULAR-01 (113640, Gabriel 06:24): a diferença de valor é MOSTRADA e confirmada — nunca silenciosa */
+        <Dialog open onOpenChange={(v) => { if (!v) void caixa.confirmarValor(false).then(setFrase); }}>
+          <DialogContent className="w-[min(440px,calc(100vw-24px))] max-w-none gap-0 overflow-hidden p-0 [&>button:last-child]:hidden" data-testid="confirmar-valor-do-documento">
+            <div className="flex h-[30px] items-center bg-primary px-3">
+              <DialogTitle className="text-[12px] font-semibold leading-none text-primary-foreground">O valor do documento é diferente</DialogTitle>
+            </div>
+            <DialogDescription className="sr-only">Trocar o valor do lançamento para o do documento ou manter.</DialogDescription>
+            <table className="mx-3 my-2.5 w-[calc(100%-24px)] table-fixed border-collapse text-[11px] leading-[18px]">
+              <tbody>
+                <tr><td className="w-[150px] text-muted-foreground">Documento</td><td className="text-right tabular-nums" data-testid="valor-do-documento">{valorBR(caixa.valorAConfirmar.valorDocumento)}</td></tr>
+                <tr><td className="text-muted-foreground">Lançamento hoje</td><td className="text-right tabular-nums">{valorBR(caixa.valorAConfirmar.valorLancamento)}</td></tr>
+                <tr><td className="text-muted-foreground">Diferença</td><td className="text-right font-semibold tabular-nums text-amber-700">
+                  {caixa.valorAConfirmar.valorDocumento != null && caixa.valorAConfirmar.valorLancamento != null
+                    ? valorBR(Math.round((caixa.valorAConfirmar.valorDocumento - caixa.valorAConfirmar.valorLancamento) * 100) / 100) : '—'}</td></tr>
+              </tbody>
+            </table>
+            <div className="flex justify-end gap-1.5 px-3 pb-2.5">
+              <Button type="button" variant="outline" className="h-[26px] px-3 text-[11px]" onClick={() => void caixa.confirmarValor(false).then(setFrase)}
+                data-testid="manter-valor">Manter como está</Button>
+              <Button type="button" className="h-[26px] px-3 text-[11px]" onClick={() => void caixa.confirmarValor(true).then(setFrase)}
+                data-testid="trocar-valor">Programar com o valor do documento</Button>
+            </div>
+          </DialogContent>
+        </Dialog>
+      )}
+      {vinculando && (
+        <VincularALancamentoDialog clienteId={clienteId} carregar={vincular?.lista}
+          lido={{ arquivo: vinculando.arquivo, ...lidoDaLinha(vinculando, caixa.beneficiarioDaFonte(vinculando.fontes[0] ?? '')) }}
+          aoFechar={() => setVinculando(null)}
+          aoEscolher={async (id) => { const r = await caixa.vincularALancamento(vinculando, id); if (!r) setFrase('Anexado ao lançamento escolhido; a linha foi para Resolvidos.'); return r; }} />
       )}
       {aIgnorar && (
         <IgnorarDialog quantos={new Set(aIgnorar.flatMap((l) => l.fontes)).size} sugerido={motivoSugerido(aIgnorar)} aoCancelar={() => setAIgnorar(null)}

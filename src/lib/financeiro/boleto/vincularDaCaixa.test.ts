@@ -1,0 +1,57 @@
+/** CAIXA-VINCULAR-01 — a regra do "Vincular a um lançamento…" (casos sintéticos no formato dos da Vera, 27/11). */
+import { describe, expect, it } from 'vitest';
+import {
+  avaliar, filtrarNaTela, filtrosIniciais, fraseDaSugestao, melhorSugestao, mesmoBeneficiario, ordenarCandidatos, sugestaoUnica,
+  type LancamentoParaVincular, type LidoParaVincular,
+} from './vincularDaCaixa';
+
+const CNPJ = '12345678000190';
+const lanc = (o: Partial<LancamentoParaVincular>): LancamentoParaVincular => ({
+  id: 'l1', descricao: 'Locação de copiadora', fornecedor: 'ST Repro', documento: CNPJ, valor: 550, vencimento: '2025-01-03',
+  pagamento: '2025-01-03', status: 'realizado', conta: 'Sicredi', ...o,
+});
+const lido: LidoParaVincular = { valor: 550, vencimento: '2025-01-06', documento: '12.345.678/0001-90', nome: 'ST Repro' };
+
+describe('CAIXA-VINCULAR-01 — o porquê e a sugestão', () => {
+  it('V1 o boleto antigo JÁ PAGO acha o lançamento: mesmo CNPJ, valor exato, −3 dias (a regra de hoje só olhava em aberto)', () => {
+    const c = avaliar(lido, lanc({}));
+    expect(c.exato).toBe(true);
+    expect(c.porque).toBe('mesmo CNPJ · valor exato · −3 d');
+    expect(fraseDaSugestao(c).selo).toBe('já pago em 03/01/2025');
+    expect(fraseDaSugestao(c).titulo).toContain('Sicredi');
+  });
+  it('V2 Anexar num clique SÓ com UM exato; dois iguais (550 duas vezes no período) = nenhum (mutação: sem o "=== 1" o 1º vence)', () => {
+    expect(sugestaoUnica(lido, [lanc({}), lanc({ id: 'l2', valor: 825 })])?.id).toBe('l1');
+    expect(sugestaoUnica(lido, [lanc({}), lanc({ id: 'l2' })])).toBeNull();
+  });
+  it('V3 valor com juros/desconto só SUGERE (provável, nunca exato) e diz a diferença', () => {
+    const c = avaliar({ ...lido, valor: 4358.13, vencimento: '2026-12-05' }, lanc({ valor: 4140.22, vencimento: '2026-12-03', status: 'previsto', pagamento: null }));
+    expect(c.exato).toBe(false);
+    expect(c.provavel).toBe(true);
+    expect(c.porque).toBe('mesmo CNPJ · valor −217,91 · −2 d');
+    expect(sugestaoUnica({ ...lido, valor: 4358.13, vencimento: '2026-12-05' }, [lanc({ valor: 4140.22, vencimento: '2026-12-03' })])).toBeNull();
+    expect(fraseDaSugestao(c).selo).toBe('valor difere 5%');
+  });
+  it('V4 outro CNPJ nunca é provável, mesmo com valor e data iguais', () => {
+    const c = avaliar(lido, lanc({ documento: '99999999000199', fornecedor: 'Papelaria' }));
+    expect(c.provavel).toBe(false);
+    expect(c.porque.startsWith('outro CNPJ')).toBe(true);
+  });
+  it('V5 filial (raiz igual) e nome sem documento contam como o mesmo beneficiário', () => {
+    expect(mesmoBeneficiario(lido, lanc({ documento: '12345678000271' }))).toBe('raiz');
+    expect(mesmoBeneficiario({ ...lido, documento: null, nome: 'Receita Federal' }, lanc({ documento: null, fornecedor: 'RECEITA FEDERAL' }))).toBe('nome');
+    expect(mesmoBeneficiario({ ...lido, documento: null, nome: 'Receita Federal' }, lanc({ documento: null, fornecedor: 'Banco do Brasil' }))).toBeNull();
+  });
+  it('V6 fora dos ±10 dias não é provável; os prováveis vêm no topo', () => {
+    const { maisProvaveis, outros } = ordenarCandidatos(lido, [lanc({ id: 'longe', vencimento: '2024-12-03' }), lanc({})]);
+    expect(maisProvaveis.map((c) => c.id)).toEqual(['l1']);
+    expect(outros[0].porque).toContain('fora dos ±10 dias');
+    expect(melhorSugestao(lido, [lanc({ id: 'longe', vencimento: '2024-12-03' })])).toBeNull();
+  });
+  it('V7 os filtros iniciais: valor ±10% e período ±10 dias; o texto ignora acento', () => {
+    expect(filtrosIniciais(lido)).toMatchObject({ valorDe: 495, valorAte: 605, de: '2024-12-27', ate: '2025-01-16', situacao: 'todos' });
+    const ls = [lanc({}), lanc({ id: 'b', status: 'previsto', descricao: 'Manutenção' })];
+    expect(filtrarNaTela(ls, { busca: 'manutencao', fornecedor: '', situacao: 'todos' }).map((l) => l.id)).toEqual(['b']);
+    expect(filtrarNaTela(ls, { busca: '', fornecedor: '', situacao: 'pago' }).map((l) => l.id)).toEqual(['l1']);
+  });
+});

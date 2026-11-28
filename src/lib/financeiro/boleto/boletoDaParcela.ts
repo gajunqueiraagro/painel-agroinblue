@@ -34,6 +34,21 @@ export interface ParcelaApi {
   ligar: (boletoId: string, lancamentos: string[], simular: boolean) => Promise<Resultado<RespostaDeLigar>>;
   /** O boleto VIVO já ligado a este lançamento (ou nulo). */
   boletoDoLancamento: (lancamentoId: string) => Promise<Resultado<string | null>>;
+  /** CAIXA-VINCULAR-01 (113640, Gabriel 06:24): o documento de pagamento ligado deixa o lançamento PRONTO — programado, vencimento e
+   *  valor do documento (diferente só com `aceitarValor`), forma Boleto, a linha digitável. Opcional: a bancada antiga não tem. */
+  programar?: (boletoId: string, lancamentoId: string, aceitarValor: boolean, simular: boolean) => Promise<Resultado<RespostaDeProgramar>>;
+  /** volta o lançamento como era antes do documento (só se ninguém mexeu depois) */
+  desprogramar?: (boletoId: string, lancamentoId: string) => Promise<Resultado<RespostaDeProgramar>>;
+}
+export type RespostaDeProgramar =
+  | { ok: true; jaEstava: boolean; mudaValor: boolean }
+  | { ok: false; motivo: string; frase: string; valorDocumento: number | null; valorLancamento: number | null };
+export function respostaDeProgramar(d: unknown): RespostaDeProgramar {
+  const o = ehLinha(d) ? d : {};
+  if (o.ok === true) return { ok: true, jaEstava: o.ja_estava === true, mudaValor: o.muda_valor === true };
+  const r = ehLinha(o.recusa) ? o.recusa : {};
+  const n = (x: unknown) => (typeof x === 'number' ? x : typeof x === 'string' && x.trim() && Number.isFinite(Number(x)) ? Number(x) : null);
+  return { ok: false, motivo: txt(r.motivo) ?? 'outro', frase: txt(r.frase) ?? 'O banco não programou o lançamento.', valorDocumento: n(r.valor_documento), valorLancamento: n(r.valor_lancamento) };
 }
 
 export const parcelaApiDoBanco: ParcelaApi = {
@@ -43,6 +58,16 @@ export const parcelaApiDoBanco: ParcelaApi = {
     const { data, error } = await (supabase as any).rpc('fn_boleto_ligar', { p_id: boletoId, p_lancamentos: lancamentos, p_motivo: null, p_simular: simular });
     if (error) return { ok: false, erro: fraseDoErroDaCaixa(error) };
     return { ok: true, dados: respostaDeLigar(data) };
+  },
+  async programar(boletoId, lancamentoId, aceitarValor, simular) {
+    const { data, error } = await (supabase as any).rpc('fn_boleto_programar', { p_boleto: boletoId, p_lancamento: lancamentoId, p_aceitar_valor: aceitarValor, p_simular: simular });
+    if (error) return { ok: false, erro: fraseDoErroDaCaixa(error) };
+    return { ok: true, dados: respostaDeProgramar(data) };
+  },
+  async desprogramar(boletoId, lancamentoId) {
+    const { data, error } = await (supabase as any).rpc('fn_boleto_programar_desfazer', { p_boleto: boletoId, p_lancamento: lancamentoId, p_simular: false });
+    if (error) return { ok: false, erro: fraseDoErroDaCaixa(error) };
+    return { ok: true, dados: respostaDeProgramar(data) };
   },
   async boletoDoLancamento(lancamentoId) {
     const { data, error } = await (supabase as any).from('boleto_lancamentos').select('boleto_id').eq('lancamento_id', lancamentoId).eq('vivo', true).limit(1);
