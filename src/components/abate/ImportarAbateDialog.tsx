@@ -24,8 +24,9 @@ import { extrairLinhasPdf } from '@/lib/oc/leitura/linhasDoPdf';
 import { lerDocumentosDoImport, entradaDoImport, fazendaPelaNf, remetenteDaNfFrigorifico, documentoDoPdf, marcaDoPdf, documentosSemLeitura, ehImagemDoImport, ESPECIES_SEM_LEITURA, especieSemLeitura, ROTULO_SEM_LEITURA, type EspecieSemLeitura, type DocumentoDoImport, type FazendaSugerida, type MarcaDoPdf } from '@/lib/oc/importar/leituraDoImport';
 import { fazendasComIEDoCliente } from '@/components/financeiro-v2/NovoDeXmlDialog';
 import type { FazendaComIE } from '@/lib/financeiro/nfe/proporLancamento';
-import { chavesDoPacote, diferencaCabeNaOc, docsXOc, lotesComPrecoDiferente, montarPacoteDoAbate, ocParecidaEDesteAbate, type Duvida, type OcExistente } from '@/lib/oc/importar/pacoteDoAbate';
+import { chavesDoPacote, diferencaCabeNaOc, docsXOc, lotesComPrecoDiferente, montarPacoteDoAbate, ocParecidaEDesteAbate, partesDoReceber, totalDosLotes, type Duvida, type OcExistente } from '@/lib/oc/importar/pacoteDoAbate';
 import { CATEGORIAS } from '@/types/cattle';
+import { lerNprDaImagem, type NprLida } from '@/lib/oc/importar/nprOcr';
 import type { RegraDeAceite } from '@/lib/arquivo/aceitarArquivo';
 
 /* NPR-IMAGEM: a foto (JPG/PNG) entra também — não é lida, sobe anexada como a espécie escolhida */
@@ -55,6 +56,8 @@ interface LoteDoResumo { ordem: number; cab: number; peso_carcaca_kg: number | n
   /** 117539: o peso vivo médio que vai a ESTE lote (o dele ou o geral) */
   peso_vivo_medio_kg?: number | null }
 /** Rendimento de carcaça do lote: carcaça ÷ (cab × peso vivo); sem peso, nulo ("—") */
+const ROTULO_DA_PARTE: Record<'venda' | 'incentivo' | 'senar' | 'funrural' | 'diferenca', string> = {
+  venda: 'Venda', incentivo: 'Incentivo do acerto', senar: 'SENAR (retido)', funrural: 'Funrural (retido)', diferenca: 'Diferença do acerto' };
 const rendimentoDoLote = (l: LoteDoResumo) => (l.peso_carcaca_kg != null && l.peso_vivo_medio_kg != null && l.peso_vivo_medio_kg > 0 && l.cab > 0
   ? (l.peso_carcaca_kg / (l.cab * l.peso_vivo_medio_kg)) * 100 : null);
 interface Resumo { data: string | null; lotes: LoteDoResumo[]; recebimento: { valor: number | null; vencimento: string | null } | null; documentos: string[]; diferenca_acerto: number | null }
@@ -105,6 +108,16 @@ export function AnexarOsPdfs({ operacaoId, clienteId, arquivos, semLeitura, aoTe
   return null;
 }
 
+/** A linha da NPR em foto: lendo / o que o OCR local leu (o valor confere com o a receber dos acertos) / não leu */
+function FraseDaFoto({ npr, aReceber }: { npr: NprLida | null | 'lendo' | undefined; aReceber: number | null }) {
+  if (npr === 'lendo') return <span className="text-[#5A6472]" data-testid="importar-npr-lendo">Foto: lendo aqui (OCR local, a imagem não sai da máquina)…</span>;
+  if (!npr) return <span className="text-amber-700">Foto: não foi lida · sobe anexada; preencha os campos na aba Documentos</span>;
+  const difere = npr.valor != null && aReceber != null && Math.round(npr.valor * 100) !== Math.round(aReceber * 100);
+  const partes = [npr.numero, npr.valor != null ? `R$ ${brl(npr.valor)}` : null, npr.vencimento ? `vence ${dataBR(npr.vencimento)}` : null].filter(Boolean);
+  return <span className={difere || npr.confira.length > 0 ? 'text-amber-700' : ''} data-testid="importar-npr-lida">
+    Foto lida aqui (OCR local) · {partes.join(' · ')}{difere ? ` · difere do a receber (R$ ${brl(aReceber)})` : ''}{npr.confira.length > 0 ? ` · confira: ${npr.confira.join(', ')}` : ''}</span>;
+}
+
 export function ImportarAbateDialog({ open, onOpenChange, clienteId, fazendas, fazendaInicialId, onAbrirOperacao }: ImportarAbateDialogProps) {
   const [arquivos, setArquivos] = useState<File[]>([]);
   const [lidos, setLidos] = useState<{ documentos: DocumentoDoImport[]; cnpjFrigorifico: string | null; nomeFrigorifico: string | null } | null>(null);
@@ -119,6 +132,12 @@ export function ImportarAbateDialog({ open, onOpenChange, clienteId, fazendas, f
   const [anexarComo, setAnexarComo] = useState<Record<string, EspecieSemLeitura | null>>({});
   /* IMPORTAR-ABATE-PESO-POR-LOTE-01 (Chat 13/11 10:25): Pureza — lote 1 Angus, lote 2 Charolês, pesos diferentes; o do lote manda */
   const [pesosPorLote, setPesosPorLote] = useState<Record<number, number | null>>({});
+  /* IMPORTAR-ABATE-LOTES-01 D1(a): a categoria de cada FAIXA ("lote:faixa"); sem escolha, a que o documento diz */
+  const [categoriasPorFaixa, setCategoriasPorFaixa] = useState<Record<string, string | null>>({});
+  /* a 'Categoria que saiu' preenchida pelo DOCUMENTO (a frase diz de onde veio; o toque do operador a apaga) */
+  const [categoriaDoDocumento, setCategoriaDoDocumento] = useState<string | null>(null);
+  /* D1(a) / D2 (Gabriel 27/11): a NPR em FOTO lida aqui, no navegador (tesseract local; a imagem não sai da máquina). Por nome do arquivo. */
+  const [nprLidas, setNprLidas] = useState<Record<string, NprLida | null | 'lendo'>>({});
   /* Chat 12/11 17:50: a fazenda que a TELA escolheu (pela NF) precisa do toque do operador; a escolhida por ele (ou a da Central) já vale */
   const [fazendaConfirmada, setFazendaConfirmada] = useState(fazendaInicialId != null);
   const [previa, setPrevia] = useState<Previa | null>(null);
@@ -132,7 +151,7 @@ export function ImportarAbateDialog({ open, onOpenChange, clienteId, fazendas, f
   useEffect(() => {
     if (open) return;
     setArquivos([]); setLidos(null); setPrevia(null); setRecusa(null); setCriada(null); setAnexos(null); setAnexada(false);
-    setContraparte(null); setCategoria(null); setPesoVivo(null); setCategoriasPorLote({}); setPesosPorLote({}); setAnexarComo({}); setFazendaId(fazendaInicialId); setFazendaConfirmada(fazendaInicialId != null);
+    setContraparte(null); setCategoria(null); setPesoVivo(null); setCategoriasPorLote({}); setPesosPorLote({}); setCategoriasPorFaixa({}); setCategoriaDoDocumento(null); setNprLidas({}); setAnexarComo({}); setFazendaId(fazendaInicialId); setFazendaConfirmada(fazendaInicialId != null);
   }, [open, fazendaInicialId]);
 
   /* O comprador pelo CNPJ lido (exato): sugerido, nunca escolhido por cima do que o operador já marcou. */
@@ -167,6 +186,11 @@ export function ImportarAbateDialog({ open, onOpenChange, clienteId, fazendas, f
     try {
       const pdfs = await Promise.all(todos.map(async f => ({ nome: f.name, ...(ehImagemDoImport(f) ? { linhas: [], temTexto: false } : await extrairLinhasPdf(f)) })));
       setLidos(lerDocumentosDoImport(pdfs));
+      for (const f of todos.filter(x => ehImagemDoImport(x))) {
+        if (f.name in nprLidas) continue;
+        setNprLidas(n => ({ ...n, [f.name]: 'lendo' }));
+        void lerNprDaImagem(f).then(r => setNprLidas(n => ({ ...n, [f.name]: r }))).catch(() => setNprLidas(n => ({ ...n, [f.name]: null })));
+      }
     } catch {
       setRecusa('Não consegui ler os PDFs: confira os arquivos e tente de novo.');
     } finally { setLendo(false); }
@@ -177,13 +201,30 @@ export function ImportarAbateDialog({ open, onOpenChange, clienteId, fazendas, f
   const montagem = useMemo(() => {
     if (!lidos) return null;
     const { entrada, falta } = entradaDoImport(lidos.documentos, {
-      fazendaId, contraparteId: contraparte?.id ?? null, contraparteNome: contraparte?.nome ?? null, categoria, pesoVivoMedioKg: pesoVivo, categoriasPorLote, pesosPorLote,
+      fazendaId, contraparteId: contraparte?.id ?? null, contraparteNome: contraparte?.nome ?? null, categoria, pesoVivoMedioKg: pesoVivo, categoriasPorLote, pesosPorLote, categoriasPorFaixa,
     }, lidos.cnpjFrigorifico);
     if (!entrada) return { falta, m: null };
     return { falta: null, m: montarPacoteDoAbate(entrada) };
-  }, [lidos, fazendaId, contraparte, categoria, pesoVivo, categoriasPorLote, pesosPorLote]);
+  }, [lidos, fazendaId, contraparte, categoria, pesoVivo, categoriasPorLote, pesosPorLote, categoriasPorFaixa]);
 
-  useEffect(() => { setPrevia(null); }, [fazendaId, contraparte, categoria, pesoVivo, categoriasPorLote, pesosPorLote]);
+  useEffect(() => { setPrevia(null); }, [fazendaId, contraparte, categoria, pesoVivo, categoriasPorLote, pesosPorLote, categoriasPorFaixa]);
+
+  /* D1(a) (pedido 1 da FASE 0): a categoria SAI DO DOCUMENTO — o texto das faixas do acerto. Só preenche o campo vazio; com algum lote
+     sem texto que diga, fica em aberto (nunca um padrão). Lote misto: a categoria do lote é a da faixa de mais cabeças, a de cada faixa vai
+     na baixa (o "Por faixa"). */
+  const docsDaCategoria = montagem?.m?.categoriasDoDocumento ?? null;
+  const lotesMontados = montagem?.m?.lotes ?? null;
+  useEffect(() => {
+    if (categoria || !docsDaCategoria || !lotesMontados || docsDaCategoria.length === 0 || docsDaCategoria.some(c => c == null)) return;
+    const doLote = (i: number) => { const c = docsDaCategoria[i]; return c === 'mista' ? (lotesMontados[i]?.faixas?.[0]?.categoria ?? null) : c; };
+    const primeiro = doLote(0);
+    if (!primeiro) return;
+    setCategoria(primeiro);
+    setCategoriaDoDocumento(docsDaCategoria.includes('mista') ? 'Mista' : primeiro);
+    const outros: Record<number, string | null> = {};
+    docsDaCategoria.forEach((_, i) => { const c = doLote(i); if (i > 0 && c && c !== primeiro) outros[i + 1] = c; });
+    if (Object.keys(outros).length > 0) setCategoriasPorLote(o => ({ ...outros, ...o }));
+  }, [categoria, docsDaCategoria, lotesMontados]);
 
   const pacote = montagem?.m?.pacote ?? null;
   /* A MESMA OC LANÇADA À MÃO (caso real SM-LT06, 12/11): o "já existe" do banco é pela chave da NF; OC lançada sem documentos passa.
@@ -336,7 +377,7 @@ export function ImportarAbateDialog({ open, onOpenChange, clienteId, fazendas, f
   const lotesLidos = montagem?.m?.lotes ?? [];
   /* 117537: o incentivo e a observação (ordem de compra, preço composto) vêm dos lotes montados aqui — o resumo do banco não os traz */
   const loteLido = (ordem: number) => lotesLidos.find(l => l.ordem === ordem);
-  const comIncentivo = lotesLidos.some(l => (l.incentivo ?? 0) > 0);
+  const totalPonderado = useMemo(() => totalDosLotes(lotesLidos, o => resumo?.lotes.find(x => x.ordem === o)?.peso_vivo_medio_kg ?? null), [lotesLidos, resumo]);
   const totalIncentivo = Math.round(lotesLidos.reduce((a, l) => a + (l.incentivo ?? 0) * 100, 0)) / 100;
   const precoDiferente = useMemo(() => lotesComPrecoDiferente(resumo?.lotes ?? lotesLidos), [resumo, lotesLidos]);
   const catDoLote = (ordem: number) => categoriasPorLote[ordem] ?? categoria;
@@ -344,7 +385,12 @@ export function ImportarAbateDialog({ open, onOpenChange, clienteId, fazendas, f
   /* a baixa no rebanho por categoria (a soma das cabeças dos lotes de cada uma) */
   const baixaPorCategoria = (() => {
     const m = new Map<string, number>();
-    for (const l of resumo?.lotes ?? []) { const k = rotuloCat(catDoLote(l.ordem)); m.set(k, (m.get(k) ?? 0) + (l.cab ?? 0)); }
+    for (const l of resumo?.lotes ?? []) {
+      /* D1(a): o lote de várias faixas baixa POR FAIXA (a categoria da faixa; sem ela, a do lote) */
+      const fs = loteLido(l.ordem)?.faixas;
+      if (fs) for (const f of fs) { const k = rotuloCat(f.categoria ?? catDoLote(l.ordem)); m.set(k, (m.get(k) ?? 0) + f.cab); }
+      else { const k = rotuloCat(catDoLote(l.ordem)); m.set(k, (m.get(k) ?? 0) + (l.cab ?? 0)); }
+    }
     return [...m.entries()].map(([k, n]) => `${n} cab · ${k}`).join(' + ');
   })();
   const nomeDaFazenda = (() => { const f = fazendas.find(x => x.id === fazendaId); return f ? (f.codigo ? `${f.codigo} · ${f.nome}` : f.nome) : '—'; })();
@@ -383,8 +429,8 @@ export function ImportarAbateDialog({ open, onOpenChange, clienteId, fazendas, f
                       </span>)}</td>
                     <td className="truncate px-1" title={`${d.nome} · ${d.leitura.tipo === 'lido' ? d.leitura.rotulo : d.leitura.frase}`}>
                       {d.leitura.tipo === 'lido' ? `${d.leitura.rotulo} · lido`
-                        : <span className="text-amber-700">{d.especie == null && ehImagemDoImport({ name: d.nome })
-                            ? 'Foto: não é lida · sobe anexada; preencha os campos na aba Documentos' : d.leitura.frase}</span>}
+                        : d.especie == null && ehImagemDoImport({ name: d.nome }) ? <FraseDaFoto npr={nprLidas[d.nome]} aReceber={pacote?.recebimento.valor ?? null} />
+                        : <span className="text-amber-700">{d.leitura.frase}</span>}
                     </td>
                     <td><button type="button" className="text-[#4A5361] hover:text-red-700" aria-label={`Tirar ${d.nome}`}
                       onClick={() => void tirar(d.nome)} disabled={gravando || criada != null}>✕</button></td>
@@ -476,38 +522,78 @@ export function ImportarAbateDialog({ open, onOpenChange, clienteId, fazendas, f
                     <div><div className="text-muted-foreground">A receber</div><div className="font-semibold tabular-nums">R$ {brl(resumo.recebimento?.valor)}</div></div>
                     <div><div className="text-muted-foreground">Vencimento</div><div className="font-semibold tabular-nums">{dataBR(resumo.recebimento?.vencimento)}</div></div>
                   </div>
-                  <table className="w-full table-fixed">
-                    <colgroup><col className="w-[44px]" /><col className="w-[40px]" /><col /><col className="w-[64px]" /><col className="w-[56px]" /><col /><col /><col />{comIncentivo && <col />}<col /></colgroup>
+                  {/* IMPORTAR-ABATE-LOTES-01 D1(a) (mock aprovado 28/11): UMA linha por lote do frigorífico (negrito) e as faixas dele embaixo
+                     (↳, cinza); Bruto R$ = a soma das faixas; SENAR, Funrural, Incentivo e Líquido só no lote; TOTAL com as médias ponderadas */}
+                  <table className="w-full table-fixed" data-testid="importar-lotes">
+                    <colgroup><col /><col className="w-[30px]" /><col className="w-[63px]" /><col className="w-[46px]" /><col className="w-[48px]" /><col className="w-[48px]" />
+                      <col className="w-[73px]" /><col className="w-[46px]" /><col className="w-[48px]" /><col className="w-[57px]" /><col className="w-[73px]" /></colgroup>
                     <thead><tr className="h-[22px] bg-[#1B2A44] text-[9.5px] font-medium text-white">
-                      <th className="px-1 text-left">Lote</th><th className="px-1 text-right">Cab.</th><th className="px-1 text-right">Carcaça kg</th>
+                      <th className="px-1 text-left">Lote / faixa</th><th className="px-1 text-right">Cab.</th><th className="px-1 text-right">Carcaça kg</th>
                       <th className="px-1 text-right" title="Peso vivo médio por cabeça que vai ao lote (o do lote ou o geral)">Vivo kg</th>
-                      <th className="px-1 text-right" title="Rendimento de carcaça: carcaça ÷ (cab × peso vivo)">Rend. %</th>
-                      <th className="px-1 text-right">R$/@</th><th className="px-1 text-right">SENAR</th><th className="px-1 text-right">Funrural</th>
-                      {comIncentivo && <th className="px-1 text-right" title="Crédito do acerto (ex.: Incentivo Proape-Precoce), já dentro do líquido">Incentivo</th>}
+                      <th className="px-1 text-right" title="Rendimento de carcaça: (carcaça ÷ cab) ÷ peso vivo médio">Rend. %</th>
+                      <th className="px-1 text-right" title="Valor ÷ arrobas (no lote de várias faixas, derivado)">R$/@</th><th className="px-1 text-right">Bruto R$</th>
+                      <th className="px-1 text-right">SENAR</th><th className="px-1 text-right">Funrural</th>
+                      <th className="px-1 text-right" title="Crédito do acerto (ex.: Incentivo Proape-Precoce), já dentro do líquido">Incentivo</th>
                       <th className="px-1 text-right">Líquido R$</th></tr></thead>
                     <tbody>
-                      {resumo.lotes.map(l => (
-                        <tr key={l.ordem} className={`h-[19px] border-b border-black/[0.06] tabular-nums ${precoDiferente.includes(l.ordem) ? 'bg-amber-50 text-amber-900' : ''}`}
-                          title={[loteLido(l.ordem)?.observacao, precoDiferente.includes(l.ordem) ? 'Preço por arroba diferente dos outros lotes: confira a categoria' : null].filter(Boolean).join(' · ') || undefined}>
-                          <td className="px-1">{l.ordem}</td><td className="px-1 text-right">{l.cab}</td><td className="px-1 text-right">{brl(l.peso_carcaca_kg)}</td>
-                          <td className="px-1 text-right">{brl(l.peso_vivo_medio_kg)}</td><td className="px-1 text-right">{brl(rendimentoDoLote(l))}</td>
-                          <td className="px-1 text-right">{brl(l.preco_arroba)}</td><td className="px-1 text-right text-red-700">{brl(l.senar)}</td>
-                          <td className="px-1 text-right text-red-700">{brl(l.funrural)}</td>
-                          {comIncentivo && <td className="px-1 text-right text-emerald-700">{brl(loteLido(l.ordem)?.incentivo ?? 0)}</td>}
-                          <td className="px-1 text-right">{brl(l.valor_liquido)}</td>
-                        </tr>))}
+                      {resumo.lotes.map(l => {
+                        const lido = loteLido(l.ordem);
+                        const bruto = lido?.bruto ?? (l.valor_liquido ?? 0) + (l.senar ?? 0) + (l.funrural ?? 0) - (lido?.incentivo ?? 0);
+                        return [
+                          <tr key={l.ordem} className={`h-[19px] border-b border-black/[0.06] font-semibold tabular-nums ${precoDiferente.includes(l.ordem) ? 'bg-amber-50 text-amber-900' : ''}`}
+                            title={[lido?.observacao, precoDiferente.includes(l.ordem) ? 'Preço por arroba diferente dos outros lotes: confira a categoria' : null].filter(Boolean).join(' · ') || undefined}>
+                            <td className="truncate px-1">Lote {l.ordem}{lido?.faixas ? ` · ${lido.faixas.length} faixas` : ''}</td><td className="px-1 text-right">{l.cab}</td>
+                            <td className="px-1 text-right">{brl(l.peso_carcaca_kg)}</td>
+                            <td className="px-1 text-right">{brl(l.peso_vivo_medio_kg)}</td><td className="px-1 text-right">{brl(rendimentoDoLote(l))}</td>
+                            <td className="px-1 text-right">{brl(l.preco_arroba)}</td><td className="px-1 text-right">{brl(bruto)}</td>
+                            <td className="px-1 text-right text-red-700">{brl(l.senar)}</td><td className="px-1 text-right text-red-700">{brl(l.funrural)}</td>
+                            <td className="px-1 text-right text-emerald-700">{brl(lido?.incentivo ?? 0)}</td>
+                            <td className="px-1 text-right">{brl(l.valor_liquido)}</td>
+                          </tr>,
+                          ...(lido?.faixas ?? []).map((f, i) => (
+                            <tr key={`${l.ordem}:${i}`} className="h-[19px] border-b border-black/[0.06] tabular-nums text-[#5A6472]" data-testid="importar-faixa">
+                              <td className="truncate px-1 pl-[14px]" title={f.descricao}>↳ {f.descricao}</td><td className="px-1 text-right">{f.cab}</td>
+                              <td className="px-1 text-right">{brl(f.peso_carcaca_kg)}</td><td className="px-1 text-right">—</td><td className="px-1 text-right">—</td>
+                              <td className="px-1 text-right">{brl(f.preco_arroba)}</td><td className="px-1 text-right">{brl(f.total)}</td>
+                              <td /><td /><td /><td />
+                            </tr>)),
+                        ];
+                      })}
                       {(resumo.diferenca_acerto ?? 0) !== 0 && (
                         <tr className="h-[19px] border-b border-black/[0.06] tabular-nums text-amber-800">
-                          <td className="px-1" colSpan={comIncentivo ? 9 : 8}>Diferença do acerto (componente explícito)</td><td className="px-1 text-right">{brl(resumo.diferenca_acerto)}</td>
+                          <td className="px-1" colSpan={10}>Diferença do acerto (componente explícito)</td><td className="px-1 text-right">{brl(resumo.diferenca_acerto)}</td>
                         </tr>)}
                     </tbody>
                     {/* ajuste 1: o TOTAL = o que entra na OC; o líquido total é o a receber */}
                     <tfoot><tr className="h-[22px] bg-[#1B2A44] font-semibold tabular-nums text-white" data-testid="importar-total">
                       <td className="px-1">Total</td><td className="px-1 text-right">{totais.cab}</td><td className="px-1 text-right">{brl(totais.kg)}</td>
-                      <td /><td /><td /><td className="px-1 text-right">{brl(totais.senar)}</td><td className="px-1 text-right">{brl(totais.funrural)}</td>
-                      {comIncentivo && <td className="px-1 text-right">{brl(totalIncentivo)}</td>}
+                      <td className="px-1 text-right">{brl(totalPonderado.vivoMedio)}</td><td className="px-1 text-right">{brl(totalPonderado.rendimentoPct)}</td>
+                      <td className="px-1 text-right">{brl(totalPonderado.precoArroba)}</td><td className="px-1 text-right">{brl(totalPonderado.bruto)}</td>
+                      <td className="px-1 text-right">{brl(totais.senar)}</td><td className="px-1 text-right">{brl(totais.funrural)}</td>
+                      <td className="px-1 text-right">{brl(totalIncentivo)}</td>
                       <td className="px-1 text-right">{brl(totais.liquido)}</td></tr></tfoot>
                   </table>
+                  {/* D1(a)/D4 a' (28/11): como nasce o a receber — a venda pelo sexo da faixa, o incentivo em conta própria, as retenções negativas */}
+                  {pacote && (
+                    <div data-testid="importar-como-nasce">
+                      <div className="font-semibold">Como nasce o a receber (pelo plano de contas)</div>
+                      <table className="mt-1 w-full table-fixed">
+                        <colgroup><col className="w-[150px]" /><col /><col className="w-[84px]" /></colgroup>
+                        <thead><tr className="h-[22px] bg-[#1B2A44] text-[9.5px] font-medium text-white">
+                          <th className="px-1 text-left">Parte</th><th className="px-1 text-left">Conta do plano</th><th className="px-1 text-right">Valor R$</th></tr></thead>
+                        <tbody>
+                          {partesDoReceber(pacote).map(x => (
+                            <tr key={`${x.parte}:${x.conta}`} className="h-[19px] border-b border-black/[0.06] tabular-nums">
+                              <td className="truncate px-1">{ROTULO_DA_PARTE[x.parte]}</td><td className="truncate px-1" title={x.conta}>{x.conta}</td>
+                              <td className={`px-1 text-right ${x.valor < 0 ? 'text-red-700' : x.parte === 'incentivo' ? 'text-emerald-700' : ''}`}>{brl(x.valor)}</td>
+                            </tr>))}
+                        </tbody>
+                        <tfoot><tr className="h-[22px] bg-[#1B2A44] font-semibold tabular-nums text-white">
+                          <td className="px-1">A receber</td><td className="truncate px-1">{pacote.recebimento.documento || 'o líquido do acerto'}</td>
+                          <td className="px-1 text-right">{brl(pacote.recebimento.valor)}</td></tr></tfoot>
+                      </table>
+                    </div>
+                  )}
                   {precoDiferente.length > 0 && (
                     <div className="rounded border border-amber-300 bg-amber-50 px-2 py-1 text-amber-900" data-testid="importar-preco-diferente">
                       {precoDiferente.length === 1 ? `O lote ${precoDiferente[0]} tem` : `Os lotes ${precoDiferente.join(', ')} têm`} preço por arroba bem diferente
@@ -518,9 +604,10 @@ export function ImportarAbateDialog({ open, onOpenChange, clienteId, fazendas, f
                   <div data-testid="importar-o-que-cria">
                     <div className="font-semibold">O que será criado</div>
                     <ul className="list-disc pl-4">
-                      <li>OC de abate · {nomeDaFazenda} · comprador {contraparte?.nome ?? '—'} · abate em {dataBR(resumo.data)}</li>
+                      <li>OC de abate · {nomeDaFazenda} · comprador {contraparte?.nome ?? '—'} · abate em {dataBR(resumo.data)} · {resumo.lotes.length === 1 ? '1 lote' : `${resumo.lotes.length} lotes`}{lotesLidos.some(l => l.faixas) ? ' (as faixas dentro do lote)' : ''}</li>
                       <li>Baixa no rebanho: {baixaPorCategoria || `${totais.cab} cab · ${categoriaLabel}`} · em {dataBR(resumo.data)} · {nomeDaFazenda}</li>
-                      <li>Lançamento a receber: R$ {brl(resumo.recebimento?.valor)} · vence {dataBR(resumo.recebimento?.vencimento)} · conta: escolha na OC (o banco casa na conciliação)</li>
+                      <li>Lançamento a receber: R$ {brl(resumo.recebimento?.valor)} · vence {dataBR(resumo.recebimento?.vencimento)} · um só (casa com o extrato); as contas acima saem pela OC, sem caixa</li>
+                      {pacote && chavesDaImportacao.length > 0 && <li>{pacote.recebimento.documento || 'A NF do frigorífico'} na Receita: fica "já lançada" (por esta OC), sem abrir Novo lançamento</li>}
                       <li title={(lidos?.documentos ?? []).map(d => d.nome).join(' · ')}>Documentos anexados: {resumo.documentos.map(rotuloDoDocumento).join(' · ') || '—'}</li>
                     </ul>
                   </div>
@@ -553,9 +640,24 @@ export function ImportarAbateDialog({ open, onOpenChange, clienteId, fazendas, f
               {lidos?.nomeFrigorifico && <span className="text-[9.5px] text-muted-foreground">Lido no PDF: {lidos.nomeFrigorifico}{lidos.cnpjFrigorifico ? ` · ${lidos.cnpjFrigorifico}` : ''}</span>}
             </label>
             <label className="text-[10.5px]" id={ID_DA_DUVIDA.categoria}>{FRASE_DUVIDA.categoria}
-              <SearchableSelect value={categoria ?? ''} onValueChange={v => setCategoria(v || null)} semTodos allValue="" allLabel="Escolha a categoria" placeholder="Buscar categoria"
+              <SearchableSelect value={categoria ?? ''} onValueChange={v => { setCategoria(v || null); setCategoriaDoDocumento(null); }} semTodos allValue="" allLabel="Escolha a categoria" placeholder="Buscar categoria"
                 options={CATEGORIAS.map(c => ({ value: c.value, label: c.label }))} triggerClassName="h-[22px] text-[11px]" />
+              {categoriaDoDocumento && <span className="text-[9.5px] text-muted-foreground" data-testid="importar-categoria-do-documento">
+                {categoriaDoDocumento === 'Mista' ? 'Mista: faixas de categorias diferentes (veja por faixa)' : `Do documento: o acerto diz ${rotuloCat(categoriaDoDocumento)}`}</span>}
             </label>
+            {lotesLidos.some(l => l.faixas) && (
+              <div className="text-[10.5px]" data-testid="importar-categoria-por-faixa">
+                <div className="text-muted-foreground">Por faixa (sem escolha, a do documento)</div>
+                {lotesLidos.flatMap(l => (l.faixas ?? []).map((f, i) => (
+                  <div key={`${l.ordem}:${i}`} className="mt-0.5 grid grid-cols-[134px_1fr] items-center gap-1">
+                    <span className="truncate tabular-nums" title={`Lote ${l.ordem} · faixa ${f.descricao} · ${f.cab} cab`}>Lote {l.ordem} · {f.descricao} · {f.cab}</span>
+                    <SearchableSelect value={categoriasPorFaixa[`${l.ordem}:${i + 1}`] ?? ''} semTodos allValue=""
+                      allLabel={f.categoria ? `${rotuloCat(f.categoria)} (do acerto)` : 'A do lote'} placeholder="Buscar categoria"
+                      onValueChange={v => setCategoriasPorFaixa(c => ({ ...c, [`${l.ordem}:${i + 1}`]: v || null }))}
+                      options={CATEGORIAS.map(c => ({ value: c.value, label: c.label }))} triggerClassName="h-[22px] text-[11px]" />
+                  </div>)))}
+              </div>
+            )}
             {lotesLidos.length > 1 && (
               <div className="text-[10.5px]" data-testid="importar-categoria-por-lote">
                 <div className="text-muted-foreground">Por lote (sem escolha, a de cima)</div>

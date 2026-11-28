@@ -13,7 +13,8 @@ import type { PropostaDaFazenda } from './propostaDaDeclaracao';
 export type Celula = string | number | null;
 export interface Mescla { linha: number; coluna: number; linhas: number }
 export const ROTULO_PLANILHA: Record<Faixa, string> = { 0: '00-12', 1: '13-24', 2: '25-36', 3: '37-acima' };
-export const CABECALHO_PLANILHA = ['Sexo', 'Faixa Etária', 'Saldo Anterior', 'Nascimentos', 'Mortes e consumo', 'Transf. Era', 'Saldo Atual',
+/* Gabriel 28/11: Consumo e Mortes em colunas separadas, na ordem da planilha dele de mai/26 */
+export const CABECALHO_PLANILHA = ['Sexo', 'Faixa Etária', 'Saldo Anterior', 'Nascimentos', 'Consumo', 'Mortes', 'Transf. Era', 'Saldo Atual',
   'Vacinados', '', 'Saldo Real na fazenda', 'Dif. Cab'];
 
 const soma = (xs: readonly (number | null)[]): number | null => (xs.some((x) => x === null) ? null : xs.reduce<number>((a, x) => a + (x ?? 0), 0));
@@ -31,18 +32,18 @@ export function linhasDaPlanilha(fazendaNome: string, dataBR: string, p: Propost
       const g = grupos.find((x) => k >= x.de && k <= x.ate);
       const primeiraDoGrupo = g ? g.de === k : false;
       const linha = linhas.length;
-      if (g && primeiraDoGrupo && g.ate > g.de) mesclas.push({ linha, coluna: 10, linhas: g.ate - g.de + 1 }, { linha, coluna: 11, linhas: g.ate - g.de + 1 });
+      if (g && primeiraDoGrupo && g.ate > g.de) mesclas.push({ linha, coluna: 11, linhas: g.ate - g.de + 1 }, { linha, coluna: 12, linhas: g.ate - g.de + 1 });
       const real = g && primeiraDoGrupo ? g.cab : null;
       const dif = g && primeiraDoGrupo ? g.dif : null;
       const passaSemNumero = k < 3 && l.passa === null;
-      linhas.push([null, k === 0 ? s : null, ROTULO_PLANILHA[k], l.iagro, k === 0 ? l.nascimentos : null, l.mortesConsumo,
+      linhas.push([null, k === 0 ? s : null, ROTULO_PLANILHA[k], l.iagro, k === 0 ? l.nascimentos : null, l.consumo, l.mortes,
         passaSemNumero ? null : era, l.proposto, null, null, real, dif]);
-      totais.push([l.iagro, k === 0 ? l.nascimentos : 0, l.mortesConsumo, passaSemNumero ? null : era, l.proposto, g && primeiraDoGrupo ? g.cab : 0,
+      totais.push([l.iagro, k === 0 ? l.nascimentos : 0, l.consumo, l.mortes, passaSemNumero ? null : era, l.proposto, g && primeiraDoGrupo ? g.cab : 0,
         g && primeiraDoGrupo ? g.dif : 0]);
     });
   }
   const col = (i: number) => soma(totais.map((t) => t[i]));
-  linhas.push([null, null, 'Total', col(0), col(1), col(2), col(3), col(4), null, null, col(5), col(6)]);
+  linhas.push([null, null, 'Total', col(0), col(1), col(2), col(3), col(4), col(5), null, null, col(6), col(7)]);
   return { linhas, mesclas };
 }
 /* O arquivo (.xlsx, uma aba por fazenda + as diferenças) se monta em `relatorioDaDeclaracao.ts` (F3 v3), pelo `importarDoApp`. */

@@ -45,8 +45,11 @@ function linha(v: unknown): LinhaDaProposta | null {
   if (!ehObj(v) || !ehObj(v.sugerido)) return null;
   const f = faixa(v.faixa); const mc = n(v.mortesConsumo); const entra = n(v.entra); const smc = n(v.sugerido.mortesConsumo);
   if (f === null || mc === null || entra === null || smc === null) return null;
-  return { faixa: f, iagro: n(v.iagro), nascimentos: n(v.nascimentos), mortesConsumo: mc, passa: n(v.passa), entra, proposto: n(v.proposto),
-    sugerido: { nascimentos: n(v.sugerido.nascimentos), mortesConsumo: smc, passa: n(v.sugerido.passa) } };
+  /* congelada antes de 28/11 (sem a separação): mortes e consumo "—" — a soma (mortesConsumo) segue a que foi declarada */
+  return { faixa: f, iagro: n(v.iagro), nascimentos: n(v.nascimentos), mortesConsumo: mc, mortes: n(v.mortes), consumo: n(v.consumo),
+    passa: n(v.passa), entra, proposto: n(v.proposto),
+    sugerido: { nascimentos: n(v.sugerido.nascimentos), mortesConsumo: smc, mortes: n(v.sugerido.mortes) ?? smc, consumo: n(v.sugerido.consumo) ?? 0,
+      passa: n(v.sugerido.passa) } };
 }
 function grupo(v: unknown): GrupoDoSistema | null {
   if (!ehObj(v)) return null;

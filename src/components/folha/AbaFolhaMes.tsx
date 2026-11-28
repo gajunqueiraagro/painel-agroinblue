@@ -2,7 +2,9 @@
  * FOLHA-TELAS-03 (1) — a aba FOLHA DO MÊS (mock MDj3uBiVv1ez5SFtBP7hEn; contrato do PR C §B): o mês, o tipo (Mensal · 13º 1ª · 13º 2ª), a
  * faixa dos 4 documentos, uma linha por funcionário (Previsto · Recibo · Diferença · Pago em · Situação · O que falta) e o rodapé preso.
  * ⚠ TUDO VEM DE `fn_folha_mes`: a tela não soma nem decide a situação (`folhaMes.ts` só escreve o rótulo).
- * ⚠ "Arrastar recibos do contador" = a MESMA porta da Caixa (`lerReciboDoArquivo` → `FolhaDaCaixaDialog` → `fn_folha_recibos_aplicar`).
+ * ⚠ "Arrastar recibos do contador" = a MESMA porta da Caixa (FOLHA-FONTE-UNICA-01, Gabriel 28/11): abre a Caixa de entrada com os arquivos
+ *   (`CaixaDeBoletosDialog arquivosIniciais` — entrada arrastada, o mesmo leitor, o mesmo pacote/rateio, a mesma gravação); a Folha só LÊ
+ *   o que ficou anexado aos lançamentos do mês (`fn_folha_mes`, lote 118990). Antes: leitor e prévia próprios (`lerReciboDoArquivo`).
  * ⚠ "Confirmar folha" só libera quando tudo bate; apagado, diz por quê ao lado (`motivoParaNaoConfirmar`, fonte única). Confirmar e Reabrir
  *   passam pela prévia do banco (`fn_folha_mes_confirmar` / `fn_folha_reabrir`, lote 118740) e só o 2º clique grava; o reabrir pede o motivo.
  * ⚠ RÉGUA DE FONTES NOVA (UI-FONTES-REGUA-01): controles 11px/26px, cabeçalho e datas 10px, linha 11px/24px; tabela de régua fixa
@@ -25,7 +27,6 @@ import { mesUnico, type Periodo } from '@/v2/lib/periodo';
 import { useFazenda } from '@/contexts/FazendaContext';
 import { useFolhaApi, useFuncionarios, useRelerFolha } from '@/hooks/useFolha';
 import { useFolhaDoMes, useFolhaMesApi } from '@/hooks/useFolhaMes';
-import type { EntradaDaFolha as EntradaDaCaixa } from '@/hooks/useFolhaDaCaixa';
 import { cn } from '@/lib/utils';
 import { hojeLocal } from '@/lib/datas/hojeLocal';
 import { competenciaBR, dataBR, n2 } from '@/lib/folha/folhaTela';
@@ -34,8 +35,7 @@ import {
   type LinhaDoMes, type TipoDaFolha, type TomDaSituacao,
 } from '@/lib/folha/folhaMes';
 import { codigosDasFazendas, rotuloDaFazenda, tituloDaFazenda } from '@/lib/folha/fazendaDaAtuacao';
-import { lerReciboDoArquivo } from '@/lib/folha/reciboDoArquivo';
-import { FolhaDaCaixaDialog } from '@/components/financeiro-v2/FolhaDaCaixaDialog';
+import { CaixaDeBoletosDialog } from '@/components/financeiro-v2/CaixaDeBoletosDialog';
 import { LancamentoDaFolha } from './LancamentoDaFolha';
 import { useVerDocumento } from './useVerDocumento';
 import { ExportarFolhaMes } from './ExportarFolhaMes';
@@ -59,7 +59,8 @@ function Colunas() {
   return <colgroup>{COLUNAS.map(c => <col key={c.coluna} style={c.largura ? { width: c.largura } : undefined} />)}</colgroup>;
 }
 const PONTO: Record<TomDaSituacao, string> = { verde: 'bg-emerald-600', ambar: 'bg-amber-500', cinza: 'bg-slate-400', azul: 'bg-blue-600' };
-const REGRA_RECIBO: RegraDeAceite = { tipos: ['pdf'], tamanhoMaxBytes: 30 * 1024 * 1024, varios: false };
+/* FOLHA-FONTE-UNICA-01: o pacote do contador inteiro (folhas, 13º, guias, o resumo) vai junto para a Caixa */
+const REGRA_RECIBO: RegraDeAceite = { tipos: ['pdf'], tamanhoMaxBytes: 30 * 1024 * 1024, varios: true };
 const valorOuTraco = (v: number | null) => (v == null ? '—' : n2(v));
 const MOTIVO_LIGAR = 'Folha do mês: o lançamento entrou pelo favorecido';
 
@@ -77,9 +78,8 @@ export function AbaFolhaMes({ clienteId, onFicha }: { clienteId: string; onFicha
   const api = useFolhaApi();
   const reler = useRelerFolha();
   const [erro, setErro] = useState<string | null>(null);
-  const [recusaDoArquivo, setRecusaDoArquivo] = useState<string | null>(null);
-  const [lendo, setLendo] = useState(false);
-  const [recibo, setRecibo] = useState<EntradaDaCaixa | null>(null);
+  /* FOLHA-FONTE-UNICA-01: os arquivos arrastados aqui vão para a Caixa (o mesmo caminho); fechada a Caixa, a Folha relê */
+  const [naCaixa, setNaCaixa] = useState<File[] | null>(null);
   const [ligando, setLigando] = useState<{ linha: LinhaDoMes; ids: string[] } | null>(null);
   const [abrindo, setAbrindo] = useState<string | null>(null);
   /* a prévia do Confirmar / Reabrir na 3ª linha da faixa (o banco já disse que pode; o 2º clique grava) */
@@ -93,15 +93,7 @@ export function AbaFolhaMes({ clienteId, onFicha }: { clienteId: string; onFicha
   const docs = folha ? lugaresDosDocumentos(folha) : null;
   const t = folha?.totais;
 
-  const receber = async (arquivos: File[]) => {
-    const a = arquivos[0];
-    if (!a) return;
-    setRecusaDoArquivo(null); setErro(null); setLendo(true);
-    const r = await lerReciboDoArquivo(a);
-    setLendo(false);
-    if (r.ok === false) { setRecusaDoArquivo(r.frase); return; }
-    setRecibo({ clienteId, entradaId: null, bytes: r.bytes, nomeDoArquivo: r.nome, folha: r.folha });
-  };
+  const receber = (arquivos: File[]) => { if (arquivos.length > 0) { setErro(null); setNaCaixa(arquivos); } };
   /* B3 "ligar": o lançamento que entrou pelo favorecido passa a ser DESTE funcionário — a prévia primeiro */
   const pedirLigar = async (l: LinhaDoMes) => {
     setErro(null);
@@ -168,8 +160,8 @@ export function AbaFolhaMes({ clienteId, onFicha }: { clienteId: string; onFicha
           ))}
           {/* Arrastar e Confirmar andam JUNTOS (descem juntos quando a linha não cabe) */}
           <div className="ml-auto flex shrink-0 items-center gap-1.5">
-            <AreaDeArquivo regra={REGRA_RECIBO} onArquivos={a => void receber(a)} convite={lendo ? 'Lendo o recibo…' : 'Arrastar recibos do contador'} detalhe=""
-              desabilitado={lendo} motivoExterno={recusaDoArquivo} className={cn(CONTROLE_F, 'w-[220px] shrink-0')} testId="folha-mes-arrastar" />
+            <AreaDeArquivo regra={REGRA_RECIBO} onArquivos={a => receber(a)} convite="Arrastar recibos do contador" detalhe=""
+              className={cn(CONTROLE_F, 'w-[220px] shrink-0')} testId="folha-mes-arrastar" />
             {confirmada ? (
               <button type="button" className={cn(BOTAO_CONTORNO_F, 'w-[120px] shrink-0')} title={motivo ?? undefined}
                 onClick={() => setPrevia({ acao: 'reabrir', motivo: '' })} data-testid="folha-mes-reabrir">Reabrir folha</button>
@@ -314,16 +306,8 @@ export function AbaFolhaMes({ clienteId, onFicha }: { clienteId: string; onFicha
       </div>
       {visualizador}
       {abrindo && <LancamentoDaFolha lancamentoId={abrindo} aoFechar={() => setAbrindo(null)} onAbrirFuncionario={id => { setAbrindo(null); onFicha(id); }} />}
-      {recibo && (
-        <FolhaDaCaixaDialog entrada={recibo} aoFechar={() => setRecibo(null)} aoAplicado={() => void reler()}
-          aoConcluir={() => {
-            const lido = recibo.folha;
-            setRecibo(null);
-            /* depois de aplicar, a tela mostra a folha QUE o recibo trouxe */
-            setPeriodo(mesUnico(Number(lido.competencia.slice(0, 4)), Number(lido.competencia.slice(5, 7))));
-            setTipo(lido.tipo);
-            void reler();
-          }} />
+      {naCaixa && (
+        <CaixaDeBoletosDialog clienteId={clienteId} arquivosIniciais={naCaixa} aoFechar={() => { setNaCaixa(null); void reler(); }} />
       )}
     </div>
   );

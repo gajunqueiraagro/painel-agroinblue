@@ -20,14 +20,14 @@ describe('SM-LT06 — os 3 PDFs na tela de importar', () => {
     expect((cnpjFrigorifico ?? '').replace(/\D/g, '')).toBe('67620377000386');
   });
 
-  it('a entrada vira o pacote: 3 lotes, recebimento 119.531,53, o centavo no acerto, os 3 documentos sem `lotes`', () => {
+  it('a entrada vira o pacote: 1 lote com as 3 faixas (D1 a), recebimento 119.531,53, o centavo no acerto, os 3 documentos sem `lotes`', () => {
     const { documentos, cnpjFrigorifico } = lerDocumentosDoImport(PDFS);
     const { entrada, falta } = entradaDoImport(documentos, RESP, cnpjFrigorifico);
     expect(falta).toBeNull();
     if (!entrada) throw new Error('sem entrada');
     const m = montarPacoteDoAbate(entrada);
     expect(m.duvidas).toEqual([]);
-    expect(m.pacote?.lotes.map(l => l.cab)).toEqual([10, 6, 1]);
+    expect(m.pacote?.lotes.map(l => [l.cab, l.faixas?.map(f => f.cab)])).toEqual([[17, [10, 6, 1]]]);
     expect(m.pacote?.recebimento.valor).toBe(119531.53);
     expect(m.pacote?.diferenca_acerto?.valor).toBe(0.01);
     const docs = m.pacote?.documentos ?? [];

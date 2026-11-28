@@ -64,12 +64,13 @@ describe('R2/R3/R5 — a proposta das 2 fazendas', () => {
     expect(A.linhas.F.map((l) => [l.entra, l.proposto])).toEqual([[0, 14], [37, 42], [25, 45], [0, 10]]);   // 50+2−1−37 · 30+37−25 · 20+25 · 10
     expect(B.linhas.F.map((l) => l.proposto)).toEqual([9, 0, 0, 0]);
   });
-  it('R5: o sistema hoje — 0-12 pelos nascidos registrados; novilha/vaca sem mês de nascimento = UM bloco 13-24…37+ (a Dif. no bloco)', () => {
-    /* A 0-12: os 2 da etapa + os antigos que ficam (A 5 + 7 da B) = 14; o bloco: desmama velha 40+2−14 = 28 + novilhas 60 + vacas 10 = 98 */
-    expect(A.sistema.F).toEqual([{ de: 0, ate: 0, cab: 14, proposto: 14, dif: 0 }, { de: 1, ate: 3, cab: 98, proposto: 97, dif: 1 }]);
-    /* B sem categoria sem faixa: uma faixa por grupo; o touro é 37+ */
-    expect(B.sistema.F.map((g) => [g.de, g.ate, g.cab])).toEqual([[0, 0, 9], [1, 1, 0], [2, 2, 0], [3, 3, 0]]);
-    expect(B.sistema.M.map((g) => [g.de, g.ate, g.cab, g.dif])).toEqual([[0, 0, 0, 0], [1, 1, 0, 0], [2, 2, 0, 0], [3, 3, 1, 0]]);
+  it('R5: o sistema hoje em 3 faixas por sexo (Gabriel 28/11): 0-12 pelos nascidos registrados · 13-36 (desmama velha + novilhas/garrotes) · 37+ (vacas / bois + touros)', () => {
+    /* A 0-12: os 2 da etapa + os antigos que ficam (A 5 + 7 da B) = 14; 13-36: desmama velha 40+2−14 = 28 + novilhas 60 = 88 (proposto 42+45); 37+: vacas 10 */
+    expect(A.sistema.F).toEqual([{ de: 0, ate: 0, cab: 14, proposto: 14, dif: 0 }, { de: 1, ate: 2, cab: 88, proposto: 87, dif: 1 },
+      { de: 3, ate: 3, cab: 10, proposto: 10, dif: 0 }]);
+    /* sempre as 3 faixas, mesmo zeradas; o touro é 37+ */
+    expect(B.sistema.F.map((g) => [g.de, g.ate, g.cab])).toEqual([[0, 0, 9], [1, 2, 0], [3, 3, 0]]);
+    expect(B.sistema.M.map((g) => [g.de, g.ate, g.cab, g.dif])).toEqual([[0, 0, 0, 0], [1, 2, 0, 0], [3, 3, 1, 0]]);
   });
   it('sem o comprovante lido, a coluna do órgão é "—" (null), nunca zero', () => {
     const s = propostaDaDeclaracao({ ...BASE, fazendas: [{ ...BASE.fazendas[0], iagro: null }, BASE.fazendas[1]] });

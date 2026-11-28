@@ -8,6 +8,12 @@ export type Sexo = 'F' | 'M';
 export type Faixa = 0 | 1 | 2 | 3;
 export const FAIXAS: readonly Faixa[] = [0, 1, 2, 3];
 export const ROTULO_DA_FAIXA: Record<Faixa, string> = { 0: '0 a 12 meses', 1: '13 a 24 meses', 2: '25 a 36 meses', 3: 'acima de 36 meses' };
+/** O rótulo de um bloco de faixas ("13 a 36 meses", "13 meses ou mais"); uma faixa só = o rótulo dela. */
+export function rotuloDoBloco(de: Faixa, ate: Faixa): string {
+  if (de === ate) return ROTULO_DA_FAIXA[de];
+  const inicio = ['0', '13', '25', '37'][de];
+  return ate === 3 ? `${inicio} meses ou mais` : `${inicio} a ${['12', '24', '36'][ate]} meses`;
+}
 /** Por sexo, uma contagem por faixa. */
 export type PorFaixa = [number, number, number, number];
 export type PorSexo<T> = Record<Sexo, T>;

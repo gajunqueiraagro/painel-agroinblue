@@ -31,7 +31,7 @@ import {
 import { hojeLocal } from '@/lib/datas/hojeLocal';
 import { importarDoApp } from '@/lib/app/falhaDeVersao';
 import { lerDaCaixa, type LerArquivoDaCaixa, type LeituraDaCaixa } from '@/lib/financeiro/boleto/lerDaCaixa';
-import { daGravada, paraGravar } from '@/lib/financeiro/boleto/leituraGravada';
+import { daGravada, gravadaAtual, paraGravar } from '@/lib/financeiro/boleto/leituraGravada';
 import { novosEmails, ultimaChegada, ultimoArrastado } from '@/lib/financeiro/boleto/chegadasDaCaixa';
 import { cancelarDocumento, documentoDoArquivo } from '@/lib/financeiro/boleto/vincularApi';
 import { comRateio, competenciasDoRateio, type LancamentoDoRateio, type TerceiroDoRateio } from '@/lib/financeiro/boleto/rateioNaCaixa';
@@ -216,7 +216,8 @@ export function useCaixaDeBoletos(clienteId: string | null, opcoes: {
     const proximo = async (): Promise<void> => {
       const e = fila[i++];
       if (!e || !vivo.current) return;
-      await lerFonte(e.id, baixarDoEmail(e), e.tipo ?? 'pdf', undefined, e.id);
+      /* CAIXA-LEITURA-GUIA-01: a GFD/fatura guardada (só a guia) se relê para mostrar, mas não se guarda de novo */
+      await lerFonte(e.id, baixarDoEmail(e), e.tipo ?? 'pdf', undefined, gravadaAtual(e.leitura) ? undefined : e.id);
       return proximo();
     };
     void Promise.all([proximo(), proximo(), proximo()]);

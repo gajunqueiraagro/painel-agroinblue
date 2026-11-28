@@ -101,7 +101,9 @@ export const linhasGuardadas = (v: unknown): string[] | null => {
 };
 
 /* ═══ o editado por célula (o que a pessoa trocou; o sugerido fica para o ↺) ═══ */
-export type EditadosDaFazenda = Partial<Record<Sexo, { nascimentos?: number; mortesConsumo?: Partial<Record<Faixa, number>>; passa?: Partial<Record<0 | 1 | 2, number>> }>>;
+export type EditadosDaFazenda = Partial<Record<Sexo, { nascimentos?: number; mortes?: Partial<Record<Faixa, number>>; consumo?: Partial<Record<Faixa, number>>;
+  /** legado (antes de 28/11: mortes e consumo juntos); editar mortes ou consumo da faixa tira o legado dela */ mortesConsumo?: Partial<Record<Faixa, number>>;
+  passa?: Partial<Record<0 | 1 | 2, number>> }>>;
 const inteiroNaoNegativo = (v: unknown): number | undefined => (typeof v === 'number' && Number.isInteger(v) && v >= 0 ? v : undefined);
 export function editadosDoBanco(v: unknown): EditadosDaFazenda {
   const out: EditadosDaFazenda = {};
@@ -112,10 +114,12 @@ export function editadosDoBanco(v: unknown): EditadosDaFazenda {
     const e: NonNullable<EditadosDaFazenda[Sexo]> = {};
     const n = inteiroNaoNegativo(x.nascimentos);
     if (n !== undefined) e.nascimentos = n;
-    if (ehObj(x.mortesConsumo)) {
+    for (const campo of ['mortesConsumo', 'mortes', 'consumo'] as const) {
+      const o = x[campo];
+      if (!ehObj(o)) continue;
       const mc: Partial<Record<Faixa, number>> = {};
-      for (const k of [0, 1, 2, 3] as const) { const c = inteiroNaoNegativo(x.mortesConsumo[String(k)]); if (c !== undefined) mc[k] = c; }
-      if (Object.keys(mc).length) e.mortesConsumo = mc;
+      for (const k of [0, 1, 2, 3] as const) { const c = inteiroNaoNegativo(o[String(k)]); if (c !== undefined) mc[k] = c; }
+      if (Object.keys(mc).length) e[campo] = mc;
     }
     if (ehObj(x.passa)) {
       const p: Partial<Record<0 | 1 | 2, number>> = {};
@@ -126,15 +130,18 @@ export function editadosDoBanco(v: unknown): EditadosDaFazenda {
   }
   return out;
 }
-export type CelulaEditavel = { sexo: Sexo; campo: 'nascimentos' } | { sexo: Sexo; campo: 'mortesConsumo'; faixa: Faixa } | { sexo: Sexo; campo: 'passa'; faixa: 0 | 1 | 2 };
+export type CelulaEditavel = { sexo: Sexo; campo: 'nascimentos' } | { sexo: Sexo; campo: 'mortes' | 'consumo'; faixa: Faixa } | { sexo: Sexo; campo: 'passa'; faixa: 0 | 1 | 2 };
 /** Troca UMA célula (valor null = volta ao sugerido, o ↺). Devolve um objeto novo; o vazio some. */
 export function comEditado(ed: EditadosDaFazenda, c: CelulaEditavel, valor: number | null): EditadosDaFazenda {
   const s = { ...(ed[c.sexo] ?? {}) };
   if (c.campo === 'nascimentos') { if (valor === null) delete s.nascimentos; else s.nascimentos = valor; }
-  else if (c.campo === 'mortesConsumo') {
-    const m = { ...(s.mortesConsumo ?? {}) };
+  else if (c.campo === 'mortes' || c.campo === 'consumo') {
+    const m = { ...(s[c.campo] ?? {}) };
     if (valor === null) delete m[c.faixa]; else m[c.faixa] = valor;
-    if (Object.keys(m).length) s.mortesConsumo = m; else delete s.mortesConsumo;
+    if (Object.keys(m).length) s[c.campo] = m; else delete s[c.campo];
+    const leg = { ...(s.mortesConsumo ?? {}) };
+    delete leg[c.faixa];
+    if (Object.keys(leg).length) s.mortesConsumo = leg; else delete s.mortesConsumo;
   } else {
     const p = { ...(s.passa ?? {}) };
     if (valor === null) delete p[c.faixa]; else p[c.faixa] = valor;
