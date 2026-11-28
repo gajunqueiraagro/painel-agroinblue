@@ -21,6 +21,8 @@ import { SeloDoTipo } from '@/components/financeiro-v2/SeloDoTipo';
 import { tipoDoSelo, ROTULO_DO_SELO, TIPOS_DO_SELO } from '@/lib/financeiro/tipoDoDocumento';
 import { FRASE_CLIPE_NAO_LEU } from '@/lib/financeiro/documentosDoClipe';
 import { linhasDosDocumentos, quantasLinhasDoClipe } from '@/lib/financeiro/notaDosDocumentos';
+import { formatMoeda } from '@/lib/calculos/formatters';
+import { lidoDoDocumento, rodapeDoClipe } from '@/components/financeiro-v2/ClipeDaLinha';
 import type { LancDocumento } from '@/hooks/useLancamentoDocumentos';
 
 const DOC = (extra: Partial<LancDocumento>): LancDocumento => ({ id: 'd1', origem: 'lancamento', operacaoId: null, especie: 'recibo', especieOC: null,
@@ -47,15 +49,18 @@ function monta(qtd: number) {
 const clipe = () => screen.getByTestId('clipe-da-linha');
 
 describe('F2 — o clipe da lista', () => {
-  it('1 documento: o clique abre o arquivo (a URL assinada, no bucket da origem) numa aba nova — sem popover, sem abrir a linha', async () => {
+  /* FIN-PRONTO-PAGAR-02 (Gabriel 28/11 06:50): o clipe SEMPRE abre o minimodal, mesmo com 1 — e o número aparece com 1 */
+  it('1 documento: o número "1"; o clique abre o MINIMODAL; a linha abre o arquivo (a URL assinada, no bucket da origem) — sem abrir a linha', async () => {
     fontes.ler.mockResolvedValue({ ok: true, valor: linhas(REC) });
     const linha = monta(1);
-    expect(screen.queryByTestId('clipe-numero')).toBeNull();
+    expect(screen.getByTestId('clipe-numero').textContent).toBe('1');
     fireEvent.click(clipe());
+    expect((await screen.findByTestId('clipe-titulo')).textContent).toBe('1 documento · clique para abrir');
+    expect(abriu).not.toHaveBeenCalled();
+    fireEvent.click(screen.getByTestId('clipe-documento'));
     await waitFor(() => expect(abriu).toHaveBeenCalledWith('https://assinado/cli/l/d1.pdf', '_blank', 'noopener'));
     expect(fontes.assinar).toHaveBeenCalledWith('cli/l/d1.pdf', 'lancamento');
     expect(fontes.ler).toHaveBeenCalledWith('cli', 'lanc-1');
-    expect(screen.queryByTestId('clipe-popover')).toBeNull();
     expect(linha.click).not.toHaveBeenCalled();
   });
   it('3 documentos: o número no clipe; o popover diz "Carregando…" e depois "3 documentos · clique para abrir", o SELO primeiro, nome e data dd/mm/aa', async () => {
@@ -68,8 +73,11 @@ describe('F2 — o clipe da lista', () => {
     soltar({ ok: true, valor: linhas(GUIA, COMP, REC) });
     expect((await screen.findByTestId('clipe-titulo')).textContent).toBe('3 documentos · clique para abrir');
     const docs = screen.getAllByTestId('clipe-documento');
+    /* FIN-PRONTO-PAGAR-02: a 4ª coluna, "nº / valor lido" */
     expect(docs.map((d) => [...d.children].map((c) => c.textContent))).toEqual([
-      ['Guia de imposto', 'DARF INSS ago-2026.pdf', '11/09/2026'], ['Comprovante', 'Comprovante Itaú 18-09.pdf', '18/09/2026'], ['Recibo', 'Recibo contador set-2026.pdf', '18/09/2026']]);
+      ['Guia de imposto', 'DARF INSS ago-2026.pdf', '11/09/2026', formatMoeda(10)], ['Comprovante', 'Comprovante Itaú 18-09.pdf', '18/09/2026', formatMoeda(10)],
+      ['Recibo', 'Recibo contador set-2026.pdf', '18/09/2026', formatMoeda(10)]]);
+    expect(screen.getByTestId('clipe-rodape').textContent).toBe('comprova: Guia de imposto · Recibo · paga: Comprovante');
     expect(docs[0].children[0].firstElementChild?.getAttribute('data-testid')).toBe('selo-do-tipo');
     /* a linha é de TABELA: o nome corta com "…" e o inteiro fica no `title` da célula (a regra de corte) */
     expect(docs[0].tagName).toBe('TR');
@@ -115,6 +123,7 @@ describe('F2 — o clipe da lista', () => {
     fireEvent.click(clipe());
     fireEvent.doubleClick(clipe());
     soltar({ ok: true, valor: linhas(REC) });
+    fireEvent.click(await screen.findByTestId('clipe-documento'));
     await waitFor(() => expect(abriu).toHaveBeenCalledTimes(1));
     expect(fontes.ler).toHaveBeenCalledTimes(1);
     expect([linha.click.mock.calls.length, linha.dbl.mock.calls.length]).toEqual([0, 0]);
@@ -141,12 +150,38 @@ describe('F2 — o clipe da lista', () => {
     const lugares = Array.from(grupo?.children ?? []);
     expect(lugares.map((l) => /w-\[(\d+)px\]/.exec(l.className)?.[1])).toEqual(['11', '18']);
     expect(lugares[0].textContent).toBe(qtd === 0 ? '—' : '');
-    expect(lugares[1].textContent).toBe(qtd >= 2 ? String(qtd) : '');
+    expect(lugares[1].textContent).toBe(qtd >= 1 ? String(qtd) : '');
   });
   it('sem documento: "—" no lugar do clipe', () => {
     monta(0);
     expect(screen.queryByTestId('clipe-da-linha')).toBeNull();
     expect(screen.getByTestId('clipe-vazio').textContent).toBe('—');
+  });
+  /* FIN-PRONTO-PAGAR-02 — o clipe ÂMBAR: falta o documento que a conta pede (o código do banco) */
+  it('falta o documento e há anexo: clipe âmbar, a dica diz o que falta, o rodapé também', async () => {
+    fontes.ler.mockResolvedValue({ ok: true, valor: linhas(COMP) });
+    render(<ClipeDaLinha clienteId="cli" lancamentoId="lanc-1" qtd={1} resumo="1 comprovante" falta="falta NF" />);
+    expect(clipe().dataset.falta).toBe('sim');
+    expect(clipe().className).toContain('text-[#E08A00]');
+    expect(clipe().getAttribute('title')).toBe('1 comprovante · falta NF');
+    fireEvent.click(clipe());
+    expect((await screen.findByTestId('clipe-rodape')).textContent).toBe('paga: Comprovante · falta NF');
+  });
+  it('falta o documento e NÃO há anexo: o clipe âmbar no lugar do "—"; o minimodal diz o que falta e "Anexar documento" abre a aba (sem ler nada)', async () => {
+    const anexar = vi.fn();
+    render(<ClipeDaLinha clienteId="cli" lancamentoId="lanc-1" qtd={0} resumo="" falta="falta NF" onAnexar={anexar} />);
+    expect(screen.queryByTestId('clipe-vazio')).toBeNull();
+    expect(screen.queryByTestId('clipe-numero')).toBeNull();
+    fireEvent.click(clipe());
+    expect((await screen.findByTestId('clipe-sem-documento')).textContent).toContain('nenhum documento anexado · falta NF');
+    fireEvent.click(screen.getByTestId('clipe-anexar'));
+    expect(anexar).toHaveBeenCalledTimes(1);
+    expect(fontes.ler).not.toHaveBeenCalled();
+  });
+  it('nada falta: o clipe NÃO fica âmbar', () => {
+    render(<ClipeDaLinha clienteId="cli" lancamentoId="lanc-1" qtd={2} resumo="NF · Bol" falta={null} />);
+    expect(clipe().dataset.falta).toBe('nao');
+    expect(clipe().className).not.toContain('text-[#E08A00]');
   });
 });
 
@@ -189,5 +224,18 @@ describe('NOTA-RECEITA-DANFE-ANEXO-01 — o clipe da NF com PDF e XML', () => {
     fireEvent.click(clipe());
     fireEvent.click((await screen.findAllByTestId('clipe-documento-nome'))[1]);
     expect(await screen.findByTestId('itens-da-nota')).toBeTruthy();
+  });
+});
+
+describe('FIN-PRONTO-PAGAR-02 — o lido e o rodapé (puros)', () => {
+  it('"nº / valor lido": o número e o valor; nada lido = "—"', () => {
+    expect(lidoDoDocumento({ numero: '4260', valorDocumento: 22900 })).toBe(`nº 4260 · ${formatMoeda(22900)}`);
+    expect(lidoDoDocumento({ numero: ' ', valorDocumento: null })).toBe('—');
+    expect(lidoDoDocumento({ numero: null, valorDocumento: 0 })).toBe('—');
+  });
+  it('o rodapé: comprova (NF · Recibo · Guia) e paga (Bol · Comprovante), sem repetir; + o que falta', () => {
+    expect(rodapeDoClipe(['nf', 'boleto', 'outro', 'nf'], null)).toBe('comprova: NF · paga: Bol');
+    expect(rodapeDoClipe(['outro'], 'falta NF')).toBe('falta NF');
+    expect(rodapeDoClipe([], null)).toBe('');
   });
 });

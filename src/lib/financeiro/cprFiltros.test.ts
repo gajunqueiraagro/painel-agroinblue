@@ -61,6 +61,14 @@ describe('passar nos filtros', () => {
       .toEqual([false, false, false, false, false]);
     expect(prontaDoCodigoCpr(null)).toBeNull();
   });
+  /* FIN-PRONTO-PAGAR-02: a regra da `fn_pronto_para_pagar_estado` — o documento entra; o PREVISTO não é pronto nem faltando */
+  it('previsto = não se aplica (sai com o filtro ligado); falta do documento e o composto = faltando', () => {
+    expect(prontaDoCodigoCpr('previsao')).toBeNull();
+    expect(['falta_nota', 'falta_recibo', 'falta_boleto+falta_nota', 'falta_chave+falta_holerite'].map(prontaDoCodigoCpr)).toEqual([false, false, false, false]);
+    const f: FiltrosCpr = { origem: [], forma: [], pagamento: ['prontos'] };
+    expect(passaNosFiltrosCpr({ forma_pagamento: 'PIX' }, f, { pronta: prontaDoCodigoCpr('previsao') })).toBe(false);
+    expect(passaNosFiltrosCpr({ forma_pagamento: 'PIX' }, { ...f, pagamento: ['faltando'] }, { pronta: prontaDoCodigoCpr('previsao') })).toBe(false);
+  });
 });
 
 describe('chips e a frase do PDF/Excel', () => {

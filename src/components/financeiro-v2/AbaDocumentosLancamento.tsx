@@ -588,6 +588,7 @@ export const CAMPOS_POR_ESPECIE: Record<EspecieLancDoc, {
   nf: { numero: 'Número', data: 'Data de emissão', valor: 'Valor da nota', emitente: 'Emitente', serie: true, chave: true, dataNaSugestao: 'emissão' },
   boleto: { numero: 'Nº do documento', data: 'Data do documento', valor: 'Valor do boleto', emitente: 'Beneficiário', serie: false, chave: false, dataNaSugestao: 'data' },
   recibo: { numero: 'Nº do recibo', data: 'Data do recibo', valor: 'Valor recebido', emitente: 'Quem recebeu (emitente)', serie: false, chave: false, dataNaSugestao: 'data' },
+  guia: { numero: 'Nº / código de barras', data: 'Data de emissão', valor: 'Valor da guia', emitente: 'Órgão (quem cobra)', serie: false, chave: false, dataNaSugestao: 'emissão' },
   comprovante: { numero: 'Autenticação / ID da transação', data: 'Data do pagamento', valor: 'Valor pago', emitente: null, serie: false, chave: false, dataNaSugestao: 'data do pagamento' },
   outro: { numero: 'Identificação', data: 'Data', valor: 'Valor', emitente: 'Emitente', serie: false, chave: false, dataNaSugestao: 'data' },
 };

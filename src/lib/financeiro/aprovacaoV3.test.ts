@@ -37,6 +37,13 @@ describe('textoDoPronto — UM texto humano, nunca o código', () => {
     expect(textoDoPronto('falta_chave')).toBe('falta chave Pix');
     expect(textoDoPronto('falta_nota_ou_guia')).toBe('falta nota ou guia');
   });
+  /* FIN-PRONTO-PAGAR-02: o previsto nunca é "pronto ✓"; o código composto em UM texto, o documento primeiro */
+  it('o previsto e o código composto', () => {
+    expect(textoDoPronto('previsao')).toBe('previsão — confirmar o valor');
+    expect(textoDoPronto('falta_boleto+falta_nota')).toBe('falta nota · falta boleto');
+    expect(textoDoPronto('falta_chave+falta_holerite')).toBe('falta holerite · falta chave Pix');
+    expect(textoDoPronto('falta_boleto+falta_x')).toBe('—');
+  });
   it('código desconhecido ou nulo = "—" (o erro de 11:26: "falta_boleto" cru no painel)', () => {
     expect(textoDoPronto('codigo_novo')).toBe('—');
     expect(textoDoPronto(null)).toBe('—');

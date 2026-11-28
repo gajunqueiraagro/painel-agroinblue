@@ -29,6 +29,7 @@ import {
 } from '@/lib/financeiro/aprovacaoV3';
 import { nomeEParcela, type ParcelaDoContrato } from '@/lib/financiamentos/nomeDaParcela';
 import { cn } from '@/lib/utils';
+import type { CorPronto } from '@/lib/financeiro/prontoParaPagar';
 
 /** as larguras fixas (px) das colunas curtas; Fornecedor e Descrição dividem o resto (o mock: tudo cabe a partir de 1126) */
 const COLUNAS_V3 = { sel: 28, venc: 46, valor: 96, forma: 58, nf: 74, pronto: 150, conta: 132 };
@@ -56,7 +57,13 @@ function Forma({ forma, compacta }: { forma: string | null; compacta?: boolean }
   );
 }
 
-function Pronto({ codigo, da }: { codigo: string | null; da: boolean }) {
+/* FIN-PRONTO-PAGAR-02: o selo na COR do banco (`pagamento.cor`) — verde pronto · âmbar falta · vermelho falta e vence em até 2 dias · cinza
+   previsto (nunca verde nem vermelho); sem cor (resposta antiga), o de antes: verde se pronto, vermelho se falta */
+const COR_DO_SELO_V3: Record<CorPronto, string> = {
+  verde: 'bg-emerald-50 text-emerald-700 dark:bg-emerald-950/40', ambar: 'bg-amber-50 text-amber-800 dark:bg-amber-950/40',
+  vermelho: 'bg-red-50 text-red-700 dark:bg-red-950/40', cinza: 'bg-muted text-muted-foreground',
+};
+function Pronto({ codigo, da, cor }: { codigo: string | null; da: boolean; cor?: CorPronto | null }) {
   if (da && estaPronto(codigo)) {
     return (
       <span className="inline-block whitespace-nowrap rounded-full bg-violet-50 px-1.5 text-[10px] leading-[15px] text-violet-700 dark:bg-violet-950/40"
@@ -67,8 +74,8 @@ function Pronto({ codigo, da }: { codigo: string | null; da: boolean }) {
   if (t === '—') return <span className="text-muted-foreground">—</span>;
   return (
     <span className={cn('inline-block whitespace-nowrap rounded-full px-1.5 text-[10px] leading-[15px]',
-      estaPronto(codigo) ? 'bg-emerald-50 text-emerald-700 dark:bg-emerald-950/40' : 'bg-red-50 text-red-700 dark:bg-red-950/40')}
-      data-testid="v3-pronto">{t}</span>
+      COR_DO_SELO_V3[cor ?? (estaPronto(codigo) ? 'verde' : 'vermelho')])}
+      data-testid="v3-pronto" data-cor={cor ?? ''}>{t}</span>
   );
 }
 
@@ -195,7 +202,7 @@ export function AprovarPagamentosV3() {
                         <span className="block break-words text-[10.5px] leading-[14px] text-muted-foreground">
                           {nome || '—'}{parcela ? ` ${parcela.numero}/${parcela.total}` : ''} · {ddmm(l.vencimento)} · {siglaDaForma(l.forma).sigla}
                           {l.nf ? ` · NF ${numeroDaNf(l.nf)}` : ''}
-                          {!estaPronto(l.pronto) && textoDoPronto(l.pronto) !== '—' && <b className="font-semibold text-red-700"> · {textoDoPronto(l.pronto)}</b>}
+                          {!estaPronto(l.pronto) && textoDoPronto(l.pronto) !== '—' && <b className={cn('font-semibold', l.pronto === 'previsao' ? 'text-muted-foreground' : 'text-red-700')}> · {textoDoPronto(l.pronto)}</b>}
                           {l.daPelaRegra && estaPronto(l.pronto) && <b className="font-semibold text-violet-700"> · aprovado · DA</b>}
                           {variacao && <b className="font-semibold text-amber-700" title={variacao.titulo} data-testid="v3-variacao"> · {variacao.selo} · {variacao.texto}</b>}
                         </span>
@@ -245,7 +252,7 @@ export function AprovarPagamentosV3() {
                           <td className="whitespace-nowrap text-right font-semibold tabular-nums text-red-600">{saida(l.valor)}</td>
                           <td><Forma forma={l.forma} /></td>
                           <td className="whitespace-nowrap tabular-nums">{numeroDaNf(l.nf)}</td>
-                          <td><Pronto codigo={l.pronto} da={l.daPelaRegra} /></td>
+                          <td><Pronto codigo={l.pronto} da={l.daPelaRegra} cor={l.pagamento.cor} /></td>
                           <td className="truncate text-muted-foreground" title={l.conta ?? undefined}>{l.conta ?? '—'}</td>
                         </tr>
                       );
