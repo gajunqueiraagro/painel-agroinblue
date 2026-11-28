@@ -23,16 +23,15 @@ describe('a planilha da declaração', () => {
   });
   it('os números são os da conta (IAGRO, nascimentos, mortes; sem troca de faixa lançada = vazio, nunca zero; o zero é zero)', () => {
     const f012 = linhas[5]; const f37 = linhas[8];
-    expect([f012[3], f012[4], f012[5]]).toEqual([15, 6, 0]);
-    expect(f37[5]).toBe(2);
-    expect(f012[6]).toBeNull();                        // a troca de faixa sem nascimento registrado: em branco (a pessoa preenche)
-    expect(f012[7]).toBe(conta.linhas.F[0].proposto);
+    expect([f012[3], f012[4], f012[5], f012[6]]).toEqual([15, 6, 0, 0]);   // Saldo anterior · Nascimentos · Consumo · Mortes
+    expect([f37[5], f37[6]]).toEqual([0, 2]);           // a morte da vaca na coluna Mortes; Consumo separado (Gabriel 28/11)
+    expect(f012[7]).toBeNull();                        // a troca de faixa sem nascimento registrado: em branco (a pessoa preenche)
+    expect(f012[8]).toBe(conta.linhas.F[0].proposto);
     expect(linhas[13][3]).toBe(125);                    // o total do IAGRO
-    expect(linhas[13][6]).toBeNull();                   // há troca de faixa sem número: o total dela não se inventa
+    expect(linhas[13][7]).toBeNull();                   // há troca de faixa sem número: o total dela não se inventa
   });
-  it('o "Saldo Real" das fêmeas 13-24…37+ é UM bloco (célula mesclada nas 3 faixas), como na tela', () => {
-    expect(mesclas).toContainEqual({ linha: 6, coluna: 10, linhas: 3 });
-    expect(linhas[6][10]).toBe(90);
-    expect([linhas[7][10], linhas[8][10]]).toEqual([null, null]);
+  it('o "Saldo Real" das fêmeas em 3 faixas (Gabriel 28/11): 13-36 é UM bloco (mescla de 2), 37+ separado (as vacas), como na tela', () => {
+    expect(mesclas).toContainEqual({ linha: 6, coluna: 11, linhas: 2 });
+    expect([linhas[6][11], linhas[7][11], linhas[8][11]]).toEqual([0, null, 90]);
   });
 });
