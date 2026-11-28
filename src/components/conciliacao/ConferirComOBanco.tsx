@@ -1,107 +1,41 @@
 /**
- * OPENFINANCE-P3b — "Buscar do banco" e "Conferir com o banco" na linha do Importar banco (desenho aprovado 16/11; piloto: só o admin
- * AGROinBLUE, só a conta do sistema LIGADA a uma conta permitida do Open Finance).
- *  · Buscar do banco → `openfinance-extrato` 'buscar' (desde o corte) → `fonteDaBusca` → a MESMA prévia do OFX (quem monta é o
- *    `ImportarBancoInline`, por `aoFonte`) → "Importar N" pela porta de sempre. Nada grava antes do "Importar N"; nada concilia.
- *  · Conferir com o banco → 'conferir' (SÓ LEITURA, período já no extrato) → banco × sistema por dia + valor, num diálogo. Nada grava.
- * Sem ligação (ou fora do admin), nada aparece. Os rótulos não mudam durante o pedido (nada se desloca): o botão só desabilita.
+ * OF-TRAZER-DO-BANCO-01 — "Conferir um período com o banco" (o menu ⋯ do Importar banco; mock aprovado 26/11): o "Conferir com o banco"
+ * de sempre (OPENFINANCE-P3b · OF-CONFERIR-CASAMENTO-01), MOVIDO VERBATIM do `BuscarDoBanco` — 'conferir' (SÓ LEITURA, período já no
+ * extrato) → banco × sistema por dia + valor, num diálogo. Nada grava. Cada `pedido` novo (um número maior) abre uma conferência.
  */
-import { useEffect, useRef, useState } from 'react';
+import { useEffect, useState } from 'react';
 import { supabase } from '@/integrations/supabase/client';
-import { useCliente } from '@/contexts/ClienteContext';
-import { Button } from '@/components/ui/button';
 import { Dialog, DialogContent, DialogDescription, DialogHeader, DialogTitle } from '@/components/ui/dialog';
+import { X } from 'lucide-react';
 import { formatMoeda } from '@/lib/calculos/formatters';
-import type { FonteDoExtrato } from '@/lib/financeiro/parser/fonteDoExtrato';
+import { TITULO_MODAL } from '@/components/ui/regua-fontes';
+import { cn } from '@/lib/utils';
 import { lerRespostaDaBorda } from '@/lib/openfinance/openfinanceTela';
 import {
-  conferirComSistema, ddmmaaaa, fonteDaBusca, FRASE_ATUALIZAR_FALHOU, FRASE_BUSCA_FALHOU, fraseDaConferencia, fraseDoCorte, fraseSemMovimento,
-  lerBuscaDoBanco, lerItemDoBanco, nomeDaBusca, textoDaSituacao, textoDoProximoSync, type CasouComOutraData, type ItemDoBanco, type ResultadoConferencia,
+  conferirComSistema, ddmmaaaa, fonteDaBusca, FRASE_ATUALIZAR_FALHOU, FRASE_BUSCA_FALHOU, fraseDaConferencia,
+  lerBuscaDoBanco, type CasouComOutraData, type ItemDoBanco, type ResultadoConferencia,
 } from '@/lib/openfinance/extratoDoBanco';
 
 /** A conferência começa no dia 1º do mês da última linha do extrato (o caso do piloto: 01–13/11). */
-/** OF-ATUALIZAR-DO-BANCO-01: enquanto a Pluggy atualiza, a situação se relê a cada 10 s, até 3 min */
-const RELER_A_CADA_MS = 10_000;
-const RELER_NO_MAXIMO = 18;
-const hojeEmBrasilia = () => new Intl.DateTimeFormat('en-CA', { timeZone: 'America/Sao_Paulo' }).format(new Date());
 const inicioDoMes = (dia: string) => `${dia.slice(0, 7)}-01`;
 
-export function BuscarDoBanco({ contaId, desabilitado, aoFonte, aoFrase }: {
-  contaId: string;
-  desabilitado: boolean;
-  /** a fonte pronta para a prévia de sempre, o nome do lote e a frase do corte */
-  aoFonte: (fonte: FonteDoExtrato, nome: string, corte: string) => Promise<void>;
-  /** o resultado (ok/erro) escrito na linha, como o da importação (UX-TOAST-01) */
+export function ConferirComOBanco({ clienteId, contaId, pedido, aoFrase, aoSituacao }: {
+  clienteId: string; contaId: string;
+  /** cada pedido (um número novo) abre uma conferência; 0 = nada */
+  pedido: number;
+  /** a recusa (sem diálogo) escrita na linha, como a da importação (UX-TOAST-01) */
   aoFrase: (r: { tipo: 'ok' | 'erro'; texto: string }) => void;
+  /** a situação do banco que a leitura trouxe (a linha do Open Finance se atualiza) */
+  aoSituacao?: (item: ItemDoBanco | null) => void;
 }) {
-  const { isAdmin, clienteAtual } = useCliente();
-  const clienteId = clienteAtual?.id ?? null;
-  const [ligada, setLigada] = useState(false);
-  const [ocupado, setOcupado] = useState<'buscar' | 'conferir' | null>(null);
+  const [, setOcupado] = useState<'buscar' | 'conferir' | null>(null);
   const [conferencia, setConferencia] = useState<{ r: ResultadoConferencia; de: string; ate: string } | null>(null);
-  const [situacao, setSituacao] = useState<ItemDoBanco | null>(null);
-  const [atualizando, setAtualizando] = useState(false);
-  const vivoRef = useRef(true);
-  useEffect(() => { vivoRef.current = true; return () => { vivoRef.current = false; }; }, []);
-  useEffect(() => { setSituacao(null); }, [contaId]);
-
-  /* a conta do sistema tem conta do banco ligada? (RLS tenant_ok; só o admin chega a perguntar) */
-  useEffect(() => {
-    let vivo = true;
-    setLigada(false);
-    if (!isAdmin || !clienteId || !contaId) return () => { vivo = false; };
-    void (async () => {
-      // eslint-disable-next-line @typescript-eslint/no-explicit-any -- idioma documentado: a tabela nova ainda não está no types.ts
-      const { data, error } = await (supabase as any).from('openfinance_contas_permitidas').select('id')
-        .eq('cliente_id', clienteId).eq('conta_bancaria_id', contaId).eq('ativo', true).eq('tipo', 'BANK').limit(1);
-      if (vivo) setLigada(!error && (data ?? []).length === 1);
-    })();
-    return () => { vivo = false; };
-  }, [isAdmin, clienteId, contaId]);
-
-  if (!isAdmin || !ligada || !clienteId) return null;
+  const setSituacao = (item: ItemDoBanco | null) => aoSituacao?.(item);
 
   const pedir = async (acao: 'buscar' | 'conferir' | 'atualizar' | 'situacao', periodo?: { de: string; ate: string }) =>
     lerRespostaDaBorda(await supabase.functions.invoke('openfinance-extrato', {
       body: { acao, cliente_id: clienteId, conta_bancaria_id: contaId, ...(periodo ?? {}) },
     }), acao === 'atualizar' || acao === 'situacao' ? FRASE_ATUALIZAR_FALHOU : FRASE_BUSCA_FALHOU);
-
-  /* OF-ATUALIZAR-DO-BANCO-01 — "Atualizar do banco": a borda pede à Pluggy (PATCH /items, 1 por hora) e a tela relê a situação até o
-     banco terminar ("atualizando…" → "banco atualizado às hh:mm"); o banco pedindo o titular = a frase do Reconectar. Não lê transação. */
-  const atualizar = async () => {
-    setAtualizando(true);
-    try {
-      const r = await pedir('atualizar');
-      if (r.ok === false) { aoFrase({ tipo: 'erro', texto: r.frase }); return; }
-      let item = lerItemDoBanco(r.corpo.item);
-      setSituacao(item);
-      for (let n = 0; n < RELER_NO_MAXIMO && item?.status === 'UPDATING'; n++) {
-        await new Promise((ok) => setTimeout(ok, RELER_A_CADA_MS));
-        if (!vivoRef.current) return;
-        const s2 = await pedir('situacao');
-        if (s2.ok === false) break;
-        item = lerItemDoBanco(s2.corpo.item);
-        setSituacao(item);
-      }
-      if (item?.status === 'UPDATING') aoFrase({ tipo: 'ok', texto: 'O banco ainda está atualizando; o aviso chega pela Pluggy. Busque de novo daqui a pouco.' });
-      else if (item) aoFrase({ tipo: 'ok', texto: 'Banco atualizado. Agora o "Buscar do banco" traz o que entrou.' });
-    } catch { aoFrase({ tipo: 'erro', texto: FRASE_ATUALIZAR_FALHOU }); } finally { if (vivoRef.current) setAtualizando(false); }
-  };
-
-  const buscar = async () => {
-    setOcupado('buscar');
-    try {
-      const r = await pedir('buscar');
-      if (r.ok === false) { aoFrase({ tipo: 'erro', texto: r.frase }); return; }
-      const b = lerBuscaDoBanco(r.corpo);
-      if (!b) { aoFrase({ tipo: 'erro', texto: FRASE_BUSCA_FALHOU }); return; }
-      setSituacao(b.item);
-      const f = fonteDaBusca(b);
-      if (f.ok === false) { aoFrase({ tipo: 'erro', texto: f.frase }); return; }
-      if (f.fonte.movimentos.length === 0) { aoFrase({ tipo: 'ok', texto: fraseSemMovimento(b) }); return; }
-      await aoFonte(f.fonte, nomeDaBusca(b.hoje), fraseDoCorte(b));
-    } catch { aoFrase({ tipo: 'erro', texto: FRASE_BUSCA_FALHOU }); } finally { setOcupado(null); }
-  };
 
   const conferir = async () => {
     setOcupado('conferir');
@@ -127,37 +61,23 @@ export function BuscarDoBanco({ contaId, desabilitado, aoFonte, aoFrase }: {
     } catch { aoFrase({ tipo: 'erro', texto: FRASE_BUSCA_FALHOU }); } finally { setOcupado(null); }
   };
 
-  const texto = atualizando && !situacao ? 'atualizando…' : textoDaSituacao(situacao, hojeEmBrasilia());
+  useEffect(() => { if (pedido > 0) void conferir(); }, [pedido]); // eslint-disable-line react-hooks/exhaustive-deps
+
   return (
     <>
-      {/* lugar FIXO (nada se desloca quando a situação aparece ou muda) */}
-      <span className="w-[178px] shrink-0 truncate text-right text-[10px] tabular-nums text-muted-foreground" data-testid="openfinance-banco-atualizado"
-        title={textoDoProximoSync(situacao) ?? undefined}>
-        {texto}
-      </span>
-      <Button type="button" variant="ghost" size="sm" className="h-7 shrink-0 px-2 text-[11px]" data-testid="openfinance-atualizar-do-banco"
-        disabled={desabilitado || ocupado !== null || atualizando}
-        title="Pede ao banco (Open Finance) os movimentos mais novos desta conexão — no máximo 1 vez por hora. Não importa nada; depois, Buscar do banco."
-        onClick={() => { void atualizar(); }}>
-        Atualizar do banco
-      </Button>
-      <Button type="button" variant="outline" size="sm" className="h-7 shrink-0 px-2 text-[11px]" data-testid="openfinance-buscar-do-banco"
-        disabled={desabilitado || ocupado !== null || atualizando} title="Lê no banco (Open Finance) só esta conta, desde o dia seguinte ao último extrato; mostra a prévia antes de gravar."
-        onClick={() => { void buscar(); }}>
-        Buscar do banco
-      </Button>
-      <Button type="button" variant="ghost" size="sm" className="h-7 shrink-0 px-2 text-[11px]" data-testid="openfinance-conferir-com-banco"
-        disabled={desabilitado || ocupado !== null || atualizando} title="Só leitura: compara o que o banco diz com o extrato já no sistema, do 1º do mês até a última linha. Nada grava."
-        onClick={() => { void conferir(); }}>
-        Conferir com o banco
-      </Button>
       {/* OF-CONFERIR-CASAMENTO-01 (Gabriel 17/11 09:04): o diálogo era pequeno (tabelas de 120px rolando à toa). Agora usa a altura da tela
           (até 90vh), UMA rolagem só (o corpo) e os cabeçalhos presos; "Casam com outra data" em cima, inteira; "Só no banco" e "Só no
           sistema" lado a lado de 1280px para cima, uma embaixo da outra abaixo disso. */}
       <Dialog open={conferencia !== null} onOpenChange={(v) => { if (!v) setConferencia(null); }}>
-        <DialogContent className="flex h-[90vh] max-h-[90vh] max-w-[min(1200px,95vw)] flex-col gap-2 overflow-hidden" data-testid="openfinance-conferencia">
+        {/* OF-TRAZER-DO-BANCO-01: no menu ⋯ o diálogo entrou no gate de fontes — título na régua dos modais e o ✕ próprio (o padrão do
+            diálogo tinha 16px); o resto segue verbatim do `BuscarDoBanco` */}
+        <DialogContent className="flex h-[90vh] max-h-[90vh] max-w-[min(1200px,95vw)] flex-col gap-2 overflow-hidden [&>button.absolute]:hidden" data-testid="openfinance-conferencia">
+          <DialogHeader className="flex shrink-0 flex-row items-start gap-2 space-y-0">
+            <DialogTitle className={cn(TITULO_MODAL, 'flex-1')}>Conferir um período com o banco</DialogTitle>
+            <button type="button" className="flex h-[22px] w-[22px] shrink-0 items-center justify-center rounded text-muted-foreground hover:bg-muted"
+              aria-label="Fechar" title="Fechar" onClick={() => setConferencia(null)} data-testid="conferencia-fechar"><X className="h-3.5 w-3.5" /></button>
+          </DialogHeader>
           <DialogHeader className="shrink-0">
-            <DialogTitle>Conferir com o banco</DialogTitle>
             <DialogDescription>Só leitura: o que o Open Finance diz × o extrato já no sistema, pelo valor e pela data (até 3 dias úteis depois). Nada foi gravado.</DialogDescription>
           </DialogHeader>
           {conferencia && (

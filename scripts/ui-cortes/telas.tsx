@@ -50,6 +50,7 @@ import { lerForaDaVigencia } from '@/hooks/useRecorrencias';
 import { ConciliacaoBancariaTab } from '@/pages/ConciliacaoBancariaTab';
 import { PalcoDoMes } from '@/components/conciliacao/PalcoDoMes';
 import { ImportarBancoInline } from '@/components/conciliacao/ImportarBancoInline';
+import { TrazerDoBanco } from '@/components/conciliacao/TrazerDoBanco';
 import { EscolherContasDoBanco } from '@/components/financeiro-v2/EscolherContasDoBanco';
 import { ExtratoDoSistemaDialog } from '@/components/conciliacao/ExtratoDoSistemaDialog';
 import * as FAT from './dados/fatura';
@@ -2068,10 +2069,14 @@ if (tela === 'mesclar') {
     ...Array.from({ length: 5 }, (_, i) => ({ id: `w${i}`, accountId: 'acc', description: NOME_LONGO(100 + i), amount: -(6000 + i), date: '2031-10-04T15:00:00.000Z', status: 'POSTED', type: 'DEBIT', providerId: `pw${i}`, currencyCode: 'BRL' })),
     ...Array.from({ length: 5 }, (_, i) => ({ id: `b${i}`, accountId: 'acc', description: NOME_LONGO(300 + i), amount: i === 0 ? 99999999.99 : -(7.5 + i), date: '2031-10-09T15:00:00.000Z', status: 'POSTED', type: i === 0 ? 'CREDIT' : 'DEBIT', providerId: `pb${i}`, currencyCode: 'BRL' })),
   ];
+  /* OF-TRAZER-DO-BANCO-01: a linha mostra a situação (o 'situacao' da borda: atualizado agora) e o "Trazer do banco"; o "Conferir um
+     período" e os "Bancos conectados" moram no ⋯ (o gate abre o menu e clica) */
   g.__bancoBancada = {
-    from: (t: string) => t === 'openfinance_contas_permitidas' ? (v === 'sem' ? [] : [{ id: 'perm-1' }])
+    from: (t: string) => t === 'openfinance_contas_permitidas' ? (v === 'sem' ? [] : [{ id: 'perm-1', item_id: 'item-sintetico' }])
       : t === 'extrato_bancario_v2' ? (v === 'conferir' ? SISTEMA : [{ data_movimento: '2031-10-13' }]) : [],
-    funcao: (nome: string) => nome !== 'openfinance-extrato' ? { data: null, error: { message: 'sem função na bancada' } }
+    funcao: (nome: string, op: any) => nome !== 'openfinance-extrato' ? { data: null, error: { message: 'sem função na bancada' } }
+      : op?.body?.acao === 'situacao'
+        ? { data: { ok: true, acao: 'situacao', item: { status: 'UPDATED', lastUpdatedAt: new Date().toISOString(), nextAutoSyncAt: null } }, error: null }
       : v === 'conferir'
         ? { data: { ok: true, acao: 'conferir', de: '2031-10-01', ate: '2031-10-13', hoje: '2031-10-16', corte: '2031-10-14', ultimoDia: '2031-10-13',
             conta: { id: 'acc', type: 'BANK', subtype: 'CHECKING_ACCOUNT', number: null, balance: null, currencyCode: 'BRL', saldoEm: null }, transacoes: TX, saldoGravado: null }, error: null }
@@ -2080,6 +2085,39 @@ if (tela === 'mesclar') {
   montar(<div className="p-3" data-testid="importar-banco-cena">
     <ImportarBancoInline contas={[{ id: 'itau', label: 'Itaú Personalite 7225', tipo_conta: 'cc' }]}
       contaId="itau" onContaChange={() => {}} />
+  </div>);
+} else if (tela === 'trazer-do-banco') {
+  /* OF-TRAZER-DO-BANCO-01 (mock aprovado 26/11) — o modal do "Trazer do banco" no PIOR CASO: 40 linhas da prévia (nomes compridos, valores no
+     teto, as três situações: nova · já no sistema · diferente com o nome comprido de lá), o saldo do banco no teto. `&v=nada`: o banco não tem
+     nada novo (sem prévia; "Nada a gravar"). `&v=reconectar`: o banco pede o titular (passo 1 para, com o Reconectar). SINTÉTICO; o gate
+     clica "Trazer do banco". */
+  const NOME = (i: number) => `PIX RECEBIDO DE FAVORECIDO SINTÉTICO COM O NOME BEM COMPRIDO PARA O PIOR CASO NÚMERO ${i}`;
+  const hojeISO = new Date().toISOString();
+  const hoje = new Intl.DateTimeFormat('en-CA', { timeZone: 'America/Sao_Paulo' }).format(new Date());
+  const MOVS = Array.from({ length: 40 }, (_, i) => ({
+    data: hoje, valor: i === 0 ? -99999999.99 : i === 1 ? 99999999.99 : (i % 2 ? 1 : -1) * (1000 + i * 37.11), descricao: NOME(i),
+    existeNoDB: i % 5 === 2, dupClassificacao: i % 5 === 3 ? 'GEMEA' : null, dupImportar: i % 5 === 3 ? false : true,
+    dupExistenteDescricao: i % 5 === 3 ? `PIX ENVIADO COM O NOME DE LÁ TAMBÉM BEM COMPRIDO NÚMERO ${i}` : null, dupOutraData: i % 10 === 3 ? hoje : null,
+  }));
+  const previa = v === 'nada' || v === 'reconectar' ? null : { movimentos: MOVS, novosParaSalvar: MOVS.filter((m) => !m.existeNoDB && m.dupImportar !== false).length };
+  g.__bancoBancada = {
+    from: (t: string) => t === 'extrato_bancario_v2' ? [{ data_movimento: hoje, valor: 10 }]
+      : t === 'financeiro_saldos_bancarios_v2' ? [{ saldo_inicial: 1000 }] : [],
+    funcao: (nome: string, op: any) => {
+      if (nome !== 'openfinance-extrato') return { data: null, error: { message: 'sem função na bancada' } };
+      const acao = op?.body?.acao;
+      if (acao === 'situacao') return { data: { ok: true, acao, item: { status: 'UPDATED', lastUpdatedAt: v === 'reconectar' ? '2025-01-01T10:00:00.000Z' : hojeISO, nextAutoSyncAt: null } }, error: null };
+      if (acao === 'atualizar') return { data: { ok: false, frase: 'O banco pede o titular de novo (confirmação ou consentimento vencido): Contas bancárias › Bancos conectados › Reconectar. Nada foi lido.', reconectar: true }, error: null };
+      return { data: { ok: true, acao: 'buscar', de: hoje, ate: hoje, hoje, corte: hoje, ultimoDia: hoje,
+        conta: { id: 'acc', type: 'BANK', subtype: 'CHECKING_ACCOUNT', number: null, balance: 99999999.99, currencyCode: 'BRL', saldoEm: hojeISO },
+        transacoes: v === 'nada' ? [] : [{ id: 't1', accountId: 'acc', description: NOME(1), amount: -10, date: hojeISO, status: 'POSTED', type: 'DEBIT', providerId: 'p1', currencyCode: 'BRL' }],
+        saldoGravado: true, item: { status: 'UPDATED', lastUpdatedAt: hojeISO, nextAutoSyncAt: null } }, error: null };
+    },
+  };
+  montar(<div className="flex justify-end p-3" data-testid="trazer-do-banco-cena">
+    <TrazerDoBanco contaId="itau" contaNome="Itaú Personalite Conta Corrente com Nome Comprido 7225" itemId="item-sintetico" desabilitado={false}
+      previa={previa} gravando={false} erroDaGravacao={null} aoFonte={async () => null} aoGravar={async () => false} aoCancelar={() => {}}
+      aoFrase={() => {}} aoReconectar={() => {}} />
   </div>);
 } else if (tela === 'palco-do-mes') {
   /* P124 (CONC-LOTE-SUGESTOES-01) — a Conciliação do mês com o lote: 30 movimentos SINTÉTICOS no pior caso (descrições longas, valores

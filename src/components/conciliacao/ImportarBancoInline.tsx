@@ -17,7 +17,11 @@ import CusteioTxtImportTab from '@/v2/pages/CusteioTxtImportTab';
 import { AtualizarLucroRuralDialog } from '@/components/lucroRural/AtualizarLucroRuralDialog';
 import { DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuTrigger } from '@/components/ui/dropdown-menu';
 import { decodeTxtParcial } from '@/v2/lib/custeio/parseCusteioTxt';
-import { BuscarDoBanco } from './BuscarDoBanco';
+import { TrazerDoBanco, useContaLigadaAoBanco } from './TrazerDoBanco';
+import { ConferirComOBanco } from './ConferirComOBanco';
+import { OpenFinanceDoAdmin, type PedidoOpenFinance } from '@/components/financeiro-v2/OpenFinanceDoAdmin';
+import { ITEM_BANCOS, ITEM_CONFERIR } from '@/lib/openfinance/trazerDoBanco';
+import type { ItemDoBanco } from '@/lib/openfinance/extratoDoBanco';
 import { guardarOriginalDaImportacao } from '@/hooks/useArquivosDoMes';
 import { useCliente } from '@/contexts/ClienteContext';
 
@@ -90,6 +94,11 @@ export function ImportarBancoInline({ contas, contaId, onContaChange, onImportad
   const [arquivo, setArquivo] = useState<File | null>(null);
   /* OPENFINANCE-P3b — a prévia que veio do BANCO ("Buscar do banco"), não de um arquivo: o nome do lote e a frase do corte. */
   const [origemBanco, setOrigemBanco] = useState<{ nome: string; corte: string } | null>(null);
+  /* OF-TRAZER-DO-BANCO-01 — a conta ligada ao Open Finance (só o admin no piloto), o "Conferir um período" e os "Bancos conectados" do ⋯ */
+  const { ligada, itemId } = useContaLigadaAoBanco(contaId);
+  const [pedidoConferir, setPedidoConferir] = useState(0);
+  const [pedidoOF, setPedidoOF] = useState<PedidoOpenFinance | null>(null);
+  const [situacaoDaConferencia, setSituacaoDaConferencia] = useState<ItemDoBanco | null>(null);
   const [gravando, setGravando] = useState(false);
   /* PR-CONC-IMPORT-BANCO-01B — o RESULTADO da gravação, escrito ao lado do botão (UX-TOAST-01), não em toast: o erro no
      rodapé da prévia, junto do "Importar N" (a prévia fica, para tentar de novo); o sucesso na linha do "Escolher
@@ -141,15 +150,17 @@ export function ImportarBancoInline({ contas, contaId, onContaChange, onImportad
   const cancelar = () => { reset(); setArquivo(null); setTipo(null); setOrigemBanco(null); };
 
   /* OPENFINANCE-P3b — a fonte do banco entra na MESMA prévia do arquivo (gerarPreviewDaFonte → hash, dedupe, "Importar N"). */
-  const doBanco = async (fonte: FonteDoExtrato, nome: string, corte: string) => {
+  /* devolve a frase da falha (o passo 2 do modal a mostra) ou nulo */
+  const doBanco = async (fonte: FonteDoExtrato, nome: string, corte: string): Promise<string | null> => {
     setResultado(null); setRecusaDoArquivo(null); setArquivo(null); setTipo(null);
-    try { await gerarPreviewDaFonte({ fonte, contaBancariaId: contaId }); setOrigemBanco({ nome, corte }); }
-    catch (e) { setResultado({ tipo: 'erro', texto: e instanceof Error ? e.message : 'Não consegui montar a prévia do banco.' }); }
+    try { await gerarPreviewDaFonte({ fonte, contaBancariaId: contaId }); setOrigemBanco({ nome, corte }); return null; }
+    catch (e) { return e instanceof Error ? e.message : 'Não consegui montar a prévia do banco.'; }
   };
 
-  const importar = async () => {
+  /* devolve verdadeiro quando gravou (o modal do "Trazer do banco" fecha; o resultado fica na linha) */
+  const importar = async (): Promise<boolean> => {
     const nomeDoLote = arquivo?.name ?? origemBanco?.nome ?? null;
-    if (!nomeDoLote || !preview) return;
+    if (!nomeDoLote || !preview) return false;
     setGravando(true);
     try {
       /* ⚠ O FORMATO GRAVADO É O QUE O PARSER USOU, não o que esta tela supôs.
@@ -167,9 +178,11 @@ export function ImportarBancoInline({ contas, contaId, onContaChange, onImportad
         const falha = await guardarOriginalDaImportacao({ clienteId: clienteAtual.id, contaId, importacaoId: r.importacaoId, arquivo: original });
         if (falha) setResultado({ tipo: 'ok', texto: `${r.mensagem} · ${falha}` });
       }
+      return true;
     } catch (e) {
       /* A recusa e a falha chegam autorais do hook (ErroUsuarioSeguro); a prévia fica para tentar de novo. */
       setResultado({ tipo: 'erro', texto: e instanceof Error ? e.message : 'Não foi possível gravar o extrato. Nada foi gravado.' });
+      return false;
     } finally {
       setGravando(false);
     }
@@ -234,7 +247,8 @@ export function ImportarBancoInline({ contas, contaId, onContaChange, onImportad
           entende sem borda em volta. Sem card e com os controles em 28px, a linha cai para 28px.
           ⚠ E OS 28px NÃO SÃO ESCOLHA SOLTA: é a altura do `h-7` do repo, a mesma do botão de
           voltar do cabeçalho e da régua de meses. */}
-      {!preview && tipo !== 'excel' && tipo !== 'custeio-txt' && (
+      {/* OF-TRAZER-DO-BANCO-01: com a prévia do BANCO (no modal do "Trazer do banco") a linha fica — é ela que hospeda o modal */}
+      {(!preview || origemBanco) && tipo !== 'excel' && tipo !== 'custeio-txt' && (
         /* ⚠ DUAS LINHAS FIXAS — OF-IMPORTAR-BANCO-QUEBROU-01 (Gabriel 17/11 08:51). Com a conta ligada ao Open Finance os dois botões do
            banco entraram NA linha e ela estourou: as pílulas empilharam na vertical por cima da tela, o "Atualizar do Lucro Rural" foi
            empurrado e a frase de erro saiu da janela à direita. A 1000px a linha 1 já usa ~800 dos ~824 úteis SEM os botões do banco.
@@ -279,12 +293,29 @@ export function ImportarBancoInline({ contas, contaId, onContaChange, onImportad
               <Button type="button" variant="outline" size="sm" className="h-7 w-7 shrink-0 p-0 text-[13px]" data-testid="menu-importar-banco"
                 title="Mais: Atualizar do Lucro Rural" aria-label="Mais ações do Importar banco">⋯</Button>
             </DropdownMenuTrigger>
-            <DropdownMenuContent align="end">
+            <DropdownMenuContent align="end" className="w-[300px]">
+              {/* OF-TRAZER-DO-BANCO-01 — o que saiu da linha: conferir um período (só leitura) e os bancos conectados (reconectar, escolher contas) */}
+              {ligada && contaId && (
+                <>
+                  <DropdownMenuItem onSelect={() => setPedidoConferir((n) => n + 1)} data-testid="menu-conferir-periodo" className="flex-col items-start gap-0">
+                    <span>{ITEM_CONFERIR.titulo}</span><span className="text-[9.5px] text-muted-foreground">{ITEM_CONFERIR.sub}</span>
+                  </DropdownMenuItem>
+                  <DropdownMenuItem onSelect={() => setPedidoOF({ tipo: 'lista' })} data-testid="menu-bancos-conectados" className="flex-col items-start gap-0">
+                    <span>{ITEM_BANCOS.titulo}</span><span className="text-[9.5px] text-muted-foreground">{ITEM_BANCOS.sub}</span>
+                  </DropdownMenuItem>
+                </>
+              )}
               <DropdownMenuItem onSelect={() => setLrAberto(true)} data-testid="abrir-atualizar-lr">Atualizar do Lucro Rural</DropdownMenuItem>
             </DropdownMenuContent>
           </DropdownMenu>
           {/* montado SÓ aberto: os leitores dele (cliente, fazendas, plano) não rodam a cada abertura da aba */}
           {lrAberto && <AtualizarLucroRuralDialog open onOpenChange={setLrAberto} />}
+          {ligada && contaId && clienteAtual?.id && (
+            <>
+              <ConferirComOBanco clienteId={clienteAtual.id} contaId={contaId} pedido={pedidoConferir} aoFrase={setResultado} aoSituacao={setSituacaoDaConferencia} />
+              <OpenFinanceDoAdmin clienteId={clienteAtual.id} pedido={pedidoOF} onFechar={() => setPedidoOF(null)} />
+            </>
+          )}
           {acoes}
         </div>
         <div className="flex h-7 items-center gap-2" data-testid="linha-importar-banco-frase">
@@ -300,10 +331,16 @@ export function ImportarBancoInline({ contas, contaId, onContaChange, onImportad
               <span data-testid="resultado-busca-erro" role="alert" title={resultado.texto} className="text-destructive">{resultado.texto}</span>
             ) : null}
           </span>
-          {/* OPENFINANCE-P3b — só o admin, só a conta ligada ao Open Finance: a mesma prévia, vinda do banco (shrink-0, à direita) */}
-          {contaId && (
-            <span className="flex shrink-0 items-center gap-1">
-              <BuscarDoBanco contaId={contaId} desabilitado={loading} aoFonte={doBanco} aoFrase={setResultado} />
+          {/* OF-TRAZER-DO-BANCO-01 — só o admin, só a conta ligada ao Open Finance: a situação numa linha + "Trazer do banco" (shrink-0, à
+              direita); a prévia do banco abre no modal dele, a mesma do arquivo */}
+          {contaId && ligada && (
+            <span className="flex shrink-0 items-center gap-2">
+              <TrazerDoBanco contaId={contaId} contaNome={contas.find((c) => c.id === contaId)?.label ?? ''} itemId={itemId}
+                desabilitado={loading || (!!preview && !origemBanco)}
+                previa={origemBanco && preview ? { movimentos: preview.movimentos, novosParaSalvar: preview.novosParaSalvar } : null}
+                gravando={gravando} erroDaGravacao={origemBanco && resultado?.tipo === 'erro' ? resultado.texto : null}
+                aoFonte={doBanco} aoGravar={importar} aoCancelar={() => { setResultado(null); cancelar(); }} aoFrase={setResultado}
+                aoReconectar={(id) => setPedidoOF({ tipo: 'reconectar', itemId: id })} situacaoExterna={situacaoDaConferencia} />
             </span>
           )}
         </div>
@@ -361,7 +398,7 @@ export function ImportarBancoInline({ contas, contaId, onContaChange, onImportad
         </div>
       )}
 
-      {preview && (() => {
+      {preview && !origemBanco && (() => {
         /* ⚠ A COLUNA DA CAIXA SÓ APARECE QUANDO HÁ PROVÁVEL REIMPORTAÇÃO no arquivo — e o
            "marcar todos" do cabeçalho reflete o estado real das linhas, não um estado próprio. */
         /**
@@ -475,9 +512,6 @@ export function ImportarBancoInline({ contas, contaId, onContaChange, onImportad
             {seletor}
             <span className="text-[9px] font-semibold uppercase tracking-wider text-muted-foreground">Prévia</span>
             <span className="truncate tabular-nums text-[10px] text-foreground">{arquivo?.name ?? origemBanco?.nome}</span>
-            {origemBanco && (
-              <span data-testid="openfinance-corte" title={origemBanco.corte} className="min-w-0 truncate text-[10px] text-muted-foreground">{origemBanco.corte}</span>
-            )}
             <div className="flex-1" />
             <Badge className="h-5 gap-1 px-1.5 text-[9px]">
               <CheckCircle2 className="h-2.5 w-2.5" />
