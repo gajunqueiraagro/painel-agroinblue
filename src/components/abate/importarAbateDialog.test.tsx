@@ -7,6 +7,10 @@ import { fireEvent, render, screen, waitFor, within } from '@testing-library/rea
 import { ACERTO_SM_LT06_REAL, NF_SM_LT06_REAL, ROMANEIO_SM_LT06_REAL } from '@/lib/oc/leitura/__fixtures__/linhasSmLt06Real';
 
 vi.mock('@/hooks/useFornecedoresDoCliente', async () => (await import('@/test/leitorDeFornecedoresFake')).moduloDoLeitorFake());
+/* D2: o OCR local da NPR em foto (tesseract) não roda no teste: o leitor falso devolve uma NPR inventada */
+vi.mock('@/lib/oc/importar/nprOcr', () => ({
+  lerNprDaImagem: vi.fn(async () => ({ numero: '9232/A', valor: 119531.53, vencimento: '2026-11-12', confira: [] })),
+}));
 vi.mock('@/lib/oc/leitura/linhasDoPdf', () => ({
   extrairLinhasPdf: async (f: File) => {
     const l = f.name.startsWith('NF') ? NF_SM_LT06_REAL : f.name.startsWith('ACERTO') ? ACERTO_SM_LT06_REAL : ROMANEIO_SM_LT06_REAL;
@@ -42,7 +46,8 @@ import { AnexarOsPdfs, ImportarAbateDialog } from './ImportarAbateDialog';
 
 const PREVIA = { ok: true, ja_existe: false, simulado: true, resumo: {
   data: '2026-11-10', recebimento: { valor: 119531.53, vencimento: '2026-11-12' }, documentos: ['acerto:', 'nf_principal:45854', 'romaneio:'], diferenca_acerto: 0.01,
-  lotes: [{ ordem: 1, cab: 10, peso_carcaca_kg: 2748, preco_arroba: 380, valor_liquido: 69476.77, senar: 139.23, funrural: 0 }],
+  /* D1(a): o banco devolve o lote como o pacote o leva (1 lote, as faixas dentro) */
+  lotes: [{ ordem: 1, cab: 17, peso_carcaca_kg: 4834, preco_arroba: 371.652027, valor_liquido: 119531.52, senar: 239.54, funrural: 0 }],
 } };
 const pdf = (nome: string) => new File(['%PDF'], nome, { type: 'application/pdf' });
 
@@ -85,18 +90,19 @@ describe('importar abate — a tela', () => {
     expect(screen.getByTestId('importar-criar').hasAttribute('disabled')).toBe(true);
     expect(rpc).not.toHaveBeenCalled();
     /* ajuste 5: cada dúvida do rodapé leva ao campo dela */
-    fireEvent.click(screen.getByTestId('importar-ir-categoria'));
-    expect(document.activeElement?.closest('#importar-duvida-categoria')).not.toBeNull();
+    /* D1(a): a categoria saiu do documento (as 3 faixas dizem "Bois"): não é dúvida; o peso vivo é */
+    expect(screen.getByTestId('importar-categoria-do-documento').textContent).toBe('Do documento: o acerto diz Bois');
+    expect(screen.queryByTestId('importar-ir-categoria')).toBeNull();
+    fireEvent.click(screen.getByTestId('importar-ir-peso_vivo'));
+    expect(document.activeElement?.closest('#importar-duvida-peso')).not.toBeNull();
   });
 
   it('respondidas as dúvidas: "Criar" só acende DEPOIS da prévia (p_simular = true primeiro)', async () => {
     await abrirComOsPdfs();
     /* o comprador veio sozinho pelo CNPJ lido; falta categoria e peso vivo */
     await waitFor(() => expect(screen.getByTestId('importar-duvidas').textContent).toContain('Minerva S.A.'));
-    const gatilho = within(screen.getByTestId('importar-duvidas')).getAllByRole('button').find(b => b.textContent === 'Escolha a categoria');
-    if (!gatilho) throw new Error('sem o seletor de categoria');
-    fireEvent.click(gatilho);
-    fireEvent.click(await screen.findByText('Bois'));
+    /* D1(a): a categoria vem do documento (Bois); só o peso vivo falta */
+    await waitFor(() => expect(screen.getByTestId('importar-categoria-do-documento').textContent).toContain('Bois'));
     const peso = campoDoPesoGeral();
     if (!peso) throw new Error('sem campo de peso');
     fireEvent.change(peso, { target: { value: '520' } });
@@ -110,9 +116,13 @@ describe('importar abate — a tela', () => {
     await waitFor(() => expect(screen.getByTestId('importar-criar').hasAttribute('disabled')).toBe(false));
     expect(screen.getByTestId('importar-previa').textContent).toContain('119.531,53');
     /* ajuste 1: o TOTAL (o líquido + a diferença = o a receber) e "O que será criado"; ajuste 2: os documentos pelo nome */
-    expect(screen.getByTestId('importar-total').textContent).toContain('69.476,78');
+    /* D1(a): 1 lote com as 3 faixas; o TOTAL traz o bruto (a soma das faixas) e o líquido + a diferença = o a receber */
+    expect(screen.getAllByTestId('importar-faixa')).toHaveLength(3);
+    expect(screen.getByTestId('importar-total').textContent).toContain('119.771,06');
+    expect(screen.getByTestId('importar-total').textContent).toContain('119.531,53');
+    expect(screen.getByTestId('importar-como-nasce').textContent).toContain('Abates de Machos');
     const cria = screen.getByTestId('importar-o-que-cria').textContent ?? '';
-    expect(cria).toContain('Baixa no rebanho: 10 cab · Bois');
+    expect(cria).toContain('Baixa no rebanho: 17 cab · Bois');
     expect(cria).toContain('Lançamento a receber: R$ 119.531,53 · vence 12/11/2026');
     expect(cria).toContain('Documentos anexados: Acerto · NF 45854 · Romaneio');
     expect(cria).not.toContain('nf_principal');
@@ -120,10 +130,8 @@ describe('importar abate — a tela', () => {
 
   async function responderCategoriaEPeso() {
     await waitFor(() => expect(screen.getByTestId('importar-duvidas').textContent).toContain('Minerva S.A.'));
-    const gatilho = within(screen.getByTestId('importar-duvidas')).getAllByRole('button').find(b => b.textContent === 'Escolha a categoria');
-    if (!gatilho) throw new Error('sem o seletor de categoria');
-    fireEvent.click(gatilho);
-    fireEvent.click(await screen.findByText('Bois'));
+    /* D1(a): a categoria vem do documento (Bois); só o peso vivo falta */
+    await waitFor(() => expect(screen.getByTestId('importar-categoria-do-documento').textContent).toContain('Bois'));
     const peso = campoDoPesoGeral();
     fireEvent.change(peso, { target: { value: '520' } });
     fireEvent.blur(peso);
@@ -181,7 +189,8 @@ describe('NPR em foto (NPR-IMAGEM): sobe sozinha anexada', () => {
     /* o leitor de mentira lê como ROMANEIO todo nome desconhecido: se a foto passasse por ele, viraria romaneio */
     const seletor = await screen.findByTestId('importar-anexar-como-NPR_9232.jpg');
     expect(seletor.textContent).toContain('Anexar como NPR');
-    expect(screen.getByTestId('importar-documentos').textContent).toContain('Foto: não é lida');
+    /* D2: a foto é lida AQUI (OCR local) e diz número, valor e vencimento */
+    await waitFor(() => expect(screen.getByTestId('importar-npr-lida').textContent).toBe('Foto lida aqui (OCR local) · 9232/A · R$ 119.531,53 · vence 12/11/2026'));
   });
   it('depois de criar: registra um documento NPR sem valores e sobe a foto nele (o mesmo gravador da aba Documentos)', async () => {
     const foto = new File(['jpg'], 'NPR_9232.jpg', { type: 'image/jpeg' });

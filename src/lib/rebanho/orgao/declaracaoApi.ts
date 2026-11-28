@@ -60,16 +60,25 @@ export function declaracaoDaLinha(r: unknown): DeclaracaoGravada | null {
 
 export const declaracaoApiDoBanco: DeclaracaoApi = {
   async fazendas(clienteId) {
-    const { data, error } = await (supabase as any).from('fazendas').select('id, nome, tem_pecuaria, eh_administrativa, fazenda_cadastros(estado)')
-      .eq('cliente_id', clienteId);
-    if (error) return { ok: false, erro: fraseDoErroDoOrgao(error) };
-    const linhas: unknown[] = Array.isArray(data) ? data : [];
+    /* ⚠ DUAS leituras, juntas pelo fazenda_id: NÃO há chave estrangeira entre `fazenda_cadastros` e `fazendas`, e o embutido
+       `fazenda_cadastros(estado)` falha no PostgREST para TODO cliente (28/11, NJ + Global: "Não consegui falar com o banco"). */
+    const [fz, cad] = await Promise.all([
+      (supabase as any).from('fazendas').select('id, nome, tem_pecuaria, eh_administrativa').eq('cliente_id', clienteId),
+      (supabase as any).from('fazenda_cadastros').select('fazenda_id, estado').eq('cliente_id', clienteId),
+    ]);
+    if (fz.error) return { ok: false, erro: fraseDoErroDoOrgao(fz.error) };
+    if (cad.error) return { ok: false, erro: fraseDoErroDoOrgao(cad.error) };
+    const ufPorFazenda = new Map<string, string>();
+    for (const c of Array.isArray(cad.data) ? cad.data : []) {
+      const fid = ehObj(c) ? txt(c.fazenda_id) : null;
+      const uf = ehObj(c) && typeof c.estado === 'string' ? txt(c.estado.trim().toUpperCase()) : null;
+      if (fid && uf) ufPorFazenda.set(fid, uf);
+    }
+    const linhas: unknown[] = Array.isArray(fz.data) ? fz.data : [];
     return { ok: true, dados: linhas.flatMap((r) => {
       if (!ehObj(r) || r.eh_administrativa === true) return [];
       const id = txt(r.id); const nome = txt(r.nome);
-      const cad = Array.isArray(r.fazenda_cadastros) ? r.fazenda_cadastros[0] : r.fazenda_cadastros;
-      const uf = ehObj(cad) ? txt(typeof cad.estado === 'string' ? cad.estado.trim().toUpperCase() : null) : null;
-      return id && nome ? [{ id, nome, uf, temPecuaria: r.tem_pecuaria === true }] : [];
+      return id && nome ? [{ id, nome, uf: ufPorFazenda.get(id) ?? null, temPecuaria: r.tem_pecuaria === true }] : [];
     }).sort((a, b) => a.nome.localeCompare(b.nome)) };
   },
   async etapas() {

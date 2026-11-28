@@ -1556,6 +1556,15 @@ const CENARIOS = [
         await pronto(p); await p.locator('[data-testid="ignorar-antigos"]').first().click(); await p.waitForTimeout(400);
         await p.locator('[data-testid="motivo-outro"]').click(); await p.locator('[data-testid="confirmar-ignorar"]').click(); await p.waitForTimeout(300); } },
       { nome: 'caixa-boletos-sem-lancar', url: `${URL}&caso=sem_lancar`, tamanhos: T, regiao: R, antes: pronto },
+      /* CAIXA-VINCULAR-01 (mocks aprovados 28/11 06:03): o modal "Vincular a um lançamento" (nada escolhido; o pior caso da lista),
+         com um escolhido, e a confirmação do valor diferente (113640) depois do "Anexar" */
+      { nome: 'caixa-vincular-modal', url: URL, tamanhos: T, regiao: '[data-testid="vincular-a-lancamento"]', antes: async (p) => {
+        await pronto(p); await p.locator('[data-testid="acao-vincular-a-lancamento"]').first().click(); await p.waitForTimeout(900); } },
+      { nome: 'caixa-vincular-escolhido', url: URL, tamanhos: T, regiao: '[data-testid="vincular-a-lancamento"]', antes: async (p) => {
+        await pronto(p); await p.locator('[data-testid="acao-vincular-a-lancamento"]').first().click(); await p.waitForTimeout(900);
+        await p.locator('[data-testid="vincular-candidato"]').nth(1).click(); await p.waitForTimeout(300); } },
+      { nome: 'caixa-confirmar-valor', url: `${URL}&caso=valor`, tamanhos: T, regiao: '[data-testid="confirmar-valor-do-documento"]', antes: async (p) => {
+        await pronto(p); await p.locator('[data-testid="acao-anexar"]').first().click(); await p.waitForTimeout(900); } },
       /* FOLHA-NA-CAIXA-01 — a prévia do recibo do contador (dado SINTÉTICO, `dados/folhaDaCaixa.ts`): o pior caso (nome no teto, o que divide
          em 1ª + 2ª, valores no teto, sem lançamento com o "Criar"); com o "Criar" marcado; aplicado (um PDF que não subiu: o "de novo");
          o já aplicado com o Desfazer aberto e o que volta */
@@ -2284,6 +2293,13 @@ const CENARIOS = [
   { nome: 'lancamento-xml-sugestao-classificar', url: 'tela=lancamento&m=novo&v=xmlsug3', tamanhos: TAMANHOS_DO_CONSORCIO,
     semRolagem: { dentro: '[data-testid="classificar-itens-modal"]', exceto: '[data-testid="contas-rolagem"]' },
     antes: async (p) => { await p.locator('[data-testid="ver-por-item"]').click(); await p.locator('[data-testid="classificar-itens"]').click(); await p.locator('[data-testid="classificar-itens-modal"]').waitFor({ timeout: 8000 }); await p.waitForTimeout(400); } },
+  /* NF 7.611 (Gabriel 28/11 08:18) — 37 itens, 20 sem conta: as LINHAS dos itens aparecem (a lista rola por dentro; o Total por conta tem teto) */
+  { nome: 'lancamento-xml-sugestao-37-itens', url: 'tela=lancamento&m=novo&v=xmlsug37', tamanhos: [[1000, 600], [1126, 579], [1168, 657], [1280, 720], [1440, 800], [1920, 1080]],
+    semRolagem: { dentro: '[data-testid="classificar-itens-modal"]', exceto: '[data-testid="contas-rolagem"], [data-testid="contas-total-rolagem"]' },
+    antes: async (p) => { await p.locator('[data-testid="ver-por-item"]').click(); await p.locator('[data-testid="classificar-itens"]').click(); await p.locator('[data-testid="classificar-itens-modal"]').waitFor({ timeout: 8000 }); await p.waitForTimeout(400);
+      /* a prova do bug (a lista tinha 0px): altura para pelo menos 5 linhas de 32px mesmo na janela mais baixa (1126×579: 188px) */
+      const h = await p.locator('[data-testid="contas-rolagem"]').evaluate((e) => e.clientHeight);
+      if (h < 5 * 32) throw new Error(`a lista dos itens tem ${h}px (menos de 5 linhas): o Total espremeu os itens`); } },
   { nome: 'lancamento-xml-sugestao-respondida', url: 'tela=lancamento&m=novo&v=xmlsug3', tamanhos: TAMANHOS_DO_CONSORCIO,
     semRolagem: { dentro: '[data-testid="classificar-itens-modal"]', exceto: '[data-testid="contas-rolagem"]' },
     antes: async (p) => { await p.locator('[data-testid="ver-por-item"]').click(); await p.locator('[data-testid="classificar-itens"]').click(); await p.locator('[data-testid="pergunta-5-manutencao"]').click(); await p.waitForTimeout(300); } },
