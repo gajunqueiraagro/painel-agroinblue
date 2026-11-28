@@ -13,7 +13,8 @@
  *   transação é refeita e quando a conta é reconectada.
  * - A mesma transação (`id`) repetida na resposta (sobreposição de página) entra uma vez.
  * - Valor zero não é movimento: conta como informativa.
- * - O CORTE (`desde`): a 1ª busca de cada conta começa no dia seguinte ao último extrato já importado; o antes conta, não entra.
+ * - O CORTE (`desde`): a busca começa NO último dia do extrato já importado (OF-TRAZER-DO-BANCO-01: relê aquele dia; o que já existe a
+ *   prévia não repete); o antes conta, não entra.
  * - CARTÃO DE CRÉDITO NÃO ENTRA AQUI: o sistema não importa fatura (passo futuro, ligado ao CARTAO-FATURA-IMPORT-01).
  * - O SALDO DECLARADO é o da conta na hora da busca, com a data da busca. Ausente = `null`, nunca zero.
  */

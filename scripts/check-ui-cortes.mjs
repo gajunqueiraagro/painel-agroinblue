@@ -2480,7 +2480,12 @@ const CENARIOS = [
   { nome: 'importar-banco-conferir', url: 'tela=importar-banco&v=conferir', tamanhos: [[1000, 600], [1280, 720], [1440, 800], [1920, 1080]],
     regiao: '[data-testid="openfinance-conferencia"]',
     visivelNaTela: { sels: ['[data-testid="openfinance-conferencia-frase"]', '[data-testid="openfinance-outra-data"]'], inteirosEm: ['[data-testid="openfinance-conferencia"]'] },
-    antes: async (p) => { await p.locator('[data-testid="openfinance-conferir-com-banco"]').click(); await p.locator('[data-testid="openfinance-outra-data"]').waitFor(); await p.waitForTimeout(400); } },
+    /* OF-TRAZER-DO-BANCO-01: o "Conferir um período com o banco" mora no ⋯ */
+    antes: async (p) => {
+      await p.locator('[data-testid="openfinance-trazer-do-banco"]').waitFor();
+      await p.locator('[data-testid="menu-importar-banco"]').click(); await p.locator('[data-testid="menu-conferir-periodo"]').click();
+      await p.locator('[data-testid="openfinance-outra-data"]').waitFor(); await p.waitForTimeout(400);
+    } },
   /* OF-IMPORTAR-BANCO-QUEBROU-01 (Gabriel 17/11 08:51) — a linha do Importar banco com a conta LIGADA ao Open Finance (Buscar/Conferir
      do banco): numa linha de 28px, as pílulas na horizontal, nenhum botão fora da faixa; a recusa da borda numa linha própria, inteira, na
      janela. A bancada não tinha a linha (o "Buscar do banco" estourou e o gate não viu). */
@@ -2493,9 +2498,28 @@ const CENARIOS = [
       dentro: '[data-testid="linha-importar-banco"]', altura: 28, inteirosEm: ['[data-testid="linha-importar-banco"]', '[data-testid="importar-banco-cena"]'] },
     antes: async (p) => {
       await p.locator('[data-testid="linha-importar-banco"]').waitFor();
-      if (url.endsWith('importar-banco')) await p.locator('[data-testid="openfinance-conferir-com-banco"]').waitFor();
-      if (estado) { await p.locator('[data-testid="openfinance-conferir-com-banco"]').click(); await p.locator('[data-testid="resultado-busca-erro"]').waitFor(); }
+      /* OF-TRAZER-DO-BANCO-01: a linha do Open Finance + "Trazer do banco"; a recusa da borda (o "Conferir um período", pelo ⋯) na linha 2 */
+      if (url.endsWith('importar-banco')) { await p.locator('[data-testid="openfinance-trazer-do-banco"]').waitFor(); await p.locator('[data-testid="openfinance-banco-atualizado"]', { hasText: 'banco atualizado' }).waitFor(); }
+      if (estado) {
+        await p.locator('[data-testid="menu-importar-banco"]').click(); await p.locator('[data-testid="menu-conferir-periodo"]').click();
+        await p.locator('[data-testid="resultado-busca-erro"]').waitFor();
+      }
       await p.waitForTimeout(300);
+    } })),
+  /* OF-TRAZER-DO-BANCO-01 (mock aprovado 26/11) — o modal do "Trazer do banco": os 3 passos, os 4 cartões, a prévia (40 linhas no pior caso:
+     nomes compridos, valores no teto, as três situações) e o rodapé (o saldo depois de gravar e o "Gravar N novas"), tudo inteiro na
+     janela; só o corpo da tabela rola. `-nada`: sem prévia ("Nada a gravar"). `-reconectar`: o banco pede o titular (o Reconectar no modal). */
+  ...[['trazer-do-banco', 'tela=trazer-do-banco', 'trazer-gravar'], ['trazer-do-banco-nada', 'tela=trazer-do-banco&v=nada', 'trazer-vazio'],
+      ['trazer-do-banco-reconectar', 'tela=trazer-do-banco&v=reconectar', 'trazer-botao-reconectar']].map(([nome, url, espera]) => ({ nome, url,
+    tamanhos: [[1000, 600], [1126, 579], [1280, 720], [1440, 800], [1920, 1080]], regiao: '[data-testid="trazer-do-banco"]',
+    /* inteiros: os passos, os cartões e o rodapé (a tabela corta nome com "…" e o texto inteiro no title — a regra de corte) */
+    visivelNaTela: { sels: ['[data-testid="trazer-passos"]', '[data-testid="trazer-cartoes"]', '[data-testid="trazer-rodape"]', '[data-testid="trazer-gravar"]'],
+      inteirosEm: ['[data-testid="trazer-passos"]', '[data-testid="trazer-cartoes"]', '[data-testid="trazer-rodape"]'] },
+    antes: async (p) => {
+      await p.locator('[data-testid="openfinance-trazer-do-banco"]').click();
+      await p.locator(`[data-testid="${espera}"]`).waitFor();
+      await p.locator('[data-testid="trazer-passo-1"]:not([data-estado="rodando"])').waitFor();
+      await p.waitForTimeout(400);
     } })),
   /* P124 — a Conciliação do mês com o lote (de 1000px para cima: CONC-ESTREITA); antes e depois de buscar as sugestões, com o resumo do
      lote aberto e com a recusa do banco na linha */

@@ -268,10 +268,10 @@ describe('o painel (componente)', () => {
     expect(p.aoInformarSaldo).toHaveBeenCalledWith('c1');
   });
 
-  it('Open Finance ligada: o passo do extrato diz "Buscar do banco"', async () => {
+  it('Open Finance ligada: o passo do extrato diz "Trazer do banco" (OF-TRAZER-DO-BANCO-01)', async () => {
     banco.ligada = true;
     montar({ conta: { id: 'c1', nome: 'Banco Exemplo', tipoConta: 'cc' }, linha: LINHA({ tem: false, banco: 0, sistema: 0, extrato: null, dif: null }), comprovantes: [] });
-    await waitFor(() => expect(screen.getByTestId('painel-importar').textContent).toBe('Buscar do banco'));
+    await waitFor(() => expect(screen.getByTestId('painel-importar').textContent).toBe('Trazer do banco'));
     expect(screen.getByTestId('painel-fonte').textContent).toContain('Open Finance');
   });
 

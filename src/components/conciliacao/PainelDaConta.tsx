@@ -234,7 +234,7 @@ export function PainelDaConta(props: PainelDaContaProps) {
                 : direita.k === 'lista'
                 ? <Trabalho testid="painel-trabalho-lista" titulo="Arquivos do mês" sub={resumoDosArquivos(arquivos).total} semMargem
                     botoes={<button type="button" className={BOTAO_PRI} style={{ background: AZUL_ATIVO }} onClick={() => aoImportar(conta.id)} data-testid="painel-importar">
-                      {fonte.tipo === 'open_finance' ? 'Buscar do banco' : 'Importar banco'}</button>}>{lista}</Trabalho>
+                      {fonte.tipo === 'open_finance' ? 'Trazer do banco' : 'Importar banco'}</button>}>{lista}</Trabalho>
                 : direita.k === 'desfazer' && arquivoAberto && clienteId
                   ? <DesfazerComprovante key={arquivoAberto.chave} a={arquivoAberto} clienteId={clienteId}
                       aoVoltar={() => setDireita({ k: 'arquivo', chave: arquivoAberto.chave })}
@@ -457,7 +457,7 @@ function TrabalhoDoPasso(p: {
       <Trabalho testid="painel-trabalho-extrato" titulo={p.id === 'fatura' ? 'Fatura do mês' : 'Extrato'} semMargem={p.arquivos.length > 0}
         sub={temExtrato ? `até ${ddmmaaaa(linha?.saldo_extrato_data)}` : undefined}
         botoes={<button type="button" className={BOTAO_PRI} style={{ background: AZUL_ATIVO }} onClick={p.aoImportar} data-testid="painel-importar">
-          {p.fonteOF ? 'Buscar do banco' : 'Importar banco'}</button>}>
+          {p.fonteOF ? 'Trazer do banco' : 'Importar banco'}</button>}>
         {p.arquivos.length > 0 ? p.lista
           : <p>{p.id === 'fatura' ? 'Nenhuma fatura neste mês. Arraste o PDF da fatura acima.' : 'Nenhum extrato neste mês. Arraste o OFX ou o PDF acima, ou importe.'}</p>}
       </Trabalho>
