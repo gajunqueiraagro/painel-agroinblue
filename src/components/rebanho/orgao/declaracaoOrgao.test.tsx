@@ -103,10 +103,32 @@ describe('REBANHO-ORGAO-01 F3 v3 — a tela da declaração', () => {
     expect([faz, etapa, versao]).toEqual(['A', 'et-nov', null]);
     expect(campos).toMatchObject({ saldo: { linhas: [...COMPROVANTE_FICTICIO] }, saldo_arquivo: 'cli/orgao/et-nov/A/saldo.pdf' });
     expect(celulas(linha('M', 3))[2]).toBe('4');
-    expect(screen.getByTestId('passo-saldo').textContent).toMatch(/Comprovante 23\/11\/2026 11:37 · lido/);
+    expect(screen.getByTestId('passo-saldo').getAttribute('title')).toMatch(/Comprovante 23\/11\/2026 11:37 · lido$/);
     expect(screen.getByTestId('sistema-F-0').textContent).toBe('21');                      // 25 no fim do mês − 4 nascidos em 27/11
     expect(screen.getByTestId('sistema-F-1').getAttribute('rowspan')).toBe('3');          // o bloco que o sistema não separa
     expect(screen.getByTestId('tabela-evolucao').textContent).toMatch(/1 lançamento\(s\) depois de 23\/11\/2026 · órgão em 23\/11\/2026 × sistema em 23\/11\/2026/);
+  });
+
+  it('BUG 28/11 (Vera): comprovante lido SEM a data da última declaração (nem no sistema, nem extrato) — a tela diz o que falta, nunca "falta o saldo"', async () => {
+    api.declaracoes.mockImplementation(async () => ({ ok: true, dados: { desta: gravadas(), ultimaDeclarada: null } }));
+    montar(); await soltar();
+    await waitFor(() => expect(api.gravar).toHaveBeenCalled());
+    const vazio = await screen.findByTestId('quadro-vazio');
+    await waitFor(() => expect(vazio.textContent).toMatch(/Falta a data da última declaração/));
+    expect(vazio.textContent).toMatch(/Extrato do Produtor/);
+    expect(vazio.textContent).toMatch(/O Comprovante de Saldo já foi lido\./);
+    expect(vazio.textContent).not.toMatch(/Falta o saldo do órgão/);
+    expect(screen.getByTestId('passo-saldo').getAttribute('title')).toMatch(/falta o Extrato do Produtor/);
+    expect(api.fatos).not.toHaveBeenCalled();
+  });
+
+  it('arrastar o PDF sobre o corpo da tela (tabela/cards) lê e grava como a área pequena — uma vez só', async () => {
+    montar();
+    const corpo = await screen.findByTestId('corpo-solta-pdf');
+    const arquivo = new File(['%PDF'], 'saldo.pdf', { type: 'application/pdf' });
+    fireEvent.drop(corpo, { dataTransfer: { files: [arquivo], types: ['Files'] } });
+    await waitFor(() => expect(api.gravar).toHaveBeenCalledTimes(1));
+    expect(api.subirPdf.mock.calls[0][0]).toBe('cli/orgao/et-nov/A/saldo.pdf');
   });
 
   it('o PDF que não é do órgão: a frase e NADA grava (nem sobe)', async () => {
@@ -151,7 +173,7 @@ describe('REBANHO-ORGAO-01 F3 v3 — a tela da declaração', () => {
     expect([id, comprovante, versao]).toEqual(['d-A', null, 1]);
     expect(proposta).toMatchObject({ referencia: '2026-11-23', desde: '2026-05-04' });
     expect(Object.keys(proposta)).toEqual(['referencia', 'desde', 'linhas', 'sistema']);
-    expect((await screen.findByTestId('faixa-so-leitura')).textContent).toMatch(/declarada em 24\/11\/2026/);
+    expect((await screen.findByTestId('faixa-so-leitura')).getAttribute('title')).toMatch(/declarada em 24\/11\/2026/);
     expect(screen.getByTestId('status-da-fazenda').textContent).toBe('declarada');
     expect(screen.queryByTestId('input-pdf-orgao')).toBeNull();
     expect(within(screen.getByTestId('nasc-F')).queryByRole('textbox')).toBeNull();   // os números congelados, sem campo
@@ -168,7 +190,7 @@ describe('REBANHO-ORGAO-01 F3 v3 — a tela da declaração', () => {
     await waitFor(() => expect(api.fatos).toHaveBeenCalledTimes(1));
     fireEvent.click(screen.getByRole('button', { name: 'maio' }));
     await waitFor(() => expect(screen.getByTestId('prazo').textContent).toBe('etapa encerrada em 02/06/2026 · só leitura'));
-    await waitFor(() => expect(screen.getByTestId('faixa-so-leitura').textContent).toMatch(/sem declaração marcada no sistema/));
+    await waitFor(() => expect(screen.getByTestId('faixa-so-leitura').getAttribute('title')).toMatch(/sem declaração marcada no sistema/));
     expect(screen.queryByTestId('input-pdf-orgao')).toBeNull();
     expect(api.fatos).toHaveBeenCalledTimes(1);
     fireEvent.click(screen.getByRole('button', { name: 'novembro' }));

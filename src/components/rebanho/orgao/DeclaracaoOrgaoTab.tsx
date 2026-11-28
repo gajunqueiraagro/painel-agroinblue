@@ -17,6 +17,7 @@ import { Button } from '@/components/ui/button';
 import { Segmentado } from '@/components/ui/segmentado';
 import { SearchableSelect } from '@/components/ui/searchable-select';
 import { AreaDeArquivo } from '@/components/ui/area-de-arquivo';
+import { useSoltarArquivo } from '@/lib/arquivo/useSoltarArquivo';
 import { CampoNumeroComConta } from '@/components/ui/campo-numero-com-conta';
 import { ConfirmarComMotivo } from '@/components/ui/confirmar-com-motivo';
 import { Dialog, DialogContent, DialogTitle } from '@/components/ui/dialog';
@@ -71,6 +72,9 @@ export function DeclaracaoOrgao(props: { clienteId: string | null; clienteNome: 
   const [frase, setFrase] = useState<string | null>(null);
   const [causa, setCausa] = useState<{ s: Sexo; g: GrupoDoSistema } | null>(null);
   const atual = d.porFazenda.find((f) => f.fazenda.id === escolhida) ?? d.porFazenda.find((f) => f.status === 'a_declarar') ?? d.porFazenda[0] ?? null;
+  /* arrastar o PDF sobre o corpo da tela (antes de qualquer retorno: é hook) */
+  const soltarNaTela = useSoltarArquivo({ regra: REGRA_DO_PDF, desabilitado: !!d.ocupado,
+    onArquivos: (arqs) => { if (arqs[0] && atual && !atual.soLeitura) { setFrase(null); void d.soltarPdf(atual.fazenda.id, arqs[0]).then(setFrase); } } });
 
   if (!clienteId) return <Vazio texto="Escolha o cliente." />;
   if (d.erro) return <Vazio texto={d.erro} />;
@@ -146,27 +150,32 @@ export function DeclaracaoOrgao(props: { clienteId: string | null; clienteNome: 
 
       {!etapa || !atual ? <Vazio texto={!etapa ? `Sem etapa de ${rotuloEtapa} no calendário de ${d.uf}.` : `Nenhuma fazenda em ${d.uf}.`} /> : (
         <>
-          <Passos f={atual} encerrada={d.encerrada} />
-          {atual.soLeitura ? (
-            <div className="flex h-[28px] shrink-0 items-center gap-2 rounded-md border bg-slate-100 px-3 text-[10.5px]" data-testid="faixa-so-leitura">
-              <b className="shrink-0 font-semibold">Só leitura</b>
-              <span className="min-w-0 flex-1 truncate" title={declarada ? 'os números desta etapa estão congelados' : 'o prazo desta etapa passou'}>
-                {declarada ? `declarada em ${dataBR(atual.declaracao?.declaradaEm?.slice(0, 10))} · os números desta etapa estão congelados`
-                  : `etapa encerrada em ${dataBR(prazo)} · sem declaração marcada no sistema para ${atual.fazenda.nome}`}
-              </span>
-              {(atual.declaracao?.comprovanteArquivo || atual.declaracao?.saldoArquivo) && (
-                <button type="button" className="shrink-0 text-blue-700 hover:underline" onClick={() => agir(d.abrirComprovante(atual.fazenda.id))}
-                  data-testid="abrir-comprovante">{atual.declaracao?.comprovanteArquivo ? 'comprovante declarado ↗' : 'saldo do órgão ↗'}</button>
-              )}
-            </div>
-          ) : (
-            <AreaDeArquivo regra={REGRA_DO_PDF} className="h-7 shrink-0" testId="soltar-pdf-orgao" inputTestId="input-pdf-orgao"
-              convite={`Solte aqui o saldo do órgão de ${atual.fazenda.nome}, ou clique para escolher`} detalhe="PDF do e-Saniagro · lido no navegador"
-              desabilitado={!!d.ocupado} motivoDesabilitado="Gravando…"
-              onArquivos={(arqs) => { if (arqs[0]) agir(d.soltarPdf(atual.fazenda.id, arqs[0])); }} />
-          )}
-          <div className="grid min-h-0 flex-1 grid-cols-[minmax(0,1fr)_300px] gap-3">
-            <Quadro f={atual} encerrada={d.encerrada} ocupado={!!d.ocupado} aoEditar={(c, v) => agir(d.editar(atual.fazenda.id, c, v))}
+          {/* UMA linha de 28 px (Gabriel 28/11: a tela não rola): os 4 passos à esquerda (o detalhe no title) e, à direita, na largura da
+              coluna de cards, o lugar de soltar o PDF (ou o "Só leitura"). Arrastar o PDF em qualquer lugar da tela também vale. */}
+          <div className="flex h-[28px] shrink-0 items-center gap-2">
+            <Passos f={atual} encerrada={d.encerrada} semDesde={!d.desde.data} />
+            {atual.soLeitura ? (
+              <div className="flex h-[28px] w-[300px] shrink-0 items-center gap-2 rounded-md border bg-slate-100 px-2 text-[10px]" data-testid="faixa-so-leitura"
+                title={declarada ? `declarada em ${dataBR(atual.declaracao?.declaradaEm?.slice(0, 10))} · os números desta etapa estão congelados`
+                  : `etapa encerrada em ${dataBR(prazo)} · sem declaração marcada no sistema para ${atual.fazenda.nome}`}>
+                <b className="shrink-0 font-semibold">Só leitura</b>
+                <span className="min-w-0 flex-1 whitespace-nowrap">{declarada ? `declarada ${dataBR(atual.declaracao?.declaradaEm?.slice(0, 10))}` : 'etapa encerrada'}</span>
+                {(atual.declaracao?.comprovanteArquivo || atual.declaracao?.saldoArquivo) && (
+                  <button type="button" className="shrink-0 text-blue-700 hover:underline" onClick={() => agir(d.abrirComprovante(atual.fazenda.id))}
+                    data-testid="abrir-comprovante">{atual.declaracao?.comprovanteArquivo ? 'comprovante ↗' : 'saldo ↗'}</button>
+                )}
+              </div>
+            ) : (
+              <AreaDeArquivo regra={REGRA_DO_PDF} className="h-[28px] w-[300px] shrink-0" testId="soltar-pdf-orgao" inputTestId="input-pdf-orgao"
+                convite="Soltar PDF do e-Saniagro" detalhe="saldo ou extrato"
+                desabilitado={!!d.ocupado} motivoDesabilitado="Gravando…"
+                onArquivos={(arqs) => { if (arqs[0]) agir(d.soltarPdf(atual.fazenda.id, arqs[0])); }} />
+            )}
+          </div>
+          {/* arrastar o PDF sobre a tabela ou os cards também vale (o gesto do sistema, `useSoltarArquivo`; fora da área pequena, sem repetir) */}
+          <div className={cn('grid min-h-0 flex-1 grid-cols-[minmax(0,1fr)_300px] gap-3 rounded-lg', soltarNaTela.sobre && 'ring-2 ring-emerald-500')}
+            data-testid="corpo-solta-pdf" {...(atual.soLeitura ? {} : soltarNaTela.alvo)}>
+            <Quadro f={atual} encerrada={d.encerrada} semDesde={!d.desde.data} ocupado={!!d.ocupado} aoEditar={(c, v) => agir(d.editar(atual.fazenda.id, c, v))}
               aoCausa={(s, g) => setCausa({ s, g })} />
             <div className="flex min-h-0 min-w-0 flex-col gap-2.5 overflow-y-auto">
               <Sugestao f={atual} ocupado={!!d.ocupado} aoDeclarar={(arq) => agir(d.declarar(atual.fazenda.id, arq))}
@@ -201,34 +210,31 @@ function ChipDivergencias({ f }: { f: DaFazenda }) {
 
 function Passo({ n, estado, titulo, detalhe, testid }: { n: number; estado: 'ok' | 'agora' | 'falta'; titulo: string; detalhe: string; testid: string }) {
   return (
-    <div className="flex h-[44px] min-w-0 flex-1 items-center gap-2 rounded-md border bg-card px-2.5" data-testid={testid}>
-      <span className={cn('flex h-[22px] w-[22px] shrink-0 items-center justify-center rounded-full text-[11px] font-semibold text-white',
+    <div className="flex h-[28px] min-w-0 flex-1 items-center gap-1.5 rounded-md border bg-card px-2" data-testid={testid} title={`${titulo}: ${detalhe}`}>
+      <span className={cn('flex h-[18px] w-[18px] shrink-0 items-center justify-center rounded-full text-[10px] font-semibold text-white',
         estado === 'ok' ? 'bg-emerald-600' : estado === 'agora' ? 'bg-amber-600' : 'bg-slate-400')}>{estado === 'ok' ? '✓' : n}</span>
-      <span className="flex min-w-0 flex-col">
-        <span className="truncate text-[11px] font-semibold" title={titulo}>{titulo}</span>
-        <span className="truncate text-[9.5px] text-muted-foreground" title={detalhe}>{detalhe}</span>
-      </span>
+      <span className="whitespace-nowrap text-[10.5px] font-semibold">{titulo}</span>
     </div>
   );
 }
 
-function Passos({ f, encerrada }: { f: DaFazenda; encerrada: boolean }) {
+function Passos({ f, encerrada, semDesde }: { f: DaFazenda; encerrada: boolean; semDesde: boolean }) {
   const declarada = f.declaracao?.status === 'declarada';
   const n = difs(f).length;
   const total = f.proposta ? (['F', 'M'] as const).reduce((a, s) => a + (f.proposta?.sistema[s] ?? []).reduce((b, g) => b + g.cab, 0), 0) : null;
   const casadas = f.casamento ? f.casamento.casados.reduce((a, x) => a + x.documentos.length, 0) : null;
   const semRebanho = f.status === 'sem_rebanho';
   return (
-    <div className="flex shrink-0 gap-2">
-      <Passo n={1} testid="passo-saldo" estado={f.comprovante ? 'ok' : 'falta'} titulo="Saldo do órgão"
-        detalhe={f.comprovante ? `Comprovante ${dataBR(f.comprovante.saldoEm.slice(0, 10))} ${f.comprovante.saldoEm.slice(11, 16)} · lido`
+    <div className="flex min-w-0 flex-1 gap-2">
+      <Passo n={1} testid="passo-saldo" estado={f.comprovante && !semDesde ? 'ok' : f.comprovante ? 'agora' : 'falta'} titulo="Saldo do órgão"
+        detalhe={f.comprovante ? `Comprovante ${dataBR(f.comprovante.saldoEm.slice(0, 10))} ${f.comprovante.saldoEm.slice(11, 16)} · lido${semDesde ? ' · falta o Extrato do Produtor (a data da última declaração)' : ''}`
           : semRebanho ? 'sem bovinos no comprovante' : encerrada ? 'etapa encerrada' : 'solte o Comprovante de Saldo (PDF)'} />
-      <Passo n={2} testid="passo-sistema" estado={f.proposta ? 'ok' : 'falta'} titulo="Sistema na mesma data"
-        detalhe={semRebanho ? `sem bovinos em ${dataBR(f.dataDosNumeros).slice(0, 5)}`
+      <Passo n={2} testid="passo-sistema" estado={f.proposta ? 'ok' : 'falta'} titulo="Sistema na data"
+        detalhe={semRebanho ? `sem bovinos em ${dataBR(f.dataDosNumeros)}` : semDesde && !f.proposta ? 'falta a data da última declaração (Extrato do Produtor)'
           : `rebanho em ${dataBR(f.dataDosNumeros)} · ${n0(total)} cab${casadas !== null ? ` · ${casadas} eGTA casadas` : ''}`} />
-      <Passo n={3} testid="passo-conferir" estado={declarada || (f.proposta && n === 0) ? 'ok' : f.proposta ? 'agora' : 'falta'} titulo="Conferir e editar"
+      <Passo n={3} testid="passo-conferir" estado={declarada || (f.proposta && n === 0) ? 'ok' : f.proposta ? 'agora' : 'falta'} titulo="Conferir"
         detalhe={semRebanho ? 'nada a conferir' : f.proposta ? `${n} ${n === 1 ? 'diferença' : 'diferenças'}` : '—'} />
-      <Passo n={4} testid="passo-relatorio" estado={declarada ? 'ok' : 'falta'} titulo="Relatório para o declarante"
+      <Passo n={4} testid="passo-relatorio" estado={declarada ? 'ok' : 'falta'} titulo="Relatório"
         detalhe={declarada ? `declarada em ${dataBR(f.declaracao?.declaradaEm?.slice(0, 10))}` : semRebanho ? 'nada a declarar' : 'Exportar · Excel ou PDF'} />
     </div>
   );
@@ -258,8 +264,8 @@ function Info({ aoClicar, titulo, testid }: { aoClicar: () => void; titulo: stri
   );
 }
 
-function Quadro({ f, encerrada, ocupado, aoEditar, aoCausa }: {
-  f: DaFazenda; encerrada: boolean; ocupado: boolean; aoEditar: (c: CelulaEditavel, v: number | null) => void; aoCausa: (s: Sexo, g: GrupoDoSistema) => void;
+function Quadro({ f, encerrada, semDesde, ocupado, aoEditar, aoCausa }: {
+  f: DaFazenda; encerrada: boolean; semDesde: boolean; ocupado: boolean; aoEditar: (c: CelulaEditavel, v: number | null) => void; aoCausa: (s: Sexo, g: GrupoDoSistema) => void;
 }) {
   const p = f.proposta;
   const editavel = !!p && !ocupado && !f.soLeitura && !!f.comprovante;
@@ -280,6 +286,8 @@ function Quadro({ f, encerrada, ocupado, aoEditar, aoCausa }: {
   const vazio = f.status === 'sem_rebanho' ? { b: 'Sem rebanho nesta etapa', t: `Nem o sistema nem o comprovante do órgão têm bovinos de ${f.fazenda.nome} em ${dataBR(f.dataDosNumeros)}.`,
     t2: f.soLeitura ? '' : 'Se o órgão tiver, solte o comprovante acima.' }
     : !p ? (encerrada ? { b: 'Etapa encerrada', t: 'Não há declaração marcada no sistema para esta fazenda nesta etapa.', t2: '' }
+      : semDesde ? { b: 'Falta a data da última declaração', t: 'Solte também o Extrato do Produtor do e-Saniagro: ele traz a data da última declaração, e o sistema conta nascimentos, mortes e movimentos desde ela.',
+        t2: f.comprovante ? 'O Comprovante de Saldo já foi lido.' : 'E o Comprovante de Saldo desta fazenda.' }
       : { b: 'Falta o saldo do órgão', t: 'Solte acima o Comprovante de Saldo do e-Saniagro: o sistema compara na mesma data.', t2: '' }) : null;
   return (
     <div className="flex min-h-0 min-w-0 flex-col overflow-hidden rounded-lg border bg-card" data-testid="tabela-evolucao">
