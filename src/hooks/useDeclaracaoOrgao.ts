@@ -21,6 +21,7 @@ import {
   type FatosDoBanco,
 } from '@/lib/rebanho/orgao/montarDeclaracao';
 import { depoisDaData, fatosNaData, fimDoMes, rebanhoNaData } from '@/lib/rebanho/orgao/sistemaNaData';
+import { desdeComInformada, editadosComUltima, lerComprovanteDaDeclaracao, ultimaInformadaDaEtapa, ultimaInformadaDe } from '@/lib/rebanho/orgao/ultimaDeclaracao';
 import {
   anoDaEtapa, anosDasEtapas, etapaDe, etapaEncerrada, etapasDeDeclaracao, mesDaEtapa, mesesDasEtapas, propostaCongelada, statusDaFazenda,
   type StatusDaFazenda,
@@ -112,7 +113,10 @@ export function useDeclaracaoOrgao(opcoes: { clienteId: string | null; hoje: str
     return [d.fazendaId, { comprovante: c && c.ok === true ? c.comprovante : null, extrato: x && x.ok === true ? x.extrato : null }];
   })), [declaracoes]);
 
-  const desde = useMemo(() => desdeDaDeclaracao(ultimaDeclarada, Object.values(lidos).map((l) => l.extrato)), [ultimaDeclarada, lidos]);
+  /* o "desde" (Gabriel 28/11): a data informada (digitada ou do Comprovante da Declaração) → a etapa anterior declarada → o extrato → nada */
+  const informada = useMemo(() => ultimaInformadaDaEtapa(declaracoes.map((d) => d.editados)), [declaracoes]);
+  const desde = useMemo(() => desdeComInformada(informada, desdeDaDeclaracao(ultimaDeclarada, Object.values(lidos).map((l) => l.extrato))),
+    [informada, ultimaDeclarada, lidos]);
   /* a data dos números sem comprovante: hoje, dentro da etapa */
   const dataPadrao = etapa ? (hoje < etapa.fim ? (hoje > etapa.inicio ? hoje : etapa.inicio) : etapa.fim) : hoje;
 
@@ -188,11 +192,24 @@ export function useDeclaracaoOrgao(opcoes: { clienteId: string | null; hoje: str
     if (!clienteId || !etapa) return 'Escolha o cliente e a etapa.';
     if (encerrada) return 'Etapa encerrada: só leitura.';
     const linhas = await lerPdf(arquivo);
+    const daDeclaracao = lerComprovanteDaDeclaracao(linhas);
+    if (daDeclaracao) {
+      /* o Comprovante da Declaração Semestral: serve à DATA da última declaração (guardada com a fonte; o arquivo vai junto) */
+      const caminhoD = `${clienteId}/orgao/${etapa.id}/${fazendaId}/declaracao_anterior.pdf`;
+      const sd = await api.subirPdf(caminhoD, arquivo);
+      if (sd.ok === false) return sd.erro;
+      const dd = declaracoes.find((y) => y.fazendaId === fazendaId);
+      const gd = await api.gravar(fazendaId, etapa.id,
+        { editados: editadosComUltima(dd?.editados, { data: daDeclaracao.data, fonte: `Comprovante da Declaração nº ${daDeclaracao.numero}` }) }, dd?.versao ?? null);
+      if (gd.ok === false) return gd.erro;
+      await recarregarDeclaracoes();
+      return null;
+    }
     const c = lerComprovanteIagro(linhas); const x = c.ok === true ? null : lerExtratoIagro(linhas);
     const tipo = c.ok === true ? 'saldo' : x && x.ok === true ? 'extrato' : null;
     if (!tipo) {
       return c.ok === false && c.motivo === 'nao_fecha' ? c.frase : x && x.ok === false && x.motivo === 'nao_fecha' ? x.frase
-        : 'Não é um Comprovante de Saldo nem um Extrato da IAGRO que eu conheça. Nada foi gravado.';
+        : 'Não é um Comprovante de Saldo, um Extrato nem um Comprovante da Declaração da IAGRO que eu conheça. Nada foi gravado.';
     }
     const caminho = `${clienteId}/orgao/${etapa.id}/${fazendaId}/${tipo}.pdf`;
     const s = await api.subirPdf(caminho, arquivo);
@@ -208,12 +225,23 @@ export function useDeclaracaoOrgao(opcoes: { clienteId: string | null; hoje: str
   const editar = useCallback((fazendaId: string, celula: CelulaEditavel, valor: number | null) => fazer(`ed:${fazendaId}`, async () => {
     if (!etapa || encerrada) return null;
     const d = declaracoes.find((y) => y.fazendaId === fazendaId);
-    const novo = comEditado(editadosDoBanco(d?.editados), celula, valor);
+    const novo = editadosComUltima(comEditado(editadosDoBanco(d?.editados), celula, valor), ultimaInformadaDe(d?.editados));
     const g = await api.gravar(fazendaId, etapa.id, { editados: novo }, d?.versao ?? null);
     if (g.ok === false) return g.erro;
     await recarregarDeclaracoes();
     return null;
   }), [fazer, etapa, encerrada, declaracoes, api, recarregarDeclaracoes]);
+
+  /** A data da última declaração, digitada (null = tirar a informada). Grava na declaração da fazenda (cria o rascunho se não há), com trilha. */
+  const informarUltima = useCallback((fazendaId: string, data: string | null) => fazer(`ult:${fazendaId}`, async () => {
+    if (!etapa || encerrada) return 'Etapa encerrada: só leitura.';
+    if (data !== null && (data < '2000-01-01' || data > hoje)) return 'Data da última declaração fora do possível.';
+    const d = declaracoes.find((y) => y.fazendaId === fazendaId);
+    const g = await api.gravar(fazendaId, etapa.id, { editados: editadosComUltima(d?.editados, data ? { data, fonte: 'digitada' } : null) }, d?.versao ?? null);
+    if (g.ok === false) return g.erro;
+    await recarregarDeclaracoes();
+    return null;
+  }), [fazer, etapa, encerrada, hoje, declaracoes, api, recarregarDeclaracoes]);
 
   /** Marcar como declarado (D4: discreto, depois do relatório): congela a conta e guarda o comprovante da declaração, se vier. */
   const declarar = useCallback((fazendaId: string, comprovante: File | null) => fazer(`decl:${fazendaId}`, async () => {
@@ -274,6 +302,6 @@ export function useDeclaracaoOrgao(opcoes: { clienteId: string | null; hoje: str
   return {
     carregando: !fazendas, erro, uf, etapa, etapaBrucelose, encerrada, desde, porFazenda, foraDaUf, ocupado,
     anos: anosDasEtapas(daUfEtapas), meses: mesesDasEtapas(daUfEtapas), ano, mes, escolherEtapa,
-    soltarPdf, editar, declarar, desfazer, gravarEgtas, abrirComprovante,
+    soltarPdf, editar, informarUltima, declarar, desfazer, gravarEgtas, abrirComprovante,
   };
 }

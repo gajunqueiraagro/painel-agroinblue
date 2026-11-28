@@ -118,8 +118,37 @@ describe('REBANHO-ORGAO-01 F3 v3 — a tela da declaração', () => {
     expect(vazio.textContent).toMatch(/Extrato do Produtor/);
     expect(vazio.textContent).toMatch(/O Comprovante de Saldo já foi lido\./);
     expect(vazio.textContent).not.toMatch(/Falta o saldo do órgão/);
-    expect(screen.getByTestId('passo-saldo').getAttribute('title')).toMatch(/falta o Extrato do Produtor/);
+    expect(screen.getByTestId('passo-saldo').getAttribute('title')).toMatch(/falta a data da última declaração/);
     expect(api.fatos).not.toHaveBeenCalled();
+  });
+
+  it('o extrato NÃO é obrigatório: digitar "Última declaração" grava a data (editados, com trilha da RPC) e a tabela monta pelos lançamentos desde ela', async () => {
+    api.declaracoes.mockImplementation(async () => ({ ok: true, dados: { desta: gravadas(), ultimaDeclarada: null } }));
+    montar(); await soltar();
+    await screen.findByTestId('quadro-vazio');
+    const campo = within(screen.getByTestId('ultima-declaracao')).getByRole('textbox');
+    fireEvent.change(campo, { target: { value: '04/05/2026' } });
+    fireEvent.blur(campo);
+    await waitFor(() => expect(api.gravar.mock.calls.some(([, , c]) => JSON.stringify(c).includes('"ultima_declaracao":{"data":"2026-05-04","fonte":"digitada"}'))).toBe(true));
+    await waitFor(() => expect(api.fatos).toHaveBeenCalledWith('cli', '2026-05-04', '2026-11-30'));
+    await waitFor(() => expect(celulas(linha('F', 0))[2]).toBe('15'));
+    /* editar uma célula NÃO apaga a data */
+    const antes = api.gravar.mock.calls.length;
+    const nasc = within(screen.getByTestId('nasc-F')).getByRole('textbox');
+    fireEvent.change(nasc, { target: { value: '7' } }); fireEvent.blur(nasc);
+    await waitFor(() => expect(api.gravar.mock.calls.length).toBeGreaterThan(antes));
+    expect(JSON.stringify(api.gravar.mock.calls[api.gravar.mock.calls.length - 1][2])).toContain('"ultima_declaracao":{"data":"2026-05-04"');
+  });
+
+  it('soltar o Comprovante da Declaração Semestral preenche a data sozinha (com a fonte) e não mexe no saldo', async () => {
+    api.declaracoes.mockImplementation(async () => ({ ok: true, dados: { desta: gravadas(), ultimaDeclarada: null } }));
+    lerPdf.mockImplementation(async () => ['Comprovante da Declaração Semestral de Rebanhos',
+      'Declaração: | 11112222 | Usuário Registro: | FULANO | Data do Registro: | 04/05/2026 10:04:06']);
+    montar(); await soltar();
+    await waitFor(() => expect(api.subirPdf).toHaveBeenCalledWith('cli/orgao/et-nov/A/declaracao_anterior.pdf', expect.anything()));
+    const campos = api.gravar.mock.calls[0][2];
+    expect(campos).toEqual({ editados: { ultima_declaracao: { data: '2026-05-04', fonte: 'Comprovante da Declaração nº 11112222' } } });
+    await waitFor(() => expect(api.fatos).toHaveBeenCalledWith('cli', '2026-05-04', '2026-11-30'));
   });
 
   it('arrastar o PDF sobre o corpo da tela (tabela/cards) lê e grava como a área pequena — uma vez só', async () => {

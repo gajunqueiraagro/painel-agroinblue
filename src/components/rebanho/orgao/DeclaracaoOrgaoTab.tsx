@@ -17,6 +17,7 @@ import { Button } from '@/components/ui/button';
 import { Segmentado } from '@/components/ui/segmentado';
 import { SearchableSelect } from '@/components/ui/searchable-select';
 import { AreaDeArquivo } from '@/components/ui/area-de-arquivo';
+import { DatePicker } from '@/components/ui/date-picker';
 import { useSoltarArquivo } from '@/lib/arquivo/useSoltarArquivo';
 import { CampoNumeroComConta } from '@/components/ui/campo-numero-com-conta';
 import { ConfirmarComMotivo } from '@/components/ui/confirmar-com-motivo';
@@ -154,8 +155,18 @@ export function DeclaracaoOrgao(props: { clienteId: string | null; clienteNome: 
               coluna de cards, o lugar de soltar o PDF (ou o "Só leitura"). Arrastar o PDF em qualquer lugar da tela também vale. */}
           <div className="flex h-[28px] shrink-0 items-center gap-2">
             <Passos f={atual} encerrada={d.encerrada} semDesde={!d.desde.data} />
+            {/* a data da última declaração (o "desde"): sozinha pela ordem da regra, ou digitada; vazia = âmbar "informe a data" */}
+            <div className="flex h-[28px] shrink-0 items-center gap-1.5" data-testid="ultima-declaracao"
+              title={d.desde.data ? `de onde veio: ${d.desde.detalhe ?? '—'} · vale para as fazendas desta etapa · muda com trilha`
+                : 'informe a data da última declaração (a do Comprovante da Declaração de maio), ou solte o comprovante da declaração / o extrato'}>
+              <span className={cn('whitespace-nowrap text-[10px]', d.desde.data ? 'text-muted-foreground' : 'font-semibold text-amber-700')}>Última declaração</span>
+              <div className={cn('w-[104px] rounded-md', !d.desde.data && 'ring-1 ring-amber-500')}>
+                <DatePicker value={d.desde.data ?? ''} size="compact" disabled={!!d.ocupado || atual.soLeitura} data-testid="campo-ultima-declaracao"
+                  onChange={(v) => { if (v !== (d.desde.data ?? '')) agir(d.informarUltima(atual.fazenda.id, v || null)); }} />
+              </div>
+            </div>
             {atual.soLeitura ? (
-              <div className="flex h-[28px] w-[300px] shrink-0 items-center gap-2 rounded-md border bg-slate-100 px-2 text-[10px]" data-testid="faixa-so-leitura"
+              <div className="flex h-[28px] w-[220px] shrink-0 items-center gap-2 rounded-md border bg-slate-100 px-2 text-[10px]" data-testid="faixa-so-leitura"
                 title={declarada ? `declarada em ${dataBR(atual.declaracao?.declaradaEm?.slice(0, 10))} · os números desta etapa estão congelados`
                   : `etapa encerrada em ${dataBR(prazo)} · sem declaração marcada no sistema para ${atual.fazenda.nome}`}>
                 <b className="shrink-0 font-semibold">Só leitura</b>
@@ -166,8 +177,8 @@ export function DeclaracaoOrgao(props: { clienteId: string | null; clienteNome: 
                 )}
               </div>
             ) : (
-              <AreaDeArquivo regra={REGRA_DO_PDF} className="h-[28px] w-[300px] shrink-0" testId="soltar-pdf-orgao" inputTestId="input-pdf-orgao"
-                convite="Soltar PDF do e-Saniagro" detalhe="saldo ou extrato"
+              <AreaDeArquivo regra={REGRA_DO_PDF} className="h-[28px] w-[220px] shrink-0" testId="soltar-pdf-orgao" inputTestId="input-pdf-orgao"
+                convite="Soltar PDF do e-Saniagro" detalhe=""
                 desabilitado={!!d.ocupado} motivoDesabilitado="Gravando…"
                 onArquivos={(arqs) => { if (arqs[0]) agir(d.soltarPdf(atual.fazenda.id, arqs[0])); }} />
             )}
@@ -227,10 +238,10 @@ function Passos({ f, encerrada, semDesde }: { f: DaFazenda; encerrada: boolean; 
   return (
     <div className="flex min-w-0 flex-1 gap-2">
       <Passo n={1} testid="passo-saldo" estado={f.comprovante && !semDesde ? 'ok' : f.comprovante ? 'agora' : 'falta'} titulo="Saldo do órgão"
-        detalhe={f.comprovante ? `Comprovante ${dataBR(f.comprovante.saldoEm.slice(0, 10))} ${f.comprovante.saldoEm.slice(11, 16)} · lido${semDesde ? ' · falta o Extrato do Produtor (a data da última declaração)' : ''}`
+        detalhe={f.comprovante ? `Comprovante ${dataBR(f.comprovante.saldoEm.slice(0, 10))} ${f.comprovante.saldoEm.slice(11, 16)} · lido${semDesde ? ' · falta a data da última declaração' : ''}`
           : semRebanho ? 'sem bovinos no comprovante' : encerrada ? 'etapa encerrada' : 'solte o Comprovante de Saldo (PDF)'} />
       <Passo n={2} testid="passo-sistema" estado={f.proposta ? 'ok' : 'falta'} titulo="Sistema na data"
-        detalhe={semRebanho ? `sem bovinos em ${dataBR(f.dataDosNumeros)}` : semDesde && !f.proposta ? 'falta a data da última declaração (Extrato do Produtor)'
+        detalhe={semRebanho ? `sem bovinos em ${dataBR(f.dataDosNumeros)}` : semDesde && !f.proposta ? 'falta a data da última declaração'
           : `rebanho em ${dataBR(f.dataDosNumeros)} · ${n0(total)} cab${casadas !== null ? ` · ${casadas} eGTA casadas` : ''}`} />
       <Passo n={3} testid="passo-conferir" estado={declarada || (f.proposta && n === 0) ? 'ok' : f.proposta ? 'agora' : 'falta'} titulo="Conferir"
         detalhe={semRebanho ? 'nada a conferir' : f.proposta ? `${n} ${n === 1 ? 'diferença' : 'diferenças'}` : '—'} />
@@ -286,7 +297,7 @@ function Quadro({ f, encerrada, semDesde, ocupado, aoEditar, aoCausa }: {
   const vazio = f.status === 'sem_rebanho' ? { b: 'Sem rebanho nesta etapa', t: `Nem o sistema nem o comprovante do órgão têm bovinos de ${f.fazenda.nome} em ${dataBR(f.dataDosNumeros)}.`,
     t2: f.soLeitura ? '' : 'Se o órgão tiver, solte o comprovante acima.' }
     : !p ? (encerrada ? { b: 'Etapa encerrada', t: 'Não há declaração marcada no sistema para esta fazenda nesta etapa.', t2: '' }
-      : semDesde ? { b: 'Falta a data da última declaração', t: 'Solte também o Extrato do Produtor do e-Saniagro: ele traz a data da última declaração, e o sistema conta nascimentos, mortes e movimentos desde ela.',
+      : semDesde ? { b: 'Falta a data da última declaração', t: 'Digite a data em "Última declaração" (acima), ou solte o Comprovante da Declaração de maio ou o Extrato do Produtor: o sistema conta nascimentos, mortes e movimentos desde ela.',
         t2: f.comprovante ? 'O Comprovante de Saldo já foi lido.' : 'E o Comprovante de Saldo desta fazenda.' }
       : { b: 'Falta o saldo do órgão', t: 'Solte acima o Comprovante de Saldo do e-Saniagro: o sistema compara na mesma data.', t2: '' }) : null;
   return (
