@@ -54,4 +54,10 @@ describe('CAIXA-VINCULAR-01 — o porquê e a sugestão', () => {
     expect(filtrarNaTela(ls, { busca: 'manutencao', fornecedor: '', situacao: 'todos' }).map((l) => l.id)).toEqual(['b']);
     expect(filtrarNaTela(ls, { busca: '', fornecedor: '', situacao: 'pago' }).map((l) => l.id)).toEqual(['l1']);
   });
+  it('V8 guia SEM CNPJ (DARF da Receita Federal): o modal abre SEM filtro de valor, só o período (a guia de 3.121,00 acha o E-Social de 1.013,23)', () => {
+    const f = filtrosIniciais({ valor: 3121, vencimento: '2026-12-18', documento: null, nome: 'Receita Federal' });
+    expect(f.valorDe).toBeNull();
+    expect(f.valorAte).toBeNull();
+    expect(f.de).toBe('2026-12-08');
+  });
 });

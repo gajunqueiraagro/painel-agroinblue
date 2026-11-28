@@ -177,5 +177,19 @@ describe('CAIXA-VINCULAR-01 — a linha diz para onde vai; nada escolhido sozinh
     fireEvent.click(within(c).getByTestId('trocar-valor'));
     await waitFor(() => expect(parcela.programar).toHaveBeenCalledWith('g9', 'l1', true, false));
   });
+
+  it('B7 (Chat 08:12) a guia do INSS GUARDADA (arrecadação, Receita Federal, 3.121,00): selo "Guia", "Vincular…" e o modal SEM filtro de valor', async () => {
+    api.lista.mockImplementation(async () => ({ ok: true, dados: listaDaCaixa({ contadores: {}, itens: [{ id: 'gi', codigo_barras: '8'.repeat(44), linha_digitavel: '8'.repeat(48),
+      tipo: 'arrecadacao', valor: 3121, vencimento: '2026-12-18', situacao: 'novo', arquivo_nome: 'Guia inss nov 2026.pdf', storage_path: 'cli/boletos/gi.pdf',
+      beneficiario_nome: 'Receita Federal' }] }) }));
+    montar();
+    await pronto();
+    const g = await waitFor(() => { const x = linhaCom(/Guia inss/); expect(x).toBeTruthy(); return x ?? document.body; }, { timeout: 4000 });
+    expect(within(g).getAllByTestId('selo-da-caixa')[0].textContent).toBe('Guia');
+    fireEvent.click(within(g).getByTestId('acao-vincular-a-lancamento'));
+    await screen.findByTestId('vincular-a-lancamento');
+    await waitFor(() => expect(lista).toHaveBeenCalled());
+    expect(lista.mock.calls[0][1]).toMatchObject({ valorDe: null, valorAte: null, de: '2026-12-08', ate: '2026-12-28' });
+  });
 });
 

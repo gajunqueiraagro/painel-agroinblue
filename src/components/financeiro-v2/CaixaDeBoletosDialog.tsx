@@ -213,10 +213,12 @@ function AcoesDaLinha({ l, ocupado, sugestoes, aoAgir, aoTentarSenha, vinculo, a
   );
 }
 
-function LinhaAResolver({ l, selecionada, ocupado, sugestoes, arquivos, aoVer, aoBaixar, aoAgir, aoTentarSenha, vinculo, aoVincular, aoAnexar }: {
+function LinhaAResolver({ l, selecionada, ocupado, sugestoes, arquivos, aoVer, aoBaixar, aoAgir, aoTentarSenha, vinculo, aoVincular, aoAnexar, guia }: {
   l: LinhaDaCaixa; selecionada: boolean; ocupado: boolean; sugestoes: string[]; arquivos: readonly ArquivoDaLinha[];
   aoVer: () => void; aoBaixar: (fonte: string) => void; aoAgir: (a: Acao, lancamentos?: string[]) => void; aoTentarSenha: (s: string) => void;
   vinculo?: SugestaoDaLinha; aoVincular?: () => void; aoAnexar?: (lancamentoId: string) => void;
+  /** CAIXA-VINCULAR-01 (Chat 08:12): o boleto de arrecadação (DARF/guia) — o selo diz "Guia" */
+  guia?: boolean;
 }) {
   /* CAIXA-VINCULAR-01 (Gabriel 06:03): a linha mostra PARA ONDE vai — o lançamento sugerido (data, valor, status) e o porquê no title.
      Só quando o banco não achou candidato (o "Vincular" do boleto/nota de hoje manda) e a linha não é de rateio. */
@@ -225,7 +227,7 @@ function LinhaAResolver({ l, selecionada, ocupado, sugestoes, arquivos, aoVer, a
   return (
     <tr className={cn(LINHA, 'cursor-pointer hover:bg-muted/50', selecionada && 'bg-blue-50', l.antigo && 'text-muted-foreground')} onClick={aoVer}
       data-testid="linha-da-caixa" data-chave={l.chave}>
-      <td className={TD_REGUA}><SeloDaCaixa s={TIPO[l.tipo]} /></td>
+      <td className={TD_REGUA}><SeloDaCaixa s={guia ? TIPO.guia : TIPO[l.tipo]} /></td>
       <td className={TD_REGUA_TEXTO} title={l.arquivoTitulo}>{l.arquivo}</td>
       <td className={TD_REGUA}><VerEBaixar arquivos={arquivos} aoVer={aoVer} aoBaixar={aoBaixar} /></td>
       <td className={TD_REGUA_TEXTO} title={l.emitente ?? undefined}>{l.emitente ?? '—'}</td>
@@ -576,7 +578,7 @@ export function CaixaDeBoletosDialog({ clienteId, clienteNome, aoFechar, api, pa
               }))} />
             <span className="min-w-0 flex-1 truncate text-[9.5px] text-muted-foreground" title={dica}>{dica}</span>
             {/* CAIXA-ATUALIZAR-01: a chegada num lugar FIXO (largura reservada: o aviso de novo e a última chegada não empurram nada) */}
-            <TextoReservado texto={textoDaChegada(caixa.avisoDeNovo, Date.now(), caixa.ultimaChegada)} reserva="última chegada: 00/00 00:00"
+            <TextoReservado texto={textoDaChegada(caixa.avisoDeNovo, Date.now(), caixa.ultimaChegada, caixa.ultimoArrastado)} reserva="nenhum e-mail recebido ainda"
               className={cn('flex-none text-[9.5px]', caixa.avisoDeNovo ? 'font-semibold text-amber-700' : 'text-muted-foreground')} testid="chegada-da-caixa" />
             <Button variant="outline" size="sm" className="h-[22px] flex-none px-2 text-[10px]" onClick={() => void caixa.atualizar()} disabled={caixa.atualizando}
               title="relê o que chegou (a aba e a seleção ficam)" data-testid="atualizar-caixa">↻ Atualizar</Button>
@@ -610,7 +612,7 @@ export function CaixaDeBoletosDialog({ clienteId, clienteNome, aoFechar, api, pa
                           sugestoes={caixa.sugestoes} arquivos={arquivosDe(l.fontes)} aoVer={() => void ver(vistaDaLinha(l))}
                           aoBaixar={(f) => void baixar(f)} aoAgir={(a, ls) => void agir(l, a, ls)}
                           aoTentarSenha={(s) => caixa.tentarSenha(l.fontes[0], s)}
-                          vinculo={vinculos[l.chave]} aoVincular={() => { setFrase(null); setVinculando(l); }}
+                          vinculo={vinculos[l.chave]} guia={caixa.ehGuiaDaLinha(l)} aoVincular={() => { setFrase(null); setVinculando(l); }}
                           aoAnexar={(id) => { setFrase(null); void caixa.vincularALancamento(l, id).then(setFrase); }} />
                       )),
                     ])}

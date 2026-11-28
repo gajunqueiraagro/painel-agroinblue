@@ -15,6 +15,13 @@ export function ultimaChegada(entradas: readonly EntradaDoEmail[]): string | nul
   return xs.length ? xs[xs.length - 1] : null;
 }
 
+/** CAIXA-VINCULAR-01 (Chat 08:12: "última chegada: —" com 18 itens): o arquivo ARRASTADO mais novo — o que a caixa mostra quando ainda
+ *  não chegou e-mail nenhum (a Vera só tem arrastados). */
+export function ultimoArrastado(entradas: readonly EntradaDoEmail[]): string | null {
+  const xs = entradas.filter((e) => !doEmail(e)).flatMap((e) => (e.recebidoEm ? [e.recebidoEm] : [])).sort();
+  return xs.length ? xs[xs.length - 1] : null;
+}
+
 /** Quantos e-mails (mensagens distintas) entraram na lista nova que não estavam na anterior (pelas linhas). */
 export function novosEmails(antes: ReadonlySet<string>, depois: readonly EntradaDoEmail[]): number {
   return new Set(depois.filter((e) => doEmail(e) && !antes.has(e.id)).map((e) => e.mensagemId)).size;
@@ -30,7 +37,10 @@ export function dataHoraCurta(iso: string | null): string {
 }
 
 /** O texto do lugar fixo do cabeçalho: o aviso de novo (por 60 s) ou a última chegada. */
-export function textoDaChegada(aviso: { n: number; em: number } | null, agora: number, ultima: string | null): string {
+export function textoDaChegada(aviso: { n: number; em: number } | null, agora: number, ultima: string | null, arrastado: string | null = null): string {
   if (aviso && agora - aviso.em < 60_000) return `${aviso.n} ${aviso.n === 1 ? 'novo e-mail' : 'novos e-mails'} · agora`;
+  /* sem e-mail: o último arquivo arrastado; sem nada: diz que não chegou e-mail (nunca "—" com a caixa cheia) */
+  if (!ultima && arrastado) return `último arrastado: ${dataHoraCurta(arrastado)}`;
+  if (!ultima) return 'nenhum e-mail recebido ainda';
   return `última chegada: ${dataHoraCurta(ultima)}`;
 }

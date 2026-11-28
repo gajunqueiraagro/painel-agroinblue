@@ -32,7 +32,7 @@ import { hojeLocal } from '@/lib/datas/hojeLocal';
 import { importarDoApp } from '@/lib/app/falhaDeVersao';
 import { lerDaCaixa, type LerArquivoDaCaixa, type LeituraDaCaixa } from '@/lib/financeiro/boleto/lerDaCaixa';
 import { daGravada, paraGravar } from '@/lib/financeiro/boleto/leituraGravada';
-import { novosEmails, ultimaChegada } from '@/lib/financeiro/boleto/chegadasDaCaixa';
+import { novosEmails, ultimaChegada, ultimoArrastado } from '@/lib/financeiro/boleto/chegadasDaCaixa';
 import { cancelarDocumento, documentoDoArquivo } from '@/lib/financeiro/boleto/vincularApi';
 import { comRateio, competenciasDoRateio, type LancamentoDoRateio, type TerceiroDoRateio } from '@/lib/financeiro/boleto/rateioNaCaixa';
 /* ENTRADA-CENTRAL-01 F1: o leitor mudou para `lerDaCaixa.ts` (puro, o mesmo da Lambda); os chamadores de sempre seguem importando daqui */
@@ -409,6 +409,13 @@ export function useCaixaDeBoletos(clienteId: string | null, opcoes: {
     else if (l) void lerFonte(fonte, async () => ({ bytes: await l.arquivo.arrayBuffer(), nome: l.arquivo.name }), 'pdf', senha.trim());
   }, [entradas, locais, lerFonte, baixarDoEmail]);
 
+  /** CAIXA-VINCULAR-01 (Chat 08:12) — o boleto de ARRECADAÇÃO (DARF, guia do INSS/eSocial, DAE…) é GUIA, não boleto: o selo diz "Guia" */
+  const ehGuiaDaLinha = useCallback((l: LinhaDaCaixa): boolean => {
+    if (!l.boleto) return false;
+    if (l.boletoGuardadoId) return lista?.itens.find((i) => i.boleto.id === l.boletoGuardadoId)?.boleto.tipo === 'arrecadacao';
+    return fontes.current.get(l.fontes[0] ?? '')?.boletos.find((b) => b.codigo_barras === l.boleto?.codigoBarras)?.tipo === 'arrecadacao';
+  }, [lista]);
+
   /** CAIXA-VINCULAR-01 — o CPF/CNPJ e o nome do beneficiário lidos no arquivo (o boleto/DARF); null = não lido */
   const beneficiarioDaFonte = useCallback((fonte: string): { documento: string | null; nome: string | null } | null => {
     const p = fontes.current.get(fonte)?.partes?.beneficiario;
@@ -749,6 +756,7 @@ export function useCaixaDeBoletos(clienteId: string | null, opcoes: {
     lista, entradas, detalhes, erro, grupos, resolvidos, ignorados, descartados, sugestoes, ocupado,
     receber, arquivoDe, nomeDaFonte, tentarSenha, vincularBoleto, guardar, anexarRateio, vincularNota, folhaFeita, ignorar, voltar, desfazerGuardado, recarregar,
     vincularALancamento, beneficiarioDaFonte, valorAConfirmar, confirmarValor,
-    atualizar, atualizando, avisoDeNovo, ultimaChegada: entradas ? ultimaChegada(entradas) : null,
+    atualizar, atualizando, avisoDeNovo, ultimaChegada: entradas ? ultimaChegada(entradas) : null, ultimoArrastado: entradas ? ultimoArrastado(entradas) : null,
+    ehGuiaDaLinha,
   };
 }

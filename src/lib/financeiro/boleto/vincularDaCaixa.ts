@@ -130,9 +130,11 @@ export interface FiltrosDoVincular {
 }
 const somaDias = (iso: string, n: number) => new Date(Date.parse(`${iso.slice(0, 10)}T12:00:00Z`) + n * DIA).toISOString().slice(0, 10);
 
-/** os filtros com que o modal abre: o valor ±10%, o vencimento ±10 dias, todos os status */
+/** os filtros com que o modal abre: o valor ±10%, o vencimento ±10 dias, todos os status. SEM o CPF/CNPJ do beneficiário (a guia da
+ *  Receita Federal, o DARF) o valor NÃO filtra (Chat 08:12: a guia do INSS de 3.121,00 tem de achar o E-Social/INSS do mês mesmo com valor
+ *  diferente) — só o período. */
 export function filtrosIniciais(lido: LidoParaVincular): FiltrosDoVincular {
-  const v = lido.valor;
+  const v = lido.documento && lido.documento.replace(/\D/g, '') ? lido.valor : null;
   return {
     busca: '', fornecedor: '',
     valorDe: v != null && v > 0 ? Math.round(v * (1 - FOLGA_DE_VALOR) * 100) / 100 : null,
