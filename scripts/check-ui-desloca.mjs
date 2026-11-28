@@ -320,6 +320,23 @@ const CENARIOS = [
     ['o terceiro', botao(/Terceiro Exemplo/)], ['a PJ', botao(/Agropecuária Exemplo/)], ['o inativo', botao(/Produtor Antigo Exemplo/)],
     ['de volta à produtora', botao(/Produtora Sintética/)],
   ] },
+  /* REBANHO-ORGAO-01 F3 v3 — a "Declaração ao órgão": trocar de fazenda (pelo seletor com busca: uma com o comprovante lido, outra sem, a
+     sem rebanho), trocar a etapa (maio encerrada · novembro) e soltar o PDF não movem o cabeçalho, a linha da etapa/fazenda, os passos, a
+     faixa do arquivo, o quadro nem o lado direito (colunas em px, cards e faixas de altura fixa, o chip e o seletor com largura reservada) */
+  { nome: 'declaracao-orgao', url: 'tela=declaracao-orgao', regiao: '[data-testid="declaracao-orgao"]', antes: (p) => espera(p, 1200), estados: (() => {
+    const fazenda = (re) => async (p) => {
+      await p.locator('[data-testid="seletor-fazenda"] button').first().click(); await espera(p, 300);
+      await p.getByText(re).last().click(); await espera(p, 900);
+    };
+    return [
+      ['a outra fazenda', fazenda(/^Fazenda Sintética Dois/)], ['soltar o comprovante', async (p) => {
+        await p.locator('[data-testid="input-pdf-orgao"]').setInputFiles([{ name: 'saldo.pdf', mimeType: 'application/pdf', buffer: Buffer.from('%PDF saldo') }]);
+        await espera(p, 1200); }],
+      ['a sem rebanho', fazenda(/^Fazenda Sem Gado$/)],
+      ['de volta à primeira', fazenda(/^Fazenda Sintética Um/)],
+      ['etapa de maio (encerrada)', botao(/^maio$/)], ['etapa de novembro', botao(/^novembro$/)],
+    ];
+  })() },
   /* BOLETO D3d — a caixa por e-mail v2: trocar a aba (A resolver · Resolvidos · Ignorados), soltar arquivos, abrir a senha e clicar numa
      linha não movem a faixa das abas, a área de soltar, o cabeçalho nem o rodapé (o quadro da tabela é `data-desloca-livre`; os contadores
      das abas têm lugar reservado; o painel do arquivo ao lado tem largura fixa) */
@@ -881,8 +898,13 @@ const CENARIOS = [
     ] },
   /* NOTA-ITENS-SUGESTAO (Gabriel 27/11) — Itens › Contas: responder obra × manutenção (e trocar a resposta) não move a tabela, o total por conta
      (as linhas ficam reservadas) nem os botões */
+  /* FINANC-VINCULO-OBRIGATORIO-01 — escolher o contrato (a frase da prévia e o botão) não move a lista nem o rodapé */
+  { nome: 'contrato-vinculo', url: 'tela=vinculo-contrato&v=lista', estados: [
+      ['um contrato escolhido', clicar('[data-testid="vinculo-contrato"]')],
+    ] },
   { nome: 'nota-itens-sugestao-contas', url: 'tela=lancamento&m=novo&v=xmlsug3',
-    antes: async (p) => { await p.locator('[data-testid="ver-por-item"]').click(); await p.locator('[data-testid="contas-total-por-conta"]').waitFor(); await espera(p, 600); },
+    /* SUGESTAO-ITENS-02 — dentro do modal "Classificar itens" (o atalho; o Total por conta tem as linhas reservadas) */
+    antes: async (p) => { await p.locator('[data-testid="ver-por-item"]').click(); await p.locator('[data-testid="classificar-itens"]').click(); await p.locator('[data-testid="classificar-itens-modal"]').waitFor(); await espera(p, 600); },
     estados: [
       ['respondido: manutenção', clicar('[data-testid="pergunta-5-manutencao"]')],
       ['respondido: obra/reforma', clicar('[data-testid="pergunta-5-obra"]')],
@@ -1036,6 +1058,8 @@ const CENARIOS = [
   { nome: 'comparar-cadastro', url: 'tela=comparar-cadastro&v=mesmo', estados: [
     ['pedindo a confirmacao', clicar('[data-testid="comparar-atualizar"]')],
     ['cadastro que nao parece o certo', { url: 'tela=comparar-cadastro&v=errado' }],
+    /* FORN-NOTA-ATUALIZAR-01 — "provável o mesmo · completar o CNPJ" (a frase e o "Criar novo com os dados da nota" no mesmo lugar) */
+    ['provavel o mesmo', { url: 'tela=comparar-cadastro&v=provavel' }],
   ] },
   /* PARC-DOCS-TABELA-01 — Editar obrigação da compra parcelada (18 parcelas, uma nota): trocar de aba e voltar a Documentos não mexe no
      cabeçalho do modal, nas abas, no rodapé nem no cabeçalho da tabela das parcelas; e a densidade é a mesma na volta */
