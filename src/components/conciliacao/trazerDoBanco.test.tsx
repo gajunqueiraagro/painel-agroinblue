@@ -1,8 +1,8 @@
 /**
- * OPENFINANCE-P3b — as telas do extrato pelo Open Finance com o banco e a Pluggy FALSOS (fixture sintética; nenhuma chamada real):
- * "Buscar do banco" só para o admin e só na conta ligada, e entrega a MESMA fonte da prévia com a frase do corte; "Conferir com o
- * banco" é só leitura; o saldo do banco no Resumo avisa (âmbar) quando diverge; "Lança na conta" sugere pelo final e só grava depois
- * da prévia.
+ * OF-TRAZER-DO-BANCO-01 (mock aprovado 26/11) — o "Trazer do banco" com o banco e a Pluggy FALSOS (fixture sintética; nenhuma chamada real):
+ * só para o admin e só na conta ligada; UM botão que atualiza (só se passou 1 h), lê relendo o último dia e abre a prévia conferida no
+ * modal; o banco pedindo o titular para no passo 1 com o Reconectar; "Conferir um período" (o ⋯) segue só leitura; o saldo do banco no
+ * Resumo avisa (âmbar) quando diverge.
  */
 import { describe, it, expect, vi, beforeEach } from 'vitest';
 import { render, screen, fireEvent, waitFor } from '@testing-library/react';
@@ -26,82 +26,195 @@ vi.mock('@/contexts/ClienteContext', () => ({ useCliente: () => ({ isAdmin: admi
 const toastErro = vi.fn(); const toastOk = vi.fn();
 vi.mock('sonner', () => ({ toast: { error: (...a: unknown[]) => toastErro(...a), success: (...a: unknown[]) => toastOk(...a) } }));
 
-import { BuscarDoBanco } from './BuscarDoBanco';
+import { TrazerDoBanco, useContaLigadaAoBanco, type PreviaDoBanco } from './TrazerDoBanco';
+import { ConferirComOBanco } from './ConferirComOBanco';
 import { SaldoDoBanco } from './SaldoDoBanco';
 
 const CONTA = '131b8501-caf7-4964-b1b1-3f552ad2b75d';
 const tx = (id: string, date: string, amount: number) =>
   ({ id, accountId: 'acc', description: `MOV ${id}`, amount, date, status: 'POSTED', type: amount < 0 ? 'DEBIT' : 'CREDIT', providerId: `p-${id}`, currencyCode: 'BRL' });
+const AGORA_ISO = () => new Date().toISOString();
+const VELHO_ISO = '2026-11-16T10:00:00.000Z';
+const situacao = (lastUpdatedAt: string, status = 'UPDATED') => ({ data: { ok: true, acao: 'situacao', item: { status, lastUpdatedAt, nextAutoSyncAt: null } }, error: null });
 const respostaDaBorda = (extra: Record<string, unknown> = {}) => ({
   data: {
-    ok: true, acao: 'buscar', de: '2026-11-14', ate: '2026-11-16', hoje: '2026-11-16', corte: '2026-11-14', ultimoDia: '2026-11-13',
+    ok: true, acao: 'buscar', de: '2026-11-13', ate: '2026-11-16', hoje: '2026-11-16', corte: '2026-11-13', ultimoDia: '2026-11-13',
     conta: { id: 'acc', type: 'BANK', subtype: 'CHECKING_ACCOUNT', balance: 500, currencyCode: 'BRL', saldoEm: '2026-11-16T21:00:00.000Z' },
-    transacoes: [tx('a', '2026-11-13T15:00:00Z', -5), tx('b', '2026-11-14T15:00:00Z', -10), tx('c', '2026-11-15T15:00:00Z', 20)], saldoGravado: true, ...extra,
+    transacoes: [tx('z', '2026-11-12T15:00:00Z', -1), tx('a', '2026-11-13T15:00:00Z', -5), tx('b', '2026-11-14T15:00:00Z', -10), tx('c', '2026-11-15T15:00:00Z', 20)],
+    saldoGravado: true, ...extra,
   },
   error: null,
 });
+/* a borda falsa: responde pela `acao` do corpo */
+const borda = (r: { situacao?: unknown; atualizar?: unknown; buscar?: unknown }) =>
+  invoke.mockImplementation(async (_nome: string, op: { body: { acao: string } }) => {
+    const a = op.body.acao;
+    if (a === 'situacao') return r.situacao ?? situacao(AGORA_ISO());
+    if (a === 'atualizar') return r.atualizar ?? situacao(AGORA_ISO());
+    return r.buscar ?? respostaDaBorda();
+  });
+const acoes = () => invoke.mock.calls.map((c) => (c[1] as { body: { acao: string } }).body.acao);
 
 beforeEach(() => {
   invoke.mockReset(); toastErro.mockReset(); toastOk.mockReset(); filtros.length = 0; admin = true;
-  tabelas = { openfinance_contas_permitidas: [{ id: 'perm-1' }] };
+  tabelas = { openfinance_contas_permitidas: [{ id: 'perm-1', item_id: 'item-1' }], extrato_bancario_v2: [{ data_movimento: '2026-11-13', valor: 5 }] };
 });
 
-describe('Buscar do banco', () => {
-  it('fora do admin, ou conta sem ligação: nada aparece', async () => {
-    admin = false;
-    const { unmount } = render(<BuscarDoBanco contaId={CONTA} desabilitado={false} aoFonte={vi.fn()} aoFrase={vi.fn()} />);
-    expect(screen.queryByTestId('openfinance-buscar-do-banco')).toBeNull();
-    unmount();
-    admin = true; tabelas.openfinance_contas_permitidas = [];
-    render(<BuscarDoBanco contaId={CONTA} desabilitado={false} aoFonte={vi.fn()} aoFrase={vi.fn()} />);
-    await new Promise((r) => setTimeout(r, 0));
-    expect(screen.queryByTestId('openfinance-buscar-do-banco')).toBeNull();
-  });
+function Ligada({ contaId }: { contaId: string }) {
+  const r = useContaLigadaAoBanco(contaId);
+  return <span data-testid="ligada">{r.ligada ? `sim ${r.itemId}` : 'não'}</span>;
+}
+const props = (o: Partial<Parameters<typeof TrazerDoBanco>[0]> = {}): Parameters<typeof TrazerDoBanco>[0] => ({
+  contaId: CONTA, contaNome: 'Sicredi Lavoura', itemId: 'item-1', desabilitado: false, previa: null, gravando: false, erroDaGravacao: null,
+  aoFonte: vi.fn(async () => null), aoGravar: vi.fn(async () => true), aoCancelar: vi.fn(), aoFrase: vi.fn(), aoReconectar: vi.fn(), ...o,
+});
 
-  it('a ligação é perguntada por cliente + conta + viva + BANK', async () => {
-    render(<BuscarDoBanco contaId={CONTA} desabilitado={false} aoFonte={vi.fn()} aoFrase={vi.fn()} />);
-    await screen.findByTestId('openfinance-buscar-do-banco');
+describe('a conta ligada ao Open Finance', () => {
+  it('fora do admin, ou conta sem ligação: não ligada; a ligação é perguntada por cliente + conta + viva + BANK e traz o item', async () => {
+    admin = false;
+    const { unmount } = render(<Ligada contaId={CONTA} />);
+    await new Promise((r) => setTimeout(r, 0));
+    expect(screen.getByTestId('ligada').textContent).toBe('não');
+    unmount();
+    admin = true;
+    render(<Ligada contaId={CONTA} />);
+    await waitFor(() => expect(screen.getByTestId('ligada').textContent).toBe('sim item-1'));
     const eqs = filtros.filter((f) => f.tabela === 'openfinance_contas_permitidas' && f.metodo === 'eq').map((f) => f.args);
     expect(eqs).toEqual(expect.arrayContaining([['cliente_id', 'cliente-teste'], ['conta_bancaria_id', CONTA], ['ativo', true], ['tipo', 'BANK']]));
   });
+});
 
-  it('busca → a MESMA fonte da prévia (OPEN_FINANCE, sem o antes do corte) + nome do lote + frase do corte', async () => {
-    invoke.mockResolvedValue(respostaDaBorda());
-    const aoFonte = vi.fn(async () => {});
-    render(<BuscarDoBanco contaId={CONTA} desabilitado={false} aoFonte={aoFonte} aoFrase={vi.fn()} />);
-    fireEvent.click(await screen.findByTestId('openfinance-buscar-do-banco'));
+describe('Trazer do banco', () => {
+  it('a linha: extrato até + banco atualizado (uma ida à borda: situacao)', async () => {
+    borda({ situacao: situacao('2026-11-16T20:10:37.000Z') });
+    render(<TrazerDoBanco {...props()} />);
+    await waitFor(() => expect(screen.getByTestId('openfinance-banco-atualizado').textContent).toBe('Open Finance · extrato até 13/11 · banco atualizado 16/11/2026 17:10'));
+    expect(acoes()).toEqual(['situacao']);
+  });
+
+  it('atualizado há menos de 1 h: NÃO pede a atualização; lê relendo o último dia (13/11 entra) e entrega a MESMA fonte da prévia', async () => {
+    borda({});
+    const aoFonte = vi.fn(async () => null);
+    render(<TrazerDoBanco {...props({ aoFonte })} />);
+    fireEvent.click(await screen.findByTestId('openfinance-trazer-do-banco'));
     await waitFor(() => expect(aoFonte).toHaveBeenCalled());
+    expect(acoes()).not.toContain('atualizar');
     expect(invoke).toHaveBeenCalledWith('openfinance-extrato', { body: { acao: 'buscar', cliente_id: 'cliente-teste', conta_bancaria_id: CONTA } });
-    const [fonte, nome, corte] = aoFonte.mock.calls[0] as unknown as [{ formato: string; movimentos: { data: string }[] }, string, string];
+    const [fonte, nome] = aoFonte.mock.calls[0] as unknown as [{ formato: string; movimentos: { data: string }[] }, string];
     expect(fonte.formato).toBe('OPEN_FINANCE');
-    expect(fonte.movimentos.map((m) => m.data)).toEqual(['2026-11-14', '2026-11-15']);
+    expect(fonte.movimentos.map((m) => m.data)).toEqual(['2026-11-13', '2026-11-14', '2026-11-15']);
     expect(nome).toBe('Open Finance · 16/11/2026');
-    expect(corte).toBe('Corte: 14/11/2026 (o extrato no sistema vai até 13/11/2026; o antes não entra).');
+    expect(screen.getByTestId('trazer-passo-1').textContent).toMatch(/^✓Banco atualizado \d\d:\d\d$/);
+    await waitFor(() => expect(screen.getByTestId('trazer-passo-2').textContent).toBe('✓Lido de 13/11 a hoje (relê o último dia)'));
   });
 
-  it('sem movimento novo: a frase na linha, sem prévia; recusa da borda: a frase dela', async () => {
-    invoke.mockResolvedValueOnce(respostaDaBorda({ transacoes: [] }));
-    const aoFonte = vi.fn(async () => {}); const aoFrase = vi.fn();
-    render(<BuscarDoBanco contaId={CONTA} desabilitado={false} aoFonte={aoFonte} aoFrase={aoFrase} />);
-    fireEvent.click(await screen.findByTestId('openfinance-buscar-do-banco'));
-    await waitFor(() => expect(aoFrase).toHaveBeenCalledWith({ tipo: 'ok', texto: 'O banco não tem movimento lançado de 14/11/2026 até 16/11/2026. Nada a importar.' }));
+  it('atualizado há 1 h ou mais: pede, relê a situação enquanto o banco atualiza e só então lê', async () => {
+    vi.useFakeTimers({ shouldAdvanceTime: true });
+    try {
+      let n = 0;
+      invoke.mockImplementation(async (_nome: string, op: { body: { acao: string } }) => {
+        const a = op.body.acao;
+        if (a === 'situacao') { n += 1; return n === 1 ? situacao(VELHO_ISO) : n === 2 ? situacao(VELHO_ISO) : situacao(AGORA_ISO()); }
+        if (a === 'atualizar') return { data: { ok: true, acao: 'atualizar', item: { status: 'UPDATING', lastUpdatedAt: VELHO_ISO, nextAutoSyncAt: null } }, error: null };
+        return respostaDaBorda();
+      });
+      const aoFonte = vi.fn(async () => null);
+      render(<TrazerDoBanco {...props({ aoFonte })} />);
+      await waitFor(() => expect(acoes()).toEqual(['situacao']));
+      fireEvent.click(screen.getByTestId('openfinance-trazer-do-banco'));
+      await waitFor(() => expect(screen.getByTestId('trazer-passo-1').textContent).toContain('o banco está atualizando'));
+      await vi.advanceTimersByTimeAsync(10_000);
+      await waitFor(() => expect(aoFonte).toHaveBeenCalled());
+      expect(acoes()).toEqual(['situacao', 'situacao', 'atualizar', 'situacao', 'buscar']);
+    } finally { vi.useRealTimers(); }
+  });
+
+  it('o 429 (pedido há menos de 1 h) não para: segue com a hora da última leitura', async () => {
+    borda({ situacao: situacao(VELHO_ISO), atualizar: { data: null, error: { context: new Response(JSON.stringify({ ok: false, frase: 'Já pedi às 06:00…' }), { status: 429 }) } } });
+    const aoFonte = vi.fn(async () => null);
+    render(<TrazerDoBanco {...props({ aoFonte })} />);
+    fireEvent.click(await screen.findByTestId('openfinance-trazer-do-banco'));
+    await waitFor(() => expect(aoFonte).toHaveBeenCalled());
+    expect(screen.getByTestId('trazer-passo-1').textContent).toBe('✓Banco atualizado 16/11/2026 07:00');
+  });
+
+  it('o banco pede o titular: PARA no passo 1 (nada lido) e o Reconectar abre o Widget do item', async () => {
+    borda({ situacao: situacao(VELHO_ISO), atualizar: { data: { ok: false, frase: 'O banco pede o titular de novo (…): Reconectar. Nada foi lido.', reconectar: true }, error: null } });
+    const aoReconectar = vi.fn(); const aoFonte = vi.fn(async () => null);
+    render(<TrazerDoBanco {...props({ aoReconectar, aoFonte })} />);
+    fireEvent.click(await screen.findByTestId('openfinance-trazer-do-banco'));
+    fireEvent.click(await screen.findByTestId('trazer-botao-reconectar'));
+    expect(aoReconectar).toHaveBeenCalledWith('item-1');
+    expect(acoes()).not.toContain('buscar');
     expect(aoFonte).not.toHaveBeenCalled();
-    invoke.mockResolvedValueOnce({ data: { ok: false, frase: 'Esta conexão não é deste cliente. Nada foi lido.' }, error: null });
-    fireEvent.click(screen.getByTestId('openfinance-buscar-do-banco'));
-    await waitFor(() => expect(aoFrase).toHaveBeenCalledWith({ tipo: 'erro', texto: 'Esta conexão não é deste cliente. Nada foi lido.' }));
+    expect(screen.queryByTestId('trazer-do-banco')).toBeNull();
   });
 
-  it('conferir: período do 1º do mês até a última linha; banco × sistema num diálogo; nada grava', async () => {
+  it('nada novo no banco: sem prévia, o passo 3 diz "Nada a gravar" e o Gravar fica desabilitado', async () => {
+    borda({ buscar: respostaDaBorda({ transacoes: [] }) });
+    const aoFonte = vi.fn(async () => null);
+    render(<TrazerDoBanco {...props({ aoFonte })} />);
+    fireEvent.click(await screen.findByTestId('openfinance-trazer-do-banco'));
+    await waitFor(() => expect(screen.getByTestId('trazer-passo-3').textContent).toBe('✓Nada a gravar'));
+    expect(screen.getByTestId('trazer-vazio').textContent).toBe('O banco não tem movimento lançado de 13/11/2026 até 16/11/2026. Nada a importar.');
+    expect(aoFonte).not.toHaveBeenCalled();
+    expect(screen.getByTestId('trazer-gravar')).toHaveProperty('disabled', true);
+  });
+
+  it('a prévia conferida: os cartões, o selo de cada linha, o saldo depois de gravar × o banco e o "Gravar N novas"', async () => {
+    borda({});
+    tabelas.financeiro_saldos_bancarios_v2 = [{ saldo_inicial: 480 }];
+    tabelas.extrato_bancario_v2 = [{ data_movimento: '2026-11-13', valor: 5 }];
+    const previa: PreviaDoBanco = { novosParaSalvar: 2, movimentos: [
+      { data: '2026-11-13', valor: 5, descricao: 'JÁ', existeNoDB: true },
+      { data: '2026-11-14', valor: -10, descricao: 'NOVA 1', existeNoDB: false, dupImportar: true },
+      { data: '2026-11-15', valor: 25, descricao: 'NOVA 2', existeNoDB: false, dupImportar: true },
+      { data: '2026-11-15', valor: -7, descricao: 'PARECIDA', existeNoDB: false, dupClassificacao: 'GEMEA', dupImportar: false, dupExistenteDescricao: 'A DE LÁ' },
+    ] };
+    const aoGravar = vi.fn(async () => true);
+    render(<TrazerDoBanco {...props({ previa, aoGravar })} />);
+    fireEvent.click(await screen.findByTestId('openfinance-trazer-do-banco'));
+    await waitFor(() => expect(screen.getByTestId('trazer-passo-2').textContent).toContain('Lido de'));
+    expect(screen.getByTestId('trazer-novas').textContent).toBe('Novas2');
+    expect(screen.getByTestId('trazer-ja').textContent).toBe('Já no sistema1');
+    expect(screen.getByTestId('trazer-diferentes').textContent).toBe('Diferentes1');
+    expect(screen.getByTestId('trazer-saldo-banco').textContent).toMatch(/^Saldo do banco 16\/11.*500,00$/);
+    const selos = screen.getAllByTestId('trazer-linha').map((l) => `${l.getAttribute('data-situacao')}:${l.textContent}`);
+    expect(selos).toEqual(expect.arrayContaining([expect.stringMatching(/^ja:.*já no sistema · não repete$/), expect.stringMatching(/^diferente:.*diferente: no sistema A DE LÁ$/)]));
+    /* 480 + 5 (o extrato até 16/11) + as 2 novas (−10 + 25) = 500 = o banco */
+    await waitFor(() => expect(screen.getByTestId('trazer-saldo-depois').textContent).toMatch(/^Saldo no sistema após gravar R\$\s500,00 · confere com o banco$/));
+    fireEvent.click(screen.getByTestId('trazer-gravar'));
+    expect(screen.getByTestId('trazer-gravar').textContent).toBe('Gravar 2 novas');
+    await waitFor(() => expect(aoGravar).toHaveBeenCalled());
+    await waitFor(() => expect(screen.queryByTestId('trazer-do-banco')).toBeNull());
+  });
+
+  it('a recusa da borda na leitura: o passo 2 diz a frase dela; nada vai à prévia', async () => {
+    borda({ buscar: { data: { ok: false, frase: 'Esta conexão não é deste cliente. Nada foi lido.' }, error: null } });
+    const aoFonte = vi.fn(async () => null);
+    render(<TrazerDoBanco {...props({ aoFonte })} />);
+    fireEvent.click(await screen.findByTestId('openfinance-trazer-do-banco'));
+    await waitFor(() => expect(screen.getByTestId('trazer-passo-2').textContent).toBe('!Não li o banco'));
+    expect(screen.getByTestId('trazer-vazio').textContent).toBe('Esta conexão não é deste cliente. Nada foi lido.');
+    expect(aoFonte).not.toHaveBeenCalled();
+  });
+});
+
+describe('Conferir um período com o banco (o ⋯; só leitura, MOVIDO verbatim)', () => {
+  it('período do 1º do mês até a última linha; banco × sistema num diálogo; nada grava', async () => {
     tabelas.extrato_bancario_v2 = [{ data_movimento: '2026-11-13', valor: -5, descricao: 'A' }, { data_movimento: '2026-11-10', valor: 99, descricao: 'SÓ NO SISTEMA' }];
     invoke.mockResolvedValue(respostaDaBorda({ acao: 'conferir', de: '2026-11-01', ate: '2026-11-13', transacoes: [tx('a', '2026-11-13T15:00:00Z', -5), tx('x', '2026-11-12T15:00:00Z', -7)], saldoGravado: null }));
-    render(<BuscarDoBanco contaId={CONTA} desabilitado={false} aoFonte={vi.fn()} aoFrase={vi.fn()} />);
-    fireEvent.click(await screen.findByTestId('openfinance-conferir-com-banco'));
+    render(<ConferirComOBanco clienteId="cliente-teste" contaId={CONTA} pedido={1} aoFrase={vi.fn()} />);
     const frase = await screen.findByTestId('openfinance-conferencia-frase');
     expect(invoke).toHaveBeenCalledWith('openfinance-extrato', { body: { acao: 'conferir', cliente_id: 'cliente-teste', conta_bancaria_id: CONTA, de: '2026-11-01', ate: '2026-11-13' } });
-    /* a última linha veio da mesma tabela; o mock devolve as duas linhas para as duas leituras: a 1ª (ordenada desc) é 13/11 */
     expect(frase.textContent).toMatch(/casam · 1 só no banco · 1 só no sistema\. Nada foi gravado\./);
     expect(screen.getByTestId('openfinance-so-no-sistema').textContent).toContain('SÓ NO SISTEMA');
     expect(screen.getByTestId('openfinance-so-no-banco').textContent).toContain('12/11/2026');
+  });
+  it('pedido 0: nada roda', async () => {
+    render(<ConferirComOBanco clienteId="cliente-teste" contaId={CONTA} pedido={0} aoFrase={vi.fn()} />);
+    await new Promise((r) => setTimeout(r, 0));
+    expect(invoke).not.toHaveBeenCalled();
   });
 });
 
@@ -134,45 +247,3 @@ describe('Saldo do banco no Resumo do mês', () => {
   });
 });
 
-/* OPENFINANCE-PRONTO-NJ-01 (1): o "Lança na conta" virou uma coluna do Escolher contas (o LigarContaDoSistema saiu) — a ligação
-   (prévia, permitir + ligar, recusa da borda) é provada em `src/components/financeiro-v2/openFinanceDoAdmin.test.tsx`. */
-
-describe('OF-ATUALIZAR-DO-BANCO-01 — Atualizar do banco', () => {
-  const item = (status: string, lastUpdatedAt = '2026-11-16T20:10:37.000Z') =>
-    ({ data: { ok: true, acao: 'atualizar', item: { status, lastUpdatedAt, nextAutoSyncAt: '2026-11-17T20:10:00.000Z' } }, error: null });
-  it('pede a atualização, mostra "atualizando…" e relê a cada 10 s até o banco terminar; aí "banco atualizado …"', async () => {
-    vi.useFakeTimers({ shouldAdvanceTime: true });
-    try {
-      invoke.mockResolvedValueOnce(item('UPDATING')).mockResolvedValueOnce(item('UPDATING')).mockResolvedValueOnce(item('UPDATED', '2026-11-17T13:42:00.000Z'));
-      const aoFrase = vi.fn();
-      render(<BuscarDoBanco contaId={CONTA} desabilitado={false} aoFonte={vi.fn()} aoFrase={aoFrase} />);
-      fireEvent.click(await screen.findByTestId('openfinance-atualizar-do-banco'));
-      await waitFor(() => expect(screen.getByTestId('openfinance-banco-atualizado').textContent).toBe('atualizando…'));
-      expect(invoke).toHaveBeenNthCalledWith(1, 'openfinance-extrato', { body: { acao: 'atualizar', cliente_id: 'cliente-teste', conta_bancaria_id: CONTA } });
-      expect(screen.getByTestId('openfinance-buscar-do-banco')).toHaveProperty('disabled', true);
-      await vi.advanceTimersByTimeAsync(10_000);
-      await vi.advanceTimersByTimeAsync(10_000);
-      await waitFor(() => expect(screen.getByTestId('openfinance-banco-atualizado').textContent).toMatch(/^banco atualizado (às|em) /));
-      expect(invoke).toHaveBeenNthCalledWith(2, 'openfinance-extrato', { body: { acao: 'situacao', cliente_id: 'cliente-teste', conta_bancaria_id: CONTA } });
-      expect(invoke).toHaveBeenCalledTimes(3);
-      expect(aoFrase).toHaveBeenLastCalledWith({ tipo: 'ok', texto: 'Banco atualizado. Agora o "Buscar do banco" traz o que entrou.' });
-      expect(screen.getByTestId('openfinance-buscar-do-banco')).toHaveProperty('disabled', false);
-    } finally { vi.useRealTimers(); }
-  });
-  it('o banco pede o titular / 1 por hora: a frase da borda vai à linha, sem reler', async () => {
-    invoke.mockResolvedValue({ data: { ok: false, frase: 'O banco pede o titular de novo (…): Contas bancárias › Bancos conectados › Reconectar. Nada foi lido.', reconectar: true }, error: null });
-    const aoFrase = vi.fn();
-    render(<BuscarDoBanco contaId={CONTA} desabilitado={false} aoFonte={vi.fn()} aoFrase={aoFrase} />);
-    fireEvent.click(await screen.findByTestId('openfinance-atualizar-do-banco'));
-    await waitFor(() => expect(aoFrase).toHaveBeenCalledWith({ tipo: 'erro', texto: expect.stringContaining('Reconectar') }));
-    expect(invoke).toHaveBeenCalledTimes(1);
-  });
-  it('a busca mostra quando o banco foi lido pela última vez (sem pedir nada a mais)', async () => {
-    invoke.mockResolvedValue(respostaDaBorda({ item: { status: 'UPDATED', lastUpdatedAt: '2026-11-16T20:10:37.000Z', nextAutoSyncAt: '2026-11-17T20:10:00.000Z' } }));
-    render(<BuscarDoBanco contaId={CONTA} desabilitado={false} aoFonte={vi.fn(async () => {})} aoFrase={vi.fn()} />);
-    fireEvent.click(await screen.findByTestId('openfinance-buscar-do-banco'));
-    await waitFor(() => expect(screen.getByTestId('openfinance-banco-atualizado').textContent).toBe('banco atualizado em 16/11/2026 17:10'));
-    expect(screen.getByTestId('openfinance-banco-atualizado').getAttribute('title')).toBe('A Pluggy atualiza sozinha de novo em 17/11/2026 17:10.');
-    expect(invoke).toHaveBeenCalledTimes(1);
-  });
-});
