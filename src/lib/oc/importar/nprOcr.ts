@@ -8,6 +8,7 @@
  *    o que não é certo vai em `confira` (frase curta), nunca em silêncio.
  */
 
+import { importarDoApp } from '@/lib/app/falhaDeVersao';
 export interface NprLida {
   numero: string | null;
   valor: number | null;
@@ -124,12 +125,13 @@ function absoluta(url: string): string {
 /** OCR local da imagem: cria o worker 'por', reconhece, encerra. */
 async function reconhecerLocal(arquivo: Blob): Promise<string> {
   /* tudo por import() DINÂMICO: o módulo carrega sem o tesseract (teste, outra worktree); os arquivos só se pedem quando o OCR roda */
+  /* pelo dono do import() dinâmico (`importarDoApp`: a versão nova do app vira o aviso de recarregar, nunca um erro cru) */
   const [{ createWorker, OEM }, { default: urlDoMotor }, { default: urlDoNucleo }, { default: urlDoNucleoSimd }, { default: urlDoIdioma }] = await Promise.all([
-    import('tesseract.js'),
-    import('tesseract.js/dist/worker.min.js?url'),
-    import('tesseract.js-core/tesseract-core-lstm.wasm.js?url'),
-    import('tesseract.js-core/tesseract-core-simd-lstm.wasm.js?url'),
-    import('@tesseract.js-data/por/4.0.0_best_int/por.traineddata.gz?url'),
+    importarDoApp(() => import('tesseract.js')),
+    importarDoApp(() => import('tesseract.js/dist/worker.min.js?url')),
+    importarDoApp(() => import('tesseract.js-core/tesseract-core-lstm.wasm.js?url')),
+    importarDoApp(() => import('tesseract.js-core/tesseract-core-simd-lstm.wasm.js?url')),
+    importarDoApp(() => import('@tesseract.js-data/por/4.0.0_best_int/por.traineddata.gz?url')),
   ]);
   // o idioma vai como DADO ({ code, data }): o tesseract não monta URL nenhuma (o nome com hash do build não casaria)
   const resp = await fetch(absoluta(urlDoIdioma));
