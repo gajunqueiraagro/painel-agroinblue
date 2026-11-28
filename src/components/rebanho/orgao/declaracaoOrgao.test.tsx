@@ -69,6 +69,7 @@ beforeEach(() => {
     egtas: vi.fn<DeclaracaoApi['egtas']>(async () => ({ ok: true, dados: { grava: 0, jaEstava: 0, recusa: [] } })),
     subirPdf: vi.fn<DeclaracaoApi['subirPdf']>(async () => ({ ok: true, dados: true })),
     urlDoArquivo: vi.fn<DeclaracaoApi['urlDoArquivo']>(async () => ({ ok: true, dados: 'https://exemplo.test/x.pdf' })),
+    mapaFechado: vi.fn<DeclaracaoApi['mapaFechado']>(async () => ({ ok: true, dados: false })),
   };
 });
 
@@ -96,7 +97,7 @@ describe('REBANHO-ORGAO-01 F3 v3 — a tela da declaração', () => {
     expect(screen.getByText('1 fora da UF')).toBeTruthy();
   });
 
-  it('soltar o Comprovante: grava as LINHAS e o arquivo; o sistema é o de 23/11 (o nascido em 27/11 não entra) e a tela avisa', async () => {
+  it('soltar o Comprovante: grava as LINHAS e o arquivo; o SISTEMA é o MAPA do mês da etapa (Gabriel 28/11: sem cortar por data; mês aberto = aviso)', async () => {
     await comSaldo();
     expect(api.subirPdf.mock.calls[0][0]).toBe('cli/orgao/et-nov/A/saldo.pdf');
     const [faz, etapa, campos, versao] = api.gravar.mock.calls[0];
@@ -104,11 +105,22 @@ describe('REBANHO-ORGAO-01 F3 v3 — a tela da declaração', () => {
     expect(campos).toMatchObject({ saldo: { linhas: [...COMPROVANTE_FICTICIO] }, saldo_arquivo: 'cli/orgao/et-nov/A/saldo.pdf' });
     expect(celulas(linha('M', 3))[2]).toBe('4');
     expect(screen.getByTestId('passo-saldo').getAttribute('title')).toMatch(/Comprovante 23\/11\/2026 11:37 · lido$/);
-    expect(screen.getByTestId('sistema-F-0').textContent).toBe('21');                      // 25 no fim do mês − 4 nascidos em 27/11
-    expect(screen.getByTestId('sistema-F-1').getAttribute('rowspan')).toBe('2');          // 13-36: o bloco que o sistema não separa
-    expect(screen.getByTestId('sistema-F-1').getAttribute('title')).toMatch(/desmama com mais de 12 meses \+ novilhas/);
-    expect(screen.getByTestId('sistema-F-3').getAttribute('title')).toMatch(/vacas \(a vaca primípara com menos de 36 meses/);   // 37+ separado
-    expect(screen.getByTestId('tabela-evolucao').textContent).toMatch(/1 lançamento\(s\) depois de 23\/11\/2026 · órgão em 23\/11\/2026 × sistema em 23\/11\/2026/);
+    expect(screen.getByTestId('sistema-F-0').textContent).toBe('25');                      // o mapa de nov inteiro (o nascido em 27/11 conta)
+    /* a fazenda do teste NÃO tem novilhas no mapa (só vacas): as fêmeas 13+ são UM bloco, uma diferença só (Gabriel 28/11, BG) */
+    expect(screen.getByTestId('sistema-F-1').getAttribute('rowspan')).toBe('3');
+    expect(screen.getByTestId('sistema-F-1').getAttribute('title')).toMatch(/não separa novilhas de vacas no mapa/);
+    expect(screen.getByTestId('datas-da-comparacao').textContent).toBe('órgão em 23/11/2026 × mapa de nov/2026 · aberto');
+    expect(screen.getByTestId('tabela-evolucao').textContent).not.toMatch(/depois de/);
+    expect(api.mapaFechado).toHaveBeenCalledWith('A', '2026-11');
+    /* a frase que amarra com o Fechamento: o mapa, o órgão, o que se declara e o resultado */
+    expect(screen.getByTestId('frase-do-fechamento').textContent).toMatch(/^mapa de nov\/2026: \d+ · órgão 23\/11\/2026: 125 · a declarar: \+\d+ nasc\. · −\d+ mortes · −\d+ consumo → \d+$/);
+    /* os subtotais por sexo (tabela) e o card "A declarar" (Fêmeas · Machos · Total = os mesmos Sugeridos) */
+    const subF = within(screen.getByTestId('subtotal-F')).getAllByRole('cell').map((c) => c.textContent);
+    expect(subF[0]).toBe('Total fêmeas');
+    expect(screen.getByTestId('subtotal-M')).toBeTruthy();
+    expect(screen.getByTestId('sugestao').textContent).toMatch(/A declarar/);
+    expect(screen.getByTestId('sugestao').textContent).not.toMatch(/Sugestão| m · /);
+    expect(screen.getByTestId('declarar-femeas').textContent).toMatch(new RegExp(`^Fêmeas${subF[7]}`));   // o Sugerido das fêmeas
   });
 
   it('BUG 28/11 (Vera): comprovante lido SEM a data da última declaração (nem no sistema, nem extrato) — a tela diz o que falta, nunca "falta o saldo"', async () => {
@@ -181,6 +193,40 @@ describe('REBANHO-ORGAO-01 F3 v3 — a tela da declaração', () => {
     expect(api.gravar.mock.calls[antes][2]).toEqual({ saldo: null, saldo_arquivo: null });
   });
 
+  it('com novilhas no mapa: a comparação das fêmeas em 3 faixas (13-36 bloco de 2 · 37+ separado), com a composição no title', async () => {
+    api.fatos.mockImplementation(async () => ({ ok: true, dados: { ...FATOS, rebanho_hoje: [...FATOS.rebanho_hoje, { fazenda_id: 'A', ano_mes: '2026-11', categoria: 'novilhas', cab: 30 }] } }));
+    await comSaldo();
+    expect(screen.getByTestId('sistema-F-1').getAttribute('rowspan')).toBe('2');
+    expect(screen.getByTestId('sistema-F-1').getAttribute('title')).toMatch(/desmama com mais de 12 meses \+ novilhas/);
+    expect(screen.getByTestId('sistema-F-3').getAttribute('title')).toMatch(/vacas \(a vaca primípara com menos de 36 meses/);
+  });
+
+  it('BUG 28/11 (BG): re-clicar a etapa ativa NÃO apaga a tabela; ir a maio e voltar a novembro remonta pelo saldo guardado, igual', async () => {
+    await comSaldo();
+    const antes = celulas(linha('F', 0)).join('|');
+    fireEvent.click(screen.getByRole('button', { name: 'novembro' }));
+    await new Promise((r) => setTimeout(r, 50));
+    expect(celulas(linha('F', 0)).join('|')).toBe(antes);
+    expect(screen.queryByTestId('quadro-vazio')).toBeNull();
+    fireEvent.click(screen.getByRole('button', { name: 'maio' }));
+    await waitFor(() => expect(screen.getByRole('button', { name: 'maio' }).className).toMatch(/bg-primary/));
+    fireEvent.click(screen.getByRole('button', { name: 'novembro' }));
+    await waitFor(() => expect(celulas(linha('F', 0)).join('|')).toBe(antes));
+  });
+
+  it('"editado para bater": a edição que zera a diferença de um bloco (sem lançamento no sistema) fica sinalizada; o card mostra sistema × você', async () => {
+    await comSaldo();
+    /* o bloco das fêmeas 13+ do teste: sistema 85 × sugerido 90 (−5); 5 mortes digitadas na 37+ fecham a diferença sem lançamento */
+    expect(screen.getByTestId('dif-F-1').textContent).toMatch(/^-5/);
+    expect(screen.getByTestId('dif-F-1').hasAttribute('data-editado-para-bater')).toBe(false);
+    const mortes = within(screen.getByTestId('mc-F-3')).getByRole('textbox');
+    fireEvent.change(mortes, { target: { value: '5' } }); fireEvent.blur(mortes);
+    await waitFor(() => expect(screen.getByTestId('dif-F-1').hasAttribute('data-editado-para-bater')).toBe(true));
+    expect(screen.getByTestId('dif-F-1').getAttribute('title')).toMatch(/editado para bater/);
+    expect(screen.getByTestId('declarar-mortes-F-3').textContent).toMatch(/acima de 36 meses5/);
+    expect(within(screen.getByTestId('sugestao')).getAllByTitle(/^sistema: \d+ · você: \d+$/).length).toBeGreaterThan(0);
+  });
+
   it('o PDF que não é do órgão: a frase e NADA grava (nem sobe)', async () => {
     lerPdf.mockResolvedValue([...PDF_QUALQUER]);
     montar();
@@ -208,7 +254,7 @@ describe('REBANHO-ORGAO-01 F3 v3 — a tela da declaração', () => {
     await comSaldo();
     fireEvent.click(screen.getByTestId('causa-F-1'));
     const m = await screen.findByTestId('modal-causa');
-    expect(m.textContent).toMatch(/Fêmea de 13 a 36 meses · não fecha/);
+    expect(m.textContent).toMatch(/Fêmea de 13 meses ou mais · não fecha/);
     expect(m.textContent).toMatch(/contagem sem registro/);
     expect(m.textContent).toMatch(/Ajuste de contagem de vacas \(−5\) em 30\/09\/2026/);
     expect(m.textContent).toMatch(/não sugere morte/);

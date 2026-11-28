@@ -20,7 +20,7 @@ import {
   linhasGuardadas, movimentosParaCasar, prazoDaEtapa, type Brucelose, type CelulaEditavel, type EditadosDaFazenda, type EtapaDoOrgao,
   type FatosDoBanco,
 } from '@/lib/rebanho/orgao/montarDeclaracao';
-import { depoisDaData, fatosNaData, fimDoMes, rebanhoNaData } from '@/lib/rebanho/orgao/sistemaNaData';
+import { fatosNaData, fimDoMes, rebanhoNaData } from '@/lib/rebanho/orgao/sistemaNaData';
 import { camposParaDesfazer } from '@/lib/rebanho/orgao/documentosDaDeclaracao';
 import { desdeComInformada, editadosComUltima, lerComprovanteDaDeclaracao, ultimaInformadaDaEtapa, ultimaInformadaDe } from '@/lib/rebanho/orgao/ultimaDeclaracao';
 import {
@@ -45,8 +45,12 @@ export interface DaFazenda {
   status: StatusDaFazenda;
   /** só leitura: a etapa encerrou ou a fazenda já foi declarada (os números são os congelados) */
   soLeitura: boolean;
-  /** 'AAAA-MM-DD' — a data do saldo do órgão; o sistema é comparado NESTA data (sem comprovante: hoje, dentro da etapa) */
+  /** 'AAAA-MM-DD' — a data do saldo do órgão (sem comprovante: hoje, dentro da etapa) */
   dataDosNumeros: string;
+  /** Gabriel 28/11: o SISTEMA é o MAPA DO MÊS DA ETAPA (o fechamento é mensal; os lançamentos dele levam o fim do mês) — 'AAAA-MM' */
+  mesDoMapa: string;
+  /** o mapa desse mês está aberto? (null = não sei) — aberto usa o mapa atual, com aviso */
+  mapaAberto: boolean | null;
   /** lançamentos da declaração DEPOIS da data do saldo (não estão no saldo do órgão: baixe o comprovante de hoje) */
   depois: { lancamentos: number; cab: number };
 }
@@ -120,12 +124,16 @@ export function useDeclaracaoOrgao(opcoes: { clienteId: string | null; hoje: str
     [informada, ultimaDeclarada, lidos]);
   /* a data dos números sem comprovante: hoje, dentro da etapa */
   const dataPadrao = etapa ? (hoje < etapa.fim ? (hoje > etapa.inicio ? hoje : etapa.inicio) : etapa.fim) : hoje;
+  /* o SISTEMA = o mapa do mês da etapa (Gabriel 28/11): sem cortar por data dentro do mês */
+  const mesDoMapa = (etapa ? etapa.fim : dataPadrao).slice(0, 7);
+  const dataDoMapa = fimDoMes(mesDoMapa);
+  const [mapaFechado, setMapaFechado] = useState<Record<string, boolean>>({});
 
   /* 3. os fatos até o fim do mês da data mais tardia (o cache é por mês; `fatosNaData` volta até a data de cada fazenda) */
   const ateDosFatos = useMemo(() => {
-    const datas = [dataPadrao, ...Object.values(lidos).flatMap((l) => (l.comprovante ? [l.comprovante.saldoEm.slice(0, 10)] : []))].sort();
+    const datas = [dataPadrao, dataDoMapa, ...Object.values(lidos).flatMap((l) => (l.comprovante ? [l.comprovante.saldoEm.slice(0, 10)] : []))].sort();
     return fimDoMes(datas[datas.length - 1].slice(0, 7));
-  }, [dataPadrao, lidos]);
+  }, [dataPadrao, dataDoMapa, lidos]);
   const recarregarFatos = useCallback(async () => {
     if (!clienteId || !etapa || encerrada || !desde.data || desde.data >= ateDosFatos) { setFatos(null); return; }
     const r = await api.fatos(clienteId, desde.data, ateDosFatos);
@@ -137,6 +145,17 @@ export function useDeclaracaoOrgao(opcoes: { clienteId: string | null; hoje: str
   }, [api, clienteId, etapa, encerrada, desde.data, ateDosFatos]);
   useEffect(() => { void recarregarFatos(); }, [recarregarFatos]);
 
+  /* o mapa do mês está fechado? (por fazenda; a autoridade do fechamento) — só o aviso; a conta usa o mapa como está */
+  useEffect(() => {
+    if (!etapa || !daUf.length) return;
+    let vale = true;
+    void Promise.all(daUf.map(async (fz) => [fz.id, await api.mapaFechado(fz.id, mesDoMapa)] as const)).then((rs) => {
+      if (!vale || !vivo.current) return;
+      setMapaFechado(Object.fromEntries(rs.flatMap(([id, r]) => (r.ok ? [[id, r.dados]] : []))));
+    });
+    return () => { vale = false; };
+  }, [api, etapa, daUf, mesDoMapa]);
+
   /* 4. a conta, por fazenda, na data do saldo dela (a da F2, uma só) */
   const porFazenda: DaFazenda[] = useMemo(() => daUf.map((fz): DaFazenda => {
     const d = declaracoes.find((x) => x.fazendaId === fz.id) ?? null;
@@ -146,12 +165,14 @@ export function useDeclaracaoOrgao(opcoes: { clienteId: string | null; hoje: str
     const dataDosNumeros = l.comprovante ? l.comprovante.saldoEm.slice(0, 10) : dataPadrao;
     const iagro = l.comprovante ? bovinosDoComprovante(l.comprovante) : null;
     const noComprovante = iagro ? soma([...iagro.F, ...iagro.M]) : null;
-    const noSistema = fatos ? soma(rebanhoNaData(fatos, fz.id, dataDosNumeros).map((r) => r.cab)) : fz.temPecuaria ? 1 : 0;
+    const noSistema = fatos ? soma(rebanhoNaData(fatos, fz.id, dataDoMapa).map((r) => r.cab)) : fz.temPecuaria ? 1 : 0;
     const base = {
       fazenda: fz, declaracao: d, comprovante: l.comprovante, extrato: l.extrato, editados,
       status: statusDaFazenda({ declarada, bovinosNoComprovante: noComprovante, bovinosNoSistema: noSistema }),
-      soLeitura: encerrada || declarada, dataDosNumeros,
-      depois: fatos && l.comprovante ? depoisDaData(fatos, fz.id, dataDosNumeros) : { lancamentos: 0, cab: 0 },
+      soLeitura: encerrada || declarada, dataDosNumeros, mesDoMapa,
+      mapaAberto: fz.id in mapaFechado ? !mapaFechado[fz.id] : null,
+      /* Gabriel 28/11: sem a linha "depois de <data do saldo>" — o sistema é o mapa do mês inteiro */
+      depois: { lancamentos: 0, cab: 0 },
     };
     /* declarada: os números CONGELADOS (o que foi declarado), nunca a conta de hoje */
     if (declarada) {
@@ -160,7 +181,7 @@ export function useDeclaracaoOrgao(opcoes: { clienteId: string | null; hoje: str
         casamento: null, explicacoes: [], brucelose: null };
     }
     if (encerrada || !fatos || !etapa || !desde.data) return { ...base, proposta: null, casamento: null, explicacoes: [], brucelose: null };
-    const naData = fatosNaData(fatos, dataDosNumeros);
+    const naData = fatosNaData(fatos, dataDoMapa);
     const soEsta = { ...naData, fazendas: naData.fazendas.filter((f) => f.id === fz.id) };
     const conta = soEsta.fazendas.length
       ? propostaDaDeclaracao(entradaDaProposta(soEsta, { [fz.id]: { iagro, extrato: l.extrato } }, { [fz.id]: editados }, etapa.fim, desde.data))
@@ -174,7 +195,7 @@ export function useDeclaracaoOrgao(opcoes: { clienteId: string | null; hoje: str
         ...(casamento ? explicacoesDeGta(fz.id, casamento.movimentoSemEgta, casamento.egtaSemMovimento) : [])],
       brucelose: etapaBrucelose ? bruceloseDaFazenda(fatos, fz.id, prazoDaEtapa(etapaBrucelose), l.extrato, l.comprovante?.vacinaBrucelose ?? null) : null,
     };
-  }), [daUf, declaracoes, lidos, fatos, etapa, etapaBrucelose, desde.data, encerrada, dataPadrao]);
+  }), [daUf, declaracoes, lidos, fatos, etapa, etapaBrucelose, desde.data, encerrada, dataPadrao, dataDoMapa, mesDoMapa, mapaFechado]);
 
   /* ── os gestos ── */
   const fazer = useCallback(async (chave: string, f: () => Promise<string | null>): Promise<string | null> => {
@@ -186,7 +207,12 @@ export function useDeclaracaoOrgao(opcoes: { clienteId: string | null; hoje: str
     return frase;
   }, [ocupado]);
 
-  const escolherEtapa = useCallback((novoAno: string, novoMes: string) => { setEscolha({ ano: novoAno, mes: novoMes }); setFatos(null); }, []);
+  /* BUG 28/11 (BG): re-clicar a etapa ativa zerava os fatos e, com a MESMA etapa, nada os relia — a tabela sumia. A etapa ativa = nada;
+     outra etapa = os fatos saem e o efeito relê (a etapa mudou); voltar remonta pelo saldo GUARDADO e pela data, nunca some. */
+  const escolherEtapa = useCallback((novoAno: string, novoMes: string) => {
+    if (novoAno === ano && novoMes === mes) return;
+    setEscolha({ ano: novoAno, mes: novoMes }); setFatos(null);
+  }, [ano, mes]);
 
   /** Soltar o PDF do órgão numa fazenda: lê (comprovante OU extrato), sobe e grava as linhas. Não reconheceu = nada grava. */
   const soltarPdf = useCallback((fazendaId: string, arquivo: File) => fazer(`pdf:${fazendaId}`, async () => {
