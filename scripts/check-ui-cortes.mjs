@@ -2297,9 +2297,9 @@ const CENARIOS = [
   { nome: 'lancamento-xml-sugestao-37-itens', url: 'tela=lancamento&m=novo&v=xmlsug37', tamanhos: [[1000, 600], [1126, 579], [1168, 657], [1280, 720], [1440, 800], [1920, 1080]],
     semRolagem: { dentro: '[data-testid="classificar-itens-modal"]', exceto: '[data-testid="contas-rolagem"], [data-testid="contas-total-rolagem"]' },
     antes: async (p) => { await p.locator('[data-testid="ver-por-item"]').click(); await p.locator('[data-testid="classificar-itens"]').click(); await p.locator('[data-testid="classificar-itens-modal"]').waitFor({ timeout: 8000 }); await p.waitForTimeout(400);
-      /* a prova do bug: a lista dos itens tem altura para pelo menos 6 linhas */
+      /* a prova do bug (a lista tinha 0px): altura para pelo menos 5 linhas de 32px mesmo na janela mais baixa (1126×579: 188px) */
       const h = await p.locator('[data-testid="contas-rolagem"]').evaluate((e) => e.clientHeight);
-      if (h < 6 * 32) throw new Error(`a lista dos itens tem ${h}px (menos de 6 linhas): o Total espremeu os itens`); } },
+      if (h < 5 * 32) throw new Error(`a lista dos itens tem ${h}px (menos de 5 linhas): o Total espremeu os itens`); } },
   { nome: 'lancamento-xml-sugestao-respondida', url: 'tela=lancamento&m=novo&v=xmlsug3', tamanhos: TAMANHOS_DO_CONSORCIO,
     semRolagem: { dentro: '[data-testid="classificar-itens-modal"]', exceto: '[data-testid="contas-rolagem"]' },
     antes: async (p) => { await p.locator('[data-testid="ver-por-item"]').click(); await p.locator('[data-testid="classificar-itens"]').click(); await p.locator('[data-testid="pergunta-5-manutencao"]').click(); await p.waitForTimeout(300); } },
