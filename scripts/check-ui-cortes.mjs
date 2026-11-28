@@ -1556,6 +1556,15 @@ const CENARIOS = [
         await pronto(p); await p.locator('[data-testid="ignorar-antigos"]').first().click(); await p.waitForTimeout(400);
         await p.locator('[data-testid="motivo-outro"]').click(); await p.locator('[data-testid="confirmar-ignorar"]').click(); await p.waitForTimeout(300); } },
       { nome: 'caixa-boletos-sem-lancar', url: `${URL}&caso=sem_lancar`, tamanhos: T, regiao: R, antes: pronto },
+      /* CAIXA-VINCULAR-01 (mocks aprovados 28/11 06:03): o modal "Vincular a um lançamento" (nada escolhido; o pior caso da lista),
+         com um escolhido, e a confirmação do valor diferente (113640) depois do "Anexar" */
+      { nome: 'caixa-vincular-modal', url: URL, tamanhos: T, regiao: '[data-testid="vincular-a-lancamento"]', antes: async (p) => {
+        await pronto(p); await p.locator('[data-testid="acao-vincular-a-lancamento"]').first().click(); await p.waitForTimeout(900); } },
+      { nome: 'caixa-vincular-escolhido', url: URL, tamanhos: T, regiao: '[data-testid="vincular-a-lancamento"]', antes: async (p) => {
+        await pronto(p); await p.locator('[data-testid="acao-vincular-a-lancamento"]').first().click(); await p.waitForTimeout(900);
+        await p.locator('[data-testid="vincular-candidato"]').nth(1).click(); await p.waitForTimeout(300); } },
+      { nome: 'caixa-confirmar-valor', url: `${URL}&caso=valor`, tamanhos: T, regiao: '[data-testid="confirmar-valor-do-documento"]', antes: async (p) => {
+        await pronto(p); await p.locator('[data-testid="acao-anexar"]').first().click(); await p.waitForTimeout(900); } },
       /* FOLHA-NA-CAIXA-01 — a prévia do recibo do contador (dado SINTÉTICO, `dados/folhaDaCaixa.ts`): o pior caso (nome no teto, o que divide
          em 1ª + 2ª, valores no teto, sem lançamento com o "Criar"); com o "Criar" marcado; aplicado (um PDF que não subiu: o "de novo");
          o já aplicado com o Desfazer aberto e o que volta */

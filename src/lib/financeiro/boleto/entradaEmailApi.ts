@@ -21,8 +21,8 @@ const linha = (v: unknown): Linha => (ehLinha(v) ? v : {});
 const numOuNulo = (v: unknown): number | null => (typeof v === 'number' ? v : null);
 
 export type EstadoDaEntrada =
-  | 'a_ler' | 'boleto' | 'nota' | 'folha' | 'nao_reconhecido' | 'sem_anexo' | 'recusado' | 'confirmacao_gmail' | 'dispensado';
-const ESTADOS: readonly EstadoDaEntrada[] = ['a_ler', 'boleto', 'nota', 'folha', 'nao_reconhecido', 'sem_anexo', 'recusado', 'confirmacao_gmail', 'dispensado'];
+  | 'a_ler' | 'boleto' | 'nota' | 'folha' | 'vinculado' | 'nao_reconhecido' | 'sem_anexo' | 'recusado' | 'confirmacao_gmail' | 'dispensado';
+const ESTADOS: readonly EstadoDaEntrada[] = ['a_ler', 'boleto', 'nota', 'folha', 'vinculado', 'nao_reconhecido', 'sem_anexo', 'recusado', 'confirmacao_gmail', 'dispensado'];
 /** Os que pedem um gesto (o índice `ix_entrada_arquivos_abertos` da 118110). */
 export const ESTADOS_ABERTOS: readonly EstadoDaEntrada[] = ['a_ler', 'nao_reconhecido', 'sem_anexo', 'recusado', 'confirmacao_gmail'];
 
@@ -109,7 +109,8 @@ export interface EntradaEmailApi {
   ignorar: (ids: string[], motivo: MotivoDeIgnorar, detalhe: string | null) => Promise<Resultado<true>>;
   voltar: (id: string) => Promise<Resultado<true>>;
   /** 'folha' (FOLHA-NA-CAIXA-01): o recibo do contador aplicado — o banco aceita depois do lote da entrada (estado novo) */
-  resolver: (id: string, estado: 'boleto' | 'nota' | 'folha', boletoId: string | null, lancamentoId: string | null) => Promise<Resultado<true>>;
+  /** CAIXA-VINCULAR-01 (113630): 'vinculado' = o arquivo anexado a UM lançamento escolhido (sempre com o lançamento) */
+  resolver: (id: string, estado: 'boleto' | 'nota' | 'folha' | 'vinculado', boletoId: string | null, lancamentoId: string | null) => Promise<Resultado<true>>;
   /** As chaves que já estão num lançamento vivo do cliente (pelo documento). Falhou = erro (P146: nunca "não achei"). */
   notasNoSistema: (clienteId: string, chaves: string[]) => Promise<Resultado<Record<string, NotaNoSistema>>>;
   /** 118610 (opcionais: a bancada antiga não tem; sem eles o arrastado fica só na sessão, como antes) */
