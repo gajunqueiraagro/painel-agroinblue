@@ -103,7 +103,7 @@ export function VincularALancamentoDialog({ clienteId, lido, aoFechar, aoEscolhe
 
   return (
     <Dialog open onOpenChange={(v) => { if (!v && !gravando) aoFechar(); }}>
-      <DialogContent className="grid h-[min(520px,calc(100vh-16px))] w-[min(1040px,calc(100vw-16px))] max-w-none grid-rows-[30px_44px_30px_1fr_40px] gap-0 overflow-hidden p-0 [&>button:last-child]:hidden"
+      <DialogContent className="grid h-[min(520px,calc(100vh-16px))] w-[min(1040px,calc(100vw-16px))] max-w-none grid-rows-[30px_44px_56px_1fr_40px] gap-0 overflow-hidden p-0 [&>button:last-child]:hidden"
         data-testid="vincular-a-lancamento">
         <div className="flex items-center justify-between gap-2 bg-primary px-3 text-primary-foreground">
           <DialogTitle className="truncate text-[12px] font-semibold leading-none">Vincular a um lançamento</DialogTitle>
@@ -117,30 +117,32 @@ export function VincularALancamentoDialog({ clienteId, lido, aoFechar, aoEscolhe
           <div className="min-w-0"><div className="text-[9.5px] leading-[12px] text-muted-foreground">Arquivo</div>
             <div className="truncate text-[11px] font-semibold leading-[16px]" title={`${lido.arquivo} · ${lido.nome ?? ''}`}>{lido.arquivo}{lido.nome ? ` · ${lido.nome}` : ''}</div></div>
           <div><div className="text-[9.5px] leading-[12px] text-muted-foreground">CNPJ do beneficiário</div>
-            <div className="text-[11px] font-semibold leading-[16px] tabular-nums">{mascararDocumento(lido.documento)}</div></div>
+            <div className="text-[10px] font-semibold leading-[16px] tabular-nums">{mascararDocumento(lido.documento)}</div></div>
           <div><div className="text-[9.5px] leading-[12px] text-muted-foreground">Vencimento</div>
-            <div className="text-[11px] font-semibold leading-[16px] tabular-nums">{dataBR(lido.vencimento)}</div></div>
+            <div className="text-[10px] font-semibold leading-[16px] tabular-nums">{dataBR(lido.vencimento)}</div></div>
           <div><div className="text-[9.5px] leading-[12px] text-muted-foreground">Valor</div>
-            <div className="text-[11px] font-semibold leading-[16px] tabular-nums">{valorBR(lido.valor)}</div></div>
+            <div className="text-[10px] font-semibold leading-[16px] tabular-nums">{valorBR(lido.valor)}</div></div>
         </div>
-        <div className="grid grid-cols-[minmax(0,1fr)_120px_86px_86px_110px_110px_164px_130px] items-center gap-1 border-b border-border px-3" data-testid="vincular-filtros">
+        <div className="grid grid-cols-[minmax(0,1fr)_minmax(0,1fr)_120px_120px] grid-rows-[22px_22px] content-center items-center gap-x-1 gap-y-1 border-b border-border px-3" data-testid="vincular-filtros">
           <Input value={f.busca} onChange={(e) => setF((x) => ({ ...x, busca: e.target.value }))} placeholder="Buscar fornecedor, descrição"
             className="h-[22px] px-1.5 text-[10.5px]" data-testid="vincular-busca" />
           <Input value={f.fornecedor} onChange={(e) => setF((x) => ({ ...x, fornecedor: e.target.value }))} placeholder="Fornecedor"
             className="h-[22px] px-1.5 text-[10.5px]" data-testid="vincular-fornecedor" />
           <CampoMoeda valor={f.valorDe} onChange={(v) => setF((x) => ({ ...x, valorDe: v }))} placeholder="valor de" className="h-[22px] text-[10.5px]" title="valor de" />
           <CampoMoeda valor={f.valorAte} onChange={(v) => setF((x) => ({ ...x, valorAte: v }))} placeholder="até" className="h-[22px] text-[10.5px]" title="valor até" />
-          <DatePicker value={f.de ?? ''} onChange={(v) => setF((x) => ({ ...x, de: v || null }))} size="compact" placeholder="venc. de" />
-          <DatePicker value={f.ate ?? ''} onChange={(v) => setF((x) => ({ ...x, ate: v || null }))} size="compact" placeholder="até" />
+          <div className="grid grid-cols-[110px_110px] gap-1">
+            <DatePicker value={f.de ?? ''} onChange={(v) => setF((x) => ({ ...x, de: v || null }))} size="compact" placeholder="venc. de" />
+            <DatePicker value={f.ate ?? ''} onChange={(v) => setF((x) => ({ ...x, ate: v || null }))} size="compact" placeholder="até" />
+          </div>
           <Segmentado valor={f.situacao} onEscolher={(v) => setF((x) => ({ ...x, situacao: v }))} altura={22} fonte={10}
             opcoes={[{ valor: 'todos', rotulo: 'Todos' }, { valor: 'a_pagar', rotulo: 'A pagar' }, { valor: 'pago', rotulo: 'Pagos' }]} />
           <ContaBancariaSelect value={f.contaId} onValueChange={(v) => setF((x) => ({ ...x, contaId: v || null }))} contas={contas} placeholder="Conta: todas"
-            size="compact" prependItems={[{ value: '', label: 'Conta: todas' }]} />
+            size="compact" prependItems={[{ value: '', label: 'Conta: todas' }]} className="col-span-2" />
         </div>
-        <div className="min-h-0 overflow-auto px-3 py-1.5" data-testid="vincular-corpo">
+        <div className="min-h-0 overflow-auto px-3 pb-1.5" data-testid="vincular-corpo">
           <table className="w-full table-fixed border-collapse">
-            <colgroup><col style={{ width: 22 }} /><col style={{ width: 140 }} /><col /><col style={{ width: 74 }} /><col style={{ width: 74 }} />
-              <col style={{ width: 76 }} /><col style={{ width: 66 }} /><col style={{ width: 74 }} /><col style={{ width: 110 }} /><col style={{ width: 176 }} /></colgroup>
+            <colgroup><col style={{ width: 22 }} /><col style={{ width: 120 }} /><col /><col style={{ width: 70 }} /><col style={{ width: 70 }} />
+              <col style={{ width: 90 }} /><col style={{ width: 86 }} /><col style={{ width: 72 }} /><col style={{ width: 100 }} /><col style={{ width: 156 }} /></colgroup>
             <thead><tr>
               <th className={TH} /><th className={TH}>Fornecedor</th><th className={TH}>Descrição</th><th className={TH}>Venc.</th><th className={TH}>Pago em</th>
               <th className={cn(TH, NUM)}>Valor</th><th className={cn(TH, NUM)}>Δ valor</th><th className={TH}>Situação</th><th className={TH}>Conta</th><th className={TH}>Por quê</th>
