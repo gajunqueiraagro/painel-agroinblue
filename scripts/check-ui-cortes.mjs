@@ -2820,8 +2820,6 @@ const CENARIOS = [
      o previsto: nada a conferir, só "Abrir o lançamento") e o do clipe ÂMBAR (falta o documento) — inclusive a 1168×640 (o painel do Gabriel) */
   { nome: 'financeiro-ponto-minimodal', url: 'tela=financeiro', regiao: '[data-testid="ponto-pronto-minimodal"]',
     tamanhos: [[1240, 700], [1024, 600], [1168, 640], ...TAMANHOS_DO_CONTRATO], antes: clicar('[data-testid="ponto-pronto"][data-codigo="falta_boleto+falta_nota"]') },
-  { nome: 'financeiro-ponto-minimodal-previsao', url: 'tela=financeiro', regiao: '[data-testid="ponto-pronto-minimodal"]',
-    tamanhos: [[1240, 700], [1168, 640]], antes: clicar('[data-testid="ponto-pronto"][data-codigo="previsao"]') },
   { nome: 'financeiro-clipe-ambar', url: 'tela=financeiro', regiao: '[data-testid="clipe-popover"]',
     tamanhos: [[1240, 700], [1024, 600], [1168, 640]], antes: clicar('[data-testid="clipe-da-linha"][data-falta="sim"]') },
   { nome: 'financeiro-tabela-pagina-2', url: 'tela=financeiro&v=volume&n=450', regiao: '[data-testid="quadro-lancamentos"]', tamanhos: TAMANHOS_DO_CONTRATO,

@@ -172,7 +172,8 @@ export function ClipeDaLinha({ clienteId, lancamentoId, qtd, resumo, falta, onAn
               </div>
               {/* UMA TABELA (a regra de corte: nome em tabela = "…" + o nome inteiro no `title`; fora de tabela "…" reprova — gate de 06/11):
                   colunas fixas, a linha inteira abre (clique, Enter ou espaço) */}
-              <table className="table-fixed border-collapse text-[11px]" style={{ width: 514 }}>
+              {/* FIN-PRONTO-PAGAR-02: a régua de fonte (UI-FONTES-REGUA-01) vale para o que o diff toca — a tabela vai a 10px (era 11) */}
+              <table className="table-fixed border-collapse text-[10px]" style={{ width: 514 }}>
                 <colgroup><col style={{ width: 92 }} /><col style={{ width: 196 }} /><col style={{ width: 72 }} /><col style={{ width: 154 }} /></colgroup>
                 <tbody>
                   {estado.linhas.flatMap((l) => {
