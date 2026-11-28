@@ -82,8 +82,9 @@ const BOTAO_S = cn(BOTAO, 'border-border bg-card hover:bg-muted');
 const BOTAO_X = cn(BOTAO, 'border-border bg-card text-muted-foreground hover:bg-muted');
 
 /* ── as colunas (px medidos: a 918 o modal tem ~900 e a tabela ~880; "No sistema" é a elástica) ── */
-/* CAIXA-VINCULAR-01: o "O que fazer" ganhou "Vincular…" (e "Anexar" com a sugestão única): 176 → 230; quem cede é o "No sistema" */
-const COLS_A_RESOLVER = [86, 150, 40, 136, 76, 86, null, 230] as const;
+/* CAIXA-VINCULAR-01: o "O que fazer" ganhou "Vincular…" (e "Anexar" com a sugestão única): 176 → 250 (o guardado antigo tem 4 botões);
+   cedem Tipo 86→72, Arquivo 150→128 e Emitente 136→120, para o "No sistema" seguir com ~114 px a 918 */
+const COLS_A_RESOLVER = [72, 128, 40, 120, 76, 86, null, 250] as const;
 /** CAIXA-VINCULAR-01: o arquivo anexado a um lançamento (Resolvidos) */
 const SELO_ANEXADO: Selo = { texto: 'Anexado', tom: 'ok' };
 /** CAIXA-VINCULAR-01: "Vincular…" em TODA linha que tem arquivo e ainda pede gesto (a sem anexo / Gmail / recusada / lendo não têm o que anexar) */

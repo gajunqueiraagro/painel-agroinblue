@@ -98,13 +98,13 @@ const pronto = () => waitFor(() => {
 }, { timeout: 5000 });
 
 describe('CAIXA-VINCULAR-01 — a linha diz para onde vai; nada escolhido sozinho; desfaz', () => {
-  it('B1 o boleto antigo JÁ PAGO: a linha mostra "já pago em 03/01/2025" + o lançamento (title com o porquê) e "Anexar" liga a ELE', async () => {
+  it('B1 o boleto antigo JÁ PAGO: a linha mostra "pago 03/01/2025" + o lançamento (title com o porquê) e "Anexar" liga a ELE', async () => {
     montar();
     await pronto();
     await waitFor(() => expect(within(linhaCom(/boleto-antigo/) ?? document.body).getByTestId('acao-anexar')).toBeTruthy(), { timeout: 4000 });
     const l = linhaCom(/boleto-antigo/) ?? document.body;
     const ns = within(l).getByTestId('no-sistema');
-    expect(ns.textContent).toMatch(/já pago em 03\/01\/2025/);
+    expect(ns.textContent).toMatch(/pago 03\/01\/2025/);
     expect(ns.getAttribute('title')).toMatch(/mesmo CNPJ · valor exato · −3 d/);
     fireEvent.click(within(l).getByTestId('acao-anexar'));
     await waitFor(() => expect(parcela.ligar).toHaveBeenCalledWith('g9', ['l1'], false));
@@ -114,7 +114,7 @@ describe('CAIXA-VINCULAR-01 — a linha diz para onde vai; nada escolhido sozinh
     perto = [lanc({}), lanc({ id: 'l2' })];
     montar();
     await pronto();
-    await waitFor(() => expect(within(linhaCom(/boleto-antigo/) ?? document.body).getByTestId('no-sistema').textContent).toMatch(/já pago/), { timeout: 4000 });
+    await waitFor(() => expect(within(linhaCom(/boleto-antigo/) ?? document.body).getByTestId('no-sistema').textContent).toMatch(/pago 03/), { timeout: 4000 });
     expect(within(linhaCom(/boleto-antigo/) ?? document.body).queryByTestId('acao-anexar')).toBeNull();
     expect(within(linhaCom(/boleto-antigo/) ?? document.body).getByTestId('acao-vincular-a-lancamento')).toBeTruthy();
     expect(within(linhaCom(/folha analitica/) ?? document.body).getByTestId('acao-vincular-a-lancamento')).toBeTruthy();

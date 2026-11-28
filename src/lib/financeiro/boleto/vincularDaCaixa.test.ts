@@ -17,7 +17,7 @@ describe('CAIXA-VINCULAR-01 — o porquê e a sugestão', () => {
     const c = avaliar(lido, lanc({}));
     expect(c.exato).toBe(true);
     expect(c.porque).toBe('mesmo CNPJ · valor exato · −3 d');
-    expect(fraseDaSugestao(c).selo).toBe('já pago em 03/01/2025');
+    expect(fraseDaSugestao(c).selo).toBe('pago 03/01/2025');
     expect(fraseDaSugestao(c).titulo).toContain('Sicredi');
   });
   it('V2 Anexar num clique SÓ com UM exato; dois iguais (550 duas vezes no período) = nenhum (mutação: sem o "=== 1" o 1º vence)', () => {

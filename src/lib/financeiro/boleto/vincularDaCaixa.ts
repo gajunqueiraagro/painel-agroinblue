@@ -111,11 +111,12 @@ export function melhorSugestao(lido: LidoParaVincular, ls: readonly LancamentoPa
 /** a linha da Caixa mostra PARA ONDE vai: o selo (pago em / a pagar), o lançamento e o porquê inteiro no title */
 export function fraseDaSugestao(c: Candidato): { selo: string; tom: 'ok' | 'ambar'; texto: string; titulo: string } {
   const pago = situacaoDe(c.status) === 'pago';
-  const selo = c.exato ? (pago ? `já pago em ${dataBR(c.pagamento ?? c.vencimento)}` : `a pagar · venc ${dataBR(c.vencimento)}`)
+  const selo = c.exato ? (pago ? `pago ${dataBR(c.pagamento ?? c.vencimento)}` : `a pagar ${dataBR(c.vencimento)}`)
     : `valor difere ${c.difValor != null && c.valor ? Math.abs(Math.round((c.difValor / (Math.abs(c.valor) - c.difValor)) * 1000) / 10).toLocaleString('pt-BR') : '?'}%`;
   const texto = `${valorBR(Math.abs(c.valor))} · ${c.descricao ?? c.fornecedor ?? 'lançamento'}`;
-  const titulo = [c.fornecedor, c.descricao, `venc ${dataBR(c.vencimento)}`, pago ? `pago em ${dataBR(c.pagamento)}` : c.status,
-    valorBR(Math.abs(c.valor)), c.conta, c.porque].filter(Boolean).join(' · ');
+  /* o title começa pelo que a célula mostra (selo + texto) e completa: quem corta com "…" tem o texto inteiro no title */
+  const titulo = [selo, texto, c.fornecedor, `venc ${dataBR(c.vencimento)}`, pago ? `pago em ${dataBR(c.pagamento)}` : c.status, c.conta, c.porque]
+    .filter(Boolean).join(' · ');
   return { selo, tom: c.exato ? 'ok' : 'ambar', texto, titulo };
 }
 
