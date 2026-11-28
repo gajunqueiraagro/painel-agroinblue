@@ -56,6 +56,7 @@ export function apiDaDeclaracao(vazia: boolean): DeclaracaoApi {
     egtas: async () => ({ ok: true, dados: { grava: 0, jaEstava: 0, recusa: [] } }),
     subirPdf: async () => ({ ok: true, dados: true }),
     urlDoArquivo: async () => ({ ok: true, dados: 'about:blank' }),
+    mapaFechado: async () => ({ ok: true, dados: false }),
   };
 }
 export const LER_PDF_DA_BANCADA: LerLinhasDoPdf = async () => [...COMPROVANTE_FICTICIO];

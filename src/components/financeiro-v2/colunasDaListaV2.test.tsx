@@ -137,7 +137,8 @@ describe('o Ampliado com e sem as contas, e as preferências', () => {
     /* CONC-SUGESTOES-TABELA-01 — as larguras são o array `larguras={[…]}` da tela (o `colgroup` é da peça `TabelaDaLista`) */
     /* DOC-ANEXO-E-IMPORT-01 F2: a coluna "Anexo" (14→36) tirou 8px do Produto nos três modos */
     /* FIN-PRONTO-PAGAR-01 PR B: a coluna Forma (52px) tirou 18px do Produto nos três modos */
-    expect(tela).toContain('modoIntensivo ? (contasAmpliado ? 102 : 164) : 97,');
+    /* FIN-PRONTO-PAGAR-02 (Gabriel 08:27): Forma 52→40, +6 para o Produto nos três modos */
+    expect(tela).toContain('modoIntensivo ? (contasAmpliado ? 108 : 170) : 103,');
   });
   it('a escolha é lembrada; valor desconhecido = o padrão', () => {
     instalarStorage();

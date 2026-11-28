@@ -65,7 +65,9 @@ const COMPOSICAO: Record<Sexo, Record<'ate36' | 'acima36', string>> = {
   M: { ate36: 'desmama com mais de 12 meses + garrotes', acima36: 'bois e touros' },
 };
 const composicaoDoBloco = (s: Sexo, g: GrupoDoSistema): string | undefined =>
-  g.de === 0 ? undefined : g.de === 3 ? `acima de 36 meses no sistema: ${COMPOSICAO[s].acima36}` : `${rotuloDoBloco(g.de, g.ate)} no sistema: ${COMPOSICAO[s].ate36} (o sistema não separa 13-24 de 25-36: a diferença é do bloco)`;
+  g.de === 0 ? undefined : g.de === 1 && g.ate === 3
+    ? `13 meses ou mais no sistema: a fazenda não separa novilhas de vacas no mapa (desmama com mais de 12 meses + vacas) — a diferença é das fêmeas adultas juntas`
+    : g.de === 3 ? `acima de 36 meses no sistema: ${COMPOSICAO[s].acima36}` : `${rotuloDoBloco(g.de, g.ate)} no sistema: ${COMPOSICAO[s].ate36} (o sistema não separa 13-24 de 25-36: a diferença é do bloco)`;
 const difs = (f: DaFazenda) => (f.proposta ? (['F', 'M'] as const).flatMap((s) => (f.proposta?.sistema[s] ?? [])
   .filter((g) => g.dif !== null && g.dif !== 0).map((g) => ({ s, g }))) : []);
 const causasDe = (f: DaFazenda, s: Sexo) => f.explicacoes.filter((x) => x.sexo === s || x.sexo === null);
@@ -205,7 +207,7 @@ export function DeclaracaoOrgao(props: { clienteId: string | null; clienteNome: 
               aoCausa={(s, g) => setCausa({ s, g })} />
             <div className="flex min-h-0 min-w-0 flex-col gap-2.5 overflow-y-auto">
               <Sugestao f={atual} ocupado={!!d.ocupado} aoDeclarar={(arq) => agir(d.declarar(atual.fazenda.id, arq))}
-                aoDesfazer={(m) => agir(d.desfazer(atual.fazenda.id, m))} />
+                aoDesfazer={(m) => agir(d.desfazer(atual.fazenda.id, m))} aoEditar={(c, v) => agir(d.editar(atual.fazenda.id, c, v))} />
               <Diferencas f={atual} aoCausa={(s, g) => setCausa({ s, g })} />
               <CardBrucelose f={atual} />
             </div>
@@ -362,6 +364,7 @@ function Quadro({ f, encerrada, semDesde, ocupado, aoEditar, aoCausa }: {
   const p = f.proposta;
   const editavel = !!p && !ocupado && !f.soLeitura && !!f.comprovante;
   const dataCurta = dataBR(f.dataDosNumeros);
+  const mapaDe = `${['jan', 'fev', 'mar', 'abr', 'mai', 'jun', 'jul', 'ago', 'set', 'out', 'nov', 'dez'][Number(f.mesDoMapa.slice(5, 7)) - 1] ?? '—'}/${f.mesDoMapa.slice(0, 4)}`;
   const total = (sel: (l: LinhaDaProposta) => number | null) => {
     if (!p) return null;
     const xs = (['F', 'M'] as const).flatMap((s) => p.linhas[s].map(sel));
@@ -373,6 +376,20 @@ function Quadro({ f, encerrada, semDesde, ocupado, aoEditar, aoCausa }: {
     return xs.some((x) => x === null) ? null : xs.reduce<number>((a, x) => a + (x ?? 0), 0);
   };
   const totalSistema = sistemaSoma((g) => g.cab);
+  const doSexo = (s: Sexo, sel: (l: LinhaDaProposta) => number | null) => {
+    if (!p) return null;
+    const xs = p.linhas[s].map(sel);
+    return xs.some((x) => x === null) ? null : xs.reduce<number>((a, x) => a + (x ?? 0), 0);
+  };
+  const sistemaDoSexo = (s: Sexo, sel: (g: GrupoDoSistema) => number | null) => {
+    if (!p) return null;
+    const xs = p.sistema[s].map(sel);
+    return xs.some((x) => x === null) ? null : xs.reduce<number>((a, x) => a + (x ?? 0), 0);
+  };
+  /* "editado para bater": a diferença do bloco é 0 e alguma célula dele foi editada (o editado não é lançamento do sistema) */
+  const paraBater = (s: Sexo, g: GrupoDoSistema): boolean => !!p && g.dif === 0 && p.linhas[s].some((l) => l.faixa >= g.de && l.faixa <= g.ate
+    && ((l.faixa === 0 && l.nascimentos !== l.sugerido.nascimentos) || l.mortes !== l.sugerido.mortes || l.consumo !== l.sugerido.consumo
+      || (l.faixa < 3 && l.passa !== l.sugerido.passa && l.sugerido.passa !== null)));
   const totalDif = sistemaSoma((g) => g.dif);
   const colgroup = <colgroup>{COLS.map((w, i) => <col key={i} style={{ width: w }} />)}</colgroup>;
   const vazio = f.status === 'sem_rebanho' ? { b: 'Sem rebanho nesta etapa', t: `Nem o sistema nem o comprovante do órgão têm bovinos de ${f.fazenda.nome} em ${dataBR(f.dataDosNumeros)}.`,
@@ -385,11 +402,18 @@ function Quadro({ f, encerrada, semDesde, ocupado, aoEditar, aoCausa }: {
     <div className="flex min-h-0 min-w-0 flex-col overflow-hidden rounded-lg border bg-card" data-testid="tabela-evolucao">
       <div className="flex h-[30px] shrink-0 items-center gap-2 px-2.5">
         <span className="shrink-0 whitespace-nowrap text-[12px] font-semibold">Sugestão de evolução por sexo e faixa · bovinos</span>
-        <span className="min-w-0 flex-1 truncate text-right text-[10px] text-muted-foreground"
-          title={f.depois.lancamentos ? `${f.depois.lancamentos} lançamento(s) depois do saldo do órgão (${n0(f.depois.cab)} cab) não entram: baixe o comprovante de hoje no e-Saniagro` : undefined}>
-          {f.depois.lancamentos > 0 && <span className="text-amber-700">{f.depois.lancamentos} lançamento(s) depois de {dataCurta} · </span>}
-          órgão em {dataCurta} × sistema em {dataCurta}
+        <span className="min-w-0 flex-1" />
+        <span className="shrink-0 whitespace-nowrap text-right text-[10px] text-muted-foreground" data-testid="datas-da-comparacao"
+          title="o órgão na data do comprovante; o sistema é o MAPA do mês da etapa (o fechamento é mensal), sem cortar por data">
+          órgão em {dataCurta} × mapa de {mapaDe}
+          {f.mapaAberto && <span className="text-amber-700" data-testid="mapa-aberto" title={`o mapa de ${mapaDe} ainda está aberto: a conta usa o mapa atual`}> · aberto</span>}
         </span>
+      </div>
+      {/* a frase que amarra com o Fechamento (Gabriel 28/11): o número do mapa e o da declaração batem ou se explicam */}
+      <div className="h-[16px] shrink-0 whitespace-nowrap px-2.5 text-[9.5px] text-muted-foreground" data-testid="frase-do-fechamento">
+        {p ? <>mapa de {mapaDe}: <b className="text-foreground">{n0(totalSistema)}</b> · órgão {dataCurta}: <b className="text-foreground">{n0(total((l) => l.iagro))}</b>
+          {' · a declarar: '}+{n0(total((l) => (l.faixa === 0 ? l.nascimentos : 0)))} nasc. · −{n0(total((l) => l.mortes))} mortes · −{n0(total((l) => l.consumo))} consumo
+          {' → '}<b className="text-foreground">{n0(total((l) => l.proposto))}</b></> : ''}
       </div>
       <div className="min-h-0 flex-1 overflow-auto">
         {vazio ? (
@@ -448,7 +472,11 @@ function Quadro({ f, encerrada, semDesde, ocupado, aoEditar, aoCausa }: {
                         )}
                         {(!g || primeira) && (
                           <td rowSpan={g ? alt : 1} data-testid={`dif-${s}-${k}`}
+                            /* a diferença que FECHOU por edição (sem lançamento no sistema): sinalizada, nunca escondida (Gabriel 28/11) */
+                            data-editado-para-bater={g && paraBater(s, g) ? '' : undefined}
+                            title={g && paraBater(s, g) ? 'editado para bater: a diferença fechou por edição, sem lançamento no sistema — confira' : undefined}
                             className={cn(TD_REGUA_NUM, 'border-b border-border/40 font-semibold', fundo, alt > 1 && 'bg-slate-50',
+                              g && paraBater(s, g) && 'bg-amber-100 text-amber-800',
                               !g || g.dif === null ? '' : g.dif < 0 ? 'text-red-600' : g.dif > 0 ? 'text-amber-700' : 'text-emerald-700')}>
                             {!g || g.dif === null ? '—' : comSinal(g.dif)}
                             {g && naoFecha && <Info aoClicar={() => aoCausa(s, g)} titulo="não fecha: ver a causa" testid={`causa-${s}-${k}`} />}
@@ -457,6 +485,19 @@ function Quadro({ f, encerrada, semDesde, ocupado, aoEditar, aoCausa }: {
                       </tr>
                     );
                   })}
+                  {/* o subtotal do sexo (Gabriel 28/11), logo abaixo do bloco */}
+                  <tr className="h-[19px] bg-muted font-semibold" data-testid={`subtotal-${s}`}>
+                    <td className={TD_REGUA} colSpan={2}>Total {GRUPO[s].toLowerCase()}</td>
+                    <td className={TD_REGUA_NUM}>{n0(doSexo(s, (l) => l.iagro))}</td>
+                    <td className={TD_REGUA_NUM}>{n0(doSexo(s, (l) => (l.faixa === 0 ? l.nascimentos : 0)))}</td>
+                    <td className={TD_REGUA_NUM}>{n0(doSexo(s, (l) => l.mortes))}</td>
+                    <td className={TD_REGUA_NUM}>{n0(doSexo(s, (l) => l.consumo))}</td>
+                    <td className={TD_REGUA_NUM}>{n0(doSexo(s, (l) => (l.faixa < 3 ? l.passa : 0)))}</td>
+                    <td className={TD_REGUA_NUM}>{n0(doSexo(s, (l) => l.entra))}</td>
+                    <td className={TD_REGUA_NUM}>{n0(doSexo(s, (l) => l.proposto))}</td>
+                    <td className={TD_REGUA_NUM}>{n0(sistemaDoSexo(s, (g) => g.cab))}</td>
+                    <td className={TD_REGUA_NUM}>{(() => { const v = sistemaDoSexo(s, (g) => g.dif); return v === null ? '—' : comSinal(v); })()}</td>
+                  </tr>
                 </Fragment>
               ))}
             </tbody>
@@ -502,30 +543,70 @@ function Linha({ rotulo, valor, recuo }: { rotulo: string; valor: string; recuo?
   );
 }
 
-function Sugestao({ f, ocupado, aoDeclarar, aoDesfazer }: { f: DaFazenda; ocupado: boolean; aoDeclarar: (arq: File | null) => void; aoDesfazer: (motivo: string) => void }) {
+/* uma linha do "A declarar": o número diz de onde veio — do sistema (normal) ou editado por você (âmbar + ↺; title "sistema: X · você: Y") */
+function LinhaDeclarar({ rotulo, valor, sistema, recuo, aoVoltar, testid }: {
+  rotulo: string; valor: number | null; sistema?: number | null; recuo?: boolean; aoVoltar?: () => void; testid?: string;
+}) {
+  const editado = sistema !== undefined && valor !== sistema;
+  return (
+    <div className={cn('flex h-[20px] items-center border-b border-border/40 text-[10.5px]', recuo && 'pl-3 text-muted-foreground')} data-testid={testid}>
+      <span className="min-w-0 flex-1 truncate" title={rotulo}>{rotulo}</span>
+      <span className={cn('w-[52px] shrink-0 rounded-sm text-right font-semibold tabular-nums text-foreground', editado && 'bg-amber-100 px-1')}
+        data-editado={editado ? '' : undefined}
+        title={editado ? `sistema: ${n0(sistema ?? null)} · você: ${n0(valor)}` : sistema !== undefined ? 'do sistema' : undefined}>{n0(valor)}</span>
+      <button type="button" className={cn('w-[12px] shrink-0 text-[10px] text-muted-foreground hover:text-foreground', !(editado && aoVoltar) && 'invisible')}
+        title={`voltar ao do sistema (${n0(sistema ?? null)})`} onClick={aoVoltar} tabIndex={editado && aoVoltar ? 0 : -1}>↺</button>
+    </div>
+  );
+}
+
+function Sugestao({ f, ocupado, aoDeclarar, aoDesfazer, aoEditar }: { f: DaFazenda; ocupado: boolean; aoDeclarar: (arq: File | null) => void;
+  aoDesfazer: (motivo: string) => void; aoEditar: (c: CelulaEditavel, v: number | null) => void }) {
   const [marcar, setMarcar] = useState<{ arquivo: File | null } | null>(null);
   const [motivo, setMotivo] = useState<string | null>(null);
   const p = f.proposta;
   const declarada = f.declaracao?.status === 'declarada';
   const nasc = (s: Sexo) => p?.linhas[s][0].nascimentos ?? null;
-  const mcs = p ? (['F', 'M'] as const).flatMap((s) => p.linhas[s].filter((l) => l.mortesConsumo > 0).map((l) => ({ s, l }))) : [];
+  const nascSist = (s: Sexo) => p?.linhas[s][0].sugerido.nascimentos ?? null;
+  const editavel = !!p && !ocupado && !f.soLeitura;
   const aPreencher = p ? (['F', 'M'] as const).reduce((a, s) => a + p.linhas[s].filter((l) => l.faixa < 3 && l.passa === null).length, 0) : null;
   const troca = p ? (['F', 'M'] as const).reduce<number | null>((a, s) => p.linhas[s].reduce<number | null>((b, l) => (b === null || (l.faixa < 3 && l.passa === null) ? null : b + (l.faixa < 3 ? l.passa ?? 0 : 0)), a), 0) : null;
   const total = (xs: (number | null)[]) => (xs.some((x) => x === null) ? null : xs.reduce<number>((a, x) => a + (x ?? 0), 0));
   const por = !f.comprovante ? 'leia o comprovante do órgão' : p?.recusas.length ? 'há faixa negativa: corrija' : null;
+  const todas = p ? (['F', 'M'] as const).flatMap((s) => p.linhas[s].map((l) => ({ s, l }))) : [];
+  const doSexo = (s: Sexo) => (p ? total(p.linhas[s].map((l) => l.proposto)) : null);
+  /* Mortes e Consumo em BLOCOS separados, cada um com as faixas embaixo (3 lugares fixos; mais = "e mais N na tabela") */
+  const bloco = (campo: 'mortes' | 'consumo', rotulo: string) => {
+    const comValor = todas.filter(({ l }) => (l[campo] ?? 0) > 0 || l[campo] !== l.sugerido[campo]);
+    const tot = p ? total(todas.map(({ l }) => l[campo])) : null;
+    const totSist = p ? total(todas.map(({ l }) => l.sugerido[campo])) : null;
+    return (
+      <>
+        <LinhaDeclarar rotulo={rotulo} valor={tot} sistema={p ? totSist : undefined} testid={`declarar-${campo}`} />
+        {[0, 1, 2].map((i) => {
+          const x = comValor[i];
+          if (i === 2 && comValor.length > 3) return <div key={`mais${i}`} className="flex h-[20px] items-center pl-3 text-[10px] text-muted-foreground">e mais {comValor.length - 2} faixas (na tabela)</div>;
+          return x ? <LinhaDeclarar key={`${x.s}${x.l.faixa}`} recuo rotulo={`${NOME[x.s].toLowerCase()} ${ROTULO_DA_FAIXA[x.l.faixa]}`}
+            valor={x.l[campo]} sistema={x.l.sugerido[campo]} testid={`declarar-${campo}-${x.s}-${x.l.faixa}`}
+            aoVoltar={editavel ? () => aoEditar({ sexo: x.s, campo, faixa: x.l.faixa }, null) : undefined} />
+            : <div key={`vazio${i}`} className="h-[20px]" aria-hidden />;
+        })}
+      </>
+    );
+  };
   return (
-    <Card titulo={declarada ? 'O que foi declarado' : 'Sugestão para declarar'} testid="sugestao">
-      <Linha rotulo="Nascimentos" valor={n0(p ? total([nasc('F'), nasc('M')]) : null)} />
-      <Linha rotulo="fêmeas" valor={n0(nasc('F'))} recuo /><Linha rotulo="machos" valor={n0(nasc('M'))} recuo />
-      <Linha rotulo="Mortes" valor={n0(p ? total(mcs.map((x) => x.l.mortes)) : null)} />
-      <Linha rotulo="Consumo" valor={n0(p ? total(mcs.map((x) => x.l.consumo)) : null)} />
-      {/* 2 lugares fixos (nada se desloca: o que vem abaixo fica no lugar com 0, 1 ou 2 faixas com morte/consumo): "mortes · consumo" */}
-      {[0, 1].map((i) => {
-        const x = mcs[i];
-        return x ? <Linha key={`${x.s}${x.l.faixa}`} recuo rotulo={`${NOME[x.s].toLowerCase()} ${ROTULO_DA_FAIXA[x.l.faixa]}`}
-          valor={`${n0(x.l.mortes)} m · ${n0(x.l.consumo)} c`} />
-          : <div key={`vazio${i}`} className="h-[20px]" aria-hidden />;
-      })}
+    <Card titulo={declarada ? 'O que foi declarado' : 'A declarar'} testid="sugestao"
+      selo={<span className="shrink-0 text-[9.5px] text-muted-foreground">{declarada ? 'congelado na declaração' : 'o que vai para o formulário do órgão'}</span>}>
+      <LinhaDeclarar rotulo="Fêmeas" valor={doSexo('F')} testid="declarar-femeas" />
+      <LinhaDeclarar rotulo="Machos" valor={doSexo('M')} testid="declarar-machos" />
+      <LinhaDeclarar rotulo="Total bovinos" valor={p ? total([doSexo('F'), doSexo('M')]) : null} testid="declarar-total" />
+      <LinhaDeclarar rotulo="Nascimentos" valor={p ? total([nasc('F'), nasc('M')]) : null} sistema={p ? total([nascSist('F'), nascSist('M')]) : undefined} />
+      <LinhaDeclarar rotulo="fêmeas" valor={nasc('F')} sistema={p ? nascSist('F') : undefined} recuo
+        aoVoltar={editavel ? () => aoEditar({ sexo: 'F', campo: 'nascimentos' }, null) : undefined} />
+      <LinhaDeclarar rotulo="machos" valor={nasc('M')} sistema={p ? nascSist('M') : undefined} recuo
+        aoVoltar={editavel ? () => aoEditar({ sexo: 'M', campo: 'nascimentos' }, null) : undefined} />
+      {bloco('mortes', 'Mortes')}
+      {bloco('consumo', 'Consumo')}
       {declarada ? <Linha rotulo="Troca de faixa" valor={n0(troca)} /> : <Linha rotulo="Troca de faixa a preencher" valor={n0(aPreencher)} />}
       {!f.soLeitura && (
         <div className="mt-1.5 flex h-[22px] items-center gap-1.5 text-[10px] text-muted-foreground">

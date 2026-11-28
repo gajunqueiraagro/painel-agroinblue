@@ -126,7 +126,7 @@ import {
   lerPorPaginaV2, guardarPorPaginaV2, POR_PAGINA_V2, TOTAIS_VAZIOS, porPaginaV2DoTexto, textoDoPorPaginaV2, type PorPaginaV2, type PorPaginaV2Texto,
   fornecedoresDoFiltroV2,
 } from '@/lib/financeiro/listaPaginaV2';
-import { codigoProntoDaLinha, formaEfetivaDaLinha, type FiltroPronto } from '@/lib/financeiro/prontoParaPagar';
+import { codigoProntoDaLinha, corProntoDaLinha, faltaDoDocumentoDaLinha, formaEfetivaDaLinha, semNfDaLinha, type FiltroPronto } from '@/lib/financeiro/prontoParaPagar';
 import { PontoProntoPagar } from '@/components/financeiro-v2/PontoProntoPagar';
 import { FormaPeloExtratoDialog } from '@/components/financeiro-v2/FormaPeloExtratoDialog';
 import { RODAPE_REGUA, TextoReservado, reservaDeNumero } from '@/components/ui/regua-tabela';
@@ -1452,7 +1452,7 @@ export function FinanceiroV2Tab({ onBack, filtroAnoInicial, filtroMesInicial, on
   const [filtrosRecolhidos, setFiltrosRecolhidos] = useState(false);
   const bpoAtivo = useBpoAtivo(clienteAtual?.id);
   /* a aba em que o modal do lançamento abre (o ponto abre na Pagamento); limpa ao fechar */
-  const [abaDoLancamento, setAbaDoLancamento] = useState<'pagamento' | undefined>(undefined);
+  const [abaDoLancamento, setAbaDoLancamento] = useState<'pagamento' | 'documentos' | undefined>(undefined);
   /* FORN-FORMA-PELO-EXTRATO-01 — o atalho do "Faltando" */
   const [formaPeloExtrato, setFormaPeloExtrato] = useState(false);
   const filtrosV2 = useMemo(() => filtrosDaPaginaV2({
@@ -2962,11 +2962,13 @@ export function FinanceiroV2Tab({ onBack, filtroAnoInicial, filtroMesInicial, on
                 /* FIN-V2-DESEMPENHO-01b: no Ampliado 140→128 e 202→190 (com Fornecedor 116→104 e 177→165): as datas em dd/mm/aaaa
                     tomaram 18px e o Valor 6; a soma do Ampliado volta à de antes. Na normal, Produto 128→123, Fornecedor 122→117 e
                     Classificação 124→120: a soma vai a 916, dentro dos 919 medidos na janela do Gabriel (nomes cortam com o `title`) */
-                modoIntensivo ? (contasAmpliado ? 102 : 164) : 97,
+                /* FIN-PRONTO-PAGAR-02 (Gabriel 08:27): +6 da Forma (52→40), aqui e no Ampliado. */
+                modoIntensivo ? (contasAmpliado ? 108 : 170) : 103,
                 /* Fornecedor 140→120 — FIN-LISTA-VISUAL-06; 120→100 no fix1. Trunca com o nome inteiro no `title`. */
                 /* ⚠ 100 → 124 — PARC-LIVRES-01 fechamento C (pedido do Gabriel: Fornecedor mais largo). Os 24px saem de Macro (49→33,
                     que já cortava em 5.250 de 5.251 linhas do NJ) e de Centro (49→41). Medido no NJ a 1.126. */
-                modoIntensivo ? (contasAmpliado ? 80 : 141) : 93,
+                /* FIN-PRONTO-PAGAR-02 (Gabriel 08:27): +6 da Forma (52→40), aqui e no Ampliado. */
+                modoIntensivo ? (contasAmpliado ? 86 : 147) : 99,
                 /* Macro e Centro 66→56, a 8,5px (`.celula-classe`, exceção ao piso só nesta lista): cortam com o texto inteiro no
                     `title`, como já cortavam — medido no NJ: 3 das 11 macros cabiam em 66 a 9px, e as mesmas 3 cabem em 56 a 8,5. */
                 /* FIN-V2-COLUNAS-02: Macro e Centro viram UMA coluna, a Classificação no nível escolhido. */
@@ -3029,7 +3031,10 @@ export function FinanceiroV2Tab({ onBack, filtroAnoInicial, filtroMesInicial, on
                 78,
                 /* FIN-PRONTO-PAGAR-01 PR B (Gabriel 24/11 09:01) — a coluna FORMA (ponto + sigla: Bol · Pix · DA · TED · Créd · Déb · Din · Out · —),
                     52px. A soma NÃO cresce: Produto −18, Fornecedor −17 e a Classificação −17 (as três cortam com o texto inteiro no `title`). */
-                52,
+                /* FIN-PRONTO-PAGAR-02 (Gabriel 08:27: "Forma um pouco menor, o que sobrar para Produto e Fornecedor"): 52→40. O aviso foi para a
+                    dica e o minimodal; na linha ficam o ponto (6) + 4 + a sigla mais larga ("Créd", ~20 a 9px) + o `px-1` (8) = 38. Os 12px vão
+                    para Produto +6 e Fornecedor +6; a soma não muda. */
+                40,
                 /* ⚠ 64 → 84 → 77. Com 64 o status saía cortado colado nos pontinhos ("Ag"); o
                     PR-FIN-V2-STATUS-PGTO-01 foi a 84 pela pílula em "Programado", e o fix1 a 77: previsto, programado e agendado viraram
                     TEXTO (sem o padding da pílula), e a caixa ficou só para realizado e conciliado.
@@ -3283,15 +3288,19 @@ export function FinanceiroV2Tab({ onBack, filtroAnoInicial, filtroMesInicial, on
                             arquivo anexado OU a nota da compra ligada —, com o que tem no `title`. Coluna de 14px, não congelada. */}
                         {/* DOC-ANEXO-E-IMPORT-01 F2 — o clipe ABRE: 1 documento = o arquivo; 2+ = o número e o popover (lidos no clique) */}
                         <td className="border-l border-[#c9d1dc] px-0 py-1 align-middle text-center" data-testid="celula-clipe">
+                          {/* FIN-PRONTO-PAGAR-02: o clipe fica âmbar quando falta o DOCUMENTO (o código do banco); sem documento, "Anexar" abre a aba */}
                           <ClipeDaLinha clienteId={clienteAtual?.id ?? null} lancamentoId={l.id}
-                            qtd={doc.clipe ? Math.max(1, quantasLinhasDoClipe(documentosPorLancamento?.get(l.id))) : 0} resumo={doc.resumo} />
+                            qtd={doc.clipe ? Math.max(1, quantasLinhasDoClipe(documentosPorLancamento?.get(l.id))) : 0} resumo={doc.resumo}
+                            falta={faltaDoDocumentoDaLinha(l)} onAnexar={() => { setAbaDoLancamento('documentos'); openEdit(l); }} />
                         </td>
                         {/* Doc. à direita: é número, e número se lê alinhado pela unidade. */}
                         <CelulaDoc rotulo={doc.rotulo} titulo={doc.titulo} />
                         {/* FIN-PRONTO-PAGAR-01 PR B — a coluna Forma: o ponto do pronto para pagar + a sigla; o clique abre na aba Pagamento */}
                         <td className="px-1 py-1 align-middle text-[10px] leading-tight whitespace-nowrap" data-testid="celula-forma">
-                          <PontoProntoPagar codigo={codigoProntoDaLinha(l)} forma={formaEfetivaDaLinha(l) ?? l.forma_pagamento ?? null}
-                            onAbrir={() => { setAbaDoLancamento('pagamento'); openEdit(l); }} />
+                          <PontoProntoPagar codigo={codigoProntoDaLinha(l)} cor={corProntoDaLinha(l)} forma={formaEfetivaDaLinha(l) ?? l.forma_pagamento ?? null}
+                            vencimento={l.data_vencimento ?? null} status={l.status_transacao ?? null} semNfMotivo={semNfDaLinha(l)}
+                            clienteId={clienteAtual?.id ?? null} lancamentoId={l.id} descricao={l.descricao ?? ''}
+                            onAbrir={(aba) => { setAbaDoLancamento(aba); openEdit(l); }} />
                         </td>
                         {/* `truncate` também aqui: a tabela é `tableLayout: fixed`, então a
                             faixa não cede — sem truncar, "Realizado" transbordaria a célula em

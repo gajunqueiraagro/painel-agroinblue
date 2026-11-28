@@ -55,7 +55,7 @@ import { PopupDoPasto, type DadosDoPopupDoPasto } from '@/components/fechamento/
 import { ERROS_REGENERAR, somarFamilias } from '@/lib/pastos/regenerarArea';
 import { supabase } from '@/integrations/supabase/client';
 import { toast } from 'sonner';
-import { fraseDaTravaAoReabrirMes, lerEstadoDoP2, rotuloReabrirValorRebanho } from '@/lib/fechamento/travaDoP2';
+import { fraseValorRebanhoReabriuComOMes, reabrirValorRebanhoComOMes } from '@/lib/fechamento/travaDoP2';
 import { gerarSugestoes, type Sugestao } from '@/lib/calculos/sugestoesConciliacao';
 import { useZootCategoriaMensal } from '@/hooks/useZootCategoriaMensal';
 import { useRebanhoOficial } from '@/hooks/useRebanhoOficial';
@@ -217,7 +217,7 @@ function gmdColor(gmd: number | null): string {
   return 'text-emerald-600 dark:text-emerald-400';
 }
 
-export function FechamentoTab({ filtroAnoInicial, filtroMesInicial, onBackToConciliacao, onNavigateToReclass, onNavigateToValorRebanho, onNavigateToConferenciaGmd, onNavigateToMapaPastos, onBack, periodo, onPeriodoChange, onReabrirValorRebanho, pastoParaAbrir, onPastoParaAbrirConsumido, etapasDoFechamento }: Props = {}) {
+export function FechamentoTab({ filtroAnoInicial, filtroMesInicial, onBackToConciliacao, onNavigateToReclass, onNavigateToValorRebanho, onNavigateToConferenciaGmd, onNavigateToMapaPastos, onBack, periodo, onPeriodoChange, pastoParaAbrir, onPastoParaAbrirConsumido, etapasDoFechamento }: Props = {}) {
   const { isGlobal, fazendaAtual, fazendas, setFazendaAtual } = useFazenda();
   const { clienteAtual } = useCliente();
   const { canEdit } = usePermissions();
@@ -922,14 +922,12 @@ export function FechamentoTab({ filtroAnoInicial, filtroMesInicial, onBackToConc
         toast.error(`Erro: ${(data as any).error}`);
       } else {
         const cascata = (data && typeof data === 'object' && !Array.isArray(data) && 'cascata' in data) ? (data as any).cascata : [];
-        toast.success(`Mês ${anoMes} reaberto com sucesso.${cascata.length > 0 ? ` Pilares invalidados: ${cascata.join(', ')}` : ''}`);
-        /* o reabrir do mês não mexe no Valor do Rebanho: se ele segue validado, os pastos continuam travados — avisar, com a saída */
-        const p2 = await lerEstadoDoP2(fazendaAtual.id, anoMes);
-        if (p2.ok && p2.valor.travado) {
-          toast.warning(fraseDaTravaAoReabrirMes(anoMes), onReabrirValorRebanho
-            ? { action: { label: rotuloReabrirValorRebanho(anoMes), onClick: () => onReabrirValorRebanho({ ano: anoFiltro, mes: mesFiltro, pastoId: null }) } }
-            : undefined);
-        }
+        /* VR-SEGUE-O-MAPA-01 — o Valor do Rebanho segue o mapa SOZINHO: reaberto o mês, ele reabre junto (sem o aviso que mandava reabrir à mão);
+           a recusa do banco aparece com a frase pronta, nunca calada */
+        const vr = await reabrirValorRebanhoComOMes(fazendaAtual.id, anoMes);
+        const junto = 'reabriu' in vr && vr.reabriu ? ` ${fraseValorRebanhoReabriuComOMes(anoMes)}` : '';
+        toast.success(`Mês ${anoMes} reaberto com sucesso.${cascata.length > 0 ? ` Pilares invalidados: ${cascata.join(', ')}` : ''}${junto}`);
+        if ('motivo' in vr) toast.error(vr.motivo);
       }
       await loadFechamentos(anoMes);
     } catch (e: any) {

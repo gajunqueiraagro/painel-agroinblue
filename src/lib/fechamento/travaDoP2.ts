@@ -47,8 +47,6 @@ export function ehRecusaDaTravaDoP2(erro: string | null | undefined): boolean {
 export const fraseDaTravaDoPasto = (anoMes: string) =>
   `O Valor do Rebanho de ${mesCurto(anoMes)} está validado. Reabra-o para editar os pastos deste mês.`;
 
-export const rotuloReabrirValorRebanho = (anoMes: string) => `Reabrir Valor do Rebanho de ${mesCurto(anoMes)}`;
-
 /* FECH-REABRIR-JUNTO-01 (Gabriel 07/11 13:54) → REABRIR-AUTOMATICO-01 (Gabriel 08/11 08:15) — reabrir um pasto (ou salvar um card) num mês
    com o Valor do Rebanho validado REABRE o Valor do Rebanho na MESMA ação, sem pedir autorização, sem motivo digitado e sem bloco de texto:
    a MESMA função da tela dele (`fn_valor_rebanho_reabrir`: abre o P2, o mês fica "a revalidar", a trilha leva o autor), motivo automático
@@ -72,8 +70,25 @@ export async function reabrirValorRebanhoJunto(fazendaId: string, anoMes: string
   return { ok: true };
 }
 
-export const fraseDaTravaAoReabrirMes = (anoMes: string) =>
-  `O Valor do Rebanho de ${mesCurto(anoMes)} está validado: para salvar mudanças nos pastos, reabra-o também.`;
+/* VR-SEGUE-O-MAPA-01 (Gabriel 28/11 10:02, "já pedida antes") — REABRIR O MÊS (os pastos) num mês com o Valor do Rebanho validado REABRE o
+   Valor do Rebanho SOZINHO, como o reabrir de um pasto (REABRIR-AUTOMATICO-01): a MESMA `fn_valor_rebanho_reabrir` (trilha com o autor
+   logado), motivo automático. Saiu o aviso que mandava reabrir o Valor do Rebanho à mão (era a trava pedindo um clique
+   que a regra manda fazer sozinho). A recusa do banco NUNCA cala: volta a frase pronta. */
+export const motivoReaberturaDoMes = (anoMes: string) => `Reaberto com o mapa de ${mesCurto(anoMes)}`;
+export const fraseValorRebanhoReabriuComOMes = (anoMes: string) => `O Valor do Rebanho de ${mesCurto(anoMes)} reabriu junto — valide de novo depois.`;
+
+export type ReabriuComOMes = { ok: true; reabriu: boolean } | { ok: false; motivo: string };
+
+/** depois do reabrir do P1: se o Valor do Rebanho do mês segue travando os pastos, reabre-o (senão, nada) */
+export async function reabrirValorRebanhoComOMes(fazendaId: string, anoMes: string): Promise<ReabriuComOMes> {
+  const p2 = await lerEstadoDoP2(fazendaId, anoMes);
+  /* `'motivo' in` (e não `!x.ok`): sem strictNullChecks o `ok` não estreita a união */
+  if ('motivo' in p2) return { ok: false, motivo: p2.motivo };
+  if (!p2.valor.travado) return { ok: true, reabriu: false };
+  const r = await reabrirValorRebanhoJunto(fazendaId, anoMes, motivoReaberturaDoMes(anoMes));
+  if ('motivo' in r) return { ok: false, motivo: r.motivo };
+  return { ok: true, reabriu: true };
+}
 
 export const fraseRevalidarValorRebanho = (anoMes: string) =>
   `Revalide o Valor do Rebanho de ${mesCurto(anoMes)} (o peso mudou).`;

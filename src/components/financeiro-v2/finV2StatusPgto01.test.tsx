@@ -121,7 +121,9 @@ describe('FinanceiroV2Tab — a coluna ST', () => {
     for (const velho of [64, 77, 70, 90, 88]) expect(fixas, String(velho)).not.toContain(velho);
     expect(tela).toContain('const rotulo = <RotuloDoStatus st={st} />;');
     /* FIN-PRONTO-PAGAR-01 PR B (24/11 09:01): o ponto saiu do Status e vai com a sigla na coluna Forma (52px), antes do Status */
-    expect(fixas).toContain(52);
+    /* FIN-PRONTO-PAGAR-02 (Gabriel 08:27): a Forma encolheu para 40 (o aviso foi para a dica e o minimodal) */
+    expect(fixas).toContain(40);
+    expect(fixas).not.toContain(52);
     expect(tela).toContain('<td className="px-1 py-1 align-middle text-[10px] leading-tight whitespace-nowrap" data-testid="celula-forma">');
     expect(peca).toContain('<span className={cn(STATUS_PILULA_BASE, st.stPilula)} data-status={st.stKey}>{st.stLabel}</span>');
     expect(tela).not.toContain('text-[10px] leading-tight ${stColor}`}');
