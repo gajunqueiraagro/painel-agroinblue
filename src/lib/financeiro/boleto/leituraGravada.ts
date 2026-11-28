@@ -15,17 +15,51 @@ import type { BoletoNormalizado } from '@/lib/financeiro/linhaDigitavel';
 import type { ParteDoBoleto } from './lerBoleto';
 import type { ResumoDaNota } from './caixaPorEmail';
 
-export const LEITOR_VERSAO = 'caixa-3';
+export const LEITOR_VERSAO = 'caixa-4';
 /** O teto do que se guarda por arquivo (o banco confere o mesmo). Um PDF com dezenas de boletos cabe com folga. */
 export const LEITURA_MAX_BYTES = 32768;
 
+/**
+ * CAIXA-LEITURA-GUIA-01 (Gabriel 28/11; pré-requisito do CAIXA-VINCULAR-01b do Code 1): da GUIA (DARF, GFD, fatura de energia NF3e) guarda-se
+ * o que casa a guia com o lançamento PREVISTO — valor, vencimento, competência, quem paga (CPF/CNPJ e nome do contribuinte / empregador /
+ * titular), o Pix ou o código de barras, e da energia a unidade consumidora, a chave e o CNPJ da concessionária. Nada de trabalhador,
+ * rubrica, endereço ou consumo. A GFD e a fatura se GUARDAM só com isto (`guia`): a caixa ainda lê o arquivo para mostrá-las inteiras.
+ */
+export interface GuiaGravada {
+  especie: 'darf' | 'gfd' | 'nf3e'; valor: number | null; vencimento: string | null; competencia: string | null;
+  documento: string | null; nome: string | null; pix: string | null; codigo: string | null;
+  uc: string | null; chave: string | null; emissor: string | null;
+}
 export type LeituraGravada =
   | { v: string; k: 'nota'; nota: ResumoDaNota }
-  | { v: string; k: 'boletos'; boletos: BoletoNormalizado[]; beneficiario: ParteDoBoleto; pagador: ParteDoBoleto; paginaDeCada?: number[]; totalDePaginas?: number }
+  | { v: string; k: 'boletos'; boletos: BoletoNormalizado[]; beneficiario: ParteDoBoleto; pagador: ParteDoBoleto; paginaDeCada?: number[]; totalDePaginas?: number; guia?: GuiaGravada }
+  | { v: string; k: 'gfd'; guia: GuiaGravada }
+  | { v: string; k: 'fatura'; guia: GuiaGravada }
   | { v: string; k: 'folha' }
   | { v: string; k: 'resumo' }
   | { v: string; k: 'nada'; frase: string }
   | { v: string; k: 'senha' };
+
+const soDigitos = (s: string | null | undefined) => (s ? s.replace(/\D/g, '') || null : null);
+/** A guia da leitura (DARF = boleto de arrecadação com o período; GFD; fatura de energia); null = não é guia */
+export function guiaDaLeitura(l: LeituraDaCaixa): GuiaGravada | null {
+  if (l.k === 'boletos' && l.periodo) {
+    const b = l.boletos[0];
+    return { especie: 'darf', valor: b?.valor ?? null, vencimento: b?.vencimento ?? null, competencia: l.periodo,
+      documento: soDigitos(l.pagador.documento), nome: l.pagador.nome, pix: null, codigo: b?.codigo_barras ?? null, uc: null, chave: null, emissor: null };
+  }
+  if (l.k === 'gfd') {
+    const g = l.gfd;
+    return { especie: 'gfd', valor: g.valor, vencimento: g.vencimento, competencia: g.competencia, documento: soDigitos(g.empregador?.documento),
+      nome: g.empregador?.nome ?? null, pix: g.pix, codigo: g.identificador, uc: null, chave: null, emissor: null };
+  }
+  if (l.k === 'fatura') {
+    const f = l.fatura;
+    return { especie: 'nf3e', valor: f.valor, vencimento: f.vencimento, competencia: f.referencia, documento: null, nome: f.titular,
+      pix: null, codigo: soDigitos(f.linhaDigitavel), uc: f.uc, chave: f.chave, emissor: soDigitos(f.concessionaria.cnpj) };
+  }
+  return null;
+}
 
 /** A leitura da caixa → o que se guarda (null = não se guarda: erro, que se tenta de novo). */
 export function paraGravar(l: LeituraDaCaixa): LeituraGravada | null {
@@ -38,6 +72,7 @@ export function paraGravar(l: LeituraDaCaixa): LeituraGravada | null {
       beneficiario: parte(l.beneficiario), pagador: parte(l.pagador),
       ...(l.paginaDeCada ? { paginaDeCada: [...l.paginaDeCada] } : {}),
       ...(l.totalDePaginas ? { totalDePaginas: l.totalDePaginas } : {}),
+      ...(() => { const g = guiaDaLeitura(l); return g ? { guia: g } : {}; })(),
     };
     case 'folha': return { v, k: 'folha' };
     case 'resumo': return { v, k: 'resumo' };
@@ -45,9 +80,10 @@ export function paraGravar(l: LeituraDaCaixa): LeituraGravada | null {
     case 'analitica': return null;
     /* CONTAS-CONSUMO-01 / CAIXA-OCR-01 / CAIXA-FOLHA-VERA: a fatura (titular, endereço), a posição do banco (saldo) e a GFD (o PIX) o banco não
        conhece como tipo: não se guardam — a caixa lê no navegador, como o analítico */
-    case 'fatura': return null;
+    /* CAIXA-LEITURA-GUIA-01: a fatura de energia e a GFD guardam SÓ a guia (o que casa com o previsto); a caixa lê o arquivo para mostrá-las */
+    case 'fatura': { const g = guiaDaLeitura(l); return g ? { v, k: 'fatura', guia: g } : null; }
     case 'posicao': return null;
-    case 'gfd': return null;
+    case 'gfd': { const g = guiaDaLeitura(l); return g ? { v, k: 'gfd', guia: g } : null; }
     /* CAIXA-FOLHA-RATEIO-01: a relação do FGTS (trabalhador por trabalhador) também não se guarda */
     case 'relacao': return null;
     case 'nada': return { v, k: 'nada', frase: l.frase };
@@ -83,6 +119,9 @@ const inteiros = (x: unknown): number[] | null =>
  * O jsonb da linha → a leitura que a caixa usa, SÓ se for desta versão do leitor e de um tipo que se mostra sem o arquivo (nota, boletos,
  * nada, senha). Folha e resumo, versão velha, campo estranho → null: a caixa lê o arquivo, como sempre fez.
  */
+/** A leitura guardada é DESTA versão do leitor (a GFD e a fatura guardadas não se mostram sem o arquivo, mas também não se guardam de novo) */
+export const gravadaAtual = (x: unknown): boolean => ehObj(x) && x.v === LEITOR_VERSAO;
+
 export function daGravada(x: unknown): LeituraDaCaixa | null {
   if (!ehObj(x) || x.v !== LEITOR_VERSAO) return null;
   if (x.k === 'nota') {
@@ -100,9 +139,11 @@ export function daGravada(x: unknown): LeituraDaCaixa | null {
     const paginaDeCada = x.paginaDeCada === undefined ? undefined : inteiros(x.paginaDeCada);
     const totalDePaginas = x.totalDePaginas === undefined ? undefined : num(x.totalDePaginas);
     if (paginaDeCada === null || totalDePaginas === null) return null;
+    const periodo = ehObj(x.guia) && x.guia.especie === 'darf' ? txt(x.guia.competencia) : null;
     return {
       k: 'boletos', boletos: boletos.filter((b): b is BoletoNormalizado => !!b), beneficiario, pagador,
       ...(paginaDeCada ? { paginaDeCada } : {}), ...(totalDePaginas ? { totalDePaginas } : {}),
+      ...(periodo && /^\d{4}-\d{2}$/.test(periodo) ? { periodo } : {}),
     };
   }
   if (x.k === 'nada') { const frase = txt(x.frase); return frase ? { k: 'nada', frase } : null; }
