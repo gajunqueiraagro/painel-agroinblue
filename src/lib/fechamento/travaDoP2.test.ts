@@ -3,8 +3,11 @@ import { describe, it, expect, vi, beforeEach } from 'vitest';
 
 const respostas: Record<string, { data: unknown; error: unknown }> = {};
 const filtros: Record<string, Array<[string, string]>> = {};
+const rpcs: Array<{ nome: string; args: unknown }> = [];
+const rpcResposta: { error: unknown } = { error: null };
 vi.mock('@/integrations/supabase/client', () => ({
   supabase: {
+    rpc: async (nome: string, args: unknown) => { rpcs.push({ nome, args }); return { data: null, error: rpcResposta.error }; },
     from: (tabela: string) => {
       filtros[tabela] = [];
       const q = {
@@ -18,8 +21,9 @@ vi.mock('@/integrations/supabase/client', () => ({
 }));
 
 import {
-  estadoDoP2, lerEstadoDoP2, ehRecusaDaTravaDoP2, fraseDaTravaDoPasto, rotuloReabrirValorRebanho,
-  fraseDaTravaAoReabrirMes, fraseRevalidarValorRebanho, lerARevalidar, fraseARevalidar,
+  estadoDoP2, lerEstadoDoP2, ehRecusaDaTravaDoP2, fraseDaTravaDoPasto,
+  fraseRevalidarValorRebanho, lerARevalidar, fraseARevalidar,
+  reabrirValorRebanhoComOMes, motivoReaberturaDoMes, fraseValorRebanhoReabriuComOMes, FRASE_REABRIR_JUNTO_FALHOU,
 } from './travaDoP2';
 import { readFileSync } from 'node:fs';
 import { resolve } from 'node:path';
@@ -27,6 +31,8 @@ import { resolve } from 'node:path';
 beforeEach(() => {
   respostas.valor_rebanho_realizado_validado = { data: null, error: null };
   respostas.valor_rebanho_fechamento = { data: null, error: null };
+  rpcs.length = 0;
+  rpcResposta.error = null;
 });
 
 describe('estadoDoP2 — trava com QUALQUER uma das duas marcas', () => {
@@ -66,8 +72,6 @@ describe('lerEstadoDoP2', () => {
 describe('frases (Gabriel 31/10)', () => {
   it('o mês curto e o texto inteiro', () => {
     expect(fraseDaTravaDoPasto('2026-09')).toBe('O Valor do Rebanho de set/26 está validado. Reabra-o para editar os pastos deste mês.');
-    expect(rotuloReabrirValorRebanho('2026-09')).toBe('Reabrir Valor do Rebanho de set/26');
-    expect(fraseDaTravaAoReabrirMes('2026-09')).toBe('O Valor do Rebanho de set/26 está validado: para salvar mudanças nos pastos, reabra-o também.');
     expect(fraseRevalidarValorRebanho('2026-12')).toBe('Revalide o Valor do Rebanho de dez/26 (o peso mudou).');
   });
 
@@ -106,5 +110,54 @@ describe('FECH-REVALIDAR-AVISO-01 — a trava das duas pontas', () => {
     expect(vg).toMatch(/const revalidarDoMes = aRevalidar\.pendentes\.filter\(r => r\.anoMes <= anoMesVG\)/);
     expect(vg).toMatch(/revalidarDoMes\.map/);
     expect(vg).toMatch(/onIrPara\?\.\('valor-rebanho', r\.fazendaId\)/);
+  });
+});
+
+describe('VR-SEGUE-O-MAPA-01 — reabrir o mês reabre o Valor do Rebanho SOZINHO (Gabriel 28/11 10:02)', () => {
+  it('mês com o Valor do Rebanho validado: chama a fn_valor_rebanho_reabrir com o motivo automático do mês', async () => {
+    respostas.valor_rebanho_realizado_validado = { data: { status: 'validado' }, error: null };
+    expect(await reabrirValorRebanhoComOMes('faz', '2026-11')).toEqual({ ok: true, reabriu: true });
+    expect(rpcs).toEqual([{ nome: 'fn_valor_rebanho_reabrir', args: { p_fazenda_id: 'faz', p_ano_mes: '2026-11', p_motivo: 'Reaberto com o mapa de nov/26' } }]);
+    expect(motivoReaberturaDoMes('2026-11')).toBe('Reaberto com o mapa de nov/26');
+    expect(fraseValorRebanhoReabriuComOMes('2026-11')).toBe('O Valor do Rebanho de nov/26 reabriu junto — valide de novo depois.');
+  });
+
+  it('P2 só fechado (sem validado) também trava → reabre', async () => {
+    respostas.valor_rebanho_fechamento = { data: { status: 'fechado' }, error: null };
+    expect(await reabrirValorRebanhoComOMes('faz', '2026-11')).toEqual({ ok: true, reabriu: true });
+    expect(rpcs).toHaveLength(1);
+  });
+
+  it('mês que não trava (nunca validado, ou já a revalidar): NÃO chama o reabrir', async () => {
+    respostas.valor_rebanho_realizado_validado = { data: { status: 'invalidado' }, error: null };
+    expect(await reabrirValorRebanhoComOMes('faz', '2026-11')).toEqual({ ok: true, reabriu: false });
+    expect(rpcs).toHaveLength(0);
+  });
+
+  it('a recusa do banco APARECE (frase pronta), nunca vira sucesso', async () => {
+    const erro = vi.spyOn(console, 'error').mockImplementation(() => {});
+    respostas.valor_rebanho_realizado_validado = { data: { status: 'validado' }, error: null };
+    rpcResposta.error = { message: 'sem_permissao' };
+    expect(await reabrirValorRebanhoComOMes('faz', '2026-11')).toEqual({ ok: false, motivo: FRASE_REABRIR_JUNTO_FALHOU });
+    erro.mockRestore();
+  });
+
+  it('a leitura da trava que falha NUNCA vira "não precisa reabrir"', async () => {
+    const erro = vi.spyOn(console, 'error').mockImplementation(() => {});
+    respostas.valor_rebanho_fechamento = { data: null, error: { message: 'x' } };
+    const r = await reabrirValorRebanhoComOMes('faz', '2026-11');
+    expect(r.ok).toBe(false);
+    expect(rpcs).toHaveLength(0);
+    erro.mockRestore();
+  });
+
+  it('trava na fonte: o reabrir do mês usa o reabrir automático e o aviso "reabra-o também" saiu de vez', () => {
+    const tab = readFileSync(resolve(process.cwd(), 'src/pages/FechamentoTab.tsx'), 'utf8');
+    const reabrir = tab.slice(tab.indexOf('const handleBulkReopen'), tab.indexOf('const handleRegenerarArea'));
+    expect(reabrir).toMatch(/await reabrirValorRebanhoComOMes\(fazendaAtual\.id, anoMes\)/);
+    expect(reabrir).toMatch(/if \('motivo' in vr\) toast\.error\(vr\.motivo\)/);
+    expect(reabrir).not.toMatch(/toast\.warning/);
+    const lib = readFileSync(resolve(process.cwd(), 'src/lib/fechamento/travaDoP2.ts'), 'utf8');
+    expect(`${tab}\n${lib}`).not.toMatch(/reabra-o também/);
   });
 });
