@@ -30,13 +30,15 @@ import { aceitarArquivo, fraseDeFormatoNaoAceito, type RegraDeAceite, type TipoD
    UNION — por isso o mapeamento continua perguntando antes de ler. */
 type DocRow = Database['public']['Views']['vw_lancamento_documentos']['Row'];
 
-export type EspecieLancDoc = 'nf' | 'boleto' | 'recibo' | 'comprovante' | 'outro';
+/* FIN-PRONTO-PAGAR-02: 'guia' (DARF, GPS, FGTS, ICMS…) — o CHECK e o gravador do anexo a aceitam desde o lote 119010 */
+export type EspecieLancDoc = 'nf' | 'boleto' | 'recibo' | 'guia' | 'comprovante' | 'outro';
 
 /** Os rótulos são do produto; os valores, do CHECK da RPC. Mudar um sem o outro recusa. */
 export const ESPECIES_LANC_DOC: { value: EspecieLancDoc; label: string }[] = [
   { value: 'nf', label: 'Nota fiscal' },
   { value: 'boleto', label: 'Boleto' },
   { value: 'recibo', label: 'Recibo' },
+  { value: 'guia', label: 'Guia' },
   { value: 'comprovante', label: 'Comprovante' },
   { value: 'outro', label: 'Outro' },
 ];
@@ -302,7 +304,7 @@ export function paraJson(p: LancDocPayload): Record<string, Json> {
  * `'outro'`, que é a espécie que o próprio banco usa como padrão.
  */
 export const especieValida = (e: unknown): EspecieLancDoc =>
-  e === 'nf' || e === 'boleto' || e === 'recibo' || e === 'comprovante' ? e : 'outro';
+  e === 'nf' || e === 'boleto' || e === 'recibo' || e === 'guia' || e === 'comprovante' ? e : 'outro';
 
 /**
  * Espécie da OC → vocabulário do lançamento, NA LEITURA — OC-DOC-ESPECIE-01. A view entrega a

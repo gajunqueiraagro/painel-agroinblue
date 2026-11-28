@@ -17,6 +17,8 @@ import { decidirAprovacao } from '@/hooks/useAprovacaoDaCpr';
 import { formatMoeda } from '@/lib/calculos/formatters';
 import { lancadoPorTexto, type AprovacaoDaLinha } from '@/lib/financeiro/aprovacaoNaCpr';
 import { cn } from '@/lib/utils';
+/* FIN-PRONTO-PAGAR-02: a frase do pronto (nunca o código cru: "falta_boleto" → "falta boleto"; o previsto → "previsão — confirmar o valor") */
+import { dicaDoPronto, partesDoPronto } from '@/lib/financeiro/prontoParaPagar';
 
 export interface LinhaDaDecisao {
   id: string; vencimento: string | null; descricao: string; fornecedor: string; favorecidoId: string | null;
@@ -135,7 +137,7 @@ export function PainelDeDecisao({ clienteId, linhas, indice, onIndice, estados, 
               <dt className="text-muted-foreground">Descrição</dt><dd className="break-words">{linha?.descricao || '—'}</dd>
               <dt className="text-muted-foreground">Vencimento</dt><dd className="tabular-nums">{vencimentoComDia(linha?.vencimento ?? null)}</dd>
               <dt className="text-muted-foreground">O que é</dt><dd className="break-words">{[linha?.subcentro, linha?.fazenda].filter(Boolean).join(' · ') || '—'}</dd>
-              <dt className="text-muted-foreground">Forma</dt><dd className="break-words">{a?.forma ?? '—'}{a?.prontoPagar ? ` · ${a.prontoPagar}` : ''}</dd>
+              <dt className="text-muted-foreground">Forma</dt><dd className="break-words">{a?.forma ?? '—'}{a?.prontoPagar && partesDoPronto(a.prontoPagar) ? ` · ${dicaDoPronto(a.prontoPagar, null, null, '')}` : ''}</dd>
               <dt className="text-muted-foreground">Confere</dt>
               <dd className={cn('break-words', confere?.confere ? 'font-semibold text-emerald-700' : 'text-amber-700')} data-testid="bpo-painel-confere">
                 {confere?.confere ? '✓ ' : ''}{textoConfere}

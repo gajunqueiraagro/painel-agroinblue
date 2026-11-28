@@ -301,16 +301,22 @@ function paginaDaBancada(base0: any[], a: any) {
     : k === 1 ? { ...l, valor_parte: Math.abs(Number(l.valor)), partes_total: 2, partes_casadas: 2 } : l));
   /* FIN-PRONTO-PAGAR-01 — o código da regra (o banco o calcula; aqui SINTÉTICO, um por linha) nas saídas ainda a pagar; a contagem é do
      recorte sem o filtro de pagamento e o filtro `pronto_pagar` corta a página (a regra do banco: "falta%" = faltando) */
-  const CODIGOS = [['falta_forma', null], ['pronto_boleto', 'Boleto'], ['falta_chave', 'PIX'], ['nada_a_fazer', 'Débito Automático'],
-    ['pronto_chave_cadastro', 'PIX'], ['falta_dados_bancarios', 'Transferência']];
+  /* FIN-PRONTO-PAGAR-02 — + o composto (o meio e o documento), o só documento e o PREVISTO (cinza), e a COR de cada um (o banco a manda
+     em `pronto_cor`; aqui SINTÉTICA: o composto vermelho = vence em até 2 dias) */
+  const CODIGOS: [string | null, string | null, string | null][] = [['falta_forma', null, 'ambar'], ['pronto_boleto', 'Boleto', 'verde'],
+    ['falta_chave', 'PIX', 'ambar'], ['nada_a_fazer', 'Débito Automático', 'verde'], ['pronto_chave_cadastro', 'PIX', 'verde'],
+    ['falta_dados_bancarios', 'Transferência', 'ambar'], ['falta_boleto+falta_nota', 'Boleto', 'vermelho'], ['previsao', 'PIX', 'cinza'],
+    ['falta_nota', 'Débito', 'ambar']];
   const comCodigo = base.map((l, k) => {
     const aPagar = l.tipo_operacao === '2-Saídas' && l.status_transacao !== 'realizado' && l.sem_movimentacao_caixa !== true;
-    const [codigo, forma] = aPagar ? CODIGOS[k % CODIGOS.length] : [null, null];
-    return { ...l, pronto_pagar: codigo, forma_efetiva: forma };
+    const [codigo, forma, cor] = aPagar ? CODIGOS[k % CODIGOS.length] : [null, null, null];
+    return { ...l, pronto_pagar: codigo, forma_efetiva: forma, pronto_cor: cor };
   });
+  const ehFalta = (l: any) => String(l.pronto_pagar).startsWith('falta');
+  const ehProntoB = (l: any) => !!l.pronto_pagar && !ehFalta(l) && l.pronto_pagar !== 'previsao';
   const todosCaixa = comCodigo.filter((l) => l.sem_movimentacao_caixa !== true).slice(0, corte === null ? undefined : Number(corte));
   const pp = a?.p_filtros?.pronto_pagar;
-  const caixa = !pp || pp === 'todos' ? todosCaixa : todosCaixa.filter((l) => l.pronto_pagar && (String(l.pronto_pagar).startsWith('falta') === (pp === 'faltando')));
+  const caixa = !pp || pp === 'todos' ? todosCaixa : todosCaixa.filter((l) => (pp === 'faltando' ? ehFalta(l) : ehProntoB(l)));
   const comPonto = todosCaixa.filter((l) => l.pronto_pagar);
   const falta = comPonto.filter((l) => String(l.pronto_pagar).startsWith('falta'));
   const soma = (xs: any[]) => Math.round(xs.reduce((t, l) => t + Math.abs(Number(l.valor)), 0) * 100) / 100;
@@ -329,8 +335,9 @@ function paginaDaBancada(base0: any[], a: any) {
     };
   }
   return {
-    pronto_pagar: { prontos: comPonto.length - falta.length, prontos_valor: soma(comPonto.filter((l) => !String(l.pronto_pagar).startsWith('falta'))),
-      faltando: falta.length, faltando_valor: soma(falta) },
+    pronto_pagar: { prontos: comPonto.filter(ehProntoB).length, prontos_valor: soma(comPonto.filter(ehProntoB)),
+      faltando: falta.length, faltando_valor: soma(falta),
+      previsao: comPonto.filter((l) => l.pronto_pagar === 'previsao').length, previsao_valor: soma(comPonto.filter((l) => l.pronto_pagar === 'previsao')) },
     versao: 'bancada', pagina: pag, por_pagina: por, total_linhas: caixa.length,
     linhas: caixa.slice(pag * por, (pag + 1) * por).map((l) => ({ ...l, conciliado: false })),
     totais: (({ entradas, saidas, transferencias, entradasSemCaixa, saidasSemCaixa }) => ({ entradas, saidas, transferencias,

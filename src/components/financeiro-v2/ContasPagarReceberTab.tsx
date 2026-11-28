@@ -795,7 +795,8 @@ export function ContasPagarReceberTab({ onIntensiveToggle, onAbrirFinanciamento,
       return mapa;
     },
   });
-  /* CPR-LAYOUT-04 — o filtro Pagamento (Prontos · Faltando) lê a regra do banco (`fn_pronto_para_pagar_dos`), SÓ com o filtro ligado e
+  /* CPR-LAYOUT-04 — o filtro Pagamento (Prontos · Faltando) lê a regra do banco (FIN-PRONTO-PAGAR-02: `fn_pronto_para_pagar_estado`, a MESMA
+     regra da lista — o documento entra, o previsto não é pronto nem faltando), SÓ com o filtro ligado e
      sobre os ids já visíveis (uma ida por leva). Ainda não lido = não filtra; falhou = não filtra e o chip DIZ (P146). */
   const comPagamento = filtros.pagamento.length > 0;
   const { data: prontaPorId, isError: prontoFalhou } = useQuery({
@@ -804,7 +805,7 @@ export function ContasPagarReceberTab({ onIntensiveToggle, onAbrirFinanciamento,
     queryFn: async (): Promise<Map<string, boolean | null>> => {
       const mapa = new Map<string, boolean | null>();
       for (let i = 0; i < idsVisiveis.length; i += 500) {
-        const { data, error } = await (supabase as any).rpc('fn_pronto_para_pagar_dos', { p_ids: idsVisiveis.slice(i, i + 500) });
+        const { data, error } = await (supabase as any).rpc('fn_pronto_para_pagar_estado', { p_ids: idsVisiveis.slice(i, i + 500) });
         if (error) throw error;
         const leva: { lancamento_id: string; pronto_pagar: string | null }[] = data ?? [];
         for (const r of leva) mapa.set(r.lancamento_id, prontaDoCodigoCpr(r.pronto_pagar));
