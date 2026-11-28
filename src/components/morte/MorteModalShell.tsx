@@ -31,8 +31,7 @@ import { useEffect, useMemo, useRef, useState } from 'react';
 import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
 import { Label } from '@/components/ui/label';
-import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@/components/ui/select';
-import { Separator } from '@/components/ui/separator';
+import { Segmentado } from '@/components/ui/segmentado';
 import { DatePicker } from '@/components/ui/date-picker';
 import { CampoMoeda, brl } from '@/components/ui/campo-moeda';
 import type { Categoria } from '@/types/cattle';
@@ -160,6 +159,13 @@ export function MorteModalShell({
      "Parto distócico") e nada chegava ao campo do motivo nem a' observacao. Agora o foco vai ao "Digite o motivo". */
   const campoOutro = useRef<HTMLInputElement>(null);
   const focarOutro = useRef(false);
+  /* MORTE-OUTRO-FOCO-01 com o seletor de busca: o painel fecha e devolve o foco ao gatilho; DEPOIS disso o foco vai ao "Digite o motivo" */
+  useEffect(() => {
+    if (motivoMorte !== '__custom__' || !focarOutro.current) return;
+    /* 30 ms: depois do painel desmontar (pelo Enter na busca, o foco cai no body ao desmontar o campo da busca) */
+    const t = setTimeout(() => { focarOutro.current = false; campoOutro.current?.focus(); }, 30);
+    return () => clearTimeout(t);
+  }, [motivoMorte]);
   /* ⚠ PESO E' OBRIGATORIO NA MORTE, e sempre foi: o funil de registro recusa sem ele
      (`Informe o Peso (kg)`). O campo e' que nao dizia — sem asterisco e sem bloqueio,
      o operador preenchia a tela inteira para levar um toast no fim.
@@ -271,25 +277,10 @@ export function MorteModalShell({
       </>}
     >
           <div className="rounded-md border bg-card p-2 shadow-sm space-y-2 min-w-0">
-            <div className="text-[15px] font-medium text-foreground">Identificação da morte</div>
+            <div className="text-[11px] font-semibold text-foreground">Identificação da morte</div>
 
-            {/* FAIXA DE TOPO — o que se le de relance. Fazenda sem valor sai em
-                `text-destructive`: aqui a ausencia BLOQUEIA o registro. */}
-            <div className="grid grid-cols-2 gap-2 rounded-md border bg-muted/20 px-3.5 py-[11px]">
-              <div className="min-w-0">
-                <div className="text-[11px] font-normal text-muted-foreground leading-none">Fazenda</div>
-                <div className={`mt-1 text-[20px] font-medium leading-none truncate ${morteFazendaFalta ? 'text-destructive' : ''}`}>
-                  {morteFazendaNome ?? '—'}
-                </div>
-              </div>
-              <div className="min-w-0">
-                <div className="text-[11px] font-normal text-muted-foreground leading-none">{isMeta ? 'Data prevista' : 'Data da morte'}</div>
-                <div className="mt-1 text-[20px] font-medium tabular-nums leading-none">
-                  {data ? data.split('-').reverse().join('/') : <span className="text-muted-foreground">—</span>}
-                </div>
-              </div>
-            </div>
-            <Separator />
+            {/* UI-SELETOR-PADRAO-01 (Gabriel 28/11, mock aprovado 09:40) — saiu a FAIXA DE TOPO "Fazenda / Data" a 20px: repetia os campos logo
+                abaixo e o Resumo ao lado. A fazenda que falta segue dita no próprio campo (vermelho + a frase). */}
             {/* ⚠ TRES COLUNAS, e nao duas. Com oito campos em duas colunas eram quatro
                 linhas, e o corpo do modal estourava a altura do envelope — o formulario
                 rolava numa tela que cabe. Tres colunas fecham em tres linhas.
@@ -303,7 +294,7 @@ export function MorteModalShell({
                     Oferecer a escolha seria controle que mente — a licao de 5b523790. */}
                 {isEdicao ? (
                   <Input readOnly value={morteFazendaNome ?? '—'} title="A fazenda do lançamento não muda por aqui"
-                    className={`mt-[3px] h-8 px-2.5 text-[12px] ${CAMPO_TRAVADO}`} />
+                    className={`mt-[3px] h-[28px] px-2 text-[11px] ${CAMPO_TRAVADO}`} />
                 ) : (
                   <SearchableSelect
                     value={morteFazendaId || '__all__'}
@@ -312,7 +303,7 @@ export function MorteModalShell({
                     placeholder="Buscar fazenda…"
                     allLabel="Selecione a fazenda"
                     allValue="__all__"
-                    className={`mt-[3px] [&_button]:h-8 [&_button]:px-2.5 [&_button]:text-[12px] ${morteFazendaFalta ? '[&_button]:border-destructive' : ''}`}
+                    className={`mt-[3px] [&_button]:h-[28px] [&_button]:px-2 [&_button]:text-[11px] ${morteFazendaFalta ? '[&_button]:border-destructive' : ''}`}
                   />
                 )}
                 {morteFazendaFalta && (
@@ -322,7 +313,7 @@ export function MorteModalShell({
               <div className="min-w-0">
                 <Label className="text-[10px] text-muted-foreground">{isMeta ? 'Data prevista' : 'Data da morte'} <span className="text-destructive">*</span></Label>
                 {/* A20 — DatePicker do sistema, nunca `<input type="date">`. */}
-                <DatePicker value={data} onChange={setData} className="mt-[3px] h-8 px-2.5 text-[12px]" />
+                <DatePicker value={data} onChange={setData} className="mt-[3px] h-[28px] px-2 text-[11px]" />
               </div>
               {/* ZOOT-MES-FECHADO-MODAL-01 — o aviso de mês fechado SAIU daqui: mora na faixa comum acima dos botões. */}
               <div className="min-w-0">
@@ -332,19 +323,17 @@ export function MorteModalShell({
                     tinha antes de 45a7352b. */}
                 <Label className="text-[10px] text-muted-foreground">Quantidade <span className="text-destructive">*</span></Label>
                 <Input inputMode="numeric" value={qtdInput.displayValue} onChange={qtdInput.onChange} onBlur={qtdInput.onBlur} onFocus={qtdInput.onFocus}
-                  placeholder="0" className={`mt-[3px] h-8 px-2.5 text-[12px] text-right tabular-nums ${qtdFalta ? 'border-destructive' : ''}`} />
+                  placeholder="0" className={`mt-[3px] h-[28px] px-2 text-[11px] text-right tabular-nums ${qtdFalta ? 'border-destructive' : ''}`} />
                 {qtdFalta && (
                   <p className="mt-[3px] text-[10px] text-destructive">Informe a quantidade.</p>
                 )}
               </div>
               <div className="min-w-0">
                 <Label className="text-[10px] text-muted-foreground">Categoria <span className="text-destructive">*</span></Label>
-                <Select value={categoria} onValueChange={v => setCategoria(v as Categoria)}>
-                  <SelectTrigger className="mt-[3px] h-8 px-2.5 text-[12px]"><SelectValue placeholder="Selecione..." /></SelectTrigger>
-                  <SelectContent className="max-h-52 overflow-y-auto">
-                    {categoriasDisponiveis.map(c => <SelectItem key={c.value} value={c.value}>{c.label}</SelectItem>)}
-                  </SelectContent>
-                </Select>
+                {/* UI-SELETOR-PADRAO-01 — o seletor da casa COM busca (cursor na busca, ↑↓ + Enter, Esc) */}
+                <SearchableSelect value={categoria || '__nenhuma__'} onValueChange={v => { if (v !== '__nenhuma__') setCategoria(v as Categoria); }}
+                  options={categoriasDisponiveis.map(c => ({ value: c.value, label: c.label }))} placeholder="Buscar categoria…"
+                  allLabel="Selecione..." allValue="__nenhuma__" semTodos className="mt-[3px] [&_button]:h-[28px] [&_button]:px-2 [&_button]:text-[11px]" />
               </div>
               <div className="min-w-0">
                 {/* ⚠ OBRIGATORIO, MAS SEM PADRAO — ver `pesoFalta`. O asterisco entrou em
@@ -352,28 +341,27 @@ export function MorteModalShell({
                     e so' a tela nao dizia. */}
                 <Label className="text-[10px] text-muted-foreground">Peso médio <span className="text-destructive">*</span></Label>
                 <Input inputMode="decimal" value={pesoInput.displayValue} onChange={pesoInput.onChange} onBlur={pesoInput.onBlur} onFocus={pesoInput.onFocus}
-                  placeholder="0,00" className={`mt-[3px] h-8 px-2.5 text-[12px] text-right tabular-nums ${pesoFalta ? 'border-destructive' : ''}`} />
+                  placeholder="0,00" className={`mt-[3px] h-[28px] px-2 text-[11px] text-right tabular-nums ${pesoFalta ? 'border-destructive' : ''}`} />
                 {pesoFalta && (
                   <p className="mt-[3px] text-[10px] text-destructive">Informe o peso médio.</p>
                 )}
               </div>
               <div className="min-w-0">
                 <Label className="text-[10px] text-muted-foreground">Motivo da morte <span className="text-destructive">*</span></Label>
-                <Select value={motivoMorte} onValueChange={(v) => { focarOutro.current = v === '__custom__'; setMotivoMorte(v); }}>
-                  <SelectTrigger className={`mt-[3px] h-8 px-2.5 text-[12px] ${motivoFalta ? 'border-destructive' : ''}`}>
-                    <SelectValue placeholder="Selecione o motivo" />
-                  </SelectTrigger>
-                  <SelectContent className="max-h-52 overflow-y-auto" onCloseAutoFocus={(e) => {
-                    if (!focarOutro.current) return;
-                    focarOutro.current = false; e.preventDefault(); campoOutro.current?.focus();
-                  }}>
-                    {motivosDisponiveis.map(m => <SelectItem key={m} value={m}>{m}</SelectItem>)}
-                    <SelectItem value="__custom__">Outro (digitar)</SelectItem>
-                  </SelectContent>
-                </Select>
+                {/* UI-SELETOR-PADRAO-01 — com busca; D3 (Gabriel 09:40): Enter sem resultado = "Outro" já com o texto digitado.
+                    MORTE-OUTRO-FOCO-01 segue: escolhido o "Outro", o foco vai ao campo do motivo (nada vai para outra busca). */}
+                <SearchableSelect value={motivoMorte || '__nenhum__'} allValue="__nenhum__" allLabel="Selecione o motivo" semTodos placeholder="Buscar motivo…"
+                  options={[...motivosDisponiveis.map(m => ({ value: m, label: m })), { value: '__custom__', label: 'Outro (digitar)' }]}
+                  onValueChange={(v) => { if (v === '__nenhum__') return; setMotivoMorte(v); if (v === '__custom__') focarOutro.current = true; }}
+                  criarComTexto={{
+                    frase: (t) => `Outro: "${t}"`,
+                    jaExiste: (t) => motivosDisponiveis.some(m => m.localeCompare(t.trim(), 'pt-BR', { sensitivity: 'base' }) === 0),
+                    aoCriar: async (t) => { setMotivoMorteCustom(t.trim()); focarOutro.current = true; return '__custom__'; },
+                  }}
+                  className={`mt-[3px] [&_button]:h-[28px] [&_button]:px-2 [&_button]:text-[11px] ${motivoFalta ? '[&_button]:border-destructive' : ''}`} />
                 {motivoMorte === '__custom__' && (
                   <Input ref={campoOutro} value={motivoMorteCustom} onChange={e => setMotivoMorteCustom(e.target.value)} placeholder="Digite o motivo"
-                    className="mt-[3px] h-8 px-2.5 text-[12px]" data-testid="morte-motivo-outro" />
+                    className="mt-[3px] h-[28px] px-2 text-[11px]" data-testid="morte-motivo-outro" />
                 )}
                 {motivoFalta && (
                   <p className="mt-[3px] text-[10px] text-destructive">Informe o motivo da morte.</p>
@@ -381,14 +369,9 @@ export function MorteModalShell({
               </div>
               <div className="min-w-0">
                 <Label className="text-[10px] text-muted-foreground">Valor (base)</Label>
-                <Select value={baseValor} onValueChange={v => setBaseValor(v as 'kg' | 'cab' | 'total')}>
-                  <SelectTrigger className="mt-[3px] h-8 px-2.5 text-[12px]"><SelectValue /></SelectTrigger>
-                  <SelectContent>
-                    <SelectItem value="kg">por kg</SelectItem>
-                    <SelectItem value="cab">por cabeça</SelectItem>
-                    <SelectItem value="total">total</SelectItem>
-                  </SelectContent>
-                </Select>
+                {/* UI-SELETOR-PADRAO-01 D1 — lista fixa de até 3 opções = o Segmentado da casa (um clique, sem abrir) */}
+                <div className="mt-[3px]"><Segmentado altura={28} fonte={11} valor={baseValor} onEscolher={v => setBaseValor(v)}
+                  opcoes={[{ valor: 'kg', rotulo: 'por kg' }, { valor: 'cab', rotulo: 'por cabeça' }, { valor: 'total', rotulo: 'total' }]} /></div>
               </div>
               <div className="min-w-0">
                 {/* ⚠ REFERENCIA, NAO CAIXA. O valor grava em `valor_total` e NAO gera
@@ -400,7 +383,7 @@ export function MorteModalShell({
                     `adicionarLancamento` omite. */}
                 <Label className="text-[10px] text-muted-foreground">Valor</Label>
                 <CampoMoeda valor={valorDigitado} onChange={setValorDigitado}
-                  className="mt-[3px] h-8 px-2.5 text-[12px] text-right tabular-nums" />
+                  className="mt-[3px] h-[28px] px-2 text-[11px] text-right tabular-nums" />
                 {/* Le-se de relance o que a base fez com o numero digitado. Sem conta
                     possivel, nao aparece nada — o resumo lateral ja mostra o traco. */}
                 {baseValor !== 'total' && totalCalculado != null && (
@@ -412,7 +395,7 @@ export function MorteModalShell({
               <div className="min-w-0">
                 <Label className="text-[10px] text-muted-foreground">Observações / Lote</Label>
                 <Input value={observacao} onChange={e => setObservacao(e.target.value)} placeholder="Opcional"
-                  className="mt-[3px] h-8 px-2.5 text-[12px]" />
+                  className="mt-[3px] h-[28px] px-2 text-[11px]" />
               </div>
             </div>
           </div>

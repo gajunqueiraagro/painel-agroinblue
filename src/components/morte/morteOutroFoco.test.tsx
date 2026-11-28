@@ -7,7 +7,7 @@
  *   F2 escolhido um motivo da lista, o de sempre: sem o campo do "Outro" e o motivo gravado é o da lista
  */
 import { describe, it, expect, vi, beforeAll } from 'vitest';
-import { render, screen, act, fireEvent } from '@testing-library/react';
+import { render, screen, act, fireEvent, waitFor, within } from '@testing-library/react';
 import { useState } from 'react';
 
 vi.mock('@/hooks/useStatusPilares', () => ({
@@ -48,18 +48,20 @@ function Modal() {
   );
 }
 
-const gatilho = () => screen.getAllByRole('combobox').find((b) => b.textContent?.includes('Selecione o motivo') || b.textContent?.includes('Outro')
+/* UI-SELETOR-PADRAO-01 (28/11) — o Motivo é o seletor da casa COM busca (`SearchableSelect`): clicar no gatilho abre o painel com o cursor na
+   busca; a opção é um botão do painel. A regra guardada é a mesma: escolhido o "Outro", o foco vai ao campo do motivo. */
+const gatilho = () => screen.getAllByRole('button').find((b) => b.textContent?.includes('Selecione o motivo') || b.textContent?.includes('Outro')
   || b.textContent?.includes('Raio'));
 
 async function escolher(rotulo: string) {
   const g = gatilho();
   if (!g) throw new Error('sem o gatilho do motivo');
-  g.focus();
-  fireEvent.keyDown(g, { key: 'Enter' });
+  fireEvent.click(g);
   await act(async () => {});
-  const opcao = screen.getByRole('option', { name: rotulo });
-  fireEvent.keyDown(opcao, { key: 'Enter' });
-  await act(async () => {});
+  const opcao = within(screen.getByTestId('searchable-select-painel')).getAllByRole('button').find((b) => (b.textContent ?? '').startsWith(rotulo));
+  if (!opcao) throw new Error(`sem a opção ${rotulo}`);
+  fireEvent.click(opcao);
+  await act(async () => { await new Promise((r) => setTimeout(r, 60)); });
 }
 
 describe('MORTE-OUTRO-FOCO-01 — o "Outro (digitar)" leva o foco ao campo do motivo', () => {
@@ -74,6 +76,21 @@ describe('MORTE-OUTRO-FOCO-01 — o "Outro (digitar)" leva o foco ao campo do mo
     fireEvent.change(campo, { target: { value: 'Não mamou' } });
     await act(async () => {});
     expect([estado.motivo, estado.outro]).toEqual(['__custom__', 'Não mamou']);
+  });
+  /* D3 (Gabriel 28/11 09:40) — Enter sem resultado na busca = "Outro" JÁ com o texto digitado, e o foco no campo do motivo */
+  it('F3 digitou um motivo que não está na lista + Enter: "Outro" com o texto; o foco no campo', async () => {
+    render(<Modal />);
+    await act(async () => {});
+    const g = gatilho();
+    if (!g) throw new Error('sem o gatilho do motivo');
+    fireEvent.click(g);
+    await act(async () => {});
+    const busca = within(screen.getByTestId('searchable-select-painel')).getByRole('textbox');
+    fireEvent.change(busca, { target: { value: 'Não mamou' } });
+    fireEvent.keyDown(busca, { key: 'Enter' });
+    await act(async () => { await new Promise((r) => setTimeout(r, 60)); });
+    expect([estado.motivo, estado.outro]).toEqual(['__custom__', 'Não mamou']);
+    await waitFor(() => expect(document.activeElement).toBe(screen.getByTestId('morte-motivo-outro')));
   });
   it('F2 um motivo da lista: sem o campo do "Outro"; e trocar do "Outro" para a lista não leva o foco a lugar nenhum novo', async () => {
     render(<Modal />);
