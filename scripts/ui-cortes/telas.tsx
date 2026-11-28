@@ -21,6 +21,8 @@ import { FinV2FornecedoresTab } from '@/pages/FinV2FornecedoresTab';
 import { FormaPeloExtratoDialog } from '@/components/financeiro-v2/FormaPeloExtratoDialog';
 import FinanciamentoDetalhe from '@/pages/FinanciamentoDetalhe';
 import { ListaDeFinanciamentos } from '@/components/financiamentos/ListaDeFinanciamentos';
+import { VincularAUmContrato } from '@/components/financiamentos/VincularAUmContrato';
+import { PendenciasDeVinculo } from '@/components/financiamentos/PendenciasDeVinculo';
 import { LinhaCreditoDialog } from '@/components/financiamentos/LinhaCreditoDialog';
 import { faixaDaLinha } from '@/lib/financiamentos/linhaDeCredito';
 import { LancamentoV2Dialog } from '@/components/financeiro-v2/LancamentoV2Dialog';
@@ -582,6 +584,30 @@ if (tela === 'mesclar') {
   montar(<FornecedorFormDialog open onClose={() => {}} editing={linha as any} allFornecedores={[]} fazendas={[{ id: 'f1', nome: 'Faz. Exemplo' }] as any} clienteId="cli" onSaved={() => {}}
     lerCadastro={async () => []} lerLinha={async () => linha}
     lerUso={async () => ({ cadastradoEm: '2026-01-05T10:00:00Z', lancamentos: 6, comprasParceladas: 1, documentos: 4, ultimoLancamento: '2026-09-30' } as any)} />);
+} else if (tela === 'vinculo-contrato') {
+  /* FINANC-VINCULO-OBRIGATORIO-01 FASE 1 (mock aprovado com ajuste) — `v=lista`: "Vincular a um contrato" (nenhum escolhido; o de parcela de valor
+     igual com o selo), `v=escolhido`: um escolhido (a frase do encargo), `v=pendencias`: a lista de todas, com o ano. Pior caso SINTÉTICO: nº de
+     20, credor de 39, descrição de 43, valores na casa das dezenas de milhões. */
+  const CONTRATOS = [
+    { id: 'f1', numero_contrato: 'C_102.022.070.010200', descricao: 'Custeio pecuário de reforma de pastagem ex', credor_id: 'b1', data_contrato: '2025-11-21', valor_total: 48500000, status: 'ativo', natureza: 'financiamento' },
+    { id: 'f2', numero_contrato: '197006191819500', descricao: 'Custeio agrícola sintético', credor_id: 'b2', data_contrato: '2026-04-30', valor_total: 2000000, status: 'ativo', natureza: 'financiamento' },
+    { id: 'f3', numero_contrato: '237/1702/2025/005', descricao: 'Investimento', credor_id: 'b1', data_contrato: '2025-09-30', valor_total: 3300000, status: 'ativo', natureza: 'financiamento' },
+    { id: 'f4', numero_contrato: '541.203.246', descricao: 'Capital de giro', credor_id: 'b3', data_contrato: '2025-07-23', valor_total: 800000, status: 'quitado', natureza: 'financiamento' },
+  ];
+  const CREDORES = [{ id: 'b1', nome: 'Banco Exemplo de Desenvolvimento Regional' }, { id: 'b2', nome: 'Banco Exemplo BBA' }, { id: 'b3', nome: 'Cooperativa Exemplo' }];
+  const PEND = Array.from({ length: 24 }, (_x, k) => ({ lancamento_id: `l${k}`, data: `20${20 + (k % 7)}-${String((k % 12) + 1).padStart(2, '0')}-15`, valor: 12345678.9 / (k + 1),
+    tipo: ['juros', 'amortizacao', 'captacao'][k % 3], subcentro: ['Juros de Financiamento Pecuária', 'Amortização Financiamento Agricultura', 'Entrada de Financiamento Administrativo'][k % 3],
+    fornecedor: 'Banco Exemplo de Desenvolvimento Regional', descricao: 'Pagamento de juros da operação de custeio pecuário exemplo' }));
+  g.__bancoBancada = {
+    from: (t: string) => t === 'financiamentos' ? CONTRATOS : t === 'financeiro_fornecedores' ? CREDORES : [],
+    rpc: (fn: string) => fn === 'fn_financiamentos_situacao_lote' ? {} : fn === 'fn_financiamento_vinculos_pendentes'
+      ? { ok: true, anos: [2026, 2025, 2024, 2023, 2022, 2021, 2020].map((ano) => ({ ano, n: 88, valor: 2334125.64 })), itens: PEND }
+      : fn === 'fn_lancamento_financiamento' ? null : null,
+  };
+  const exata = { parcelaId: 'q3', financiamentoId: 'f2', numeroContrato: '197006191819500', numeroParcela: 3, vencimento: '2027-04-30', papel: 'juros' };
+  montar(v === 'pendencias' ? <PendenciasDeVinculo clienteId="cli" aoFechar={() => {}} />
+    : <VincularAUmContrato lancamentoId="l1" clienteId="cli" tipo="juros" subcentro="Juros de Financiamento Pecuária" valor={12345678.9} data="2026-10-30"
+        exata={exata} aoFechar={() => {}} aoVincular={() => {}} onCriarContrato={() => {}} />);
 } else if (tela === 'financiamentos-lista') {
   /* FIN-FINANC-LAYOUT-03 — a aba Financiamentos da lista (o `ListaDeFinanciamentos`, que só desenha: os contratos chegam prontos), no
      pior caso SINTÉTICO com os TAMANHOS REAIS do proto (12/11: descrição até 43 caracteres, credor até 39, nº até 20): o nº de contrato mais
@@ -2572,10 +2598,38 @@ if (tela === 'mesclar') {
        "Lançar nota" presente (a tela de Lançamentos); `caso=sem_lancar` = a caixa aberta do Editar lançamento (sem o "Lançar nota") */
     const entrada = q.get('caso') === 'sem_endereco' ? API_ENTRADA_BANCADA_SEM_ENDERECO : API_ENTRADA_BANCADA;
     const aoLancarNota = q.get('caso') === 'sem_lancar' ? undefined : () => {};
-    montar(<CaixaDeBoletosDialog clienteId="cli" clienteNome="Cliente Bancada" api={API_CAIXA_BANCADA} parcela={PARCELA_BANCADA} ler={LER_CAIXA_BANCADA}
-      entrada={entrada} hoje={HOJE_DA_BANCADA} aoLancarNota={aoLancarNota} aoFechar={() => {}} folha={folha} intervaloMs={0} />);   /* CAIXA-ATUALIZAR-01: a bancada não relê sozinha (a medição é estável) */
+    /* CAIXA-VINCULAR-01: os lançamentos SINTÉTICOS do Vincular — perto de cada linha um já PAGO de mesmo CNPJ/valor (a linha mostra
+       "já pago em…" + "Anexar"), e a lista do modal no pior caso (nomes e descrições no teto, valores altos, todos os status);
+       `caso=valor` = o programar recusa por valor diferente (o minimodal da confirmação) */
+    const lancBancada = (i: number, o: Record<string, unknown> = {}) => ({
+      id: `lv${i}`, descricao: i % 2 ? 'Locação de copiadora e cópias excedentes do mês de janeiro de 2025 · contrato 0042' : `Parcela ${i}/12`,
+      fornecedor: i % 3 ? 'União Indústria de Suplementação Animal Ltda — Filial Campo Grande' : 'ST Repro', documento: '12345678000190',
+      valor: 9_999_999.99 - i, vencimento: '2026-12-10', pagamento: i % 2 ? '2026-12-08' : null, status: ['previsto', 'programado', 'realizado', 'conciliado'][i % 4],
+      conta: 'Sicredi Cooperativa 0812 · conta corrente 99999-9', ...o });
+    const vincular = {
+      perto: async (_c: string, lidos: readonly { valor: number | null; vencimento: string | null; documento: string | null; nome: string | null }[]) => ({ ok: true as const,
+        valor: lidos.filter((l) => l.valor != null && l.vencimento).map((l, i) => lancBancada(100 + i, { valor: l.valor, vencimento: l.vencimento,
+          documento: l.documento ?? '12345678000190', fornecedor: l.nome ?? 'ST Repro', status: 'realizado', pagamento: l.vencimento })) }),
+      lista: async () => ({ ok: true as const, valor: Array.from({ length: 16 }, (_, i) => lancBancada(i)) }),
+      vinculo: { documentoDoArquivo: async () => ({ ok: true as const, valor: null }), cancelarDocumento: async () => ({ ok: true as const, valor: true as const }) },
+    };
+    const parcela = q.get('caso') === 'valor' ? { ...PARCELA_BANCADA, programar: async (_b: string, _l: string, aceitar: boolean) => ({ ok: true as const, dados: aceitar
+      ? { ok: true as const, jaEstava: false, mudaValor: true }
+      : { ok: false as const, motivo: 'valor_diferente', frase: 'O documento é R$ 9.999.999,99 e o lançamento R$ 9.000.000,00.', valorDocumento: 9_999_999.99, valorLancamento: 9_000_000 } }) } : PARCELA_BANCADA;
+    montar(<CaixaDeBoletosDialog clienteId="cli" clienteNome="Cliente Bancada" api={API_CAIXA_BANCADA} parcela={parcela} ler={LER_CAIXA_BANCADA}
+      entrada={entrada} hoje={HOJE_DA_BANCADA} aoLancarNota={aoLancarNota} aoFechar={() => {}} folha={folha} intervaloMs={0} vincular={vincular} />);   /* CAIXA-ATUALIZAR-01: a bancada não relê sozinha (a medição é estável) */
   };
   void montarCaixa();
+} else if (tela === 'declaracao-orgao') {
+  /* REBANHO-ORGAO-01 F3 — a "Declaração ao órgão" (a tela REAL) com a API e o leitor do PDF em memória (`dados/declaracaoOrgao.ts`,
+     SINTÉTICO). `&v=vazia` = nenhum PDF lido (IAGRO "—", declarar apagado com o motivo) */
+  const montarDeclaracao = async () => {
+    const { DeclaracaoOrgao } = await import('@/components/rebanho/orgao/DeclaracaoOrgaoTab');
+    const { apiDaDeclaracao, LER_PDF_DA_BANCADA, HOJE_DA_DECLARACAO } = await import('./dados/declaracaoOrgao');
+    montar(<DeclaracaoOrgao clienteId="cli" clienteNome="Cliente Bancada" api={apiDaDeclaracao(q.get('v') === 'vazia')} lerPdf={LER_PDF_DA_BANCADA}
+      hoje={HOJE_DA_DECLARACAO} />);
+  };
+  void montarDeclaracao();
 } else if (tela === 'anexar-boletos-caixa') {
   /* BOLETO D1d — o "Anexar vários boletos" com a coluna "Na caixa" (as parcelas gravadas e a caixa em memória, `dados/anexarBoletosCaixa.ts`) */
   const montarAnexar = async () => {
@@ -3245,12 +3299,15 @@ if (tela === 'mesclar') {
 } else if (tela === 'comparar-cadastro') {
   /* NOTA-FORNECEDOR-COMPARAR-01 — o "Atualizar o cadastro" (comparar antes de gravar), dados SINTETICOS e longos:
      `v=` ''  o cadastro sem CNPJ, nome digitado a' mao (diferente: FORN-ACHAR-CNPJ-01 — "parece outro fornecedor", sem CNPJ/IE/razão) ·
-          `mesmo` o cadastro sem CNPJ com a MESMA razão social (sem o "Ltda": o CNPJ vazio vem marcado) · `errado` o cadastro com OUTRO CNPJ */
+          `mesmo` o cadastro sem CNPJ com a MESMA razão social (sem o "Ltda": o CNPJ vazio vem marcado) · `errado` o cadastro com OUTRO CNPJ ·
+          `provavel` FORN-NOTA-ATUALIZAR-01: sem CNPJ, a razão escrita com um "e" a mais, o MESMO endereço e a mesma cidade ("provável o mesmo") */
   const montarComparar = async () => {
     const { CompararCadastroDialog } = await import('@/components/financeiro-v2/CompararCadastroDialog');
     const hoje = v === 'errado'
       ? { nome: 'Posto Exemplo Combustiveis e Lubrificantes da Regiao Centro Oeste Sintetico Ltda', cpf_cnpj: '11.444.777/0001-61', municipio: 'Campo Grande', uf: 'MS' }
       : v === 'mesmo' ? { nome: 'Cooperativa Agroindustrial Sintética dos Produtores Rurais de Exemplo e Região', cpf_cnpj: null, municipio: 'Campo Grande', uf: 'MS' }
+      : v === 'provavel' ? { nome: 'Cooperativa Agroindustrial e Sintética dos Produtores Rurais de Exemplo e Região', nome_fantasia: 'Coop Exemplo', cpf_cnpj: null,
+        logradouro: 'RODOVIA SINTETICA BR-000 KM 12, GALPAO 3', numero: 'S/N', bairro: 'DISTRITO INDUSTRIAL', cep: '79000000', municipio: 'CAMPO GRANDE', uf: 'MS' }
       : { nome: 'Pec.3M-Esc. Garças Cooperativa Agroindustrial Sintetica dos Produtores de Exemplo', cpf_cnpj: null, municipio: 'Campo Grande', uf: 'MS' };
     const proposta = { nome: 'COOPERATIVA AGROINDUSTRIAL SINTETICA DOS PRODUTORES RURAIS DE EXEMPLO E REGIAO LTDA', nome_fantasia: 'COOP EXEMPLO',
       cpf_cnpj: '11.222.333/0004-24', inscricao_estadual: '283456789', logradouro: 'Rodovia Sintetica BR-000 Km 12, Galpao 3', numero: 'S/N', bairro: 'Distrito Industrial',
@@ -3773,6 +3830,13 @@ if (m === 'editar' && q.get('resumo') === 'longo') {
   props.lancamento = { ...SAL, valor: 1234567.89, subcentro: CLASSIF[0].subcentro, centro_custo: CLASSIF[0].centro_custo,
     descricao: 'Peças de reposição para trator e implementos, conforme pedido de compra 4521 e orçamento aprovado' };
 }
+/* LANC-IDENTIFICACAO-LARGURA-01 / RESUMO-LATERAL-FORMA-01 (Gabriel 27/11) — `&nome=45|91`: o fornecedor com 45 letras (o limite sem corte a 1280) e
+   com 91 (o mais longo da base, medido 27/11; o nome inteiro vai à linha de baixo); `&forma=`: a forma gravada (o Resumo a mostra curta) */
+if (m === 'editar' && (q.get('nome') === '45' || q.get('nome') === '91')) {
+  AGRO.nome = q.get('nome') === '45' ? 'Cooperativa Agropecuaria de Exemplo do Sul Ltd'.slice(0, 45)
+    : 'Cooperativa Agroindustrial dos Produtores Rurais do Vale do Rio Exemplo e Região Centro Lt'.padEnd(91, 'a').slice(0, 91);
+}
+if (m === 'editar' && q.get('forma')) props.lancamento = { ...(props.lancamento ?? SAL), forma_pagamento: q.get('forma') };
 const NOME_LONGO ='COOPERATIVA AGROINDUSTRIAL DOS PRODUTORES RURAIS DO MATO GROSSO DO SUL E REGIAO CENTRO OESTE LTDA FILIAL CAMPO GRANDE';
 if (v === 'xmlnome') {
   const SEM_DOC = { id: 'agro-nd', nome: NOME_LONGO, cpf_cnpj: null, fazenda_id: null, ativo: true, tipo_recebimento: null } as any;
@@ -3829,19 +3893,28 @@ if (v === 'xml') {
 /* NOTA-ITENS-SUGESTAO (Gabriel 27/11, mock aprovado 10:47) — a sugestão da escada única na proposta da nota (os 6 itens sintéticos do XML):
    `xmlsug1` = todos na mesma conta (a faixa "pelos itens (6): …"); `xmlsug3` = 3 contas + o arame que PERGUNTA obra × manutenção (o aviso
    pequeno "· ver por item"; a aba Itens › Contas com a pergunta, a origem e o total por conta). As contas a mais só nestas cenas. */
-if (v === 'xmlsug1' || v === 'xmlsug3') {
+/* NF 7.611 (Gabriel 28/11 08:18) — `xmlsug37`: 37 itens (material de construção/elétrico, sintéticos), 17 com conta em 4 contas e 20 SEM conta: o
+   "Total por conta" reservava 24 linhas e espremia a lista dos itens a zero. */
+if (v === 'xmlsug1' || v === 'xmlsug3' || v === 'xmlsug37') {
   CLASSIF.push(
     { id: 'pl-vac', subcentro: 'Vacinas e Vermífugos', centro_custo: 'Sanidade', grupo_custo: 'Sanidade', macro_custo: 'Custeio Produtivo', tipo_operacao: '2-Saídas', escopo_negocio: 'pecuaria' },
     { id: 'pl-bri', subcentro: 'Brincos de Identificação', centro_custo: 'Sanidade', grupo_custo: 'Sanidade', macro_custo: 'Custeio Produtivo', tipo_operacao: '2-Saídas', escopo_negocio: 'pecuaria' },
     { id: 'pl-mcer', subcentro: 'Manutenção de Cercas Pecuária', centro_custo: 'Manutenção Fazenda', grupo_custo: 'Manutenção', macro_custo: 'Custeio Produtivo', tipo_operacao: '2-Saídas', escopo_negocio: 'pecuaria' },
     { id: 'pl-icer', subcentro: 'Investimento em Cercas Pecuária', centro_custo: 'Infraestrutura', grupo_custo: 'Investimento na Fazenda', macro_custo: 'Investimento na Fazenda', tipo_operacao: '2-Saídas', escopo_negocio: 'pecuaria' });
-  const bytes = utf8(montarNFe({ duplicatas: [['001', '2026-10-30', '8119.00'], ['002', '2026-11-29', '8119.00']] }));
+  const MATERIAIS = ['CIMENTO CP II 50KG', 'TINTA ACRILICA FOSCA BRANCO 18L', 'CABO FLEXIVEL 2,5MM 100M AZUL', 'DISJUNTOR BIPOLAR 32A CURVA C',
+    'LIXA FERRO GRAO 100', 'PREGO 17X27 COM CABECA KG', 'ARAME RECOZIDO 18 KG', 'PARAFUSO SEXTAVADO ZINCADO 1/4 X 2 COM PORCA E ARRUELA'];
+  const itens37: [string, string, string, string][] = Array.from({ length: 37 }, (_x, k) => [`${MATERIAIS[k % MATERIAIS.length]} ${k + 1}`, '2.0000', 'UN', (40 + k * 3.1).toFixed(2)]);
+  const bytes = utf8(montarNFe(v === 'xmlsug37' ? { itens: itens37, duplicatas: [['001', '2026-10-30', '2828.40']] } : { duplicatas: [['001', '2026-10-30', '8119.00'], ['002', '2026-11-29', '8119.00']] }));
   const lido: any = lerNFe(bytes);
   const resolucao = resolverEmitente(lido.nota.emitente, [AGRO], null);
   const lidos: any = itensDoXml(bytes);
   const conta = (n: number, plano: string, sub: string, fonte: string, origem: string) =>
     ({ itemId: null, nItem: n, planoContaId: plano, subcentro: sub, fonte, confianca: 'alta', porque: `${origem} (sintético)`, origem, pergunta: null });
-  const itens = v === 'xmlsug1'
+  const CONTAS37: [string, string][] = [['pl-nut', 'Nutrição Engorda'], ['pl-vac', 'Vacinas e Vermífugos'], ['pl-bri', 'Brincos de Identificação'], ['pl-mcer', 'Manutenção de Cercas Pecuária']];
+  const itens = v === 'xmlsug37'
+    ? Array.from({ length: 37 }, (_x, k) => (k < 17 ? conta(k + 1, CONTAS37[k % 4][0], CONTAS37[k % 4][1], 'familia', 'família (sintético)')
+      : { itemId: null, nItem: k + 1, planoContaId: null, subcentro: null, fonte: null, confianca: null, porque: 'sem regra (sintético)', origem: null, pergunta: null }))
+    : v === 'xmlsug1'
     ? [conta(1, 'pl-nut', 'Nutrição Engorda', 'mesmo_produto', 'mesmo produto em 14/08'), conta(2, 'pl-nut', 'Nutrição Engorda', 'ncm_cliente', 'NCM 2309 · 8× no cliente'),
       conta(3, 'pl-nut', 'Nutrição Engorda', 'fornecedor', 'último deste fornecedor'), conta(4, 'pl-nut', 'Nutrição Engorda', 'regra', 'regra sua'),
       conta(5, 'pl-nut', 'Nutrição Engorda', 'regra', 'regra sua'), conta(6, 'pl-nut', 'Nutrição Engorda', 'regra', 'regra sua')]
