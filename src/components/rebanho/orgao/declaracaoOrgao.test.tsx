@@ -105,7 +105,9 @@ describe('REBANHO-ORGAO-01 F3 v3 — a tela da declaração', () => {
     expect(celulas(linha('M', 3))[2]).toBe('4');
     expect(screen.getByTestId('passo-saldo').getAttribute('title')).toMatch(/Comprovante 23\/11\/2026 11:37 · lido$/);
     expect(screen.getByTestId('sistema-F-0').textContent).toBe('21');                      // 25 no fim do mês − 4 nascidos em 27/11
-    expect(screen.getByTestId('sistema-F-1').getAttribute('rowspan')).toBe('3');          // o bloco que o sistema não separa
+    expect(screen.getByTestId('sistema-F-1').getAttribute('rowspan')).toBe('2');          // 13-36: o bloco que o sistema não separa
+    expect(screen.getByTestId('sistema-F-1').getAttribute('title')).toMatch(/desmama com mais de 12 meses \+ novilhas/);
+    expect(screen.getByTestId('sistema-F-3').getAttribute('title')).toMatch(/vacas \(a vaca primípara com menos de 36 meses/);   // 37+ separado
     expect(screen.getByTestId('tabela-evolucao').textContent).toMatch(/1 lançamento\(s\) depois de 23\/11\/2026 · órgão em 23\/11\/2026 × sistema em 23\/11\/2026/);
   });
 
@@ -147,7 +149,9 @@ describe('REBANHO-ORGAO-01 F3 v3 — a tela da declaração', () => {
     montar(); await soltar();
     await waitFor(() => expect(api.subirPdf).toHaveBeenCalledWith('cli/orgao/et-nov/A/declaracao_anterior.pdf', expect.anything()));
     const campos = api.gravar.mock.calls[0][2];
-    expect(campos).toEqual({ editados: { ultima_declaracao: { data: '2026-05-04', fonte: 'Comprovante da Declaração nº 11112222' } } });
+    expect(campos).toMatchObject({ editados: { ultima_declaracao: { data: '2026-05-04', fonte: 'Comprovante da Declaração nº 11112222',
+      arquivo: 'cli/orgao/et-nov/A/declaracao_anterior.pdf' } } });
+    expect(Object.keys(campos)).toEqual(['editados']);   // não mexe no saldo
     await waitFor(() => expect(api.fatos).toHaveBeenCalledWith('cli', '2026-05-04', '2026-11-30'));
   });
 
@@ -158,6 +162,23 @@ describe('REBANHO-ORGAO-01 F3 v3 — a tela da declaração', () => {
     fireEvent.drop(corpo, { dataTransfer: { files: [arquivo], types: ['Files'] } });
     await waitFor(() => expect(api.gravar).toHaveBeenCalledTimes(1));
     expect(api.subirPdf.mock.calls[0][0]).toBe('cli/orgao/et-nov/A/saldo.pdf');
+  });
+
+  it('o clipe dos PDFs (Gabriel 28/11): conta o que está guardado; a lista diz tipo · data · lido; Desfazer tira o PDF da declaração (o arquivo fica)', async () => {
+    montar();
+    expect((await screen.findByTestId('clipe-declaracao')).hasAttribute('disabled')).toBe(true);   // nada guardado ainda
+    await soltar();
+    await waitFor(() => expect(screen.getByTestId('clipe-declaracao-numero').textContent).toBe('1'));
+    fireEvent.click(screen.getByTestId('clipe-declaracao'));
+    const doc = await screen.findByTestId('clipe-doc-saldo');
+    expect(doc.textContent).toMatch(/Comprovante de Saldo/);
+    expect(doc.textContent).toMatch(/saldo\.pdf/);
+    expect(doc.textContent).toMatch(/lido/);
+    expect(doc.textContent).not.toMatch(/não lido/);
+    const antes = api.gravar.mock.calls.length;
+    fireEvent.click(within(doc).getByTestId('desfazer-saldo'));
+    await waitFor(() => expect(api.gravar.mock.calls.length).toBe(antes + 1));
+    expect(api.gravar.mock.calls[antes][2]).toEqual({ saldo: null, saldo_arquivo: null });
   });
 
   it('o PDF que não é do órgão: a frase e NADA grava (nem sobe)', async () => {
@@ -187,7 +208,7 @@ describe('REBANHO-ORGAO-01 F3 v3 — a tela da declaração', () => {
     await comSaldo();
     fireEvent.click(screen.getByTestId('causa-F-1'));
     const m = await screen.findByTestId('modal-causa');
-    expect(m.textContent).toMatch(/Fêmea de 13 a 24 meses a acima de 36 meses · não fecha/);
+    expect(m.textContent).toMatch(/Fêmea de 13 a 36 meses · não fecha/);
     expect(m.textContent).toMatch(/contagem sem registro/);
     expect(m.textContent).toMatch(/Ajuste de contagem de vacas \(−5\) em 30\/09\/2026/);
     expect(m.textContent).toMatch(/não sugere morte/);

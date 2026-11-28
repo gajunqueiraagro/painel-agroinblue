@@ -21,6 +21,7 @@ import {
   type FatosDoBanco,
 } from '@/lib/rebanho/orgao/montarDeclaracao';
 import { depoisDaData, fatosNaData, fimDoMes, rebanhoNaData } from '@/lib/rebanho/orgao/sistemaNaData';
+import { camposParaDesfazer } from '@/lib/rebanho/orgao/documentosDaDeclaracao';
 import { desdeComInformada, editadosComUltima, lerComprovanteDaDeclaracao, ultimaInformadaDaEtapa, ultimaInformadaDe } from '@/lib/rebanho/orgao/ultimaDeclaracao';
 import {
   anoDaEtapa, anosDasEtapas, etapaDe, etapaEncerrada, etapasDeDeclaracao, mesDaEtapa, mesesDasEtapas, propostaCongelada, statusDaFazenda,
@@ -200,7 +201,8 @@ export function useDeclaracaoOrgao(opcoes: { clienteId: string | null; hoje: str
       if (sd.ok === false) return sd.erro;
       const dd = declaracoes.find((y) => y.fazendaId === fazendaId);
       const gd = await api.gravar(fazendaId, etapa.id,
-        { editados: editadosComUltima(dd?.editados, { data: daDeclaracao.data, fonte: `Comprovante da Declaração nº ${daDeclaracao.numero}` }) }, dd?.versao ?? null);
+        { editados: editadosComUltima(dd?.editados, { data: daDeclaracao.data, fonte: `Comprovante da Declaração nº ${daDeclaracao.numero}`,
+          arquivo: caminhoD, lidoEm: new Date().toISOString() }) }, dd?.versao ?? null);
       if (gd.ok === false) return gd.erro;
       await recarregarDeclaracoes();
       return null;
@@ -299,9 +301,26 @@ export function useDeclaracaoOrgao(opcoes: { clienteId: string | null; hoje: str
     return null;
   }, [declaracoes, api]);
 
+  /** Os bytes de um PDF guardado (para o Ver e o Baixar); null = não consegui. */
+  const bytesDoPdf = useCallback(async (caminho: string): Promise<ArrayBuffer | null> => {
+    const r = await api.urlDoArquivo(caminho);
+    if (r.ok === false) return null;
+    try { const res = await fetch(r.dados); return res.ok ? await res.arrayBuffer() : null; } catch (e) { console.error('[declaração ao órgão] pdf', e); return null; }
+  }, [api]);
+  /** Tirar um PDF da declaração (com trilha); o arquivo fica no bucket. */
+  const desfazerPdf = useCallback((fazendaId: string, qual: 'saldo' | 'extrato' | 'declaracao_anterior') => fazer(`despdf:${fazendaId}`, async () => {
+    if (!etapa || encerrada) return 'Etapa encerrada: só leitura.';
+    const d = declaracoes.find((y) => y.fazendaId === fazendaId);
+    if (!d) return 'Nada guardado nesta fazenda.';
+    const g = await api.gravar(fazendaId, etapa.id, camposParaDesfazer(qual, d.editados), d.versao);
+    if (g.ok === false) return g.erro;
+    await recarregarDeclaracoes();
+    return null;
+  }), [fazer, etapa, encerrada, declaracoes, api, recarregarDeclaracoes]);
+
   return {
     carregando: !fazendas, erro, uf, etapa, etapaBrucelose, encerrada, desde, porFazenda, foraDaUf, ocupado,
     anos: anosDasEtapas(daUfEtapas), meses: mesesDasEtapas(daUfEtapas), ano, mes, escolherEtapa,
-    soltarPdf, editar, informarUltima, declarar, desfazer, gravarEgtas, abrirComprovante,
+    soltarPdf, editar, informarUltima, bytesDoPdf, desfazerPdf, declarar, desfazer, gravarEgtas, abrirComprovante,
   };
 }

@@ -9,7 +9,7 @@
  * Nada se estima: sem data, a tabela não monta.
  */
 
-export interface UltimaInformada { data: string; fonte: string }
+export interface UltimaInformada { data: string; fonte: string; /** o PDF do Comprovante da Declaração, quando veio dele */ arquivo?: string; lidoEm?: string }
 export type FonteDoDesde = 'informada' | 'sistema' | 'extrato';
 
 const ehObj = (x: unknown): x is Record<string, unknown> => typeof x === 'object' && x !== null && !Array.isArray(x);
@@ -26,7 +26,8 @@ export function ultimaInformadaDe(editados: unknown): UltimaInformada | null {
   const u = editados.ultima_declaracao;
   const data = typeof u.data === 'string' ? u.data : '';
   if (!dataValida(data)) return null;
-  return { data, fonte: typeof u.fonte === 'string' && u.fonte.trim() ? u.fonte : 'informada' };
+  return { data, fonte: typeof u.fonte === 'string' && u.fonte.trim() ? u.fonte : 'informada',
+    ...(typeof u.arquivo === 'string' && u.arquivo ? { arquivo: u.arquivo } : {}), ...(typeof u.lido_em === 'string' && u.lido_em ? { lidoEm: u.lido_em } : {}) };
 }
 
 /** As declarações da etapa → a data informada mais recente (todas as fazendas do cliente na mesma campanha). */
@@ -39,7 +40,8 @@ export function ultimaInformadaDaEtapa(editadosDeCada: readonly unknown[]): Ulti
 export function editadosComUltima(editados: unknown, ultima: UltimaInformada | null): Record<string, unknown> {
   const base: Record<string, unknown> = ehObj(editados) ? { ...editados } : {};
   delete base.ultima_declaracao;
-  return ultima ? { ...base, ultima_declaracao: { data: ultima.data, fonte: ultima.fonte } } : base;
+  return ultima ? { ...base, ultima_declaracao: { data: ultima.data, fonte: ultima.fonte,
+    ...(ultima.arquivo ? { arquivo: ultima.arquivo } : {}), ...(ultima.lidoEm ? { lido_em: ultima.lidoEm } : {}) } } : base;
 }
 
 /** O "desde", na ordem da regra; `null` = pedir a data. */

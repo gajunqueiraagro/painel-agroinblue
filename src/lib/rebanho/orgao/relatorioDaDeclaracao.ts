@@ -7,7 +7,7 @@
  * As linhas são puras (testadas); o arquivo se monta só no gesto (os pacotes da casa, sob demanda pelo `importarDoApp`).
  */
 import { importarDoApp } from '@/lib/app/falhaDeVersao';
-import { FAIXAS, ROTULO_DA_FAIXA, type Sexo } from './tipos';
+import { FAIXAS, ROTULO_DA_FAIXA, rotuloDoBloco, type Sexo } from './tipos';
 import { linhasDaPlanilha } from './planilhaDaDeclaracao';
 import type { Explicacao, PropostaDaFazenda } from './propostaDaDeclaracao';
 
@@ -35,7 +35,7 @@ export function linhasDasDiferencas(r: Relatorio): string[][] {
     for (const s of ['F', 'M'] as const) {
       for (const g of f.proposta.sistema[s]) {
         if (g.dif === null || g.dif === 0) continue;
-        const faixa = g.de === g.ate ? ROTULO_DA_FAIXA[g.de] : `${ROTULO_DA_FAIXA[g.de]} a ${ROTULO_DA_FAIXA[g.ate]}`;
+        const faixa = rotuloDoBloco(g.de, g.ate);
         const causas = f.explicacoes.filter((x) => x.sexo === s || x.sexo === null);
         out.push([f.nome, `${SEXO[s]} ${faixa}`, comSinal(g.dif),
           causas.length ? causas.map((x) => `(${CLASSE[x.classe]}) ${x.texto}`).join(' · ') : 'sem causa no sistema']);
@@ -45,8 +45,8 @@ export function linhasDasDiferencas(r: Relatorio): string[][] {
   return out;
 }
 
-/** A tabela da tela (por fazenda), em texto: Sexo · Faixa · Órgão · Nascimentos · Mortes/consumo · Passa · Entra · Sugerido · Sistema · Diferença. */
-export const CABECALHO_DO_PDF = ['Sexo', 'Faixa (órgão)', 'Órgão', 'Nascimentos', 'Mortes/consumo', 'Passa p/ próxima', 'Entra', 'Sugerido', 'Sistema', 'Diferença'];
+/** A tabela da tela (por fazenda), em texto: Sexo · Faixa · Órgão · Nascimentos · Mortes · Consumo · Passa · Entra · Sugerido · Sistema · Diferença. */
+export const CABECALHO_DO_PDF = ['Sexo', 'Faixa (órgão)', 'Órgão', 'Nascimentos', 'Mortes', 'Consumo', 'Passa p/ próxima', 'Entra', 'Sugerido', 'Sistema', 'Diferença'];
 export function linhasDaTabela(p: PropostaDaFazenda): string[][] {
   const t = (v: number | null) => (v === null ? '—' : v.toLocaleString('pt-BR'));
   const out: string[][] = [];
@@ -55,7 +55,7 @@ export function linhasDaTabela(p: PropostaDaFazenda): string[][] {
       const l = p.linhas[s][k];
       const g = p.sistema[s].find((x) => k >= x.de && k <= x.ate);
       const primeira = !!g && g.de === k;
-      out.push([SEXO[s], ROTULO_DA_FAIXA[k], t(l.iagro), k === 0 ? t(l.nascimentos) : '—', t(l.mortesConsumo), k === 3 ? '—' : t(l.passa),
+      out.push([SEXO[s], ROTULO_DA_FAIXA[k], t(l.iagro), k === 0 ? t(l.nascimentos) : '—', t(l.mortes), t(l.consumo), k === 3 ? '—' : t(l.passa),
         k === 0 ? '—' : t(l.entra), t(l.proposto), g && primeira ? t(g.cab) + (g.ate > g.de ? ' (bloco)' : '') : g ? '' : '—',
         g && primeira ? (g.dif === null ? '—' : comSinal(g.dif)) : g ? '' : '—']);
     }

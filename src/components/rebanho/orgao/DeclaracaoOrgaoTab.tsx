@@ -14,6 +14,10 @@
 import { Fragment, useState, type ReactNode } from 'react';
 import { useCliente } from '@/contexts/ClienteContext';
 import { Button } from '@/components/ui/button';
+import { Paperclip } from 'lucide-react';
+import { Popover, PopoverContent, PopoverTrigger } from '@/components/ui/popover';
+import { VisualizadorDeDocumento } from '@/components/financeiro-v2/VisualizadorDeDocumento';
+import { documentosDaDeclaracao, type DocumentoDaDeclaracao } from '@/lib/rebanho/orgao/documentosDaDeclaracao';
 import { Segmentado } from '@/components/ui/segmentado';
 import { SearchableSelect } from '@/components/ui/searchable-select';
 import { AreaDeArquivo } from '@/components/ui/area-de-arquivo';
@@ -30,7 +34,7 @@ import { extrairLinhasPdf } from '@/lib/oc/leitura/linhasDoPdf';
 import type { RegraDeAceite } from '@/lib/arquivo/aceitarArquivo';
 import { useDeclaracaoOrgao, type DaFazenda, type LerLinhasDoPdf } from '@/hooks/useDeclaracaoOrgao';
 import type { DeclaracaoApi } from '@/lib/rebanho/orgao/declaracaoApi';
-import { FAIXAS, ROTULO_DA_FAIXA, type Sexo } from '@/lib/rebanho/orgao/tipos';
+import { FAIXAS, ROTULO_DA_FAIXA, rotuloDoBloco, type Sexo } from '@/lib/rebanho/orgao/tipos';
 import type { Explicacao, GrupoDoSistema, LinhaDaProposta } from '@/lib/rebanho/orgao/propostaDaDeclaracao';
 import { diasAte, prazoDaEtapa, type CelulaEditavel } from '@/lib/rebanho/orgao/montarDeclaracao';
 import { ROTULO_DO_STATUS, type StatusDaFazenda } from '@/lib/rebanho/orgao/etapaDaTela';
@@ -44,7 +48,8 @@ const comSinal = (v: number) => (v > 0 ? `+${v.toLocaleString('pt-BR')}` : v.toL
 const NOME: Record<Sexo, string> = { F: 'Fêmea', M: 'Macho' };
 const GRUPO: Record<Sexo, string> = { F: 'Fêmeas', M: 'Machos' };
 /* as colunas do mock v3 (somam 756px) */
-const COLS = [44, 112, 52, 72, 72, 72, 46, 56, 56, 50];
+/* Gabriel 28/11: Consumo separado de Mortes (11 colunas); as editáveis em 62 px (campo de 42) para caber em 1126 */
+const COLS = [42, 100, 48, 62, 62, 62, 62, 42, 54, 52, 46];
 const LARGURA = COLS.reduce((a, c) => a + c, 0);
 const TH = cn(TH_REGUA, 'sticky top-0 z-10 bg-primary text-right');
 const COR_DO_STATUS: Record<StatusDaFazenda, string> = {
@@ -53,7 +58,14 @@ const COR_DO_STATUS: Record<StatusDaFazenda, string> = {
 const CLASSE: Record<Explicacao['classe'], string> = {
   a: 'morte/consumo não declarado', b: 'contagem sem registro', c: 'saída sem eGTA', d: 'sexo declarado antes', e: 'GTA/nota ≠ embarque',
 };
-const faixaDoGrupo = (g: GrupoDoSistema) => (g.de === g.ate ? ROTULO_DA_FAIXA[g.de] : `${ROTULO_DA_FAIXA[g.de]} a ${ROTULO_DA_FAIXA[g.ate]}`);
+const faixaDoGrupo = (g: GrupoDoSistema) => rotuloDoBloco(g.de, g.ate);
+/* o que o SISTEMA põe em cada bloco da comparação (Gabriel 28/11: 0-12 · 13-36 · 37+; a declaração segue nas 4 faixas do órgão) */
+const COMPOSICAO: Record<Sexo, Record<'ate36' | 'acima36', string>> = {
+  F: { ate36: 'desmama com mais de 12 meses + novilhas', acima36: 'vacas (a vaca primípara com menos de 36 meses conta aqui no sistema; no órgão pode estar em 25 a 36)' },
+  M: { ate36: 'desmama com mais de 12 meses + garrotes', acima36: 'bois e touros' },
+};
+const composicaoDoBloco = (s: Sexo, g: GrupoDoSistema): string | undefined =>
+  g.de === 0 ? undefined : g.de === 3 ? `acima de 36 meses no sistema: ${COMPOSICAO[s].acima36}` : `${rotuloDoBloco(g.de, g.ate)} no sistema: ${COMPOSICAO[s].ate36} (o sistema não separa 13-24 de 25-36: a diferença é do bloco)`;
 const difs = (f: DaFazenda) => (f.proposta ? (['F', 'M'] as const).flatMap((s) => (f.proposta?.sistema[s] ?? [])
   .filter((g) => g.dif !== null && g.dif !== 0).map((g) => ({ s, g }))) : []);
 const causasDe = (f: DaFazenda, s: Sexo) => f.explicacoes.filter((x) => x.sexo === s || x.sexo === null);
@@ -165,8 +177,11 @@ export function DeclaracaoOrgao(props: { clienteId: string | null; clienteNome: 
                   onChange={(v) => { if (v !== (d.desde.data ?? '')) agir(d.informarUltima(atual.fazenda.id, v || null)); }} />
               </div>
             </div>
+            <ClipeDaDeclaracao docs={documentosDaDeclaracao(atual.declaracao, { comprovante: !!atual.comprovante, extrato: !!atual.extrato })}
+              ocupado={!!d.ocupado} bytesDe={d.bytesDoPdf} aoFrase={setFrase}
+              aoDesfazer={(q) => agir(d.desfazerPdf(atual.fazenda.id, q))} />
             {atual.soLeitura ? (
-              <div className="flex h-[28px] w-[220px] shrink-0 items-center gap-2 rounded-md border bg-slate-100 px-2 text-[10px]" data-testid="faixa-so-leitura"
+              <div className="flex h-[28px] w-[180px] shrink-0 items-center gap-2 rounded-md border bg-slate-100 px-2 text-[10px]" data-testid="faixa-so-leitura"
                 title={declarada ? `declarada em ${dataBR(atual.declaracao?.declaradaEm?.slice(0, 10))} · os números desta etapa estão congelados`
                   : `etapa encerrada em ${dataBR(prazo)} · sem declaração marcada no sistema para ${atual.fazenda.nome}`}>
                 <b className="shrink-0 font-semibold">Só leitura</b>
@@ -177,7 +192,7 @@ export function DeclaracaoOrgao(props: { clienteId: string | null; clienteNome: 
                 )}
               </div>
             ) : (
-              <AreaDeArquivo regra={REGRA_DO_PDF} className="h-[28px] w-[220px] shrink-0" testId="soltar-pdf-orgao" inputTestId="input-pdf-orgao"
+              <AreaDeArquivo regra={REGRA_DO_PDF} className="h-[28px] w-[180px] shrink-0" testId="soltar-pdf-orgao" inputTestId="input-pdf-orgao"
                 convite="Soltar PDF do e-Saniagro" detalhe=""
                 desabilitado={!!d.ocupado} motivoDesabilitado="Gravando…"
                 onArquivos={(arqs) => { if (arqs[0]) agir(d.soltarPdf(atual.fazenda.id, arqs[0])); }} />
@@ -201,6 +216,72 @@ export function DeclaracaoOrgao(props: { clienteId: string | null; clienteNome: 
       )}
       <div className="h-[16px] shrink-0 truncate text-[10px] text-muted-foreground" data-testid="frase-da-declaracao" title={frase ?? undefined}>{frase ?? ''}</div>
     </div>
+  );
+}
+
+/* ═══ o clipe dos PDFs soltos (Gabriel 28/11): o número de arquivos → minimodal Tipo · arquivo · data · lido · Ver · Baixar · Desfazer ═══ */
+const COLS_CLIPE = [150, 118, 72, 44, 30, 40, 52];
+function ClipeDaDeclaracao({ docs, ocupado, bytesDe, aoFrase, aoDesfazer }: {
+  docs: DocumentoDaDeclaracao[]; ocupado: boolean; bytesDe: (caminho: string) => Promise<ArrayBuffer | null>;
+  aoFrase: (f: string | null) => void; aoDesfazer: (q: 'saldo' | 'extrato' | 'declaracao_anterior') => void;
+}) {
+  const [aberto, setAberto] = useState(false);
+  const [vendo, setVendo] = useState<{ bytes: ArrayBuffer; nome: string } | null>(null);
+  const blob = (b: ArrayBuffer) => URL.createObjectURL(new Blob([b], { type: 'application/pdf' }));
+  const baixarBytes = (b: ArrayBuffer, nome: string) => {
+    if (typeof URL.createObjectURL !== 'function') return;
+    const u = blob(b); const a = document.createElement('a');
+    a.href = u; a.download = nome; a.rel = 'noopener'; document.body.appendChild(a); a.click(); a.remove();
+    setTimeout(() => URL.revokeObjectURL(u), 60_000);
+  };
+  const pegar = async (doc: DocumentoDaDeclaracao) => {
+    const b = await bytesDe(doc.caminho);
+    if (!b) aoFrase('Não consegui abrir o arquivo. Tente de novo.');
+    return b;
+  };
+  const LINK = 'text-blue-700 hover:underline disabled:text-muted-foreground disabled:no-underline';
+  return (
+    <>
+      <Popover open={aberto} onOpenChange={setAberto}>
+        <PopoverTrigger asChild>
+          <button type="button" className="flex h-[28px] w-[40px] shrink-0 items-center justify-center gap-0.5 rounded-md border bg-card text-[#41506a] hover:bg-[#e7eef8] disabled:opacity-50"
+            disabled={docs.length === 0} data-testid="clipe-declaracao"
+            title={docs.length ? `${docs.length} ${docs.length === 1 ? 'PDF guardado' : 'PDFs guardados'} nesta etapa · clique para ver` : 'nenhum PDF guardado nesta etapa'}>
+            <Paperclip className="h-3 w-3" aria-hidden />
+            <b className="w-[10px] text-[10px] tabular-nums" data-testid="clipe-declaracao-numero">{docs.length || ''}</b>
+          </button>
+        </PopoverTrigger>
+        <PopoverContent align="end" sideOffset={2} className="w-[516px] p-1" data-testid="clipe-declaracao-lista">
+          <div className="px-1.5 pb-[3px] pt-0.5 text-[10px] text-muted-foreground">{docs.length} {docs.length === 1 ? 'PDF' : 'PDFs'} desta fazenda nesta etapa</div>
+          <table className="table-fixed border-separate border-spacing-0 text-[10px]" style={{ width: COLS_CLIPE.reduce((a, c) => a + c, 0) }}>
+            <colgroup>{COLS_CLIPE.map((w, i) => <col key={i} style={{ width: w }} />)}</colgroup>
+            <tbody>
+              {docs.map((doc) => (
+                <tr key={doc.qual} className="h-[22px]" data-testid={`clipe-doc-${doc.qual}`}>
+                  <td className="truncate px-1 font-semibold" title={doc.tipo}>{doc.tipo}</td>
+                  <td className="truncate px-1" title={doc.nome}>{doc.nome}</td>
+                  <td className="px-1 tabular-nums">{dataBR(doc.quando)}</td>
+                  <td className={cn('px-1', doc.lido ? 'text-emerald-700' : 'text-amber-700')}>{doc.lido ? 'lido' : 'não lido'}</td>
+                  <td className="px-1"><button type="button" className={LINK} data-testid={`ver-${doc.qual}`}
+                    onClick={async () => { const b = await pegar(doc); if (b) { setAberto(false); setVendo({ bytes: b, nome: doc.nome }); } }}>Ver</button></td>
+                  <td className="px-1"><button type="button" className={LINK} data-testid={`baixar-${doc.qual}`}
+                    onClick={async () => { const b = await pegar(doc); if (b) baixarBytes(b, doc.nome); }}>Baixar</button></td>
+                  <td className="px-1"><button type="button" className={LINK} data-testid={`desfazer-${doc.qual}`}
+                    disabled={ocupado || doc.semDesfazer !== null || doc.qual === 'comprovante'}
+                    title={doc.semDesfazer ?? 'tira este PDF da declaração (fica na trilha; o arquivo não se apaga)'}
+                    onClick={() => { if (doc.qual !== 'comprovante') { setAberto(false); aoDesfazer(doc.qual); } }}>Desfazer</button></td>
+                </tr>
+              ))}
+            </tbody>
+          </table>
+        </PopoverContent>
+      </Popover>
+      {vendo && (
+        <VisualizadorDeDocumento open bytes={vendo.bytes} nome={vendo.nome} onFechar={() => setVendo(null)}
+          onNovaAba={() => { if (typeof URL.createObjectURL === 'function') { const u = blob(vendo.bytes); window.open(u, '_blank', 'noopener'); setTimeout(() => URL.revokeObjectURL(u), 60_000); } }}
+          onBaixar={() => baixarBytes(vendo.bytes, vendo.nome)} />
+      )}
+    </>
   );
 }
 
@@ -261,7 +342,7 @@ function CelulaEditada({ valor, sugerido, editavel, aoMudar, testid }: {
     <span className="inline-flex items-center justify-end gap-0.5" data-testid={testid}>
       <CampoNumeroComConta valor={valor} casas={0} soAoSair onChange={(v) => aoMudar(v === null ? null : Math.max(0, Math.round(v)))}
         placeholder="—" title={valor === null ? 'o sistema não sabe: preencha' : editado ? `editado · sugerido ${n0(sugerido)}` : 'sugerido pelo sistema · editável'}
-        className={cn('h-[17px] w-[52px] text-right text-[10px]', editado && 'bg-amber-100', valor === null && 'border-amber-500 bg-amber-50')} />
+        className={cn('h-[17px] w-[42px] text-right text-[10px]', editado && 'bg-amber-100', valor === null && 'border-amber-500 bg-amber-50')} />
       <button type="button" className={cn('w-[10px] text-[10px] text-muted-foreground hover:text-foreground', !editado && 'invisible')}
         title={`voltar ao sugerido (${n0(sugerido)})`} onClick={() => aoMudar(null)} data-testid={`${testid}-voltar`}>↺</button>
     </span>
@@ -316,13 +397,14 @@ function Quadro({ f, encerrada, semDesde, ocupado, aoEditar, aoCausa }: {
             <b className="text-[12px] font-semibold text-foreground">{vazio.b}</b><span>{vazio.t}</span>{vazio.t2 && <span>{vazio.t2}</span>}
           </div>
         ) : p && (
-          <table className="table-fixed border-separate border-spacing-0" style={{ width: LARGURA }}>
+          <table className="table-fixed border-separate border-spacing-0" style={{ width: '100%', minWidth: LARGURA }}>
             {colgroup}
             <thead><tr>
               <th className={cn(TH, 'text-left')}>Sexo</th><th className={cn(TH, 'text-left')}>Faixa (órgão)</th>
               <th className={TH} title={`o comprovante do órgão em ${dataBR(f.dataDosNumeros)}`}>Órgão</th>
               <th className={TH} title="Nascimentos: lançados no sistema desde a última declaração · editável">Nasc.</th>
-              <th className={TH} title="Mortes/consumo · editável">Mortes</th>
+              <th className={TH} title="Mortes · editável">Mortes</th>
+              <th className={TH} title="Consumo (e doação) · editável">Consumo</th>
               <th className={TH} title="Passa p/ próxima faixa (sobe 1 faixa) · editável">Passa</th>
               <th className={TH} title="da faixa anterior">Entra</th>
               <th className={TH}>Sugerido</th>
@@ -332,7 +414,7 @@ function Quadro({ f, encerrada, semDesde, ocupado, aoEditar, aoCausa }: {
             <tbody>
               {(['F', 'M'] as const).map((s) => (
                 <Fragment key={s}>
-                  <tr className="h-[20px] bg-muted"><td colSpan={10} className={cn(TD_REGUA, 'font-semibold')}>{GRUPO[s]}</td></tr>
+                  <tr className="h-[20px] bg-muted"><td colSpan={11} className={cn(TD_REGUA, 'font-semibold')}>{GRUPO[s]}</td></tr>
                   {FAIXAS.map((k) => {
                     const l = p.linhas[s][k];
                     const g = p.sistema[s].find((x) => k >= x.de && k <= x.ate) ?? null;
@@ -349,8 +431,11 @@ function Quadro({ f, encerrada, semDesde, ocupado, aoEditar, aoCausa }: {
                           <CelulaEditada valor={l.nascimentos} sugerido={l.sugerido.nascimentos} editavel={editavel} testid={`nasc-${s}`}
                             aoMudar={(v) => aoEditar({ sexo: s, campo: 'nascimentos' }, v)} />) : '—'}</td>
                         <td className={cn(TD_REGUA_NUM, 'border-b border-border/40', fundo)}>
-                          <CelulaEditada valor={l.mortesConsumo} sugerido={l.sugerido.mortesConsumo} editavel={editavel} testid={`mc-${s}-${k}`}
-                            aoMudar={(v) => aoEditar({ sexo: s, campo: 'mortesConsumo', faixa: k }, v)} /></td>
+                          <CelulaEditada valor={l.mortes} sugerido={l.sugerido.mortes} editavel={editavel} testid={`mc-${s}-${k}`}
+                            aoMudar={(v) => aoEditar({ sexo: s, campo: 'mortes', faixa: k }, v)} /></td>
+                        <td className={cn(TD_REGUA_NUM, 'border-b border-border/40', fundo)}>
+                          <CelulaEditada valor={l.consumo} sugerido={l.sugerido.consumo} editavel={editavel} testid={`consumo-${s}-${k}`}
+                            aoMudar={(v) => aoEditar({ sexo: s, campo: 'consumo', faixa: k }, v)} /></td>
                         <td className={cn(TD_REGUA_NUM, 'border-b border-border/40', fundo)}>{k === 3 ? '—' : (
                           <CelulaEditada valor={l.passa} sugerido={l.sugerido.passa} editavel={editavel} testid={`passa-${s}-${k}`}
                             aoMudar={(v) => aoEditar({ sexo: s, campo: 'passa', faixa: k === 0 ? 0 : k === 1 ? 1 : 2 }, v)} />)}</td>
@@ -358,7 +443,7 @@ function Quadro({ f, encerrada, semDesde, ocupado, aoEditar, aoCausa }: {
                         <td className={cn(TD_REGUA_NUM, 'border-b border-border/40 font-semibold', naoFecha ? 'bg-red-100/70' : 'bg-blue-50')}>{n0(l.proposto)}</td>
                         {(!g || primeira) && (
                           <td rowSpan={g ? alt : 1} className={cn(TD_REGUA_NUM, 'border-b border-border/40', fundo, alt > 1 && 'border-l bg-slate-50')}
-                            title={alt > 1 ? `o sistema não separa ${faixaDoGrupo(g ?? { de: 1, ate: 3, cab: 0, proposto: null, dif: null })}: a diferença é do bloco` : undefined}
+                            title={g ? composicaoDoBloco(s, g) : undefined}
                             data-testid={`sistema-${s}-${k}`}>{g ? n0(g.cab) : '—'}</td>
                         )}
                         {(!g || primeira) && (
@@ -375,24 +460,21 @@ function Quadro({ f, encerrada, semDesde, ocupado, aoEditar, aoCausa }: {
                 </Fragment>
               ))}
             </tbody>
+            {/* o TOTAL logo abaixo da última linha (Gabriel 28/11); preso no fundo SÓ quando a tabela rola (sticky no scrollport) */}
+            <tfoot><tr className="sticky bottom-0 z-10 h-[23px] bg-primary font-semibold text-primary-foreground" data-testid="linha-total">
+              <td className={cn(TD_REGUA, 'bg-primary')} colSpan={2}>Total bovinos</td>
+              <td className={cn(TD_REGUA_NUM, 'bg-primary')}>{n0(total((l) => l.iagro))}</td>
+              <td className={cn(TD_REGUA_NUM, 'bg-primary')}>{n0(total((l) => (l.faixa === 0 ? l.nascimentos : 0)))}</td>
+              <td className={cn(TD_REGUA_NUM, 'bg-primary')}>{n0(total((l) => l.mortes))}</td>
+              <td className={cn(TD_REGUA_NUM, 'bg-primary')}>{n0(total((l) => l.consumo))}</td>
+              <td className={cn(TD_REGUA_NUM, 'bg-primary')}>{n0(total((l) => (l.faixa < 3 ? l.passa : 0)))}</td>
+              <td className={cn(TD_REGUA_NUM, 'bg-primary')}>{n0(total((l) => l.entra))}</td>
+              <td className={cn(TD_REGUA_NUM, 'bg-primary')}>{n0(total((l) => l.proposto))}</td>
+              <td className={cn(TD_REGUA_NUM, 'bg-primary')}>{n0(totalSistema)}</td>
+              <td className={cn(TD_REGUA_NUM, 'bg-primary')}>{totalDif === null ? '—' : comSinal(totalDif)}</td>
+            </tr></tfoot>
           </table>
         )}
-      </div>
-      <div className="shrink-0 border-t bg-primary text-primary-foreground" data-testid="linha-total">
-        <table className="table-fixed border-separate border-spacing-0" style={{ width: LARGURA }}>
-          {colgroup}
-          <tbody><tr className="h-[23px] font-semibold">
-            <td className={TD_REGUA} colSpan={2}>Total bovinos</td>
-            <td className={TD_REGUA_NUM}>{n0(total((l) => l.iagro))}</td>
-            <td className={TD_REGUA_NUM}>{n0(total((l) => (l.faixa === 0 ? l.nascimentos : 0)))}</td>
-            <td className={TD_REGUA_NUM}>{n0(total((l) => l.mortesConsumo))}</td>
-            <td className={TD_REGUA_NUM}>{n0(total((l) => (l.faixa < 3 ? l.passa : 0)))}</td>
-            <td className={TD_REGUA_NUM}>{n0(total((l) => l.entra))}</td>
-            <td className={TD_REGUA_NUM}>{n0(total((l) => l.proposto))}</td>
-            <td className={TD_REGUA_NUM}>{n0(totalSistema)}</td>
-            <td className={TD_REGUA_NUM}>{totalDif === null ? '—' : comSinal(totalDif)}</td>
-          </tr></tbody>
-        </table>
       </div>
       <p className="shrink-0 border-t px-2.5 py-1.5 text-[9.5px] leading-snug text-muted-foreground">
         <b>Sugerido</b> = órgão + nascimentos − mortes/consumo + o que entra da faixa anterior − o que passa para a próxima. Vendas, abates e
@@ -435,11 +517,13 @@ function Sugestao({ f, ocupado, aoDeclarar, aoDesfazer }: { f: DaFazenda; ocupad
     <Card titulo={declarada ? 'O que foi declarado' : 'Sugestão para declarar'} testid="sugestao">
       <Linha rotulo="Nascimentos" valor={n0(p ? total([nasc('F'), nasc('M')]) : null)} />
       <Linha rotulo="fêmeas" valor={n0(nasc('F'))} recuo /><Linha rotulo="machos" valor={n0(nasc('M'))} recuo />
-      <Linha rotulo="Mortes e consumo" valor={n0(p ? mcs.reduce((a, x) => a + x.l.mortesConsumo, 0) : null)} />
-      {/* 3 lugares fixos (nada se desloca: o que vem abaixo fica no lugar com 0, 1, 2 ou 3 faixas com mortes) */}
-      {[0, 1, 2].map((i) => {
+      <Linha rotulo="Mortes" valor={n0(p ? total(mcs.map((x) => x.l.mortes)) : null)} />
+      <Linha rotulo="Consumo" valor={n0(p ? total(mcs.map((x) => x.l.consumo)) : null)} />
+      {/* 2 lugares fixos (nada se desloca: o que vem abaixo fica no lugar com 0, 1 ou 2 faixas com morte/consumo): "mortes · consumo" */}
+      {[0, 1].map((i) => {
         const x = mcs[i];
-        return x ? <Linha key={`${x.s}${x.l.faixa}`} recuo rotulo={`${NOME[x.s].toLowerCase()} ${ROTULO_DA_FAIXA[x.l.faixa]}`} valor={n0(x.l.mortesConsumo)} />
+        return x ? <Linha key={`${x.s}${x.l.faixa}`} recuo rotulo={`${NOME[x.s].toLowerCase()} ${ROTULO_DA_FAIXA[x.l.faixa]} (mortes · consumo)`}
+          valor={`${n0(x.l.mortes)} · ${n0(x.l.consumo)}`} />
           : <div key={`vazio${i}`} className="h-[20px]" aria-hidden />;
       })}
       {declarada ? <Linha rotulo="Troca de faixa" valor={n0(troca)} /> : <Linha rotulo="Troca de faixa a preencher" valor={n0(aPreencher)} />}
@@ -491,7 +575,7 @@ function Diferencas({ f, aoCausa }: { f: DaFazenda; aoCausa: (s: Sexo, g: GrupoD
         : ds.length === 0 ? <p className="text-[10px] text-emerald-700">Órgão e sistema batem em todas as faixas.</p>
         : ds.map(({ s, g }) => {
           const causas = causasDe(f, s);
-          const faixa = `${NOME[s]} ${g.de === g.ate ? ROTULO_DA_FAIXA[g.de] : g.ate === 3 ? `${['0', '13', '25', '37'][g.de]} meses ou mais` : faixaDoGrupo(g)}`;
+          const faixa = `${NOME[s]} ${faixaDoGrupo(g)}`;
           const causa = causas.length ? CLASSE[causas[0].classe] : 'sem causa';
           return (
             <div key={`${s}${g.de}`} className="flex h-[24px] items-center gap-1 text-[10px]" data-testid={`diferenca-${s}-${g.de}`}>
