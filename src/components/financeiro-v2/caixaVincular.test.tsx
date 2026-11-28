@@ -1,0 +1,195 @@
+/**
+ * CAIXA-VINCULAR-01 (mocks aprovados pelo Gabriel 28/11 06:03) — "Vincular a um lançamento…" em toda linha; a linha mostra PARA ONDE vai
+ * (o lançamento sugerido: data, valor, status e o porquê no title); "Anexar" num clique SÓ com UMA sugestão exata; no modal NADA vem
+ * escolhido; o Desfazer do 'vinculado' tira o anexo (cancelado com motivo) e devolve a linha. Banco FALSO, dados inventados.
+ */
+import { describe, it, expect, vi, beforeEach, type Mock } from 'vitest';
+import { render, screen, fireEvent, waitFor, within } from '@testing-library/react';
+
+vi.mock('@/integrations/supabase/client', () => ({ supabase: { rpc: vi.fn(), from: vi.fn(() => ({ select: () => ({ eq: () => ({ eq: () => ({ order: async () => ({ data: [] }) }) }) }) })), storage: { from: vi.fn() } } }));
+vi.mock('sonner', () => ({ toast: { success: vi.fn(), error: vi.fn() } }));
+
+import { CaixaDeBoletosDialog } from './CaixaDeBoletosDialog';
+import { respostaDeEntrar, listaDaCaixa, type CaixaApi } from '@/lib/financeiro/boleto/caixaApi';
+import type { ParcelaApi } from '@/lib/financeiro/boleto/boletoDaParcela';
+import { entradaDaLinha, type EntradaEmailApi } from '@/lib/financeiro/boleto/entradaEmailApi';
+import { MOTIVO_DO_VINCULO_DESFEITO, type LerArquivoDaCaixa, type VinculoApi } from '@/hooks/useCaixaDeBoletos';
+import type { LancamentoParaVincular } from '@/lib/financeiro/boleto/vincularDaCaixa';
+
+const COD = '7'.repeat(44);
+const LINHA = '7'.repeat(47);
+const CNPJ = '12345678000190';
+const ler = vi.fn<LerArquivoDaCaixa>(async (bytes) => {
+  const nome = new TextDecoder().decode(bytes);
+  if (nome === 'boleto-antigo.pdf') {
+    return { k: 'boletos', boletos: [{ ok: true, codigo_barras: COD, linha: LINHA, tipo: 'bancario', banco: '748', valor: 550, vencimento: '2025-01-06' }],
+      beneficiario: { nome: 'ST Repro', documento: CNPJ, confira: false }, pagador: { nome: null, documento: null, confira: false } };
+  }
+  return { k: 'nada', frase: 'Sem linha digitável nem chave de nota.' };
+});
+const lanc = (o: Partial<LancamentoParaVincular>): LancamentoParaVincular => ({
+  id: 'l1', descricao: 'Locação de copiadora jan/25', fornecedor: 'ST Repro', documento: CNPJ, valor: 550, vencimento: '2025-01-03',
+  pagamento: '2025-01-03', status: 'realizado', conta: 'Sicredi', ...o,
+});
+
+let estadoDaFolha: 'a_ler' | 'vinculado';
+let perto: LancamentoParaVincular[];
+const emailBoleto = () => entradaDaLinha({ id: 'e1', mensagem_id: '<m1@x>', remetente: 'ST <s@x.com>', assunto: 'Boleto', recebido_em: '2026-11-27T12:00:00Z',
+  tipo: 'pdf', tamanho_bytes: 10, storage_path: 'cli/entrada/e1', arquivo_nome: 'boleto-antigo.pdf', estado: 'a_ler' });
+const emailFolha = () => entradaDaLinha({ id: 'e2', mensagem_id: '<m2@x>', remetente: 'Contador <c@x.com>', assunto: 'Folha', recebido_em: '2026-11-27T13:00:00Z',
+  tipo: 'pdf', tamanho_bytes: 10, storage_path: 'cli/entrada/e2', arquivo_nome: 'folha analitica.pdf', estado: estadoDaFolha,
+  lancamento_id: estadoDaFolha === 'vinculado' ? 'lX' : null, lido_em: estadoDaFolha === 'vinculado' ? '2026-11-28T09:00:00Z' : null });
+
+let api: { [K in keyof CaixaApi]: Mock<CaixaApi[K]> };
+let parcela: { [K in keyof ParcelaApi]-?: Mock<NonNullable<ParcelaApi[K]>> };
+let entrada: { [K in keyof EntradaEmailApi]: Mock<EntradaEmailApi[K]> };
+let vinculo: { [K in keyof VinculoApi]: Mock<VinculoApi[K]> };
+let lista: Mock<(c: string, f: unknown) => Promise<{ ok: true; valor: LancamentoParaVincular[] }>>;
+beforeEach(() => {
+  estadoDaFolha = 'a_ler';
+  perto = [lanc({})];
+  api = {
+    lista: vi.fn<CaixaApi['lista']>(async () => ({ ok: true, dados: listaDaCaixa({ contadores: {}, itens: [] }) })),
+    entrar: vi.fn<CaixaApi['entrar']>(async (_c, _l, simular) => ({ ok: true, dados: respostaDeEntrar({
+      ok: true, simulado: simular, ja_existe: false, id: simular ? null : 'g9', storage_path: null, avisos: [], candidatos: [],
+    }) })),
+    subirArquivo: vi.fn<CaixaApi['subirArquivo']>(async () => ({ ok: true, dados: true })),
+    documentosDosTitulares: vi.fn<CaixaApi['documentosDosTitulares']>(async () => ({ ok: true, dados: [] })),
+    marcar: vi.fn<CaixaApi['marcar']>(async () => ({ ok: true, dados: true })),
+    registrarDocumento: vi.fn<CaixaApi['registrarDocumento']>(async () => ({ ok: true, dados: 'gravado' })),
+  };
+  parcela = {
+    entrar: api.entrar, subirArquivo: api.subirArquivo,
+    ligar: vi.fn<ParcelaApi['ligar']>(async () => ({ ok: true, dados: { ok: true } })),
+    boletoDoLancamento: vi.fn<ParcelaApi['boletoDoLancamento']>(async () => ({ ok: true, dados: null })),
+    programar: vi.fn<NonNullable<ParcelaApi['programar']>>(async () => ({ ok: true, dados: { ok: true, jaEstava: false, mudaValor: false } })),
+    desprogramar: vi.fn<NonNullable<ParcelaApi['desprogramar']>>(async () => ({ ok: true, dados: { ok: true, jaEstava: false, mudaValor: false } })),
+  };
+  entrada = {
+    endereco: vi.fn<EntradaEmailApi['endereco']>(async () => ({ ok: true, dados: { dominio: 'x', endereco: null, criadoEm: null } })),
+    gerar: vi.fn<EntradaEmailApi['gerar']>(), revogar: vi.fn<EntradaEmailApi['revogar']>(),
+    todas: vi.fn<EntradaEmailApi['todas']>(async () => ({ ok: true, dados: [emailBoleto(), emailFolha()] })),
+    baixar: vi.fn<EntradaEmailApi['baixar']>(async (c) => ({ ok: true, dados: new Blob([c.endsWith('e1') ? 'boleto-antigo.pdf' : 'folha.pdf']) })),
+    ignorar: vi.fn<EntradaEmailApi['ignorar']>(async () => ({ ok: true, dados: true })),
+    voltar: vi.fn<EntradaEmailApi['voltar']>(async (id) => { if (id === 'e2') estadoDaFolha = 'a_ler'; return { ok: true, dados: true }; }),
+    resolver: vi.fn<EntradaEmailApi['resolver']>(async (id, est) => { if (id === 'e2' && est === 'vinculado') estadoDaFolha = 'vinculado'; return { ok: true, dados: true }; }),
+    notasNoSistema: vi.fn<EntradaEmailApi['notasNoSistema']>(async () => ({ ok: true, dados: {} })),
+  };
+  vinculo = {
+    documentoDoArquivo: vi.fn<VinculoApi['documentoDoArquivo']>(async () => ({ ok: true, valor: 'd1' })),
+    cancelarDocumento: vi.fn<VinculoApi['cancelarDocumento']>(async () => ({ ok: true, valor: true })),
+  };
+  lista = vi.fn(async () => ({ ok: true as const, valor: [lanc({}), lanc({ id: 'lX', descricao: 'Folha nov/26', fornecedor: 'Funcionários', documento: null, valor: 3200, vencimento: '2026-12-05', pagamento: null, status: 'previsto' })] }));
+  if (!Blob.prototype.arrayBuffer) {
+    Blob.prototype.arrayBuffer = function (this: Blob) {
+      return new Promise<ArrayBuffer>((ok) => { const r = new FileReader(); r.onload = () => ok(r.result instanceof ArrayBuffer ? r.result : new ArrayBuffer(0)); r.readAsArrayBuffer(this); });
+    };
+  }
+});
+
+const montar = () => render(<CaixaDeBoletosDialog clienteId="cli" clienteNome="Cliente Teste" api={api} parcela={parcela} ler={ler} entrada={entrada}
+  hoje="2026-11-28" aoFechar={() => {}} intervaloMs={0}
+  vincular={{ perto: async () => ({ ok: true, valor: perto }), lista, vinculo }} />);
+const linhaCom = (t: RegExp) => screen.getAllByTestId('linha-da-caixa').find((x) => t.test(x.textContent ?? ''));
+const pronto = () => waitFor(() => {
+  expect(screen.queryAllByText(/^(procurando|lendo)/)).toHaveLength(0);
+  expect(linhaCom(/boleto-antigo/)).toBeTruthy();
+  expect(linhaCom(/folha analitica/)).toBeTruthy();
+}, { timeout: 5000 });
+
+describe('CAIXA-VINCULAR-01 — a linha diz para onde vai; nada escolhido sozinho; desfaz', () => {
+  it('B1 o boleto antigo JÁ PAGO: a linha mostra "pago 03/01/2025" + o lançamento (title com o porquê) e "Anexar" liga a ELE', async () => {
+    montar();
+    await pronto();
+    await waitFor(() => expect(within(linhaCom(/boleto-antigo/) ?? document.body).getByTestId('acao-anexar')).toBeTruthy(), { timeout: 4000 });
+    const l = linhaCom(/boleto-antigo/) ?? document.body;
+    const ns = within(l).getByTestId('no-sistema');
+    expect(ns.textContent).toMatch(/pago 03\/01\/2025/);
+    expect(ns.getAttribute('title')).toMatch(/mesmo CNPJ · valor exato · −3 d/);
+    fireEvent.click(within(l).getByTestId('acao-anexar'));
+    await waitFor(() => expect(parcela.ligar).toHaveBeenCalledWith('g9', ['l1'], false));
+  });
+
+  it('B2 dois exatos iguais = SEM "Anexar" (mutação: o 1º vencia); o "Vincular…" está em TODA linha com arquivo', async () => {
+    perto = [lanc({}), lanc({ id: 'l2' })];
+    montar();
+    await pronto();
+    await waitFor(() => expect(within(linhaCom(/boleto-antigo/) ?? document.body).getByTestId('no-sistema').textContent).toMatch(/pago 03/), { timeout: 4000 });
+    expect(within(linhaCom(/boleto-antigo/) ?? document.body).queryByTestId('acao-anexar')).toBeNull();
+    expect(within(linhaCom(/boleto-antigo/) ?? document.body).getByTestId('acao-vincular-a-lancamento')).toBeTruthy();
+    expect(within(linhaCom(/folha analitica/) ?? document.body).getByTestId('acao-vincular-a-lancamento')).toBeTruthy();
+  });
+
+  it('B3 o modal: NENHUM escolhido ao abrir (Anexar desligado); escolher anexa o arquivo ao lançamento e resolve como "vinculado"', async () => {
+    montar();
+    await pronto();
+    fireEvent.click(within(linhaCom(/folha analitica/) ?? document.body).getByTestId('acao-vincular-a-lancamento'));
+    const m = await screen.findByTestId('vincular-a-lancamento');
+    await waitFor(() => expect(within(m).getAllByTestId('vincular-candidato').length).toBe(2), { timeout: 4000 });
+    expect(within(m).getAllByTestId('vincular-candidato').map((c) => c.getAttribute('aria-checked'))).toEqual(['false', 'false']);
+    expect(within(m).getByTestId('vincular-anexar').hasAttribute('disabled')).toBe(true);
+    fireEvent.click(within(m).getAllByTestId('vincular-candidato').find((c) => c.getAttribute('data-id') === 'lX') ?? m);
+    fireEvent.click(within(m).getByTestId('vincular-anexar'));
+    await waitFor(() => expect(entrada.resolver).toHaveBeenCalledWith('e2', 'vinculado', null, 'lX'));
+    expect(api.registrarDocumento).toHaveBeenCalledWith('cli', 'lX', expect.objectContaining({ url: 'cli/entrada/e2', especie: 'outro' }));
+    expect(api.registrarDocumento.mock.invocationCallOrder[0]).toBeLessThan(entrada.resolver.mock.invocationCallOrder[0]);
+    expect(parcela.ligar).not.toHaveBeenCalled();
+  });
+
+  it('B4 Desfazer o "vinculado" em Resolvidos: o anexo sai do lançamento (cancelado com o motivo) ANTES de a linha voltar (mutação: sem cancelar)', async () => {
+    estadoDaFolha = 'vinculado';
+    montar();
+    fireEvent.click(await screen.findByRole('button', { name: /^Resolvidos 1/ }, { timeout: 5000 }));
+    const r = await screen.findByTestId('linha-resolvida');
+    expect(within(r).getAllByTestId('selo-da-caixa').map((s) => s.textContent)).toContain('Anexado');
+    fireEvent.click(within(r).getByTestId('desfazer-resolvido'));
+    await waitFor(() => expect(entrada.voltar).toHaveBeenCalledWith('e2'));
+    expect(vinculo.documentoDoArquivo).toHaveBeenCalledWith('cli', 'lX', 'cli/entrada/e2');
+    expect(vinculo.cancelarDocumento).toHaveBeenCalledWith('cli', 'd1', MOTIVO_DO_VINCULO_DESFEITO);
+    expect(vinculo.cancelarDocumento.mock.invocationCallOrder[0]).toBeLessThan(entrada.voltar.mock.invocationCallOrder[0]);
+  });
+
+  it('B5 (113640) Anexar o boleto num lançamento A PAGAR o PROGRAMA: prévia e depois grava (programado, venc e valor do documento)', async () => {
+    perto = [lanc({ status: 'previsto', pagamento: null })];
+    montar();
+    await pronto();
+    await waitFor(() => expect(within(linhaCom(/boleto-antigo/) ?? document.body).getByTestId('acao-anexar')).toBeTruthy(), { timeout: 4000 });
+    fireEvent.click(within(linhaCom(/boleto-antigo/) ?? document.body).getByTestId('acao-anexar'));
+    await waitFor(() => expect(parcela.programar).toHaveBeenCalledWith('g9', 'l1', false, false));
+    expect(parcela.programar).toHaveBeenNthCalledWith(1, 'g9', 'l1', false, true);
+    expect(parcela.ligar.mock.invocationCallOrder[0]).toBeLessThan(parcela.programar.mock.invocationCallOrder[0]);
+  });
+
+  it('B6 (113640) valor diferente: NADA muda em silêncio — o minimodal mostra documento × lançamento e só "Programar com o valor" grava', async () => {
+    parcela.programar.mockImplementation(async (_b, _l, aceitar) => (aceitar ? { ok: true, dados: { ok: true, jaEstava: false, mudaValor: true } }
+      : { ok: true, dados: { ok: false, motivo: 'valor_diferente', frase: 'O documento é R$ 550,00 e o lançamento R$ 520,00.', valorDocumento: 550, valorLancamento: 520 } }));
+    lista.mockImplementation(async () => ({ ok: true as const, valor: [lanc({ valor: 520, status: 'previsto', pagamento: null })] }));
+    perto = [];
+    montar();
+    await pronto();
+    fireEvent.click(within(linhaCom(/boleto-antigo/) ?? document.body).getByTestId('acao-vincular-a-lancamento'));
+    const m = await screen.findByTestId('vincular-a-lancamento');
+    fireEvent.click(await within(m).findByTestId('vincular-candidato', {}, { timeout: 4000 }));
+    fireEvent.click(within(m).getByTestId('vincular-anexar'));
+    const c = await screen.findByTestId('confirmar-valor-do-documento', {}, { timeout: 4000 });
+    expect(within(c).getByTestId('valor-do-documento').textContent).toBe('550,00');
+    expect(parcela.programar).not.toHaveBeenCalledWith('g9', 'l1', expect.anything(), false);
+    fireEvent.click(within(c).getByTestId('trocar-valor'));
+    await waitFor(() => expect(parcela.programar).toHaveBeenCalledWith('g9', 'l1', true, false));
+  });
+
+  it('B7 (Chat 08:12) a guia do INSS GUARDADA (arrecadação, Receita Federal, 3.121,00): selo "Guia", "Vincular…" e o modal SEM filtro de valor', async () => {
+    api.lista.mockImplementation(async () => ({ ok: true, dados: listaDaCaixa({ contadores: {}, itens: [{ id: 'gi', codigo_barras: '8'.repeat(44), linha_digitavel: '8'.repeat(48),
+      tipo: 'arrecadacao', valor: 3121, vencimento: '2026-12-18', situacao: 'novo', arquivo_nome: 'Guia inss nov 2026.pdf', storage_path: 'cli/boletos/gi.pdf',
+      beneficiario_nome: 'Receita Federal' }] }) }));
+    montar();
+    await pronto();
+    const g = await waitFor(() => { const x = linhaCom(/Guia inss/); expect(x).toBeTruthy(); return x ?? document.body; }, { timeout: 4000 });
+    expect(within(g).getAllByTestId('selo-da-caixa')[0].textContent).toBe('Guia');
+    fireEvent.click(within(g).getByTestId('acao-vincular-a-lancamento'));
+    await screen.findByTestId('vincular-a-lancamento');
+    await waitFor(() => expect(lista).toHaveBeenCalled());
+    expect(lista.mock.calls[0][1]).toMatchObject({ valorDe: null, valorAte: null, de: '2026-12-08', ate: '2026-12-28' });
+  });
+});
+

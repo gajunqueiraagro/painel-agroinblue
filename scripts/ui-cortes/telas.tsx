@@ -2598,10 +2598,38 @@ if (tela === 'mesclar') {
        "Lançar nota" presente (a tela de Lançamentos); `caso=sem_lancar` = a caixa aberta do Editar lançamento (sem o "Lançar nota") */
     const entrada = q.get('caso') === 'sem_endereco' ? API_ENTRADA_BANCADA_SEM_ENDERECO : API_ENTRADA_BANCADA;
     const aoLancarNota = q.get('caso') === 'sem_lancar' ? undefined : () => {};
-    montar(<CaixaDeBoletosDialog clienteId="cli" clienteNome="Cliente Bancada" api={API_CAIXA_BANCADA} parcela={PARCELA_BANCADA} ler={LER_CAIXA_BANCADA}
-      entrada={entrada} hoje={HOJE_DA_BANCADA} aoLancarNota={aoLancarNota} aoFechar={() => {}} folha={folha} intervaloMs={0} />);   /* CAIXA-ATUALIZAR-01: a bancada não relê sozinha (a medição é estável) */
+    /* CAIXA-VINCULAR-01: os lançamentos SINTÉTICOS do Vincular — perto de cada linha um já PAGO de mesmo CNPJ/valor (a linha mostra
+       "já pago em…" + "Anexar"), e a lista do modal no pior caso (nomes e descrições no teto, valores altos, todos os status);
+       `caso=valor` = o programar recusa por valor diferente (o minimodal da confirmação) */
+    const lancBancada = (i: number, o: Record<string, unknown> = {}) => ({
+      id: `lv${i}`, descricao: i % 2 ? 'Locação de copiadora e cópias excedentes do mês de janeiro de 2025 · contrato 0042' : `Parcela ${i}/12`,
+      fornecedor: i % 3 ? 'União Indústria de Suplementação Animal Ltda — Filial Campo Grande' : 'ST Repro', documento: '12345678000190',
+      valor: 9_999_999.99 - i, vencimento: '2026-12-10', pagamento: i % 2 ? '2026-12-08' : null, status: ['previsto', 'programado', 'realizado', 'conciliado'][i % 4],
+      conta: 'Sicredi Cooperativa 0812 · conta corrente 99999-9', ...o });
+    const vincular = {
+      perto: async (_c: string, lidos: readonly { valor: number | null; vencimento: string | null; documento: string | null; nome: string | null }[]) => ({ ok: true as const,
+        valor: lidos.filter((l) => l.valor != null && l.vencimento).map((l, i) => lancBancada(100 + i, { valor: l.valor, vencimento: l.vencimento,
+          documento: l.documento ?? '12345678000190', fornecedor: l.nome ?? 'ST Repro', status: 'realizado', pagamento: l.vencimento })) }),
+      lista: async () => ({ ok: true as const, valor: Array.from({ length: 16 }, (_, i) => lancBancada(i)) }),
+      vinculo: { documentoDoArquivo: async () => ({ ok: true as const, valor: null }), cancelarDocumento: async () => ({ ok: true as const, valor: true as const }) },
+    };
+    const parcela = q.get('caso') === 'valor' ? { ...PARCELA_BANCADA, programar: async (_b: string, _l: string, aceitar: boolean) => ({ ok: true as const, dados: aceitar
+      ? { ok: true as const, jaEstava: false, mudaValor: true }
+      : { ok: false as const, motivo: 'valor_diferente', frase: 'O documento é R$ 9.999.999,99 e o lançamento R$ 9.000.000,00.', valorDocumento: 9_999_999.99, valorLancamento: 9_000_000 } }) } : PARCELA_BANCADA;
+    montar(<CaixaDeBoletosDialog clienteId="cli" clienteNome="Cliente Bancada" api={API_CAIXA_BANCADA} parcela={parcela} ler={LER_CAIXA_BANCADA}
+      entrada={entrada} hoje={HOJE_DA_BANCADA} aoLancarNota={aoLancarNota} aoFechar={() => {}} folha={folha} intervaloMs={0} vincular={vincular} />);   /* CAIXA-ATUALIZAR-01: a bancada não relê sozinha (a medição é estável) */
   };
   void montarCaixa();
+} else if (tela === 'declaracao-orgao') {
+  /* REBANHO-ORGAO-01 F3 — a "Declaração ao órgão" (a tela REAL) com a API e o leitor do PDF em memória (`dados/declaracaoOrgao.ts`,
+     SINTÉTICO). `&v=vazia` = nenhum PDF lido (IAGRO "—", declarar apagado com o motivo) */
+  const montarDeclaracao = async () => {
+    const { DeclaracaoOrgao } = await import('@/components/rebanho/orgao/DeclaracaoOrgaoTab');
+    const { apiDaDeclaracao, LER_PDF_DA_BANCADA, HOJE_DA_DECLARACAO } = await import('./dados/declaracaoOrgao');
+    montar(<DeclaracaoOrgao clienteId="cli" clienteNome="Cliente Bancada" api={apiDaDeclaracao(q.get('v') === 'vazia')} lerPdf={LER_PDF_DA_BANCADA}
+      hoje={HOJE_DA_DECLARACAO} />);
+  };
+  void montarDeclaracao();
 } else if (tela === 'anexar-boletos-caixa') {
   /* BOLETO D1d — o "Anexar vários boletos" com a coluna "Na caixa" (as parcelas gravadas e a caixa em memória, `dados/anexarBoletosCaixa.ts`) */
   const montarAnexar = async () => {

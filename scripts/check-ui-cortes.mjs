@@ -1497,6 +1497,36 @@ const CENARIOS = [
     } }];
   })(),
   ...(() => {
+    /* REBANHO-ORGAO-01 F3 v3 (mock v3 aprovado 27/11) — a "Declaração ao órgão" (dado SINTÉTICO, `dados/declaracaoOrgao.ts`): com o comprovante
+       lido (a célula editada, o bloco que o sistema não separa, a diferença com causa), a outra fazenda (nome comprido, sem PDF), a sem
+       rebanho (o vazio DENTRO do quadro), a etapa encerrada (maio: só leitura), a declarada (marcada pelo modal: só leitura, os números
+       congelados), o modal da causa e a vazia */
+    const T = [[1126, 579], [1280, 720], [1366, 768], [1440, 800], [1920, 1080]];
+    const pronto = async (p) => { await p.locator('[data-testid="tabela-evolucao"]').waitFor({ timeout: 20000 }); await p.waitForTimeout(700); };
+    const fazenda = (re) => async (p) => {
+      await pronto(p); await p.locator('[data-testid="seletor-fazenda"] button').first().click(); await p.waitForTimeout(300);
+      await p.getByText(re).last().click(); await p.waitForTimeout(600);
+    };
+    const R = '[data-testid="declaracao-orgao"]';
+    return [
+      { nome: 'declaracao-orgao', url: 'tela=declaracao-orgao', tamanhos: T, regiao: R, antes: pronto },
+      { nome: 'declaracao-orgao-outra-fazenda', url: 'tela=declaracao-orgao', tamanhos: T, regiao: R, antes: fazenda(/^Fazenda Sintética Dois/) },
+      { nome: 'declaracao-orgao-sem-rebanho', url: 'tela=declaracao-orgao', tamanhos: T, regiao: R, antes: fazenda(/^Fazenda Sem Gado$/) },
+      { nome: 'declaracao-orgao-encerrada', url: 'tela=declaracao-orgao', tamanhos: T, regiao: R, antes: async (p) => {
+        await pronto(p); await p.locator('[data-testid="declaracao-orgao"] button', { hasText: /^maio$/ }).first().click(); await p.waitForTimeout(700);
+      } },
+      { nome: 'declaracao-orgao-declarada', url: 'tela=declaracao-orgao', tamanhos: T, regiao: R, antes: async (p) => {
+        await pronto(p); await p.locator('[data-testid="marcar-declarado"]').click(); await p.locator('[data-testid="confirmar-declarado"]').click();
+        await p.locator('[data-testid="faixa-so-leitura"]').waitFor({ timeout: 10000 }); await p.waitForTimeout(600);
+      } },
+      { nome: 'declaracao-orgao-causa', url: 'tela=declaracao-orgao', tamanhos: T, regiao: '[data-testid="modal-causa"]', antes: async (p) => {
+        await pronto(p); await p.locator('[data-testid^="causa-"]').first().click(); await p.locator('[data-testid="modal-causa"]').waitFor({ timeout: 10000 });
+        await p.waitForTimeout(500);
+      } },
+      { nome: 'declaracao-orgao-vazia', url: 'tela=declaracao-orgao&v=vazia', tamanhos: T, regiao: R, antes: pronto },
+    ];
+  })(),
+  ...(() => {
     /* BOLETO D3d — a caixa por e-mail v2 (dado SINTÉTICO, `dados/caixaBoletos.ts`): "A resolver" com 6 e-mails (nota XML+DANFE, o pior caso
        com o valor no teto, os antigos com o PDF de 2 boletos, senha/escaneado/por nome/já ligado, sem anexo/recusado/Gmail) e os guardados;
        os arrastados; a senha; Resolvidos; Ignorados; o minimodal do Ignorar; a linha clicada (o PDF ao lado ≥1366); sem o "Lançar nota".
@@ -1526,6 +1556,15 @@ const CENARIOS = [
         await pronto(p); await p.locator('[data-testid="ignorar-antigos"]').first().click(); await p.waitForTimeout(400);
         await p.locator('[data-testid="motivo-outro"]').click(); await p.locator('[data-testid="confirmar-ignorar"]').click(); await p.waitForTimeout(300); } },
       { nome: 'caixa-boletos-sem-lancar', url: `${URL}&caso=sem_lancar`, tamanhos: T, regiao: R, antes: pronto },
+      /* CAIXA-VINCULAR-01 (mocks aprovados 28/11 06:03): o modal "Vincular a um lançamento" (nada escolhido; o pior caso da lista),
+         com um escolhido, e a confirmação do valor diferente (113640) depois do "Anexar" */
+      { nome: 'caixa-vincular-modal', url: URL, tamanhos: T, regiao: '[data-testid="vincular-a-lancamento"]', antes: async (p) => {
+        await pronto(p); await p.locator('[data-testid="acao-vincular-a-lancamento"]').first().click(); await p.waitForTimeout(900); } },
+      { nome: 'caixa-vincular-escolhido', url: URL, tamanhos: T, regiao: '[data-testid="vincular-a-lancamento"]', antes: async (p) => {
+        await pronto(p); await p.locator('[data-testid="acao-vincular-a-lancamento"]').first().click(); await p.waitForTimeout(900);
+        await p.locator('[data-testid="vincular-candidato"]').nth(1).click(); await p.waitForTimeout(300); } },
+      { nome: 'caixa-confirmar-valor', url: `${URL}&caso=valor`, tamanhos: T, regiao: '[data-testid="confirmar-valor-do-documento"]', antes: async (p) => {
+        await pronto(p); await p.locator('[data-testid="acao-anexar"]').first().click(); await p.waitForTimeout(900); } },
       /* FOLHA-NA-CAIXA-01 — a prévia do recibo do contador (dado SINTÉTICO, `dados/folhaDaCaixa.ts`): o pior caso (nome no teto, o que divide
          em 1ª + 2ª, valores no teto, sem lançamento com o "Criar"); com o "Criar" marcado; aplicado (um PDF que não subiu: o "de novo");
          o já aplicado com o Desfazer aberto e o que volta */

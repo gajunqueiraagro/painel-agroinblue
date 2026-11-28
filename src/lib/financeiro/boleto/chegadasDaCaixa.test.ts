@@ -24,6 +24,7 @@ describe('a chegada na Caixa', () => {
   it('o texto: o aviso por 60 s, depois a última chegada', () => {
     expect(textoDaChegada({ n: 1, em: 1000 }, 1000 + 59_000, null)).toBe('1 novo e-mail · agora');
     expect(textoDaChegada({ n: 2, em: 1000 }, 1000, null)).toBe('2 novos e-mails · agora');
-    expect(textoDaChegada({ n: 1, em: 1000 }, 1000 + 61_000, null)).toBe('última chegada: —');
+    /* CAIXA-VINCULAR-01 (Chat 08:12): sem e-mail nenhum a Caixa não diz "—" (com 18 itens parecia quebrada) */
+    expect(textoDaChegada({ n: 1, em: 1000 }, 1000 + 61_000, null)).toBe('nenhum e-mail recebido ainda');
   });
 });
