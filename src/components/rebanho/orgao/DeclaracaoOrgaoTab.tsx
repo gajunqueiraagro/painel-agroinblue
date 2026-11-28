@@ -185,7 +185,7 @@ export function DeclaracaoOrgao(props: { clienteId: string | null; clienteNome: 
                 title={declarada ? `declarada em ${dataBR(atual.declaracao?.declaradaEm?.slice(0, 10))} · os números desta etapa estão congelados`
                   : `etapa encerrada em ${dataBR(prazo)} · sem declaração marcada no sistema para ${atual.fazenda.nome}`}>
                 <b className="shrink-0 font-semibold">Só leitura</b>
-                <span className="min-w-0 flex-1 whitespace-nowrap">{declarada ? `declarada ${dataBR(atual.declaracao?.declaradaEm?.slice(0, 10))}` : 'etapa encerrada'}</span>
+                <span className="min-w-0 flex-1" aria-hidden />
                 {(atual.declaracao?.comprovanteArquivo || atual.declaracao?.saldoArquivo) && (
                   <button type="button" className="shrink-0 text-blue-700 hover:underline" onClick={() => agir(d.abrirComprovante(atual.fazenda.id))}
                     data-testid="abrir-comprovante">{atual.declaracao?.comprovanteArquivo ? 'comprovante ↗' : 'saldo ↗'}</button>
@@ -193,7 +193,7 @@ export function DeclaracaoOrgao(props: { clienteId: string | null; clienteNome: 
               </div>
             ) : (
               <AreaDeArquivo regra={REGRA_DO_PDF} className="h-[28px] w-[180px] shrink-0" testId="soltar-pdf-orgao" inputTestId="input-pdf-orgao"
-                convite="Soltar PDF do e-Saniagro" detalhe=""
+                convite="Soltar PDF" detalhe=""
                 desabilitado={!!d.ocupado} motivoDesabilitado="Gravando…"
                 onArquivos={(arqs) => { if (arqs[0]) agir(d.soltarPdf(atual.fazenda.id, arqs[0])); }} />
             )}
@@ -522,8 +522,8 @@ function Sugestao({ f, ocupado, aoDeclarar, aoDesfazer }: { f: DaFazenda; ocupad
       {/* 2 lugares fixos (nada se desloca: o que vem abaixo fica no lugar com 0, 1 ou 2 faixas com morte/consumo): "mortes · consumo" */}
       {[0, 1].map((i) => {
         const x = mcs[i];
-        return x ? <Linha key={`${x.s}${x.l.faixa}`} recuo rotulo={`${NOME[x.s].toLowerCase()} ${ROTULO_DA_FAIXA[x.l.faixa]} (mortes · consumo)`}
-          valor={`${n0(x.l.mortes)} · ${n0(x.l.consumo)}`} />
+        return x ? <Linha key={`${x.s}${x.l.faixa}`} recuo rotulo={`${NOME[x.s].toLowerCase()} ${ROTULO_DA_FAIXA[x.l.faixa]}`}
+          valor={`${n0(x.l.mortes)} m · ${n0(x.l.consumo)} c`} />
           : <div key={`vazio${i}`} className="h-[20px]" aria-hidden />;
       })}
       {declarada ? <Linha rotulo="Troca de faixa" valor={n0(troca)} /> : <Linha rotulo="Troca de faixa a preencher" valor={n0(aPreencher)} />}
