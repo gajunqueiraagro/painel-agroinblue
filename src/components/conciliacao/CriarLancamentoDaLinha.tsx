@@ -41,9 +41,10 @@ import { fechaAoCentavo } from '@/lib/conciliacao/tolerancia';
  * banco; a competência fica editável, com default na data do movimento, porque o
  * mês do FATO não é o do recebimento numa venda ou num abate.
  *
- * ⚠ SEM PARCELAS NEM RECORRÊNCIA (`ocultarParcelamento`): o movimento é UM
- * pagamento que já aconteceu. Gerar títulos futuros a partir dele criaria
- * cobranças que ninguém pagou e que nenhum movimento cobre.
+ * ⚠ PARCELAR-DO-EXTRATO-01 (Gabriel 28/11 09:53: "sempre! tudo igual e padrão!") — a SAÍDA tem o parcelar do Novo: a parcela 1 é ESTE
+ * pagamento (paga, travada na grade), as outras são a pagar de verdade (a proposta BRK: 1.678,80 pago + 1.119,20 em 28/12), e tudo nasce
+ * numa transação pela `fn_criar_parcelado_de_extrato` (lote 114550). A ENTRADA e o "pela diferença" (`semVinculo`) seguem à vista: o
+ * parcelamento da casa é de compra, e o `semVinculo` não grava pela RPC da linha.
  */
 export const TIPO_TRANSFERENCIA = '3-Transferências';
 type CampoTravado = 'valor' | 'data_pagamento' | 'conta_bancaria_id' | 'conta_destino_id' | 'tipo_operacao';
@@ -317,6 +318,27 @@ export function CriarLancamentoDaLinha({ movimento, contaBancariaId, valorSugeri
    * Macro, grupo, centro e escopo também ficam de fora: o gatilho
    * `trg_resolve_classificacao_plano` os resolve a partir do subcentro.
    */
+  /** PARCELAR-DO-EXTRATO-01 — o Criar PARCELADO: os mesmos argumentos do criar da linha + o total e a lista; a recusa volta em frase */
+  const gravarParcelado = async (form: LancamentoV2Form, p: { valorTotal: number; parcelas: { numero: number; data_vencimento: string; valor: number }[] }) => {
+    // eslint-disable-next-line @typescript-eslint/no-explicit-any -- idioma documentado: o `.rpc` do repo
+    const { data, error } = await (supabase as any).rpc('fn_criar_parcelado_de_extrato', {
+      p_extrato_id: movimento.id, p_fazenda_id: form.fazenda_id, p_subcentro: form.subcentro || null, p_descricao: form.descricao || null,
+      p_observacao: form.observacao || null, p_favorecido_id: form.favorecido_id || null, p_numero_documento: form.numero_documento || null,
+      p_data_competencia: form.data_competencia || null, p_safra_id: form.safra_id || null, p_tipo_documento: form.tipo_documento || null,
+      p_forma_pagamento: form.forma_pagamento || null, p_dados_pagamento: form.dados_pagamento ? JSON.stringify(form.dados_pagamento) : null,
+      p_data_vencimento: form.data_vencimento || null, ...parametrosDoTipo(form, movimento.valor),
+      p_valor_total: p.valorTotal, p_parcelas: p.parcelas, p_simular: false,
+    });
+    if (error) return error.message ? fraseDaRecusaCriar(error.message) : 'O banco recusou a criação.';
+    const fin: unknown = data && typeof data === 'object' ? Reflect.get(data, 'financiamento_id') : null;
+    const id: unknown = data && typeof data === 'object' ? Reflect.get(data, 'lancamento_id') : null;
+    if (typeof fin !== 'string' || !fin) return 'O banco não devolveu o parcelamento.';
+    toast.success(`Parcelamento criado: ${p.parcelas.length} parcelas — a 1ª vinculada ao movimento.`);
+    if (clienteAtual?.id) notificarLancamentosMudaram(clienteAtual.id);
+    criado.current = { id: typeof id === 'string' ? id : '' };
+    return { financiamentoId: fin };
+  };
+
   const salvar = async (form: LancamentoV2Form): Promise<boolean | string> => {
     /* CONC-CRIAR-COM-NOTA-01 (escolha 1) — a nota difere do extrato: cria COM O VALOR DA NOTA, sem vínculo (o writer comum, o form
        inteiro, como o `semVinculo`), e ao fechar abre o Casar com o banco com ele levado — lá a diferença em colunas e os dois ajustes */
@@ -400,7 +422,9 @@ export function CriarLancamentoDaLinha({ movimento, contaBancariaId, valorSugeri
       prefill={prefill}
       lockedFields={travas}
       tiposOperacaoPermitidos={semVinculo ? undefined : tiposPermitidos}
-      ocultarParcelamento
+      ocultarParcelamento={!!semVinculo || ehEntrada}
+      parceladoDoExtrato={semVinculo || ehEntrada ? undefined
+        : { valorCent: Math.round(Math.abs(movimento.valor) * 100), data: dataMov, gravar: gravarParcelado }}
       /* ⚠ O BOX DE ORIGEM, read-only — o padrão do título de OC. Ele diz de onde
          o lançamento nasceu, que é o que explica os campos travados ao lado. */
       referenciaOperacionalInfo={{

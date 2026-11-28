@@ -409,6 +409,8 @@ describe('o modal NORMAL não muda', () => {
     for (const campo of ['fazenda_id', 'favorecido_id', 'classificacao', 'status_transacao']) expect(fonte).toContain(`travado('${campo}')`);
     /* e o ramo do modo OC sai ANTES do parcelado do Financeiro */
     expect(fonte.indexOf('if (modoOC) {\n      const contaOC')).toBeGreaterThan(0);
-    expect(fonte.indexOf('if (modoOC) {\n      const contaOC')).toBeLessThan(fonte.indexOf("if (!currentIsEdit && formaPagamentoParc === 'parcelada' && numParcelas >= 2) {"));
+    expect(fonte.indexOf('if (modoOC) {\n      const contaOC')).toBeLessThan(fonte.indexOf("if (!currentIsEdit && formaPagamentoParc === 'parcelada' && numParcelas >= 2 && !parceladoDoExtrato) {"));
+    /* (PARCELAR-DO-EXTRATO-01, 28/11: a condição do parcelado ganhou o `!parceladoDoExtrato` — o Criar pela linha grava pelo gravador dele) */
+    expect(fonte.indexOf("if (!currentIsEdit && formaPagamentoParc === 'parcelada' && numParcelas >= 2 && !parceladoDoExtrato) {")).toBeGreaterThan(0);
   });
 });

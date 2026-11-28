@@ -162,7 +162,7 @@ import { ParcelarEsteLancamento } from './ParcelarEsteLancamento';
 import { VoltarParaAVista } from './VoltarParaAVista';
 import { GradeDeParcelas, type ModoDasParcelas } from '@/components/financiamentos/GradeDeParcelas';
 import {
-  centavos, houveEdicao, motivoNaoSalva, parcelasComoPrevistas, parcelasDaNota, parcelasDoMensal, parcelasParaPayload,
+  centavos, houveEdicao, motivoNaoSalva, novaChave, parcelasComoPrevistas, parcelasDaNota, parcelasDoMensal, parcelasParaPayload,
   type ParcelaLivre,
 } from '@/lib/financiamentos/parcelasLivres';
 import { AnexarBoletosDialog, type BoletoAtribuido } from '@/components/financeiro-v2/AnexarBoletosDialog';
@@ -308,6 +308,16 @@ interface Props {
    * movimento cobre. Sem a prop, o bloco aparece como sempre.
    */
   ocultarParcelamento?: boolean;
+  /**
+   * PARCELAR-DO-EXTRATO-01 (Gabriel 28/11 09:53: "sempre! tudo igual e padrão!") — o Criar pela linha do extrato com o PARCELAR do Novo:
+   * a parcela 1 é o pagamento da linha (`valorCent` em `data`, PAGA: a grade a trava), as outras a pagar; o total = a soma. "Criar N
+   * Parcelas" grava por `gravar` (`fn_criar_parcelado_de_extrato`, lote 114550: o lançamento, o vínculo e as parcelas numa transação) e
+   * devolve o id do parcelamento ou a frase da recusa. Ausente = o Novo de sempre.
+   */
+  parceladoDoExtrato?: {
+    valorCent: number; data: string;
+    gravar: (form: LancamentoV2Form, p: { valorTotal: number; parcelas: { numero: number; data_vencimento: string; valor: number }[] }) => Promise<{ financiamentoId: string } | string>;
+  };
   /**
    * CONC-CRIAR-TRANSFERENCIA-01 — os tipos que o select oferece. O Criar a partir do extrato restringe ao par do sinal
    * (saída do banco: Saídas ou Transferências; entrada: Entradas ou Transferências) — nunca o tipo contrário. Sem a prop,
@@ -645,7 +655,7 @@ const REGRA_DA_NF_LIDA: RegraDeAceite = { tipos: ['xml', 'pdf'] };
 export function LancamentoV2Dialog({
   open, carregando, onClose, onSave, onDelete, lancamento: lancamentoDaProp, fazendas, contas, classificacoes,
   fornecedores, safras, defaultFazendaId, onCriarFornecedor, prefill: prefillDaProp, lockedFields: travasDaProp, onLancamentoCriado,
-  ocultarParcelamento, tiposOperacaoPermitidos, origemOC,
+  ocultarParcelamento, parceladoDoExtrato, tiposOperacaoPermitidos, origemOC,
   referenciaOperacionalInfo, excelContext, permiteEditarFavorecidoOC, onAbrirOperacaoOC, onAbrirContrato, onTrocarLancamento, onAbrirFuncionario,
   documentosAntesDeSalvar, onLerNotaFiscal, onLerNotaNoNovo, abaInicial,
 }: Props) {
@@ -1681,9 +1691,9 @@ export function LancamentoV2Dialog({
   const trocouParaCartao = isEdit && !travaCasado.contaOrigem && !!contaOrigemId && contaOrigemId !== contaGravada;
   const cartaoDaCompra = useMemo(() => {
     /* só a SAÍDA paga no cartão (a transferência que paga a fatura e a entrada não são compra) */
-    const c = (!isEdit || trocouParaCartao) && !modoOC && !ocultarParcelamento && !livresAbertas && !isTransferencia && !isEntrada ? contas.find((x) => x.id === contaOrigemId) : undefined;
+    const c = (!isEdit || trocouParaCartao) && !modoOC && !ocultarParcelamento && !parceladoDoExtrato && !livresAbertas && !isTransferencia && !isEntrada ? contas.find((x) => x.id === contaOrigemId) : undefined;
     return c && c.tipo_conta === 'cartao' ? { id: c.id, nome: c.nome_exibicao || c.nome_conta } : null;
-  }, [isEdit, trocouParaCartao, modoOC, ocultarParcelamento, livresAbertas, isTransferencia, isEntrada, contas, contaOrigemId]);
+  }, [isEdit, trocouParaCartao, modoOC, ocultarParcelamento, parceladoDoExtrato, livresAbertas, isTransferencia, isEntrada, contas, contaOrigemId]);
   /* os dias da fatura: a MESMA leitura da prévia da nota e do Parcelar este lançamento (`useDiasDaFatura`) */
   const diasDaCompra = useDiasDaFatura(open && cartaoDaCompra ? cartaoDaCompra.id : null);
   const diaDoCartao = diasDaCompra.vencimento?.dia ?? null;
@@ -1726,6 +1736,32 @@ export function LancamentoV2Dialog({
   const motivoDasParcelas = !livresAbertas ? null
     : parcelasLivres.length < 2 ? 'O parcelado pede ao menos duas parcelas.'
       : motivoNaoSalva(parcelasLivres, centavos(Math.abs(valorNum)));
+  /* PARCELAR-DO-EXTRATO-01 — no Criar pela linha: Parcelada abre as LIVRES com a parcela 1 = o pagamento da linha (paga, travada) e a 2ª um
+     mês depois, vazia; à vista volta o valor ao do movimento. Fora dele, a troca de sempre. */
+  const escolherModalidade = (v: 'avista' | 'parcelada') => {
+    setFormaPagamentoParc(v);
+    if (!parceladoDoExtrato) return;
+    if (v === 'parcelada') {
+      const d = parceladoDoExtrato.data;
+      const [a, m, dia] = [Number(d.slice(0, 4)), Number(d.slice(5, 7)), Number(d.slice(8, 10))];
+      const prox = new Date(a, m, Math.min(dia, new Date(a, m + 1, 0).getDate()));
+      const segunda = `${prox.getFullYear()}-${String(prox.getMonth() + 1).padStart(2, '0')}-${String(prox.getDate()).padStart(2, '0')}`;
+      const partida: ParcelaLivre[] = [
+        { chave: 'extrato', vencimento: d, valorCent: parceladoDoExtrato.valorCent, origem: 'gravada', era: null, paga: { em: d } },
+        { chave: novaChave(), vencimento: segunda, valorCent: 0, origem: 'nova', era: null },
+      ];
+      setModoParcelas('livres'); setParcelasLivres(partida); setBaseLivres(partida);
+    } else {
+      setModoParcelas('mensal'); setParcelasLivres([]); setBaseLivres(null);
+      setValorDisplay(toBRL(parceladoDoExtrato.valorCent / 100));
+    }
+  };
+  /* …e o total é SEMPRE a soma das parcelas (o campo Valor, travado pelo extrato, mostra o total da compra) */
+  const somaDasLivresCent = parcelasLivres.reduce((t, p) => t + p.valorCent, 0);
+  useEffect(() => {
+    if (!parceladoDoExtrato || !livresAbertas) return;
+    setValorDisplay(toBRL(somaDasLivresCent / 100));
+  }, [parceladoDoExtrato, livresAbertas, somaDasLivresCent]);
   const trocarModoDasParcelas = (m: ModoDasParcelas) => {
     if (m === 'livres') {
       /* o ponto de partida: as duplicatas da nota (quando a tela ainda as descreve) ou a prévia mensal */
@@ -2309,7 +2345,7 @@ export function LancamentoV2Dialog({
        ⚠ É O MESMO WRITER DA TELA DE PARCELAMENTOS, pelo MESMO montador
        (`montarPayloadParcelamento`). Um parcelamento criado aqui e um criado lá ficam idênticos
        no banco — que é o item 4 da homologação. */
-    if (!currentIsEdit && formaPagamentoParc === 'parcelada' && numParcelas >= 2) {
+    if (!currentIsEdit && formaPagamentoParc === 'parcelada' && numParcelas >= 2 && !parceladoDoExtrato) {
       if (!clienteAtual?.id) { toast.error('Sessão inválida'); setSaving(false); return; }
       /* PR 2b — boleto de parcela que saiu do plano não tem onde nascer: pára ANTES de gravar, e diz. */
       if (pendentes.some(p => p.parcela != null && p.parcela > numParcelas)) {
@@ -2500,6 +2536,25 @@ export function LancamentoV2Dialog({
       if (recusa) { setErroAntesDeSalvar(recusa); setSaving(false); return; }
     }
 
+    /* PARCELAR-DO-EXTRATO-01 — o Criar pela linha PARCELADO: o MESMO form vai ao gravador do extrato com a lista; os documentos sobem nas N
+       (a cadeia do parcelado). A recusa do banco fica ao lado do botão e nada foi gravado (uma transação). */
+    if (!currentIsEdit && parceladoDoExtrato && formaPagamentoParc === 'parcelada') {
+      if (motivoDasParcelas) { setErroAntesDeSalvar(motivoDasParcelas); setSaving(false); return; }
+      const r = await parceladoDoExtrato.gravar(form, { valorTotal: somaDasLivresCent / 100, parcelas: parcelasParaPayload(parcelasLivres) });
+      if (typeof r === 'string') { setErroAntesDeSalvar(`Nada foi criado: ${r}`); setSaving(false); return; }
+      await aposCriarDoXml();
+      if (pendentes.length > 0) {
+        const parcelasGravadas = await lancamentosDoParcelamento(r.financiamentoId).catch(() => []);
+        if (parcelasGravadas.length === 0) { setSaving(false); setPosSalvar({ alvo: null, erro: 'Parcelamento gravado, mas as parcelas não foram encontradas — anexe os documentos pelo Editar de cada parcela.' }); return; }
+        const tudo = await gravarPendentesDepoisDoSalvar({ tipo: 'parcelado', parcelas: parcelasGravadas });
+        setSaving(false);
+        if (tudo) onClose();
+        return;
+      }
+      setSaving(false);
+      onClose();
+      return;
+    }
     // CRITICAL: pass the stable ID for edits — ensures UPDATE, never INSERT
     const ok = await onSave(form, currentEditId || undefined, (e) => { setCampoInvalido(e); setErroAntesDeSalvar(e.frase); setAbaAtiva('geral'); });
     if (!ok) { setSaving(false); return; }
@@ -3762,7 +3817,7 @@ export function LancamentoV2Dialog({
                     {(
                       <div>
                         <Label className={REGUA_ROTULO}>{xmlRot('Modalidade', 'parcelamento')}</Label>
-                        <Select value={formaPagamentoParc} onValueChange={(v: 'avista' | 'parcelada') => setFormaPagamentoParc(v)}>
+                        <Select value={formaPagamentoParc} onValueChange={(v: 'avista' | 'parcelada') => escolherModalidade(v)}>
                           <SelectTrigger className={cn("h-7 text-[11px]", fieldBg, xmlCls('parcelamento'))}><SelectValue /></SelectTrigger>
                           <SelectContent>
                             <SelectItem value="avista">À vista</SelectItem>
@@ -3796,7 +3851,7 @@ export function LancamentoV2Dialog({
                   {formaPagamentoParc === 'parcelada' && (
                     <GradeDeParcelas
                       modo={modoParcelas}
-                      onModo={trocarModoDasParcelas}
+                      onModo={parceladoDoExtrato ? undefined : trocarModoDasParcelas}
                       parcelas={livresAbertas ? parcelasLivres : (duplicatasNaGrade ? parcelasDaNota(duplicatasNaGrade) : parcelasDoMensal(parcelasMensais))}
                       onParcelas={setParcelasLivres}
                       compraCent={centavos(Math.abs(valorNum))}
