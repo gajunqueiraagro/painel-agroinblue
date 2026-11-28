@@ -12,6 +12,7 @@
  */
 import { supabase } from '@/integrations/supabase/client';
 import { BUCKET_DOS_BOLETOS, type Resultado } from './caixaApi';
+import type { LeituraGravada } from './leituraGravada';
 
 type Linha = Record<string, unknown>;
 const txt = (v: unknown): string | null => (typeof v === 'string' ? v : null);
@@ -20,8 +21,8 @@ const linha = (v: unknown): Linha => (ehLinha(v) ? v : {});
 const numOuNulo = (v: unknown): number | null => (typeof v === 'number' ? v : null);
 
 export type EstadoDaEntrada =
-  | 'a_ler' | 'boleto' | 'nota' | 'folha' | 'nao_reconhecido' | 'sem_anexo' | 'recusado' | 'confirmacao_gmail' | 'dispensado';
-const ESTADOS: readonly EstadoDaEntrada[] = ['a_ler', 'boleto', 'nota', 'folha', 'nao_reconhecido', 'sem_anexo', 'recusado', 'confirmacao_gmail', 'dispensado'];
+  | 'a_ler' | 'boleto' | 'nota' | 'folha' | 'vinculado' | 'nao_reconhecido' | 'sem_anexo' | 'recusado' | 'confirmacao_gmail' | 'dispensado';
+const ESTADOS: readonly EstadoDaEntrada[] = ['a_ler', 'boleto', 'nota', 'folha', 'vinculado', 'nao_reconhecido', 'sem_anexo', 'recusado', 'confirmacao_gmail', 'dispensado'];
 /** Os que pedem um gesto (o índice `ix_entrada_arquivos_abertos` da 118110). */
 export const ESTADOS_ABERTOS: readonly EstadoDaEntrada[] = ['a_ler', 'nao_reconhecido', 'sem_anexo', 'recusado', 'confirmacao_gmail'];
 
@@ -32,8 +33,10 @@ export interface EntradaDoEmail {
   /** BOLETO D3d (118180) — o motivo de ignorar ("dispensado" = ignorado), o detalhe, quando; e o que a linha virou ao resolver. */
   ignoradoMotivo: MotivoDeIgnorar | 'anterior_a_regra' | null; ignoradoDetalhe: string | null; ignoradoEm: string | null;
   boletoId: string | null; lancamentoId: string | null; resolvidoEm: string | null;
-  /** 118610: 'arrastado' = o arquivo solto na Caixa e registrado no gesto (sem remetente; quem arrastou vem de `resolvidos`) */
+  /** 118610: 'arrastado' = o arquivo solto na Caixa (CAIXA-FOLHA-VERA: registrado NA HORA, não mais no gesto; sem remetente; quem arrastou vem de `resolvidos`) */
   origem?: 'email' | 'arrastado';
+  /** ENTRADA-CENTRAL-01 F1 (118880): a leitura guardada, crua do banco (quem usa confere: `daGravada`); null = ainda não lida */
+  leitura?: unknown;
 }
 
 /** 118610 — o arquivo arrastado registrado no gesto: a linha da entrada e onde o arquivo sobe (já existia = a mesma linha, não sobe de novo). */
@@ -69,6 +72,7 @@ export function entradaDaLinha(r: Linha): EntradaDoEmail {
     ignoradoMotivo: MOTIVOS.find((m) => m === r.ignorado_motivo) ?? null, ignoradoDetalhe: txt(r.ignorado_detalhe), ignoradoEm: txt(r.dispensado_em),
     boletoId: txt(r.boleto_id), lancamentoId: txt(r.lancamento_id), resolvidoEm: txt(r.lido_em),
     origem: r.origem === 'arrastado' ? 'arrastado' : 'email',
+    leitura: r.leitura ?? null,
   };
 }
 
@@ -105,18 +109,31 @@ export interface EntradaEmailApi {
   ignorar: (ids: string[], motivo: MotivoDeIgnorar, detalhe: string | null) => Promise<Resultado<true>>;
   voltar: (id: string) => Promise<Resultado<true>>;
   /** 'folha' (FOLHA-NA-CAIXA-01): o recibo do contador aplicado — o banco aceita depois do lote da entrada (estado novo) */
-  resolver: (id: string, estado: 'boleto' | 'nota' | 'folha', boletoId: string | null, lancamentoId: string | null) => Promise<Resultado<true>>;
+  /** CAIXA-VINCULAR-01 (113630): 'vinculado' = o arquivo anexado a UM lançamento escolhido (sempre com o lançamento) */
+  resolver: (id: string, estado: 'boleto' | 'nota' | 'folha' | 'vinculado', boletoId: string | null, lancamentoId: string | null) => Promise<Resultado<true>>;
   /** As chaves que já estão num lançamento vivo do cliente (pelo documento). Falhou = erro (P146: nunca "não achei"). */
   notasNoSistema: (clienteId: string, chaves: string[]) => Promise<Resultado<Record<string, NotaNoSistema>>>;
   /** 118610 (opcionais: a bancada antiga não tem; sem eles o arrastado fica só na sessão, como antes) */
   registrarArrastado?: (clienteId: string, a: { nome: string; tipo: 'pdf' | 'xml'; tamanho: number; md5: string }) => Promise<Resultado<ArrastadoRegistrado>>;
   resolvidos?: (clienteId: string) => Promise<Resultado<Record<string, DetalheDoResolvido>>>;
+  /** ENTRADA-CENTRAL-01 F1 (118880): guarda o resultado da leitura feita no navegador (só se a linha não tem a desta versão; o texto nunca) */
+  guardarLeitura?: (id: string, leitura: LeituraGravada) => Promise<Resultado<true>>;
+  /** CAIXA-ATUALIZAR-01: a pergunta barata da atualização automática — quando entrou a linha mais nova do cliente (null = nenhuma) */
+  ultimaChegada?: (clienteId: string) => Promise<Resultado<string | null>>;
 }
 
 const COLUNAS = 'id, mensagem_id, remetente, assunto, recebido_em, arquivo_nome, tipo, tamanho_bytes, storage_path, estado, motivo, chegou_de_novo, '
-  + 'ignorado_motivo, ignorado_detalhe, dispensado_em, boleto_id, lancamento_id, lido_em, origem';
+  + 'ignorado_motivo, ignorado_detalhe, dispensado_em, boleto_id, lancamento_id, lido_em, origem, leitura';
 
 export const entradaEmailApiDoBanco: EntradaEmailApi = {
+  async ultimaChegada(clienteId) {
+    const { data, error } = await (supabase as any).from('entrada_arquivos').select('criado_em, ultima_chegada_em').eq('cliente_id', clienteId)
+      .order('criado_em', { ascending: false }).limit(1);
+    if (error) return { ok: false, erro: fraseDoErroDaEntrada(error) };
+    const r: unknown = Array.isArray(data) ? data[0] : null;
+    const em = r && typeof r === 'object' && 'criado_em' in r && typeof r.criado_em === 'string' ? r.criado_em : null;
+    return { ok: true, dados: em };
+  },
   async endereco(clienteId) {
     const [d, e] = await Promise.all([
       (supabase as any).rpc('_fn_entrada_dominio'),
@@ -161,6 +178,11 @@ export const entradaEmailApiDoBanco: EntradaEmailApi = {
   },
   async resolver(id, estado, boletoId, lancamentoId) {
     const { error } = await (supabase as any).rpc('fn_entrada_resolver', { p_id: id, p_estado: estado, p_boleto_id: boletoId, p_lancamento_id: lancamentoId, p_simular: false });
+    if (error) return { ok: false, erro: fraseDoErroDaEntrada(error) };
+    return { ok: true, dados: true };
+  },
+  async guardarLeitura(id, leitura) {
+    const { error } = await (supabase as any).rpc('fn_entrada_leitura_guardar', { p_id: id, p_leitura: leitura, p_simular: false });
     if (error) return { ok: false, erro: fraseDoErroDaEntrada(error) };
     return { ok: true, dados: true };
   },

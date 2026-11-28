@@ -20,105 +20,35 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { caixaApiDoBanco, type CaixaApi, type DocumentoDaCaixa, type ListaDaCaixa, type RespostaDeEntrar } from '@/lib/financeiro/boleto/caixaApi';
 import { parcelaApiDoBanco, type ParcelaApi } from '@/lib/financeiro/boleto/boletoDaParcela';
-import { lerBoletosDoArquivo, paraEntrada, sugestoesDeSenha, type ParteDoBoleto } from '@/lib/financeiro/boleto/lerBoleto';
-import { lerNota } from '@/lib/financeiro/nfe/lerNota';
+import { paraEntrada, sugestoesDeSenha, type ParteDoBoleto } from '@/lib/financeiro/boleto/lerBoleto';
 import type { BoletoNormalizado } from '@/lib/financeiro/linhaDigitavel';
 import { entradaEmailApiDoBanco, rotuloDoMotivo, type DetalheDoResolvido, type EntradaDoEmail, type EntradaEmailApi, type MotivoDeIgnorar } from '@/lib/financeiro/boleto/entradaEmailApi';
 import { md5 } from '@/lib/arquivo/md5';
 import {
-  FRASE_FOLHA_AINDA_NAO, FRASE_NEM_BOLETO_NEM_NOTA, MOTIVO_DO_DESFEITO, boletoJaLigado, grupoDosGuardados, gruposDosEmails, linhasDasFontes, numeroDaNotaComPontos,
-  type ConsultaDaNota, type ConsultaDoBoleto, type FonteParaMontar, type GrupoDaCaixa, type LinhaDaCaixa, type Lido, type ResumoDaNota,
+  MOTIVO_DO_DESFEITO, boletoJaLigado, grupoDosGuardados, gruposDosEmails, linhasDasFontes, numeroDaNotaComPontos,
+  type ConsultaDaNota, type ConsultaDoBoleto, type FonteParaMontar, type GrupoDaCaixa, type LinhaDaCaixa, type Lido,
 } from '@/lib/financeiro/boleto/caixaPorEmail';
 import { hojeLocal } from '@/lib/datas/hojeLocal';
 import { importarDoApp } from '@/lib/app/falhaDeVersao';
-import { itensDoPdf, type PdfjsMinimo } from '@/lib/financeiro/nfe/lerNotaPdf';
-import { montarLinhas } from '@/lib/oc/leitura/montarLinhas';
-import { lerFolha, pareceFolha, type FolhaLida } from '@/lib/folha/lerFolha';
-import { acharChaveNFe } from '@/lib/oc/leitura/chaveNFe';
-import { lerResumoDoContador, type ResumoLido } from '@/lib/folha/lerResumoDoContador';
+import { lerDaCaixa, type LerArquivoDaCaixa, type LeituraDaCaixa } from '@/lib/financeiro/boleto/lerDaCaixa';
+import { daGravada, gravadaAtual, paraGravar } from '@/lib/financeiro/boleto/leituraGravada';
+import { novosEmails, ultimaChegada, ultimoArrastado } from '@/lib/financeiro/boleto/chegadasDaCaixa';
+import { cancelarDocumento, documentoDoArquivo } from '@/lib/financeiro/boleto/vincularApi';
+import { comRateio, competenciasDoRateio, type LancamentoDoRateio, type TerceiroDoRateio } from '@/lib/financeiro/boleto/rateioNaCaixa';
+/* ENTRADA-CENTRAL-01 F1: o leitor mudou para `lerDaCaixa.ts` (puro, o mesmo da Lambda); os chamadores de sempre seguem importando daqui */
+export { FRASE_PDF_IMAGEM, lerDaCaixa, lerDaCaixaCom, notaPelaChave, pdfPareceFolha, type LeituraDaCaixa, type LerArquivoDaCaixa } from '@/lib/financeiro/boleto/lerDaCaixa';
 
-/** A leitura de UM arquivo pela caixa (injetável: a bancada e os testes passam a sua). */
-export type LeituraDaCaixa =
-  | { k: 'nota'; nota: ResumoDaNota }
-  | { k: 'boletos'; boletos: BoletoNormalizado[]; beneficiario: ParteDoBoleto; pagador: ParteDoBoleto; paginaDeCada?: number[]; totalDePaginas?: number }
-  | { k: 'folha'; folha: FolhaLida }
-  | { k: 'resumo'; resumo: ResumoLido }
-  | { k: 'nada'; frase: string }
-  | { k: 'senha'; errada: boolean }
-  | { k: 'erro'; frase: string };
-export type LerArquivoDaCaixa = (bytes: ArrayBuffer, tipo: 'xml' | 'pdf', senha?: string, nomeDoArquivo?: string) => Promise<LeituraDaCaixa>;
-
-/**
- * CAIXA-DANFE-CHAVE-01 (Gabriel 24/11, NJ, NF 48.053): a DANFE que o `lerNota` não lê ainda tem a CHAVE — impressa em grupos ("5026 1104 …") e,
- * muitas vezes, no NOME do arquivo ("<chave>-danfe.pdf"). Vale a 1ª chave VÁLIDA (`acharChaveNFe`: DV, UF, mês, modelo 55, CNPJ) do texto do
- * PDF; sem ela, a do nome. Com a chave, a linha é uma nota: a consulta de sempre (`fn_nota_ja_lancada` pela chave) acha o lançamento.
- * O número sai da própria chave; emitente, valor e vencimento ficam vazios ("—"), nunca inventados.
- */
-export function notaPelaChave(textoDoPdf: string | null, nomeDoArquivo: string | undefined): ResumoDaNota | null {
-  const chave = (textoDoPdf ? acharChaveNFe(textoDoPdf) : null) ?? (nomeDoArquivo ? acharChaveNFe(nomeDoArquivo) : null);
-  if (!chave) return null;
-  return { chave, numero: String(Number(chave.slice(25, 34))), emitente: null, valor: null, vencimento: null };
-}
-
-export const FRASE_PDF_IMAGEM = 'O PDF é uma imagem (escaneado): sem linha digitável nem chave legível.';
-
-/** O leitor de verdade: XML → a nota; PDF → os boletos (D7); sem boleto, a nota (o DANFE, pelo `lerNota` de sempre); senão, nada
- *  (o que parece folha diz que a folha ainda não é lida aqui, CAIXA-FOLHA-AVISO-01). `pdfjs`: o do teste (no app, o de sempre). */
-export const lerDaCaixaCom = (pdfjs?: PdfjsMinimo): LerArquivoDaCaixa => async (bytes, tipo, senha, nomeDoArquivo) => {
-  if (tipo === 'xml') {
-    const n = await lerNota(bytes);
-    if ('nota' in n && n.ok) return { k: 'nota', nota: resumoDaNota(n.nota) };
-    return { k: 'nada', frase: 'frase' in n ? n.frase : 'Não consegui ler a nota.' };
-  }
-  const b = await lerBoletosDoArquivo(bytes.slice(0), { senha, pdfjs });
-  if (b.ok === false) {
-    if (b.motivo === 'senha' || b.motivo === 'senha_errada') return { k: 'senha', errada: b.motivo === 'senha_errada' };
-    if (b.motivo === 'sem_texto') {
-      /* a DANFE escaneada ainda pode ter a chave no nome do arquivo */
-      const pelaChave = notaPelaChave(null, nomeDoArquivo);
-      return pelaChave ? { k: 'nota', nota: pelaChave } : { k: 'nada', frase: FRASE_PDF_IMAGEM };
-    }
-    return { k: 'erro', frase: b.frase };
-  }
-  if (b.leitura.boletos.length) return { k: 'boletos', ...b.leitura };
-  const n = await lerNota(bytes.slice(0), { pdfjs });
-  if (n.ok && n.nota.chave) return { k: 'nota', nota: resumoDaNota(n.nota) };
-  /* FOLHA-NA-CAIXA-01: o recibo do contador (3º tipo); o que só PARECE folha (layout que o lerFolha não lê) avisa */
-  const paginas = await linhasDasPaginas(bytes, senha, pdfjs);
-  const f = paginas ? lerFolha(paginas) : null;
-  if (f && f.ok === true) return { k: 'folha', folha: f.folha };
-  if (f && f.ok === false && f.motivo === 'nao_fecha') return { k: 'nada', frase: `Folha que não fecha: ${f.frase} Fale com o consultor.` };
-  /* FOLHA-RESUMO-CONTADOR-01: o "Extrato Mensal" do contador (o FGTS por empresa) */
-  const resumo = paginas ? lerResumoDoContador(paginas) : null;
-  if (resumo && resumo.ok === true) return { k: 'resumo', resumo: resumo.resumo };
-  const pelaChave = notaPelaChave(paginas ? paginas.flat().join('\n') : null, nomeDoArquivo);
-  if (pelaChave) return { k: 'nota', nota: pelaChave };
-  return { k: 'nada', frase: paginas && pareceFolha(paginas) ? FRASE_FOLHA_AINDA_NAO : FRASE_NEM_BOLETO_NEM_NOTA };
-};
-export const lerDaCaixa: LerArquivoDaCaixa = lerDaCaixaCom();
-/** As linhas de cada página (as do `montarLinhas`, como o `lerFolha` pede); falhou a leitura = null (fica o "sem linha digitável"). */
-async function linhasDasPaginas(bytes: ArrayBuffer, senha?: string, pdfjs?: PdfjsMinimo): Promise<string[][] | null> {
-  try {
-    const { paginas } = await itensDoPdf(bytes.slice(0), pdfjs, { senha });
-    return paginas.map((p) => montarLinhas([p]));
-  } catch {
-    return null;
-  }
-}
-/** CAIXA-FOLHA-AVISO-01: o PDF parece recibo de pagamento? */
-export async function pdfPareceFolha(bytes: ArrayBuffer, senha?: string, pdfjs?: PdfjsMinimo): Promise<boolean> {
-  const p = await linhasDasPaginas(bytes, senha, pdfjs);
-  return !!p && pareceFolha(p);
-}
-function resumoDaNota(n: { chave: string; numero: string; emitente: { nome: string }; totais: { notaCent: number }; duplicatas: { vencimento: string }[] }): ResumoDaNota {
-  return { chave: n.chave, numero: n.numero, emitente: n.emitente.nome || null, valor: n.totais.notaCent / 100, vencimento: n.duplicatas[0]?.vencimento ?? null };
-}
+/** CAIXA-VINCULAR-01: o motivo do anexo tirado do lançamento pelo Desfazer do 'vinculado' (a trilha do documento o guarda) */
+export const MOTIVO_DO_VINCULO_DESFEITO = 'vinculado pela Caixa por engano — desfeito';
+export interface VinculoApi { documentoDoArquivo: typeof documentoDoArquivo; cancelarDocumento: typeof cancelarDocumento }
+const VINCULO_DO_BANCO: VinculoApi = { documentoDoArquivo, cancelarDocumento };
 
 /** O arquivo arrastado nesta sessão (não está no banco: ignorar = tirar da lista). */
 interface Local { chave: string; arquivo: File }
 /** O que a leitura guardou de cada fonte: os bytes (para ver, subir e lançar) e as partes do boleto (para a prévia do banco). */
 interface DaFonte {
-  bytes: ArrayBuffer; nome: string; tipo: 'xml' | 'pdf'; partes: { beneficiario: ParteDoBoleto; pagador: ParteDoBoleto } | null; boletos: BoletoNormalizado[];
+  /** ENTRADA-CENTRAL-01 F1: null = a leitura veio GUARDADA (não se baixou); quem precisa do arquivo baixa na hora (`bytesDe`) */
+  bytes: ArrayBuffer | null; nome: string; tipo: 'xml' | 'pdf'; partes: { beneficiario: ParteDoBoleto; pagador: ParteDoBoleto } | null; boletos: BoletoNormalizado[];
   /** BOLETO-SEPARAR-01: a página de cada boleto (na ordem de `boletos`) e o total do PDF; null = não se sabe (não divide) */
   paginas: { deCada: number[]; total: number } | null;
 }
@@ -134,7 +64,12 @@ const SEM_PARTE: ParteDoBoleto = { documento: null, nome: null, confira: false }
 
 export function useCaixaDeBoletos(clienteId: string | null, opcoes: {
   api?: CaixaApi; parcela?: ParcelaApi; ler?: LerArquivoDaCaixa; entrada?: EntradaEmailApi; hoje?: string; podeLancar?: boolean;
+  /** CAIXA-ATUALIZAR-01: de quanto em quanto a Caixa aberta pergunta se chegou algo (padrão 30 s; o teste passa curto; 0 = não pergunta) */
+  intervaloMs?: number;
+  /** CAIXA-VINCULAR-01: achar e cancelar o anexo no Desfazer do 'vinculado' (o teste passa um falso) */
+  vinculo?: VinculoApi;
 } = {}) {
+  const vinculo = opcoes.vinculo ?? VINCULO_DO_BANCO;
   const api = opcoes.api ?? caixaApiDoBanco;
   const parcela = opcoes.parcela ?? parcelaApiDoBanco;
   const entradaApi = opcoes.entrada ?? entradaEmailApiDoBanco;
@@ -153,11 +88,22 @@ export function useCaixaDeBoletos(clienteId: string | null, opcoes: {
   const [locais, setLocais] = useState<Local[]>([]);
   const [feitos, setFeitos] = useState<ReadonlySet<string>>(new Set());
   const [ocupado, setOcupado] = useState<string | null>(null);
+  /* CAIXA-VINCULAR-01 (113640): o documento ligado cujo valor difere do lançamento — espera o operador confirmar (nunca em silêncio) */
+  const [valorAConfirmar, setValorAConfirmar] = useState<{ boletoId: string; lancamentoId: string; frase: string; valorDocumento: number | null; valorLancamento: number | null } | null>(null);
   const [sugestoes, setSugestoes] = useState<string[]>([]);
+  /* CAIXA-FOLHA-RATEIO-01: os acordos de rateio, os CPF/CNPJ dos titulares e os lançamentos das competências dos pacotes */
+  const [terceiros, setTerceiros] = useState<TerceiroDoRateio[]>([]);
+  const [titulares, setTitulares] = useState<string[]>([]);
+  const [lancsDoRateio, setLancsDoRateio] = useState<{ chave: string; dados: LancamentoDoRateio[] } | null>(null);
   const vivo = useRef(true);
   const fontes = useRef(new Map<string, DaFonte>());
   const pedidos = useRef(new Set<string>());
   useEffect(() => { vivo.current = true; return () => { vivo.current = false; }; }, []);
+
+  /* CAIXA-ATUALIZAR-01: as linhas da leitura anterior (para contar o que é NOVO) e o aviso "N novo(s) e-mail(s) · agora" */
+  const idsAnteriores = useRef<ReadonlySet<string> | null>(null);
+  const [avisoDeNovo, setAvisoDeNovo] = useState<{ n: number; em: number } | null>(null);
+  const [atualizando, setAtualizando] = useState(false);
 
   /* ── carregar ── */
   const recarregar = useCallback(async () => {
@@ -168,20 +114,71 @@ export function useCaixaDeBoletos(clienteId: string | null, opcoes: {
     ]);
     if (!vivo.current) return;
     if (l.ok) setLista(l.dados);
-    if (e.ok) setEntradas(e.dados);
+    if (e.ok) {
+      setEntradas(e.dados);
+      const n = idsAnteriores.current ? novosEmails(idsAnteriores.current, e.dados) : 0;
+      idsAnteriores.current = new Set(e.dados.map((x) => x.id));
+      if (n > 0) setAvisoDeNovo({ n, em: Date.now() });
+    }
     setErro(l.ok === false ? l.erro : e.ok === false ? e.erro : null);
     /* 118610: o detalhe de Resolvidos (falhou = a coluna fica sem o detalhe; a lista de sempre continua) */
     const d = entradaApi.resolvidos ? await entradaApi.resolvidos(clienteId).catch(() => null) : null;
     if (vivo.current && d && d.ok) setDetalhes(d.dados);
   }, [api, clienteId, entradaApi]);
   useEffect(() => { void recarregar(); }, [recarregar]);
+
+  /** CAIXA-ATUALIZAR-01: "↻ Atualizar" — relê a lista sem fechar nada (a aba e a seleção são do diálogo e ficam) */
+  const atualizar = useCallback(async () => {
+    setAtualizando(true);
+    try { await recarregar(); } finally { if (vivo.current) setAtualizando(false); }
+  }, [recarregar]);
+  /* a atualização automática enquanto a Caixa está aberta: pergunta só "quando chegou o último?" e relê se mudou (sem a pergunta, relê) */
+  const intervaloMs = opcoes.intervaloMs ?? 30_000;
+  const ultimaVista = useRef<string | null | undefined>(undefined);
+  useEffect(() => {
+    if (!clienteId || intervaloMs <= 0) return;
+    const id = setInterval(() => {
+      if (typeof document !== 'undefined' && document.visibilityState === 'hidden') return;
+      if (!entradaApi.ultimaChegada) { void recarregar(); return; }
+      void entradaApi.ultimaChegada(clienteId).then((r) => {
+        if (!vivo.current || r.ok === false) return;
+        const mudou = ultimaVista.current !== undefined && r.dados !== ultimaVista.current;
+        ultimaVista.current = r.dados;
+        if (mudou) void recarregar();
+      });
+    }, intervaloMs);
+    return () => clearInterval(id);
+  }, [clienteId, intervaloMs, entradaApi, recarregar]);
+  /* o aviso some sozinho em 60 s */
+  useEffect(() => {
+    if (!avisoDeNovo) return;
+    const id = setTimeout(() => { if (vivo.current) setAvisoDeNovo(null); }, 60_000);
+    return () => clearTimeout(id);
+  }, [avisoDeNovo]);
   useEffect(() => {
     if (!clienteId) return;
-    void api.documentosDosTitulares(clienteId).then((r) => { if (vivo.current && r.ok) setSugestoes(sugestoesDeSenha(r.dados)); });
+    void api.documentosDosTitulares(clienteId).then((r) => { if (vivo.current && r.ok) { setSugestoes(sugestoesDeSenha(r.dados)); setTitulares(r.dados); } });
+    if (api.acordosDeRateio) void api.acordosDeRateio(clienteId).then((r) => { if (vivo.current && r.ok) setTerceiros(r.dados); });
   }, [api, clienteId]);
 
   /* ── ler uma fonte (o e-mail baixa; o arrastado já tem o arquivo) ── */
-  const lerFonte = useCallback(async (chave: string, obter: () => Promise<{ bytes: ArrayBuffer; nome: string } | string>, tipo: 'xml' | 'pdf', senha?: string) => {
+  /** a leitura (feita agora ou guardada) vira a fonte e a linha */
+  const aplicarLeitura = useCallback((chave: string, nome: string, tipo: 'xml' | 'pdf', bytes: ArrayBuffer | null, r: LeituraDaCaixa) => {
+    fontes.current.set(chave, {
+      bytes, nome, tipo, partes: r.k === 'boletos' ? { beneficiario: r.beneficiario, pagador: r.pagador } : null,
+      boletos: r.k === 'boletos' ? r.boletos : [],
+      paginas: r.k === 'boletos' && r.paginaDeCada && r.totalDePaginas && r.paginaDeCada.length === r.boletos.length
+        ? { deCada: r.paginaDeCada, total: r.totalDePaginas } : null,
+    });
+    const lido: Lido = r.k === 'boletos'
+      ? { k: 'boletos', boletos: r.boletos.map((b) => ({ codigoBarras: b.codigo_barras, linha: b.linha, vencimento: b.vencimento, valor: b.valor, beneficiario: r.beneficiario.nome,
+          /* CAIXA-FOLHA-RATEIO-01: o pagador (no DARF, o contribuinte) decide se é comprovante de outro */
+          pagador: r.pagador.documento || r.pagador.nome ? { documento: r.pagador.documento, nome: r.pagador.nome } : null })) }
+      : r;
+    setLidos((x) => ({ ...x, [chave]: lido }));
+  }, []);
+  /** `guardarEm`: a linha da entrada que ainda não tem a leitura desta versão — lida aqui (sem senha), a leitura fica nela e não se relê */
+  const lerFonte = useCallback(async (chave: string, obter: () => Promise<{ bytes: ArrayBuffer; nome: string } | string>, tipo: 'xml' | 'pdf', senha?: string, guardarEm?: string) => {
     setLidos((x) => ({ ...x, [chave]: { k: 'lendo' } }));
     const o = await obter();
     if (!vivo.current) return;
@@ -189,17 +186,12 @@ export function useCaixaDeBoletos(clienteId: string | null, opcoes: {
     let r: LeituraDaCaixa;
     try { r = await ler(o.bytes.slice(0), tipo, senha, o.nome); } catch (e) { console.error('[caixa] leitura', e); r = { k: 'erro', frase: 'Não consegui ler este arquivo.' }; }
     if (!vivo.current) return;
-    fontes.current.set(chave, {
-      bytes: o.bytes, nome: o.nome, tipo, partes: r.k === 'boletos' ? { beneficiario: r.beneficiario, pagador: r.pagador } : null,
-      boletos: r.k === 'boletos' ? r.boletos : [],
-      paginas: r.k === 'boletos' && r.paginaDeCada && r.totalDePaginas && r.paginaDeCada.length === r.boletos.length
-        ? { deCada: r.paginaDeCada, total: r.totalDePaginas } : null,
-    });
-    const lido: Lido = r.k === 'boletos'
-      ? { k: 'boletos', boletos: r.boletos.map((b) => ({ codigoBarras: b.codigo_barras, linha: b.linha, vencimento: b.vencimento, valor: b.valor, beneficiario: r.beneficiario.nome })) }
-      : r;
-    setLidos((x) => ({ ...x, [chave]: lido }));
-  }, [ler]);
+    aplicarLeitura(chave, o.nome, tipo, o.bytes, r);
+    const g = guardarEm && !senha ? paraGravar(r) : null;
+    if (g && guardarEm && entradaApi.guardarLeitura) {
+      void entradaApi.guardarLeitura(guardarEm, g).then((x) => { if (x.ok === false) console.error('[caixa] guardar a leitura', x.erro); });
+    }
+  }, [ler, aplicarLeitura, entradaApi]);
 
   const baixarDoEmail = useCallback((e: EntradaDoEmail) => async (): Promise<{ bytes: ArrayBuffer; nome: string } | string> => {
     if (!e.storagePath) return 'Esta linha não tem arquivo.';
@@ -211,17 +203,25 @@ export function useCaixaDeBoletos(clienteId: string | null, opcoes: {
   /* as entradas abertas com arquivo: lê cada uma uma vez (3 por vez) */
   useEffect(() => {
     if (!entradas) return;
-    const fila = entradas.filter((e) => (e.estado === 'a_ler' || e.estado === 'nao_reconhecido') && e.storagePath && e.tipo && !pedidos.current.has(`ler:${e.id}`));
-    fila.forEach((e) => pedidos.current.add(`ler:${e.id}`));
+    const abertas = entradas.filter((e) => (e.estado === 'a_ler' || e.estado === 'nao_reconhecido') && e.storagePath && e.tipo && !pedidos.current.has(`ler:${e.id}`));
+    abertas.forEach((e) => pedidos.current.add(`ler:${e.id}`));
+    /* ENTRADA-CENTRAL-01 F1: a leitura guardada (desta versão do leitor) não se relê nem se baixa; o resto lê como sempre e guarda */
+    const fila: EntradaDoEmail[] = [];
+    for (const e of abertas) {
+      const g = daGravada(e.leitura);
+      if (g) aplicarLeitura(e.id, e.arquivoNome ?? 'arquivo', e.tipo ?? 'pdf', null, g);
+      else fila.push(e);
+    }
     let i = 0;
     const proximo = async (): Promise<void> => {
       const e = fila[i++];
       if (!e || !vivo.current) return;
-      await lerFonte(e.id, baixarDoEmail(e), e.tipo ?? 'pdf');
+      /* CAIXA-LEITURA-GUIA-01: a GFD/fatura guardada (só a guia) se relê para mostrar, mas não se guarda de novo */
+      await lerFonte(e.id, baixarDoEmail(e), e.tipo ?? 'pdf', undefined, gravadaAtual(e.leitura) ? undefined : e.id);
       return proximo();
     };
     void Promise.all([proximo(), proximo(), proximo()]);
-  }, [entradas, lerFonte, baixarDoEmail]);
+  }, [entradas, lerFonte, baixarDoEmail, aplicarLeitura]);
 
   /* ── as consultas ao banco ── */
   const origemDe = useCallback((fonte: string) => entradas?.find((e) => e.id === fonte)?.mensagemId ?? null, [entradas]);
@@ -273,30 +273,77 @@ export function useCaixaDeBoletos(clienteId: string | null, opcoes: {
   }, [api, clienteId, lista]);
 
   /* ── os grupos ── */
-  const grupos: GrupoDaCaixa[] = useMemo(() => {
+  const gruposLidos: GrupoDaCaixa[] = useMemo(() => {
     const doEmail = entradas ? gruposDosEmails(entradas, lidos, notas, boletos, hoje, podeLancar, feitos) : [];
     const arrastados: FonteParaMontar[] = locais.map((l) => ({ chave: l.chave, nome: l.arquivo.name, tipoDoArquivo: tipoDoNome(l.arquivo.name), lido: lidos[l.chave] ?? { k: 'lendo' } }));
     const gLocal: GrupoDaCaixa[] = arrastados.length ? [{
-      chave: 'locais', tipo: 'local', titulo: 'Arrastados por você', assunto: 'os arquivos que você soltou aqui (nada gravado até o gesto)',
+      chave: 'locais', tipo: 'local', titulo: 'Arrastados por você', assunto: 'guardando na Caixa… (o que não guardar fica só nesta tela)',
       linhas: linhasDasFontes(arrastados, notas, boletos, hoje, podeLancar, feitos), fontesAntigas: [],
     }] : [];
     const gGuardados = lista ? grupoDosGuardados(lista.itens, boletos, hoje, feitos) : null;
     /* CAIXA-GUARDAR-01: os guardados PRIMEIRO (no NJ ficavam depois de 15 e-mails, fora da janela) */
     return [...(gGuardados ? [gGuardados] : []), ...gLocal, ...doEmail];
   }, [entradas, lidos, notas, boletos, hoje, podeLancar, feitos, locais, lista]);
+  /* CAIXA-FOLHA-RATEIO-01: o documento da outra parte de um rateio = comprovante (um pacote por terceiro e competência, "Anexar ao rateio") */
+  const competenciasDoPacote = useMemo(() => competenciasDoRateio(gruposLidos.flatMap((g) => g.linhas), terceiros).join(','), [gruposLidos, terceiros]);
+  useEffect(() => {
+    if (!clienteId || !competenciasDoPacote || !api.lancamentosDoRateio) return;
+    if (lancsDoRateio?.chave === competenciasDoPacote) return;
+    const chave = competenciasDoPacote;
+    void api.lancamentosDoRateio(clienteId, chave.split(',')).then((r) => {
+      if (!vivo.current) return;
+      if (r.ok) setLancsDoRateio({ chave, dados: r.dados });
+      else { console.error('[caixa] lançamentos do rateio', r.erro); setLancsDoRateio({ chave, dados: [] }); }
+    });
+  }, [api, clienteId, competenciasDoPacote, lancsDoRateio]);
+  const grupos: GrupoDaCaixa[] = useMemo(() => {
+    if (!terceiros.length && !titulares.length) return gruposLidos;
+    const lancamentos = !competenciasDoPacote ? [] : lancsDoRateio?.chave === competenciasDoPacote ? lancsDoRateio.dados : null;
+    return gruposLidos.map((g) => ({ ...g, linhas: comRateio(g.linhas, { terceiros, titulares, lancamentos }) }));
+  }, [gruposLidos, terceiros, titulares, competenciasDoPacote, lancsDoRateio]);
 
-  const resolvidos = useMemo(() => (entradas ?? []).filter((e) => e.estado === 'boleto' || e.estado === 'nota' || e.estado === 'folha'), [entradas]);
+  const resolvidos = useMemo(() => (entradas ?? []).filter((e) => e.estado === 'boleto' || e.estado === 'nota' || e.estado === 'folha' || e.estado === 'vinculado'), [entradas]);
   const ignorados = useMemo(() => (entradas ?? []).filter((e) => e.estado === 'dispensado'), [entradas]);
   const descartados = useMemo(() => (lista?.itens ?? []).filter((i) => i.boleto.situacao === 'descartado'), [lista]);
 
   /* ── arrastar ── */
+  /** CAIXA-FOLHA-VERA (Gabriel 15:10: os 3 arquivos arrastados SUMIRAM ao fechar e reabrir) — o arquivo ARRASTADO é GUARDADO NA HORA, como o do
+   *  e-mail: registra (`fn_entrada_registrar_arrastado`: o mesmo arquivo = a mesma linha), sobe para o storage do cliente e entra em
+   *  "A resolver" (grupo "Arrastados para a Caixa"); o que espera o gesto é só lançar, vincular ou aplicar. A leitura sai do arquivo que já
+   *  está na memória (não baixa de novo). Falhou = fica só nesta tela, como antes, e a frase diz por quê. Sem a API (bancada antiga): como antes. */
+  const guardarArrastados = useCallback(async (novos: readonly Local[]) => {
+    if (!clienteId || !entradaApi.registrarArrastado) return;
+    const registrar = entradaApi.registrarArrastado;
+    let algum = false;
+    for (const n of novos) {
+      const bytes = await n.arquivo.arrayBuffer();
+      const tipo = tipoDoNome(n.arquivo.name);
+      const reg = await registrar(clienteId, { nome: n.arquivo.name, tipo, tamanho: bytes.byteLength, md5: md5(bytes) });
+      if (!vivo.current) return;
+      if (reg.ok === false) { setErro(`"${n.arquivo.name}" não ficou guardado na Caixa (fica só nesta tela): ${reg.erro}`); continue; }
+      if (!reg.dados.jaExistia) {
+        const up = await api.subirArquivo(reg.dados.storagePath, n.arquivo);
+        if (!vivo.current) return;
+        if (up.ok === false) { setErro(`"${n.arquivo.name}" não subiu para a Caixa (fica só nesta tela): ${up.erro}`); continue; }
+      }
+      /* já resolvido ou ignorado antes: a linha de lá vale; aqui fica só a desta sessão */
+      if (reg.dados.estado !== 'a_ler' && reg.dados.estado !== 'nao_reconhecido') continue;
+      pedidos.current.add(`ler:${reg.dados.id}`);
+      void lerFonte(reg.dados.id, async () => ({ bytes, nome: n.arquivo.name }), tipo, undefined, reg.dados.id);
+      setLocais((xs) => xs.filter((x) => x.chave !== n.chave));
+      algum = true;
+    }
+    if (algum) await recarregar();
+  }, [api, clienteId, entradaApi, lerFonte, recarregar]);
+
   const receber = useCallback((arquivos: readonly File[]) => {
     const novos = arquivos.map((arquivo) => { sequencia += 1; return { chave: `local:${sequencia}`, arquivo }; });
     setLocais((xs) => [...xs, ...novos]);
     for (const n of novos) {
       void lerFonte(n.chave, async () => ({ bytes: await n.arquivo.arrayBuffer(), nome: n.arquivo.name }), tipoDoNome(n.arquivo.name));
     }
-  }, [lerFonte]);
+    void guardarArrastados(novos);
+  }, [lerFonte, guardarArrastados]);
 
   /* ── o arquivo de uma fonte (ver, lançar) ── */
   const arquivoDe = useCallback(async (fonte: string): Promise<File | null> => {
@@ -310,14 +357,15 @@ export function useCaixaDeBoletos(clienteId: string | null, opcoes: {
       f = { bytes: await b.dados.arrayBuffer(), nome: i.boleto.arquivoNome ?? 'boleto.pdf', tipo: 'pdf', partes: null, boletos: [], paginas: null };
       fontes.current.set(fonte, f);
     }
-    if (!f) {
+    if (!f || !f.bytes) {
       const e = entradas?.find((x) => x.id === fonte);
       if (!e) return null;
       const o = await baixarDoEmail(e)();
       if (typeof o === 'string') return null;
-      f = { bytes: o.bytes, nome: o.nome, tipo: e.tipo ?? 'pdf', partes: null, boletos: [], paginas: null };
+      f = f ? { ...f, bytes: o.bytes } : { bytes: o.bytes, nome: o.nome, tipo: e.tipo ?? 'pdf', partes: null, boletos: [], paginas: null };
       fontes.current.set(fonte, f);
     }
+    if (!f.bytes) return null;
     return new File([f.bytes], f.nome, { type: f.tipo === 'xml' ? 'text/xml' : 'application/pdf' });
   }, [baixarDoEmail, entradas, entradaApi, lista]);
 
@@ -334,7 +382,9 @@ export function useCaixaDeBoletos(clienteId: string | null, opcoes: {
     const grupo = paginasDosBoletos(f.paginas.deCada, f.paginas.total)[i];
     const aviso = f.paginas.deCada.filter((p) => p === f.paginas?.deCada[i]).length > 1 ? FRASE_PAGINA_COM_2 : null;
     if (grupo.length >= f.paginas.total) return { ok: true, arquivo: await arquivoDe(fonte), separado: false, aviso };
-    const d = await dividirPdf(f.bytes.slice(0), [grupo]);
+    const todo = f.bytes ?? await (await arquivoDe(fonte))?.arrayBuffer() ?? null;
+    if (!todo) return { ok: false, frase: FRASE_NAO_SEPAROU };
+    const d = await dividirPdf(todo.slice(0), [grupo]);
     if (d.ok === false) return { ok: false, frase: FRASE_NAO_SEPAROU };
     const nome = nomeDoSeparado(f.nome, i, f.boletos.length);
     return { ok: true, arquivo: new File([d.arquivos[0].slice().buffer], nome, { type: 'application/pdf' }), separado: true, aviso };
@@ -360,6 +410,19 @@ export function useCaixaDeBoletos(clienteId: string | null, opcoes: {
     else if (l) void lerFonte(fonte, async () => ({ bytes: await l.arquivo.arrayBuffer(), nome: l.arquivo.name }), 'pdf', senha.trim());
   }, [entradas, locais, lerFonte, baixarDoEmail]);
 
+  /** CAIXA-VINCULAR-01 (Chat 08:12) — o boleto de ARRECADAÇÃO (DARF, guia do INSS/eSocial, DAE…) é GUIA, não boleto: o selo diz "Guia" */
+  const ehGuiaDaLinha = useCallback((l: LinhaDaCaixa): boolean => {
+    if (!l.boleto) return false;
+    if (l.boletoGuardadoId) return lista?.itens.find((i) => i.boleto.id === l.boletoGuardadoId)?.boleto.tipo === 'arrecadacao';
+    return fontes.current.get(l.fontes[0] ?? '')?.boletos.find((b) => b.codigo_barras === l.boleto?.codigoBarras)?.tipo === 'arrecadacao';
+  }, [lista]);
+
+  /** CAIXA-VINCULAR-01 — o CPF/CNPJ e o nome do beneficiário lidos no arquivo (o boleto/DARF); null = não lido */
+  const beneficiarioDaFonte = useCallback((fonte: string): { documento: string | null; nome: string | null } | null => {
+    const p = fontes.current.get(fonte)?.partes?.beneficiario;
+    return p ? { documento: p.documento ?? null, nome: p.nome ?? null } : null;
+  }, []);
+
   /* ── os gestos ── */
   const ehDoEmail = useCallback((fonte: string) => !!entradas?.some((e) => e.id === fonte), [entradas]);
   const marcarFeito = (chave: string) => setFeitos((x) => new Set([...x, chave]));
@@ -368,7 +431,7 @@ export function useCaixaDeBoletos(clienteId: string | null, opcoes: {
   /** FOLHA-NA-CAIXA-01b item 4 (118610): o ARRASTADO que foi resolvido vira registro da Caixa — registra (o mesmo arquivo = a mesma linha),
    *  sobe o arquivo (só se é novo) e marca como o do e-mail; depois sai dos "Arrastados por você" (está em Resolvidos). Sem a API nova
    *  (bancada antiga) nada muda: fica só na sessão, como antes. Falhou = a frase diz; o que já gravou fica. */
-  const resolverArrastado = useCallback(async (fonte: string, estado: 'boleto' | 'nota' | 'folha', boletoId: string | null, lancamentoId: string | null): Promise<string | null> => {
+  const resolverArrastado = useCallback(async (fonte: string, estado: 'boleto' | 'nota' | 'folha' | 'vinculado', boletoId: string | null, lancamentoId: string | null): Promise<string | null> => {
     const local = locais.find((x) => x.chave === fonte);
     if (!local || !clienteId || !entradaApi.registrarArrastado) return null;
     const bytes = await local.arquivo.arrayBuffer();
@@ -450,6 +513,35 @@ export function useCaixaDeBoletos(clienteId: string | null, opcoes: {
     return frase;
   }, [ocupado]);
 
+  /** CAIXA-VINCULAR-01 (113640): prévia e, sem recusa, grava. Devolve a frase (null = programado ou nada a fazer). */
+  const programarPeloDocumento = useCallback(async (boletoId: string, lancamentoId: string): Promise<string | null> => {
+    if (!parcela.programar) return null;
+    const p = await parcela.programar(boletoId, lancamentoId, false, true);
+    if (p.ok === false) return `Ligado, mas o lançamento não foi programado: ${p.erro}`;
+    if (p.dados.ok === false) {
+      if (p.dados.motivo === 'valor_diferente') {
+        setValorAConfirmar({ boletoId, lancamentoId, frase: p.dados.frase, valorDocumento: p.dados.valorDocumento, valorLancamento: p.dados.valorLancamento });
+        return `Ligado. ${p.dados.frase}`;
+      }
+      return null;   // pago, agendado, vários lançamentos: o documento só fica ligado
+    }
+    if (p.dados.jaEstava) return null;
+    const a = await parcela.programar(boletoId, lancamentoId, false, false);
+    if (a.ok === false) return `Ligado, mas o lançamento não foi programado: ${a.erro}`;
+    return null;
+  }, [parcela]);
+
+  /** a resposta do operador ao valor diferente: "Trocar" = programa com o valor do documento; "Manter" = só fica ligado */
+  const confirmarValor = useCallback((trocar: boolean) => fazer('valor', async () => {
+    const v = valorAConfirmar;
+    setValorAConfirmar(null);
+    if (!v || !trocar || !parcela.programar) return trocar ? null : 'O documento ficou ligado; o lançamento ficou como estava.';
+    const a = await parcela.programar(v.boletoId, v.lancamentoId, true, false);
+    if (a.ok === false) return `O lançamento não foi programado: ${a.erro}`;
+    await recarregar();
+    return 'Lançamento programado com o valor e o vencimento do documento.';
+  }), [fazer, valorAConfirmar, parcela, recarregar]);
+
   /** Vincular o boleto aos lançamentos do candidato escolhido (ou só resolver, se ele já está ligado). */
   const vincularBoleto = useCallback((l: LinhaDaCaixa, lancamentos: string[]) => fazer(l.chave, async () => {
     const jaLigado = boletoJaLigado(l.previa);
@@ -461,6 +553,9 @@ export function useCaixaDeBoletos(clienteId: string | null, opcoes: {
       if (r.ok === false) return `O boleto está na caixa, mas não foi ligado: ${r.erro}`;
       if (r.dados.ok === false) return `O boleto está na caixa, mas não foi ligado: ${r.dados.frase}`;
     }
+    /* CAIXA-VINCULAR-01 (113640, Gabriel 06:24): o documento de pagamento deixa o lançamento PRONTO (programado, vencimento e valor do
+       documento, forma Boleto, a linha digitável). Valor diferente = o operador confirma (fica pendente); pago/agendado = nada muda. */
+    const programado = lancamentos.length === 1 ? await programarPeloDocumento(g.id, lancamentos[0]) : null;
     marcarFeito(l.chave);
     const alvos = jaLigado && l.previa?.ok === true ? l.previa.situacao.lancamentos.map((x) => x.id) : lancamentos;
     const semDoc = g.pdf
@@ -475,8 +570,32 @@ export function useCaixaDeBoletos(clienteId: string | null, opcoes: {
       : null;
     const m = await resolverSeCompleto(l.fontes[0], l.chave, g.id);
     await recarregar();
-    return m ?? semDoc ?? semOriginal ?? g.aviso;
-  }), [fazer, garantirNaCaixa, parcela, anexarAosLancamentos, entradas, resolverSeCompleto, recarregar]);
+    return m ?? semDoc ?? semOriginal ?? programado ?? g.aviso;
+  }), [fazer, garantirNaCaixa, parcela, anexarAosLancamentos, entradas, resolverSeCompleto, recarregar, programarPeloDocumento]);
+
+  /** CAIXA-FOLHA-RATEIO-01 — "Anexar ao rateio": cada arquivo do pacote (o mesmo terceiro e competência) vai como COMPROVANTE aos lançamentos
+   *  dele e a linha vai para Resolvidos (estado 'folha', sem lançamento: são vários). Nada cria lançamento nem boleto. */
+  const anexarRateio = useCallback((l: LinhaDaCaixa) => fazer(l.chave, async () => {
+    if (!clienteId || !l.rateio) return 'Esta linha não é de rateio.';
+    const pacote = l.rateio.pacote;
+    const doPacote = grupos.flatMap((g) => g.linhas).filter((x) => !x.feito && x.rateio?.pacote === pacote && x.rateio.alvos.length > 0);
+    let n = 0;
+    for (const x of doPacote) {
+      const fonte = x.fontes[0];
+      const e = entradas?.find((y) => y.id === fonte);
+      if (!e?.storagePath) return `${n} de ${doPacote.length} anexados; "${x.arquivo}" ainda não está guardado na Caixa: tente de novo.`;
+      for (const alvo of x.rateio?.alvos ?? []) {
+        const r = await api.registrarDocumento(clienteId, alvo.id, { especie: 'comprovante', nome: x.arquivoTitulo || x.arquivo, url: e.storagePath, tamanhoBytes: e.tamanhoBytes });
+        if (r.ok === false) { await recarregar(); return `${n} de ${doPacote.length} anexados; "${x.arquivo}" não entrou em "${alvo.descricao}": ${r.erro}`; }
+      }
+      const r = await entradaApi.resolver(fonte, 'folha', null, null);
+      if (r.ok === false) { await recarregar(); return `"${x.arquivo}" foi anexado, mas não foi para Resolvidos: ${r.erro}`; }
+      marcarFeito(x.chave);
+      n++;
+    }
+    await recarregar();
+    return `${n} ${n === 1 ? 'documento anexado' : 'documentos anexados'} aos lançamentos de ${l.rateio.rotuloCompetencia} (rateio com ${l.rateio.terceiro}); nada foi criado.`;
+  }), [fazer, clienteId, grupos, entradas, api, entradaApi, recarregar]);
 
   const guardar = useCallback((l: LinhaDaCaixa) => fazer(l.chave, async () => {
     /* CAIXA-GUARDAR-01: o boleto tirado da caixa volta a ser o MESMO (`novo`) — o índice (cliente, código de barras) nunca duplica */
@@ -493,8 +612,8 @@ export function useCaixaDeBoletos(clienteId: string | null, opcoes: {
   }), [fazer, api, garantirNaCaixa, resolverSeCompleto, recarregar]);
 
   /** Vincular a nota que já está num lançamento: as entradas (XML e PDF) viram 'nota' com o lançamento. */
-  const vincularNota = useCallback((l: LinhaDaCaixa) => fazer(l.chave, async () => {
-    const lanc = l.notaNoSistema?.lancamentoId ?? null;
+  const vincularNota = useCallback((l: LinhaDaCaixa, escolhido?: string) => fazer(l.chave, async () => {
+    const lanc = escolhido ?? l.notaNoSistema?.lancamentoId ?? null;
     for (const f of l.fontes.filter(ehDoEmail)) {
       const r = await entradaApi.resolver(f, 'nota', null, lanc);
       if (r.ok === false) return r.erro;
@@ -561,8 +680,52 @@ export function useCaixaDeBoletos(clienteId: string | null, opcoes: {
     setFeitos((x) => new Set([...x].filter((c) => !c.includes(entradaId))));
   }, []);
 
-  /** Voltar para "A resolver": a entrada ignorada ou resolvida (o Desfazer), ou o boleto descartado (volta a "novo"). */
+  /** CAIXA-VINCULAR-01 — "Vincular a um lançamento…" / "Anexar": o lançamento ESCOLHIDO pelo usuário (nunca sozinho).
+   *  · o boleto: o caminho de sempre (`vincularBoleto`: entra na caixa, liga — a 113630 não mudou a `fn_boleto_ligar`, que já aceita o
+   *    lançamento PAGO com o aviso —, anexa o PDF, resolve);
+   *  · a nota: a mesma do "Vincular" da nota (`vincularNota`) com o lançamento escolhido;
+   *  · o resto (folha, guia, recibo…): o arquivo da Caixa entra nos DOCUMENTOS do lançamento (o gravador de sempre) e a linha vai para
+   *    Resolvidos como 'vinculado' (113630). Nada muda no lançamento (valor, datas, status). */
+  const vincularALancamento = useCallback((l: LinhaDaCaixa, lancamentoId: string): Promise<string | null> => {
+    if (l.boleto) return vincularBoleto(l, [lancamentoId]);
+    if (l.nota) return vincularNota(l, lancamentoId);
+    return fazer(l.chave, async () => {
+      if (!clienteId) return 'Escolha o cliente.';
+      const fonte = l.fontes[0];
+      const e = entradas?.find((x) => x.id === fonte);
+      if (!e?.storagePath) return 'Este arquivo ainda não está guardado na Caixa: espere um instante e tente de novo.';
+      const especie: DocumentoDaCaixa['especie'] = l.tipo === 'folha' || l.tipo === 'guia' || l.rateio ? 'comprovante' : 'outro';
+      const d = await api.registrarDocumento(clienteId, lancamentoId, { especie, nome: l.arquivoTitulo || l.arquivo, url: e.storagePath, tamanhoBytes: e.tamanhoBytes });
+      if (d.ok === false) return `Nada foi feito: o arquivo não entrou nos documentos do lançamento (${d.erro}).`;
+      const r = await entradaApi.resolver(fonte, 'vinculado', null, lancamentoId);
+      if (r.ok === false) { await recarregar(); return `O arquivo entrou no lançamento, mas a linha não foi para Resolvidos: ${r.erro}`; }
+      marcarFeito(l.chave);
+      await recarregar();
+      return null;
+    });
+  }, [vincularBoleto, vincularNota, fazer, clienteId, entradas, api, entradaApi, recarregar]);
+
+  /** Voltar para "A resolver": a entrada ignorada ou resolvida (o Desfazer), ou o boleto descartado (volta a "novo").
+   *  CAIXA-VINCULAR-01: o 'vinculado' tira ANTES o anexo do lançamento (cancelado com o motivo; nada se apaga). */
   const voltar = useCallback((alvo: { entradaId: string } | { boletoId: string }) => fazer('voltar', async () => {
+    const vinculada = 'entradaId' in alvo ? entradas?.find((x) => x.id === alvo.entradaId && x.estado === 'vinculado') : undefined;
+    if (vinculada && clienteId && vinculada.lancamentoId && vinculada.storagePath) {
+      const doc = await vinculo.documentoDoArquivo(clienteId, vinculada.lancamentoId, vinculada.storagePath);
+      if (doc.ok === false) return `Nada foi desfeito: não consegui achar o anexo no lançamento (${doc.motivo}).`;
+      if (doc.valor) {
+        const c = await vinculo.cancelarDocumento(clienteId, doc.valor, MOTIVO_DO_VINCULO_DESFEITO);
+        if (c.ok === false) return `Nada foi desfeito: o anexo não saiu do lançamento (${c.motivo}).`;
+      }
+    }
+    /* CAIXA-VINCULAR-01 (113640): o boleto resolvido que PROGRAMOU o lançamento volta o lançamento como era (só se ninguém mexeu depois) */
+    const doBoleto = 'entradaId' in alvo ? entradas?.find((x) => x.id === alvo.entradaId && x.estado === 'boleto' && x.boletoId) : undefined;
+    if (doBoleto?.boletoId && parcela.desprogramar) {
+      const ligados = lista?.itens.find((i) => i.boleto.id === doBoleto.boletoId)?.situacao.lancamentos ?? [];
+      for (const lg of ligados) {
+        const d = await parcela.desprogramar(doBoleto.boletoId, lg.id);
+        if (d.ok === false) return `Nada foi desfeito: o lançamento não voltou como era (${d.erro}).`;
+      }
+    }
     const r = 'entradaId' in alvo ? await entradaApi.voltar(alvo.entradaId) : await api.marcar(alvo.boletoId, 'novo', null);
     if (r.ok === false) return r.erro;
     if ('entradaId' in alvo) {
@@ -573,7 +736,7 @@ export function useCaixaDeBoletos(clienteId: string | null, opcoes: {
     }
     await recarregar();
     return null;
-  }), [fazer, entradaApi, api, recarregar, esquecerEntrada]);
+  }), [fazer, entradaApi, api, recarregar, esquecerEntrada, entradas, clienteId, vinculo, parcela, lista]);
 
   /** CAIXA-GUARDAR-01 — Desfazer o GUARDADO (A resolver ou Resolvidos): o boleto sai da caixa com o motivo e o(s) e-mail(s) dele voltam. */
   const desfazerGuardado = useCallback((boletoId: string) => fazer('desfazer', async () => {
@@ -592,6 +755,9 @@ export function useCaixaDeBoletos(clienteId: string | null, opcoes: {
 
   return {
     lista, entradas, detalhes, erro, grupos, resolvidos, ignorados, descartados, sugestoes, ocupado,
-    receber, arquivoDe, nomeDaFonte, tentarSenha, vincularBoleto, guardar, vincularNota, folhaFeita, ignorar, voltar, desfazerGuardado, recarregar,
+    receber, arquivoDe, nomeDaFonte, tentarSenha, vincularBoleto, guardar, anexarRateio, vincularNota, folhaFeita, ignorar, voltar, desfazerGuardado, recarregar,
+    vincularALancamento, beneficiarioDaFonte, valorAConfirmar, confirmarValor,
+    atualizar, atualizando, avisoDeNovo, ultimaChegada: entradas ? ultimaChegada(entradas) : null, ultimoArrastado: entradas ? ultimoArrastado(entradas) : null,
+    ehGuiaDaLinha,
   };
 }

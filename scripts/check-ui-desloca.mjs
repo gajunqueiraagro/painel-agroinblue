@@ -320,6 +320,23 @@ const CENARIOS = [
     ['o terceiro', botao(/Terceiro Exemplo/)], ['a PJ', botao(/Agropecuária Exemplo/)], ['o inativo', botao(/Produtor Antigo Exemplo/)],
     ['de volta à produtora', botao(/Produtora Sintética/)],
   ] },
+  /* REBANHO-ORGAO-01 F3 v3 — a "Declaração ao órgão": trocar de fazenda (pelo seletor com busca: uma com o comprovante lido, outra sem, a
+     sem rebanho), trocar a etapa (maio encerrada · novembro) e soltar o PDF não movem o cabeçalho, a linha da etapa/fazenda, os passos, a
+     faixa do arquivo, o quadro nem o lado direito (colunas em px, cards e faixas de altura fixa, o chip e o seletor com largura reservada) */
+  { nome: 'declaracao-orgao', url: 'tela=declaracao-orgao', regiao: '[data-testid="declaracao-orgao"]', antes: (p) => espera(p, 1200), estados: (() => {
+    const fazenda = (re) => async (p) => {
+      await p.locator('[data-testid="seletor-fazenda"] button').first().click(); await espera(p, 300);
+      await p.getByText(re).last().click(); await espera(p, 900);
+    };
+    return [
+      ['a outra fazenda', fazenda(/^Fazenda Sintética Dois/)], ['soltar o comprovante', async (p) => {
+        await p.locator('[data-testid="input-pdf-orgao"]').setInputFiles([{ name: 'saldo.pdf', mimeType: 'application/pdf', buffer: Buffer.from('%PDF saldo') }]);
+        await espera(p, 1200); }],
+      ['a sem rebanho', fazenda(/^Fazenda Sem Gado$/)],
+      ['de volta à primeira', fazenda(/^Fazenda Sintética Um/)],
+      ['etapa de maio (encerrada)', botao(/^maio$/)], ['etapa de novembro', botao(/^novembro$/)],
+    ];
+  })() },
   /* BOLETO D3d — a caixa por e-mail v2: trocar a aba (A resolver · Resolvidos · Ignorados), soltar arquivos, abrir a senha e clicar numa
      linha não movem a faixa das abas, a área de soltar, o cabeçalho nem o rodapé (o quadro da tabela é `data-desloca-livre`; os contadores
      das abas têm lugar reservado; o painel do arquivo ao lado tem largura fixa) */
@@ -396,6 +413,7 @@ const CENARIOS = [
     ['aba Histórico', async (p) => { await p.getByRole('tab', { name: /^Histórico/ }).click(); await espera(p, 700); }],
     ['aba Pendências', async (p) => { await p.getByRole('tab', { name: /^Pendências/ }).click(); await espera(p, 700); }],
     ['aba Folha do mês', async (p) => { await p.getByRole('tab', { name: /^Folha do mês/ }).click(); await espera(p, 500); }],
+    ['aba Férias', async (p) => { await p.getByRole('tab', { name: /^Férias/ }).click(); await espera(p, 500); }],
     ['aba Funcionários', async (p) => { await p.getByRole('tab', { name: /^Funcionários/ }).click(); await espera(p, 700); }],
   ] },
   ...['nj', 'vera'].map((v) => ({ nome: `folha-${v}-historico`, url: `tela=folha&v=${v}&barra=32&aba=historico&func=f00`, estados: [
@@ -404,6 +422,15 @@ const CENARIOS = [
     ['período março', clicar('[data-testid="folha-historico-faixa"] [data-testid="seletor-periodo-meses"] > button:nth-child(3)')],
     ['todo o período', clicar('[data-testid="folha-historico-todo"]')],
   ] })),
+  /* FOLHA-TELAS-03: a faixa da Folha do mês não se desloca ao trocar o tipo nem o mês (os 4 documentos, o arrastar e o Confirmar têm lugar fixo) */
+  ...['nj', 'vera'].map((v) => ({ nome: `folha-${v}-mes`, url: `tela=folha&v=${v}&barra=32&aba=mes`, regiao: '[data-testid="folha-mes-faixa"]', estados: [
+    ...['13º · 1ª parcela', '13º · 2ª parcela', 'Mensal'].map((t) => [`tipo ${t}`, clicar(`[data-testid="folha-mes-faixa"] button:has-text("${t}")`)]),
+    ['mês março', clicar('[data-testid="folha-mes-faixa"] [data-testid="seletor-periodo-meses"] > button:nth-child(3)')],
+  ] })),
+  /* a prévia do Confirmar abre na 3ª linha (26px fixos): a faixa não cresce nem empurra a tabela */
+  { nome: 'folha-vera-mes-confirmar', url: 'tela=folha&v=vera&barra=32&aba=mes&mes=confere', regiao: '[data-testid="folha-mes-faixa"]', estados: [
+    ['prévia do Confirmar', clicar('[data-testid="folha-mes-confirmar"]')],
+  ] },
   ...['nj', 'vera'].map((v) => ({ nome: `folha-${v}-pendencias`, url: `tela=folha&v=${v}&barra=32&aba=pendencias`, estados: [
     ...['Sem cadastro', 'Rescisão a conferir', 'Sugestão (descrição)', 'Sem recibo', 'Documento vence', 'Todas'].map((t) => [t, clicar(`[data-testid="folha-pendencias-filtros"] button:has-text("${t}")`)]),
   ] })),
@@ -865,6 +892,22 @@ const CENARIOS = [
     estados: [
       ['nota sem duplicata, conta do cartao', { url: 'tela=lancamento&m=novo&v=notacartao' }],
       ['o XML', { url: 'tela=lancamento&m=novo&v=xml' }],
+      /* NOTA-ITENS-SUGESTAO — a faixa com a origem (1 conta) e o aviso pequeno (3 contas + 1 a decidir): a mesma faixa, uma linha */
+      ['a sugestão pelos itens, 1 conta', { url: 'tela=lancamento&m=novo&v=xmlsug1' }],
+      ['a sugestão pelos itens, 3 contas + a decidir', { url: 'tela=lancamento&m=novo&v=xmlsug3' }],
+    ] },
+  /* NOTA-ITENS-SUGESTAO (Gabriel 27/11) — Itens › Contas: responder obra × manutenção (e trocar a resposta) não move a tabela, o total por conta
+     (as linhas ficam reservadas) nem os botões */
+  /* FINANC-VINCULO-OBRIGATORIO-01 — escolher o contrato (a frase da prévia e o botão) não move a lista nem o rodapé */
+  { nome: 'contrato-vinculo', url: 'tela=vinculo-contrato&v=lista', estados: [
+      ['um contrato escolhido', clicar('[data-testid="vinculo-contrato"]')],
+    ] },
+  { nome: 'nota-itens-sugestao-contas', url: 'tela=lancamento&m=novo&v=xmlsug3',
+    /* SUGESTAO-ITENS-02 — dentro do modal "Classificar itens" (o atalho; o Total por conta tem as linhas reservadas) */
+    antes: async (p) => { await p.locator('[data-testid="ver-por-item"]').click(); await p.locator('[data-testid="classificar-itens"]').click(); await p.locator('[data-testid="classificar-itens-modal"]').waitFor(); await espera(p, 600); },
+    estados: [
+      ['respondido: manutenção', clicar('[data-testid="pergunta-5-manutencao"]')],
+      ['respondido: obra/reforma', clicar('[data-testid="pergunta-5-obra"]')],
     ] },
   /* D-a (Gabriel 29/10 08:32) — CADA MODO CONTRA A PRÓPRIA BASE: a nota JÁ LANÇADA tem outro conjunto de abas (5, numeradas) que a NOVA (3) —
      o desenho aprovado; trocar de modo é trocar de tela, não "deslocar". As variantes já lançadas se medem aqui, contra a já lançada recém-aberta;
@@ -1015,6 +1058,8 @@ const CENARIOS = [
   { nome: 'comparar-cadastro', url: 'tela=comparar-cadastro&v=mesmo', estados: [
     ['pedindo a confirmacao', clicar('[data-testid="comparar-atualizar"]')],
     ['cadastro que nao parece o certo', { url: 'tela=comparar-cadastro&v=errado' }],
+    /* FORN-NOTA-ATUALIZAR-01 — "provável o mesmo · completar o CNPJ" (a frase e o "Criar novo com os dados da nota" no mesmo lugar) */
+    ['provavel o mesmo', { url: 'tela=comparar-cadastro&v=provavel' }],
   ] },
   /* PARC-DOCS-TABELA-01 — Editar obrigação da compra parcelada (18 parcelas, uma nota): trocar de aba e voltar a Documentos não mexe no
      cabeçalho do modal, nas abas, no rodapé nem no cabeçalho da tabela das parcelas; e a densidade é a mesma na volta */
@@ -1123,24 +1168,30 @@ const CENARIOS = [
       ['todas', async (p) => { await p.locator('[data-testid="notas-da-receita"] button', { hasText: /^Todas/ }).first().click(); await espera(p); }]] },
   /* P153 — procurar no histórico não mexe em nada fora do quadro: o botão, a contagem e a linha do banco ficam onde estão (a frase é linha do quadro) */
   { nome: 'casar-sugestoes-procurar', url: 'tela=sugestoes-casar', tamanhos: TAMANHOS_DO_P92,
-    presos: '[data-testid="sugestoes-extrato"], [data-testid="procurar-historico-botao"], [data-testid="procurar-historico-contagem"]',
+    presos: '[data-testid="linha-do-banco"], [data-testid="procurar-historico-botao"], [data-testid="procurar-historico-contagem"]',
     estados: [['procurou', async (p) => { await clicar('[data-testid="procurar-historico-botao"]')(p); await p.locator('[data-testid="procurar-historico-achado"]').first().waitFor(); await espera(p); }]] },
   /* CONC-SUGESTOES-TABELA-01 — marcar e desmarcar as caixinhas (das sugestões e do histórico) não mexe em nada: o rodapé tem as colunas
      reservadas (N · soma · extrato · diferença) e o "Casar selecionados" fica no lugar; o cabeçalho das listas e a faixa do extrato também */
   { nome: 'casar-sugestoes-marcar', url: 'tela=sugestoes-casar&v=rural', tamanhos: TAMANHOS_DO_P92,
     antes: async (p) => { await clicar('[data-testid="procurar-historico-botao"]')(p); await p.locator('[data-testid="procurar-historico-achado"]').first().waitFor(); await espera(p); },
-    presos: '[data-testid="sugestoes-extrato"], [data-testid="sugestoes-rodape"] > *, [data-testid="sugestoes-lista"] thead th, [data-testid="procurar-historico-quadro"] thead th',
+    presos: '[data-testid="linha-do-banco"], [data-testid="sugestoes-rodape"] > *, [data-testid="sugestoes-lista"] thead th, [data-testid="procurar-historico-quadro"] thead th',
     estados: [['uma sugestão', async (p) => { await p.locator('[data-testid="sugestoes-lista"] tbody button[role="checkbox"]').nth(0).click(); await espera(p); }],
       ['e uma do histórico', async (p) => { await p.locator('[data-testid="procurar-historico-quadro"] tbody button[role="checkbox"]').first().click(); await espera(p); }],
       ['desmarcadas', async (p) => { await p.locator('[data-testid="sugestoes-lista"] tbody button[role="checkbox"]').nth(0).click();
         await p.locator('[data-testid="procurar-historico-quadro"] tbody button[role="checkbox"]').first().click(); await espera(p); }]] },
+  /* CONC-SUGESTOES-V2 (mock aprovado 25/11) — marcar a EXATA e a possível de outro banco não mexe em nada: a linha do banco, as faixas, o rodapé */
+  { nome: 'casar-sugestoes-v2-marcar', url: 'tela=sugestoes-casar&v=trsantana', tamanhos: [...TAMANHOS_DO_P92, [1280, 720]],
+    antes: async (p) => { await p.locator('[data-testid="faixa-exata"]').waitFor(); await p.locator('[data-testid="procurar-historico-achado"]').first().waitFor(); await espera(p); },
+    presos: '[data-testid="linha-do-banco"], [data-testid="faixa-exata"], [data-testid="faixa-possiveis"], [data-testid="sugestoes-rodape"] > *, [data-testid="sugestoes-lista"] thead th',
+    estados: [['a exata', async (p) => { await p.locator('[data-testid="exata"] button[role="checkbox"]').first().click(); await espera(p); }],
+      ['e a de outro banco', async (p) => { await p.locator('[data-testid="do-motor"] button[role="checkbox"]').first().click(); await espera(p); }]] },
   /* P153b — ordenar o histórico não mexe em nada fora do corpo da lista: o cabeçalho (a seta tem lugar reservado), a contagem, o botão */
   { nome: 'casar-sugestoes-guariroba-ordenar', url: 'tela=sugestoes-casar&v=guariroba', tamanhos: TAMANHOS_DO_P92,
     /* ⚠ abaixo do piso o quadro rola de lado: o clique do robô rolaria até o "Valor" e mediria a ROLAGEM dele, não a tela — o "Valor" vem à
        vista ANTES de medir (como o operador faz) */
     antes: async (p) => { await clicar('[data-testid="procurar-historico-botao"]')(p); await p.locator('[data-testid="procurar-historico-achado"]').first().waitFor();
       await p.locator('[data-testid="procurar-ordenar-valor"]').scrollIntoViewIfNeeded(); await espera(p); },
-    presos: '[data-testid="sugestoes-extrato"], [data-testid="procurar-historico-botao"], [data-testid="procurar-historico-contagem"], [data-testid="procurar-ordenar-valor"]',
+    presos: '[data-testid="linha-do-banco"], [data-testid="procurar-historico-botao"], [data-testid="procurar-historico-contagem"], [data-testid="procurar-ordenar-valor"]',
     estados: [['por valor', async (p) => { await clicar('[data-testid="procurar-ordenar-valor"]')(p); await espera(p); }],
       ['por valor, subindo', async (p) => { await clicar('[data-testid="procurar-ordenar-valor"]')(p); await espera(p); }]] },
   { nome: 'conferencia-chips', url: 'tela=conciliacao', tamanhos: TAMANHOS_DO_P92,

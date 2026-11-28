@@ -284,6 +284,11 @@ const CENARIOS = [
   ...[2, 18, 36].map((np) => ({ nome: `contrato-parcelamento-${np}`, url: `tela=contrato&v=parcelamento&np=${np}&docs=1`, tamanhos: TAMANHOS_DO_CONTRATO })),
   ...['Geral', 'Pagamento', 'Documentos'].flatMap((aba) => ['novo', 'editar'].map((m) => ({ nome: `lancamento-${m}-${aba}`, url: `tela=lancamento&m=${m}`, antes: clicarTexto(aba) }))),
   /* DOC-NOTA-XML-PDF-01 — a aba Documentos com a nota em PDF + XML numa linha (selos), a nota so' em XML e um boleto */
+  /* CONSERTO "Quem paga" (Gabriel 27/11 10:07) — a linha de lugar fixo nos 3 jeitos (ligada na saída a pagar; desligada na entrada, com o
+     porquê; marcada, com "pago em" e Desfazer): nada corta, régua de fonte. A posição 0 px é provada por scripts/ui-cortes/provaQuemPaga.mjs. */
+  ...[['ligada', 'tipo=saida&status=programado'], ['desligada', 'tipo=entrada&status=programado'], ['marcada', 'tipo=saida&status=programado&terceiro=marcado']]
+    .map(([n, q]) => ({ nome: `lancamento-quem-paga-${n}`, url: `tela=lancamento&m=editar&${q}`, regiao: '[data-testid="quem-paga-linha"]',
+      tamanhos: [[1280, 800], [1440, 900], [1920, 1080]], antes: clicarTexto('Pagamento') })),
   { nome: 'lancamento-editar-Documentos-nota', url: 'tela=lancamento&m=editar&docs=nota', tamanhos: TAMANHOS_DO_CONTRATO, antes: clicarTexto('Documentos') },
   /* NOTA-ENTREGA-FUTURA-01 (B) — a compra com entrega futura: Papel · Documento…, "gera a conta"/"sem financeiro", o Saldo a entregar (nome longo, 2 itens)
      e o Resumo com Compra · Entregas · LCDPR */
@@ -296,6 +301,12 @@ const CENARIOS = [
      corta seco, nada rola, e as alturas são as do MESMO lançamento com nomes curtos (`alturasComo`) */
   /* P121b — a NF da compra de 11 dígitos na linha "Nota" do Resumo: o número inteiro, o selo "da compra" cede */
   { nome: 'lancamento-editar-nota-11', url: 'tela=lancamento&m=editar&v=salparcela&nota=11' },
+  /* LANC-IDENTIFICACAO-LARGURA-01 — o Fornecedor até 45 letras sem corte; 91 (o mais longo da base) com o nome inteiro na linha de baixo;
+     RESUMO-LATERAL-FORMA-01 — as formas mais longas (gravadas, inclusive as antigas) curtas no Resumo: 1280/1440/1920, zero corte */
+  ...[['45', 'nome=45'], ['91', 'nome=91'], ['forma-da', 'forma=Débito Automático'], ['forma-pix-ted', 'forma=PIX/Transferência Bancária'],
+    ['forma-cartao', 'forma=Cartão de crédito'], ['forma-dinheiro', 'forma=Dinheiro']].map(([n, p]) => ({
+    nome: `lancamento-identificacao-${n}`, url: `tela=lancamento&m=editar&v=sal&${encodeURI(p)}`,
+    tamanhos: [[1280, 800], [1440, 900], [1920, 1080]] })),
   { nome: 'lancamento-resumo-longo', url: 'tela=lancamento&m=editar&v=sal&resumo=longo', alturasComo: 'tela=lancamento&m=editar&v=sal' },
   /* NOTA-PAGA-POR-TERCEIRO-01 — "Quem paga" na aba Pagamento de uma saída Programada: Nós (o de sempre), Terceiro (o formulário) e já marcado */
   { nome: 'lancamento-terceiro-nos', url: 'tela=lancamento&m=editar&v=sal', antes: clicarTexto('Pagamento') },
@@ -1486,6 +1497,36 @@ const CENARIOS = [
     } }];
   })(),
   ...(() => {
+    /* REBANHO-ORGAO-01 F3 v3 (mock v3 aprovado 27/11) — a "Declaração ao órgão" (dado SINTÉTICO, `dados/declaracaoOrgao.ts`): com o comprovante
+       lido (a célula editada, o bloco que o sistema não separa, a diferença com causa), a outra fazenda (nome comprido, sem PDF), a sem
+       rebanho (o vazio DENTRO do quadro), a etapa encerrada (maio: só leitura), a declarada (marcada pelo modal: só leitura, os números
+       congelados), o modal da causa e a vazia */
+    const T = [[1126, 579], [1280, 720], [1366, 768], [1440, 800], [1920, 1080]];
+    const pronto = async (p) => { await p.locator('[data-testid="tabela-evolucao"]').waitFor({ timeout: 20000 }); await p.waitForTimeout(700); };
+    const fazenda = (re) => async (p) => {
+      await pronto(p); await p.locator('[data-testid="seletor-fazenda"] button').first().click(); await p.waitForTimeout(300);
+      await p.getByText(re).last().click(); await p.waitForTimeout(600);
+    };
+    const R = '[data-testid="declaracao-orgao"]';
+    return [
+      { nome: 'declaracao-orgao', url: 'tela=declaracao-orgao', tamanhos: T, regiao: R, antes: pronto },
+      { nome: 'declaracao-orgao-outra-fazenda', url: 'tela=declaracao-orgao', tamanhos: T, regiao: R, antes: fazenda(/^Fazenda Sintética Dois/) },
+      { nome: 'declaracao-orgao-sem-rebanho', url: 'tela=declaracao-orgao', tamanhos: T, regiao: R, antes: fazenda(/^Fazenda Sem Gado$/) },
+      { nome: 'declaracao-orgao-encerrada', url: 'tela=declaracao-orgao', tamanhos: T, regiao: R, antes: async (p) => {
+        await pronto(p); await p.locator('[data-testid="declaracao-orgao"] button', { hasText: /^maio$/ }).first().click(); await p.waitForTimeout(700);
+      } },
+      { nome: 'declaracao-orgao-declarada', url: 'tela=declaracao-orgao', tamanhos: T, regiao: R, antes: async (p) => {
+        await pronto(p); await p.locator('[data-testid="marcar-declarado"]').click(); await p.locator('[data-testid="confirmar-declarado"]').click();
+        await p.locator('[data-testid="faixa-so-leitura"]').waitFor({ timeout: 10000 }); await p.waitForTimeout(600);
+      } },
+      { nome: 'declaracao-orgao-causa', url: 'tela=declaracao-orgao', tamanhos: T, regiao: '[data-testid="modal-causa"]', antes: async (p) => {
+        await pronto(p); await p.locator('[data-testid^="causa-"]').first().click(); await p.locator('[data-testid="modal-causa"]').waitFor({ timeout: 10000 });
+        await p.waitForTimeout(500);
+      } },
+      { nome: 'declaracao-orgao-vazia', url: 'tela=declaracao-orgao&v=vazia', tamanhos: T, regiao: R, antes: pronto },
+    ];
+  })(),
+  ...(() => {
     /* BOLETO D3d — a caixa por e-mail v2 (dado SINTÉTICO, `dados/caixaBoletos.ts`): "A resolver" com 6 e-mails (nota XML+DANFE, o pior caso
        com o valor no teto, os antigos com o PDF de 2 boletos, senha/escaneado/por nome/já ligado, sem anexo/recusado/Gmail) e os guardados;
        os arrastados; a senha; Resolvidos; Ignorados; o minimodal do Ignorar; a linha clicada (o PDF ao lado ≥1366); sem o "Lançar nota".
@@ -1515,6 +1556,15 @@ const CENARIOS = [
         await pronto(p); await p.locator('[data-testid="ignorar-antigos"]').first().click(); await p.waitForTimeout(400);
         await p.locator('[data-testid="motivo-outro"]').click(); await p.locator('[data-testid="confirmar-ignorar"]').click(); await p.waitForTimeout(300); } },
       { nome: 'caixa-boletos-sem-lancar', url: `${URL}&caso=sem_lancar`, tamanhos: T, regiao: R, antes: pronto },
+      /* CAIXA-VINCULAR-01 (mocks aprovados 28/11 06:03): o modal "Vincular a um lançamento" (nada escolhido; o pior caso da lista),
+         com um escolhido, e a confirmação do valor diferente (113640) depois do "Anexar" */
+      { nome: 'caixa-vincular-modal', url: URL, tamanhos: T, regiao: '[data-testid="vincular-a-lancamento"]', antes: async (p) => {
+        await pronto(p); await p.locator('[data-testid="acao-vincular-a-lancamento"]').first().click(); await p.waitForTimeout(900); } },
+      { nome: 'caixa-vincular-escolhido', url: URL, tamanhos: T, regiao: '[data-testid="vincular-a-lancamento"]', antes: async (p) => {
+        await pronto(p); await p.locator('[data-testid="acao-vincular-a-lancamento"]').first().click(); await p.waitForTimeout(900);
+        await p.locator('[data-testid="vincular-candidato"]').nth(1).click(); await p.waitForTimeout(300); } },
+      { nome: 'caixa-confirmar-valor', url: `${URL}&caso=valor`, tamanhos: T, regiao: '[data-testid="confirmar-valor-do-documento"]', antes: async (p) => {
+        await pronto(p); await p.locator('[data-testid="acao-anexar"]').first().click(); await p.waitForTimeout(900); } },
       /* FOLHA-NA-CAIXA-01 — a prévia do recibo do contador (dado SINTÉTICO, `dados/folhaDaCaixa.ts`): o pior caso (nome no teto, o que divide
          em 1ª + 2ª, valores no teto, sem lançamento com o "Criar"); com o "Criar" marcado; aplicado (um PDF que não subiu: o "de novo");
          o já aplicado com o Desfazer aberto e o que volta */
@@ -1640,7 +1690,17 @@ const CENARIOS = [
       { nome: 'folha-nj-pendencias-recibo', url: U('nj', '&aba=pendencias'), tamanhos: T, antes: async (p) => {
         await p.locator('[data-testid="folha-pendencias-filtros"] button', { hasText: /^Sem recibo/ }).click(); await p.waitForTimeout(500); } },
       ...['ligar_sugestao', 'cadastrar_desligado', 'descartar'].map((a) => ({ nome: `folha-resolver-${a}`, url: U('nj'), tamanhos: T, regiao: '[role="dialog"]', antes: resolver(a) })),
-      { nome: 'folha-nj-mes', url: U('nj', '&aba=mes'), tamanhos: T },
+      /* FOLHA-TELAS-03: a Folha do mês nas duas formas, o 13º 1ª parcela (o Segmentado) e a folha em que tudo confere */
+      ...['nj', 'vera'].map((v) => ({ nome: `folha-${v}-mes`, url: U(v, '&aba=mes'), tamanhos: T })),
+      { nome: 'folha-nj-mes-13-1', url: U('nj', '&aba=mes'), tamanhos: T, antes: async (p) => {
+        await p.locator('[data-testid="folha-mes-faixa"] button', { hasText: /^13º · 1ª/ }).click(); await p.waitForTimeout(500); } },
+      { nome: 'folha-vera-mes-confere', url: U('vera', '&aba=mes&mes=confere'), tamanhos: T },
+      { nome: 'folha-vera-mes-confirmar-previa', url: U('vera', '&aba=mes&mes=confere'), tamanhos: T, antes: async (p) => {
+        await p.locator('[data-testid="folha-mes-confirmar"]').click(); await p.locator('[data-testid="folha-mes-previa"]').waitFor(); await p.waitForTimeout(300); } },
+      { nome: 'folha-vera-mes-confirmada', url: U('vera', '&aba=mes&mes=confirmada'), tamanhos: T },
+      { nome: 'folha-vera-mes-reabrir', url: U('vera', '&aba=mes&mes=confirmada'), tamanhos: T, antes: async (p) => {
+        await p.locator('[data-testid="folha-mes-reabrir"]').click(); await p.locator('[data-testid="folha-mes-reabrir-motivo"]').waitFor(); await p.waitForTimeout(300); } },
+      ...['nj', 'vera'].map((v) => ({ nome: `folha-${v}-ferias`, url: U(v, '&aba=ferias'), tamanhos: T })),
       { nome: 'folha-sem-acesso', url: U('nj', '&ok=0'), tamanhos: T },
       ...['ligado', 'sem'].map((c) => ({ nome: `folha-lancamento-${c}`, url: `tela=folha-lancamento&caso=${c}`, tamanhos: T, regiao: LANC,
         antes: async (p) => { await p.waitForTimeout(600); } })),
@@ -1865,7 +1925,9 @@ const CENARIOS = [
   { nome: 'contas-lista-longo', url: 'tela=contas&barra=32&n=longo', tamanhos: TAMANHOS_DO_CONTRATO },
   /* CONTAS-OF-LINHA-01 — a coluna "Open Finance" com o link do titular vivo, e o modal do "Conectar" da linha (altura fixa) */
   { nome: 'contas-of-link', url: 'tela=contas&barra=32&n=longo&of=link', tamanhos: TAMANHOS_DO_CONTRATO },
-  { nome: 'contas-of-conectar', url: 'tela=contas&barra=32&of=conectar', tamanhos: TAMANHOS_DO_CONTRATO, regiao: '[data-testid="openfinance-conectar-linha"]',
+  /* CONTAS-BANCARIAS-LISTA-01: abaixo de ~900 px a coluna Open Finance sai da lista (o Nome nunca abaixo de 160 px) — o "Conectar" da linha
+     só existe de 1000 px para cima */
+  { nome: 'contas-of-conectar', url: 'tela=contas&barra=32&of=conectar', tamanhos: TAMANHOS_DO_CONTRATO.filter(([w]) => w >= 1000), regiao: '[data-testid="openfinance-conectar-linha"]',
     antes: async (p) => { await p.locator('[data-testid="openfinance-termo-aceito"]').waitFor(); await p.waitForTimeout(300); } },
   /* OPENFINANCE-PRONTO-NJ-01 (1)+(7) — "Bancos conectados" como a Pluggy vê: nome, Empresa, os 4 estados e a frase inteira das que não completaram */
   { nome: 'contas-of-lista', url: 'tela=contas&barra=32&of=lista', tamanhos: TAMANHOS_DO_CONTRATO, regiao: '[data-testid="openfinance-desconectar-dialogo"]',
@@ -1877,6 +1939,16 @@ const CENARIOS = [
   /* CARTAO-LANCAMENTO-01 — o cadastro do cartão: Dia de fechamento e Dia de vencimento no lugar de Agência e Conta, e a explicação embaixo */
   { nome: 'contas-editar-cartao', url: 'tela=contas&barra=32&n=longo&v=editar&aba=dados&cartao=1', tamanhos: [...TAMANHOS_DO_CONTRATO, [1366, 768]],
     regiao: '[data-testid="modal-conta-bancaria"]' },
+  /* CONTA-INATIVAR-DATA-01 — "Inativa desde" na aba Dados: desmarcar "Ativa", escolher a data; a recusa da prévia (o campo vermelho e o
+     rodapé "Falta: … mova-os antes de inativar") e a conferência que passa, nos tamanhos do contrato */
+  ...[['contas-editar-inativar-recusa', 'recusa'], ['contas-editar-inativar-ok', 'ok']].map(([nome, v]) => ({ nome,
+    url: `tela=contas&barra=32&v=editar&aba=dados&inativar=${v}`, tamanhos: TAMANHOS_DO_CONTRATO, regiao: '[data-testid="modal-conta-bancaria"]',
+    antes: async (p) => {
+      await p.locator('[data-testid="campo-situacao"]').click();
+      const c = p.locator('[data-testid="campo-inativa-desde-bloco"] input'); await c.fill('15/02/2026'); await c.blur();
+      await p.locator('[data-testid="campo-inativa-desde-frase"]', { hasText: v === 'ok' ? 'Confere' : 'mova-os' }).waitFor({ state: 'attached' });
+      await p.waitForTimeout(300);
+    } })),
   ...['dados', 'saldo', 'importacao'].map((aba) => ({ nome: `contas-nova-${aba}`, url: `tela=contas&barra=32&v=nova&aba=${aba}`,
     tamanhos: TAMANHOS_DO_CONTRATO, regiao: '[data-testid="modal-conta-bancaria"]' })),
   /* UI-SIDEBAR-ESTREITA-01 — a barra lateral de verdade (V2Sidebar, `LARGURA_DA_LATERAL`) com o grupo Financeiro aberto. Com nomes que
@@ -1981,6 +2053,11 @@ const CENARIOS = [
   /* P95 — "Novo a partir da nota": a nota lida, a da chave digitada, as recusadas com o campo da chave (nome comprido) e o aviso do repetido */
   /* P101 — em TODOS os tamanhos: abaixo de 1000px a tabela perde a coluna CNPJ (no `title` do Emitente) e estreita (antes vazava 155px a 750) */
   { nome: 'nota-novo-da-nota', url: 'tela=novo-da-nota', tamanhos: TAMANHOS_DO_CONSORCIO },
+  /* NOTAS-RECEITA-CARD-SEMPRE-01 — o card da Receita nos 5 estados (mock aprovado 27/11): nunca some, nada corta, a faixa não pula */
+  ...['sem_certificado', 'sem_busca', 'sem_novas', 'com_notas', 'parada', 'pausada'].map((e) => ({ nome: `novo-da-nota-receita-${e}`, url: `tela=novo-da-nota&receita=${e}`,
+    regiao: '[data-testid="card-da-receita"]', tamanhos: [[1126, 579], [1280, 720]] })),
+  { nome: 'novo-da-nota-receita-motivo', url: 'tela=novo-da-nota&receita=parada', regiao: '[data-testid="card-da-receita-minimodal"]',
+    tamanhos: [[1126, 579], [1280, 720]], antes: clicar('[data-testid="card-da-receita-motivo"]') },
   /* NOTA-NOVA-MODAL-REAL (Gabriel 30/10) — a nota que NÃO está no sistema abre DIRETO o Novo lançamento: o PDF (4 duplicatas), só a chave
      digitada (valor e data para o operador) e o cartão em 10× (D2: Parcelada 10× no Pagamento, a 1ª fatura sugerida); Geral, Pagamento e
      Documentos (o anexo clicável) nos sete tamanhos. Substitui a tela intermediária (`nota-pdf` da nota nova, `nota-pdf-aba-*`, `nota-pdf-cartao*`). */
@@ -2203,6 +2280,40 @@ const CENARIOS = [
   { nome: 'lancamento-xml-Itens-contas', url: 'tela=lancamento&m=novo&v=xml', tamanhos: TAMANHOS_DO_CONSORCIO,
     semRolagem: { dentro: '[role="dialog"]', exceto: '[data-testid="contas-quadro"] .overflow-y-auto, [data-testid="resumo-lancamento"]' },
     antes: async (p) => { await p.getByRole('tab', { name: /^Itens da nota/ }).first().click(); await p.waitForTimeout(500); await clicarTexto('Contas')(p); } },
+  /* NOTA-ITENS-SUGESTAO (Gabriel 27/11, mock aprovado 10:47) — a faixa com a ORIGEM (1 conta), o aviso pequeno "N itens em X classificações ·
+     ver por item" (3 contas + 1 a decidir) e, pelo "ver por item", Itens › Contas com obra/manutenção, origem e total por conta; respondida
+     a pergunta, o "Usar divisão" libera (nada se desloca) */
+  { nome: 'lancamento-xml-sugestao-uma', url: 'tela=lancamento&m=novo&v=xmlsug1', tamanhos: TAMANHOS_DO_CONSORCIO },
+  { nome: 'lancamento-xml-sugestao-varias', url: 'tela=lancamento&m=novo&v=xmlsug3', tamanhos: TAMANHOS_DO_CONSORCIO },
+  /* SUGESTAO-ITENS-02 (mock `sugestao-itens-02-classificar.html` aprovado, fonte 12/11) — a aba fica com o RESUMO + "Classificar itens ▸"; o modal
+     (1180×660) com a Conta larga, o atalho opcional, o Total fixo e o rodapé; respondido o atalho; e o "Escolher outra conta…" do Juntar */
+  { nome: 'lancamento-xml-sugestao-itens', url: 'tela=lancamento&m=novo&v=xmlsug3', tamanhos: TAMANHOS_DO_CONSORCIO,
+    semRolagem: { dentro: '[role="dialog"]', exceto: '[data-testid="contas-quadro"] .overflow-y-auto, [data-testid="resumo-lancamento"]' },
+    antes: async (p) => { await p.locator('[data-testid="ver-por-item"]').click(); await p.locator('[data-testid="classificar-itens"]').waitFor({ timeout: 8000 }); await p.waitForTimeout(300); } },
+  { nome: 'lancamento-xml-sugestao-classificar', url: 'tela=lancamento&m=novo&v=xmlsug3', tamanhos: TAMANHOS_DO_CONSORCIO,
+    semRolagem: { dentro: '[data-testid="classificar-itens-modal"]', exceto: '[data-testid="contas-rolagem"]' },
+    antes: async (p) => { await p.locator('[data-testid="ver-por-item"]').click(); await p.locator('[data-testid="classificar-itens"]').click(); await p.locator('[data-testid="classificar-itens-modal"]').waitFor({ timeout: 8000 }); await p.waitForTimeout(400); } },
+  /* NF 7.611 (Gabriel 28/11 08:18) — 37 itens, 20 sem conta: as LINHAS dos itens aparecem (a lista rola por dentro; o Total por conta tem teto) */
+  { nome: 'lancamento-xml-sugestao-37-itens', url: 'tela=lancamento&m=novo&v=xmlsug37', tamanhos: [[1000, 600], [1126, 579], [1168, 657], [1280, 720], [1440, 800], [1920, 1080]],
+    semRolagem: { dentro: '[data-testid="classificar-itens-modal"]', exceto: '[data-testid="contas-rolagem"], [data-testid="contas-total-rolagem"]' },
+    antes: async (p) => { await p.locator('[data-testid="ver-por-item"]').click(); await p.locator('[data-testid="classificar-itens"]').click(); await p.locator('[data-testid="classificar-itens-modal"]').waitFor({ timeout: 8000 }); await p.waitForTimeout(400);
+      /* a prova do bug (a lista tinha 0px): altura para pelo menos 5 linhas de 32px mesmo na janela mais baixa (1126×579: 188px) */
+      const h = await p.locator('[data-testid="contas-rolagem"]').evaluate((e) => e.clientHeight);
+      if (h < 5 * 32) throw new Error(`a lista dos itens tem ${h}px (menos de 5 linhas): o Total espremeu os itens`); } },
+  { nome: 'lancamento-xml-sugestao-respondida', url: 'tela=lancamento&m=novo&v=xmlsug3', tamanhos: TAMANHOS_DO_CONSORCIO,
+    semRolagem: { dentro: '[data-testid="classificar-itens-modal"]', exceto: '[data-testid="contas-rolagem"]' },
+    antes: async (p) => { await p.locator('[data-testid="ver-por-item"]').click(); await p.locator('[data-testid="classificar-itens"]').click(); await p.locator('[data-testid="pergunta-5-manutencao"]').click(); await p.waitForTimeout(300); } },
+  { nome: 'lancamento-xml-sugestao-outra-conta', url: 'tela=lancamento&m=novo&v=xmlsug3', tamanhos: TAMANHOS_DO_CONSORCIO,
+    antes: async (p) => { await p.locator('[data-testid="ver-por-item"]').click(); await p.locator('[data-testid="classificar-itens"]').click(); await p.locator('[data-testid="contas-juntar"]').click();
+      await p.locator('[data-testid="contas-juntar-outra-conta"]').click(); await p.locator('[data-testid="contas-juntar-outra"]').waitFor({ timeout: 8000 }); await p.waitForTimeout(400); } },
+  /* FINANC-VINCULO-OBRIGATORIO-01 FASE 1 — "Vincular a um contrato" (nenhum escolhido; selo do valor igual), um escolhido, e a lista das pendências */
+  { nome: 'contrato-vinculo-lista', url: 'tela=vinculo-contrato&v=lista', tamanhos: TAMANHOS_DO_CONSORCIO,
+    semRolagem: { dentro: '[data-testid="vincular-a-um-contrato"]', exceto: '[data-testid="vinculo-lista"]' } },
+  { nome: 'contrato-vinculo-escolhido', url: 'tela=vinculo-contrato&v=lista', tamanhos: TAMANHOS_DO_CONSORCIO,
+    semRolagem: { dentro: '[data-testid="vincular-a-um-contrato"]', exceto: '[data-testid="vinculo-lista"]' },
+    antes: async (p) => { await p.locator('[data-testid="vinculo-contrato"]').first().click(); await p.waitForTimeout(300); } },
+  { nome: 'contrato-vinculo-pendencias', url: 'tela=vinculo-contrato&v=pendencias', tamanhos: TAMANHOS_DO_CONSORCIO,
+    semRolagem: { dentro: '[data-testid="pendencias-de-vinculo"]', exceto: '[data-testid="pendencias-lista"]' } },
   { nome: 'lancamento-xml-Geral-dividida', url: 'tela=lancamento&m=novo&v=xml', tamanhos: TAMANHOS_DO_CONSORCIO,
     antes: async (p) => {
       await p.getByRole('tab', { name: /^Itens da nota/ }).first().click(); await p.waitForTimeout(500); await clicarTexto('Contas')(p);
@@ -2236,8 +2347,8 @@ const CENARIOS = [
   { nome: 'financeiro-barra-lote', url: 'tela=financeiro', tamanhos: TAMANHOS_DO_CONTRATO, regiao: '[data-testid="barra-lote"]',
     antes: async (p) => { await p.locator('tbody button[role="checkbox"]').first().click(); await p.waitForTimeout(500); } },
   /* BPO-FUNCIONAR-01 — o "Enviar para aprovação" SAIU da barra (entra sozinho pela regra, 118500): as cenas dele saíram junto */
-  /* NOTA-FORNECEDOR-COMPARAR-01 — o comparar antes de atualizar o cadastro, normal e "nao parece o certo"; e o "Confirmar" */
-  ...['', 'mesmo', 'errado'].map((x) => ({ nome: `comparar-cadastro${x ? `-${x}` : ''}`, url: `tela=comparar-cadastro&v=${x}`, tamanhos: TAMANHOS_DO_CONSORCIO,
+  /* NOTA-FORNECEDOR-COMPARAR-01 — o comparar antes de atualizar o cadastro, normal e "nao parece o certo"; e o "Confirmar"; FORN-NOTA-ATUALIZAR-01: `provavel` */
+  ...['', 'mesmo', 'errado', 'provavel'].map((x) => ({ nome: `comparar-cadastro${x ? `-${x}` : ''}`, url: `tela=comparar-cadastro&v=${x}`, tamanhos: TAMANHOS_DO_CONSORCIO,
     semRolagem: { dentro: '[role="dialog"]', exceto: '[data-testid="comparar-corpo"]' } })),
   /* FORN-ACHAR-CNPJ-01 — o confirmar é o do cadastro que É o da nota (o de nome à mão não oferece o CNPJ: nada vem marcado) */
   { nome: 'comparar-cadastro-confirmar', url: 'tela=comparar-cadastro&v=mesmo', tamanhos: TAMANHOS_DO_CONSORCIO, semRolagem: { dentro: '[role="dialog"]', exceto: '[data-testid="comparar-corpo"]' },
@@ -2258,12 +2369,17 @@ const CENARIOS = [
     } })),
   /* NOTA-RECEITA-DANFE-ANEXO-01 — o gesto "DANFE das notas já guardadas": a lista, o Simular feito (2 sem leitura) e o 2º cliente (curto) */
   { nome: 'danfe-guardadas', url: 'tela=danfe-guardadas', tamanhos: TAMANHOS_DO_CONSORCIO },
+  /* NOTA-ABRIR-RAPIDO-01 — o "Abrindo a nota…" (mesmo tamanho do Novo Lançamento): nada corta */
+  { nome: 'abrindo-a-nota', url: 'tela=abrindo-a-nota', tamanhos: [[1126, 579], [1280, 720], [1440, 900]] },
   /* ENTREGA-FUTURA-LIGAR-01 — o "Ligar à compra" (15 remessas · a compra pré-marcada · a prévia) e o curto (sem faturamento) */
   { nome: 'ligar-compra', url: 'tela=ligar-compra', tamanhos: TAMANHOS_DO_CONSORCIO, antes: async (p) => { await p.getByText('Entregue').waitFor({ timeout: 8000 }); } },
   { nome: 'ligar-compra-curta', url: 'tela=ligar-compra&v=curta', tamanhos: TAMANHOS_DO_CONSORCIO },
   { nome: 'danfe-guardadas-simulado', url: 'tela=danfe-guardadas', tamanhos: TAMANHOS_DO_CONSORCIO, antes: async (p) => {
     await p.locator('[data-testid="danfe-guardadas-simular"]').click(); await p.getByText('19 geram o PDF').waitFor({ timeout: 8000 }); } },
   { nome: 'danfe-guardadas-curta', url: 'tela=danfe-guardadas&v=curta', tamanhos: TAMANHOS_DO_CONSORCIO },
+  /* BLOQUEIO-01 — o botão "próxima às HH:MM" (na espera da Receita): cabe na coluna da ação, nada corta */
+  { nome: 'danfe-guardadas-proxima', url: 'tela=danfe-guardadas&prox=1', tamanhos: TAMANHOS_DO_CONSORCIO, antes: async (p) => {
+    await p.locator('[data-testid="danfe-guardadas-simular"]').click(); await p.getByText('19 geram o PDF').waitFor({ timeout: 8000 }); } },
   /* NOTA-RECEITA-DANFE-ANEXO-01 — a nota de 2 itens: a tabela encolhe ao conteúdo (o modal segue no tamanho padrão) */
   { nome: 'itens-nota-dois', url: 'tela=itens-nota&v=dois', tamanhos: TAMANHOS_DO_CONSORCIO },
   { nome: 'itens-nota-guardadas-simulado', url: 'tela=itens-nota&v=guardadas', tamanhos: TAMANHOS_DO_CONSORCIO,
@@ -2411,6 +2527,14 @@ const CENARIOS = [
       if (x === '-taxa') await p.locator('[data-testid="destino-taxa"]').click();
       await p.waitForTimeout(400);
     } })),
+  /* CONC-SUGESTOES-V2 (mock aprovado 25/11) — os 3 casos (sintéticos): a exata + outro banco + vencimento estimado (T R Santana), as possíveis do
+     mesmo CNPJ + nota sem lançamento (Prudentão), "nenhuma · achado pelo CNPJ" (Matão); o Procurar já preenchido e procurado (abertos · pagos) */
+  ...['trsantana', 'prudentao', 'matao'].map((x) => ({ nome: `casar-sugestoes-v2-${x}`, url: `tela=sugestoes-casar&v=${x}`, tamanhos: [...TAMANHOS_DO_P92, [1280, 720]],
+    regiao: '[data-testid="sugestoes-casar"]',
+    antes: async (p) => { await p.locator('[data-testid="linha-do-banco"]').waitFor(); await p.locator('[data-testid="procurar-historico-contagem"]', { hasText: /achado/ }).waitFor({ timeout: 15000 });
+      await p.waitForTimeout(300); } })),
+  { nome: 'casar-1x1-v2-trsantana', url: 'tela=casar-1x1&v=trsantana', tamanhos: [...TAMANHOS_DO_CONSORCIO, [1280, 720]],
+    antes: async (p) => { await p.locator('[data-testid="levados-extrato"]').waitFor(); await p.locator('[data-testid="casar-faixa-pagamento"][data-estimado]').waitFor({ timeout: 15000 }); } },
   { nome: 'casar-sugestoes-edson', url: 'tela=sugestoes-casar&v=edson', tamanhos: TAMANHOS_DO_P92, regiao: '[data-testid="sugestoes-casar"]' },
   /* D3 (homologação Edson 11:40): a tabela ordenada pela NF (a seta no cabeçalho; todas as colunas ordenam) */
   { nome: 'casar-sugestoes-edson-por-nf', url: 'tela=sugestoes-casar&v=edson', tamanhos: TAMANHOS_DO_P92, regiao: '[data-testid="sugestoes-casar"]',
@@ -2642,10 +2766,12 @@ const CENARIOS = [
     tamanhos: TAMANHOS_DA_CONCILIACAO, antes: async (p) => { await p.locator('[data-conta="cc1"]').first().waitFor(); await clicar('[data-conta="cc1"]')(p);
       await clicarRotulo(/^Casar lançamentos$/)(p); await p.locator('[data-testid="extrato-saldo-final"]').waitFor(); await p.waitForTimeout(500); } })),
   /* BAIXA-DESCONTO-BANCO-01: `conferencia-desconto` = a NF paga com desconto (dia 03) com a sub-linha cinza "↳ desconto · não sai do banco" */
+  /* CONC-SUGESTOES-V2 B: `conferencia-v2` = cada sem par diz o que tem (exata · possíveis · nenhuma) e o contador "✓ Exatas" no cabeçalho */
   ...[['conferencia', null], ['conferencia-vencidos', 'chip-vencidos'], ['conferencia-sem-par', 'chip-sem_par'], ['conferencia-poucos', null],
-    ['conferencia-desconto', null]].map(([nome, chip]) => ({
-    nome, url: nome === 'conferencia-poucos' ? 'tela=conciliacao&v=poucos' : nome === 'conferencia-desconto' ? 'tela=conciliacao&v=desconto-depois' : 'tela=conciliacao',
-    tamanhos: [...TAMANHOS_DO_P92, [1366, 768]],
+    ['conferencia-desconto', null], ['conferencia-v2', 'chip-sem_par']].map(([nome, chip]) => ({
+    nome, url: nome === 'conferencia-poucos' ? 'tela=conciliacao&v=poucos' : nome === 'conferencia-desconto' ? 'tela=conciliacao&v=desconto-depois'
+      : nome === 'conferencia-v2' ? 'tela=conciliacao&v=sugv2' : 'tela=conciliacao',
+    tamanhos: nome === 'conferencia-v2' ? [...TAMANHOS_DO_P92, [1280, 720], [1366, 768]] : [...TAMANHOS_DO_P92, [1366, 768]],
     regiao: '[data-testid="modal-conferencia"]',
     /* P159e (Gabriel 29/10): o nome do extrato INTEIRO de 1366px para cima; abaixo, "…" + o title (a regra de corte de sempre) */
     inteiroDe: { sel: '[data-testid="modal-conferencia"] [data-testid="conf-historico"]', de: 1366 },

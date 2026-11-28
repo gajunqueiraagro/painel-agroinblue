@@ -1,4 +1,7 @@
 import { casaNaBusca } from '@/lib/texto/busca';
+import { useEstadoDaReceita } from '@/hooks/useEstadoDaReceita';
+import { AbrindoANota } from '@/components/financeiro-v2/AbrindoANota';
+import { usePermissions } from '@/hooks/usePermissions';
 import { CabecalhoDaTela } from '@/components/ui/cabecalho-da-tela';
 import { SeletorDePeriodo } from '@/components/ui/seletor-de-periodo';
 import { rotuloDoIntervalo, type AtividadeDaSafra, type Intervalo } from '@/lib/periodo/intervaloDeDatas';
@@ -304,6 +307,8 @@ interface Props {
    *  Atendido uma vez ao montar; quem pediu limpa o pedido em `onNotasDaReceitaPedidoAtendido`. */
   notasDaReceitaNaAba?: AbaDaReceita | null;
   onNotasDaReceitaPedidoAtendido?: () => void;
+  /** NOTAS-RECEITA-CARD-SEMPRE-01 — "Cadastrar certificado" do card da Receita: leva a Cadastros › Produtores */
+  onIrParaProdutores?: () => void;
 }
 
 
@@ -315,7 +320,7 @@ function getInitialPageSize() {
   return 30;
 }
 
-export function FinanceiroV2Tab({ onBack, filtroAnoInicial, filtroMesInicial, onIntensiveToggle, drillFilters, onAbrirFinanciamento, lancamentoIdAlvo, onLancamentoAlvoConsumido, onCloseDialog, ocEditFavorecido, onAbrirOperacaoOCFinanceiro, notasDaReceitaNaAba, onNotasDaReceitaPedidoAtendido }: Props) {
+export function FinanceiroV2Tab({ onBack, filtroAnoInicial, filtroMesInicial, onIntensiveToggle, drillFilters, onAbrirFinanciamento, lancamentoIdAlvo, onLancamentoAlvoConsumido, onCloseDialog, ocEditFavorecido, onAbrirOperacaoOCFinanceiro, notasDaReceitaNaAba, onNotasDaReceitaPedidoAtendido, onIrParaProdutores }: Props) {
   const { fazendas, fazendaAtual, loading: fazendasCarregando } = useFazenda();
   const [pageSize] = useState(getInitialPageSize);
   const hook = useFinanceiroV2(pageSize);
@@ -777,11 +782,19 @@ export function FinanceiroV2Tab({ onBack, filtroAnoInicial, filtroMesInicial, on
   /* BOLETO D3d — a nota que veio da caixa por e-mail: ao fechar o "+ Da nota", a caixa reabre (a linha já mostra "já lançada · Vincular") */
   const voltarParaCaixa = useRef(false);
   const notasPedemAcao = receita.data ? pedemAcao(receita.data.lista) : null;
+  /* NOTAS-RECEITA-CARD-SEMPRE-01 — o card da Receita nunca some: o estado (certificado, busca, pausa) pela regra única */
+  const estadoReceita = useEstadoDaReceita(clienteAtual?.id ?? null, receita.isError ? 0 : notasPedemAcao);
+  const { isManager: podeCadastrarCertificado } = usePermissions();
   /* FIN-NOTA-PDF-01b — o prefill do XML (`prefillDaNota`) OU o do modal da nota (`prefillDoModal`: a nota + tudo o que foi escolhido) */
   const [prefillXml, setPrefillXml] = useState<React.ComponentProps<typeof LancamentoV2Dialog>['prefill'] | null>(null);
   const [linhaXmlAberta, setLinhaXmlAberta] = useState<string | null>(null);
   const [linhasXmlLancadas, setLinhasXmlLancadas] = useState<ReadonlySet<string>>(new Set());
+  /* NOTA-ABRIR-RAPIDO-01 (Gabriel 27/11) — "Abrindo a nota…" NO CLIQUE do "Lançar" (a Receita avisa), até o Novo Lançamento abrir ou a leitura
+     terminar sem abrir (recusada / já lançada: a linha aparece no "Da nota fiscal"); 20 s de teto para nunca prender a tela */
+  const [abrindoNota, setAbrindoNota] = useState(false);
+  useEffect(() => { if (!abrindoNota) return; const t = window.setTimeout(() => setAbrindoNota(false), 20_000); return () => window.clearTimeout(t); }, [abrindoNota]);
   const abrirLancamentoDoXml = (doXml: DoXml, linhaId: string) => {
+    setAbrindoNota(false);
     setEditingLanc(null);
     setPrefillDuplicar(null);
     setPrefillXml(prefillDaNota(doXml));
@@ -1237,9 +1250,11 @@ export function FinanceiroV2Tab({ onBack, filtroAnoInicial, filtroMesInicial, on
      carregados, resolvido no RENDER. A linha carrega o id; o texto é da tela. */
   /* Nome curto da conta, para as duas colunas do modo Ampliado. Mesma via da fazenda: mapa
      do catálogo já carregado, resolvido no render. */
+  /* CONTA-INATIVAR-DATA-01 — o nome vem de TODAS as contas (o lançamento de uma conta inativa mostra o nome dela, não "—"); os filtros e o
+     Novo seguem oferecendo só as ativas (`hook.contasBancarias`) */
   const contaNomeMap = useMemo(
-    () => new Map((hook.contasBancarias ?? []).map(c => [c.id, c.nome_exibicao || c.nome_conta])),
-    [hook.contasBancarias],
+    () => new Map((hook.todasAsContas ?? hook.contasBancarias ?? []).map(c => [c.id, c.nome_exibicao || c.nome_conta])),
+    [hook.todasAsContas, hook.contasBancarias],
   );
 
   /**
@@ -1927,7 +1942,7 @@ export function FinanceiroV2Tab({ onBack, filtroAnoInicial, filtroMesInicial, on
      Documento. A entrada do Voltar não muda posição, tamanho nem linha de nenhum outro botão, e o cabeçalho tem a mesma altura
      com e sem ele. */
   const menuNovo = (className?: string) => (
-    <NovoMenuLancamentos className={className} boletosPedemAcao={boletosPedemAcao} notasDaReceita={notasPedemAcao}
+    <NovoMenuLancamentos className={className} boletosPedemAcao={boletosPedemAcao} notasDaReceita={notasPedemAcao} estadoReceita={estadoReceita}
       onEmBranco={openNew} onDaNota={() => setXmlAberto(true)} onDosBoletos={() => setCaixaAberta(true)} />
   );
   /* ⚠ `actionButtons` (o bloco em linhas) ficou SÓ para o ramo MOBILE, que não foi redesenhado; com a flag ligada ele é o gêmeo. */
@@ -3521,6 +3536,8 @@ export function FinanceiroV2Tab({ onBack, filtroAnoInicial, filtroMesInicial, on
           /* BOLETO D3d (D3) — "Lançar nota": a MESMA prévia do "+ Da nota", com o arquivo que chegou por e-mail */
           aoLancarNota={(arquivo) => { setCaixaAberta(false); voltarParaCaixa.current = true; setXmlDaReceita([arquivo]); setXmlAberto(true); }} />
       )}
+      {/* NOTA-ABRIR-RAPIDO-01 — enquanto "Abrindo a nota…" está na tela, o "Da nota fiscal" lê por baixo, INVISÍVEL (a camada coberta da casa) */}
+      <Camada coberta={abrindoNota}>
       <NovoDeXmlDialog
         open={xmlAberto && !dialogOpen && !notaAberta}
         onClose={() => {
@@ -3538,7 +3555,13 @@ export function FinanceiroV2Tab({ onBack, filtroAnoInicial, filtroMesInicial, on
         arquivosIniciais={xmlDaReceita}
         notasDaReceita={receita.data?.lista.length ?? null}
         onNotasDaReceita={() => { setXmlAberto(false); setReceitaAberta(true); camadas.abrir('receita'); void receita.refetch(); }}
+        estadoReceita={estadoReceita}
+        aoTerminarLeitura={() => setAbrindoNota(false)}
+        podeCadastrarCertificado={podeCadastrarCertificado && !!onIrParaProdutores}
+        onCadastrarCertificado={onIrParaProdutores ? () => { setXmlAberto(false); onIrParaProdutores(); } : undefined}
       />
+      </Camada>
+      <AbrindoANota aberto={abrindoNota} aoFechar={() => setAbrindoNota(false)} />
       {receitaAberta && (
         <Camada coberta={camadas.coberta('receita')}>
         {formaPeloExtrato && clienteAtual?.id && (
@@ -3551,6 +3574,7 @@ export function FinanceiroV2Tab({ onBack, filtroAnoInicial, filtroMesInicial, on
           registrarBem={clienteAtual?.id ? (chave, previsao, observacao, simular) => registrarBemDeTerceiro(clienteAtual.id, chave, previsao, observacao, simular) : undefined}
           /* NAV-VOLTA-ORIGEM-01: a lista NÃO fecha — o "Da nota fiscal" abre POR CIMA dela */
           aoLancar={(arquivo) => { setXmlDaReceita([arquivo]); setXmlAberto(true); camadas.abrir('xml', 'receita', { passagem: true }); }}
+          aoAbrindo={setAbrindoNota}
           /* ENTREGA-FUTURA-LIGAR-01 — a remessa de entrega futura guardada na compra (sem lançamento novo); ligou = a lista relê */
           ligarACompra={clienteAtual?.id ? { clienteId: clienteAtual.id, buscarFaturamento: buscarNaReceitaPelaChave, aoLigar: () => { void receita.refetch(); } } : undefined}
           /* NOTA-IGNORAR-01 — ignorar/desfazer pelas funções do banco (lote 33); gravou = a lista relê */

@@ -104,11 +104,11 @@ import {
 } from '@/lib/financeiro/valorDoMes';
 import { danfeDaNota, pendenteDaNota, type DoXml } from '@/lib/financeiro/nfePrefill';
 import {
-  atualizarCamposDoCadastro, cadastroParaComparar, camposQueOEmitenteCompleta, completarCadastroPeloXml, desfazerCamposDoCadastro, fornecedorPeloDocumento,
+  atualizarCamposDoCadastro, cadastroParaComparar, completarCadastroPeloXml, desfazerCamposDoCadastro, fornecedorPeloDocumento,
   type CadastroComODocumento, type OcorrenciaDaNota,
 } from '@/lib/financeiro/nfeConsultas';
 import { CompararCadastroDialog } from './CompararCadastroDialog';
-import { ContasDosItens } from './ContasDosItens';
+import { ClassificarItens, ContasDosItens } from './ContasDosItens';
 import { PartesDaClassificacao } from './PartesDaClassificacao';
 import { DividirClassificacaoDialog, MotivoDaDivisaoDialog } from './DivisaoDialogs';
 import {
@@ -116,8 +116,9 @@ import {
   MOTIVO_DA_DIVISAO_NA_CRIACAO, partesPendentes, percentuaisDosItens, porContaDosItens, porQueNaoDivideNaCriacao, voltarUmaConta, voltarUmaContaDoCadastro,
   type DivisaoLida, type ParteNova, type ResultadoDaDivisao,
 } from '@/lib/financeiro/divisaoDaClassificacao';
-import { aprender, historicoDoEmitente, sugerir } from '@/lib/financeiro/sugestaoDeContaDosItens';
-import { propostaDoEmitente, type CadastroParaComparar } from '@/lib/fornecedores/compararCadastro';
+import { contasSugeridasDosItens, type ItemSugerido } from '@/lib/financeiro/nfe/sugestaoDosItens';
+import { lembrarContasDosItens, sugestaoDosItensDaNota } from '@/lib/financeiro/nfeConsultas';
+import { dadosNovosDaNota, propostaDoEmitente, type CadastroParaComparar } from '@/lib/fornecedores/compararCadastro';
 import { documentoFormatado, reais } from '@/lib/financeiro/nfe/formatos';
 import { fraseParcelasComoNaNota, type CampoDoXml } from '@/lib/financeiro/nfe/proporLancamento';
 import { AvisosDoXml, CAMPO_AMBAR, FaixaDoFornecedor, OrigemDoXml, PilulaDoXml } from './LancamentoDoXml';
@@ -527,6 +528,11 @@ export async function gravarParcelamento(
   return typeof data === 'string' ? data : null;
 }
 
+/** SUGESTAO-ITENS-02 — a mesma lista de props vai à vista de antes (sem sugestão) ou ao resumo + "Classificar itens ▸" (com ela) */
+function ComOuSemSugestao({ comSugestao, children }: { comSugestao: boolean; children: (Vista: typeof ContasDosItens) => React.ReactNode }) {
+  return <>{children(comSugestao ? ClassificarItens : ContasDosItens)}</>;
+}
+
 function formatNotaFiscal(raw: string): string {
   const digits = raw.replace(/\D/g, '').slice(0, 9);
   const padded = digits.padStart(9, '0');
@@ -694,7 +700,16 @@ export function LancamentoV2Dialog({
   const [contasDosItensMudadas, setContasDosItensMudadas] = useState<ReadonlyMap<number, string> | null>(null);
   const resultadoDoSalvarEDividir = useRef<ResultadoDaDivisao | null>(null);
   useEffect(() => { setContasDosItensMudadas(null); }, [open, lancamento?.id]);
-  const [contasAprendidas, setContasAprendidas] = useState<ReadonlyMap<number, string>>(new Map());
+  /* NOTA-ITENS-SUGESTAO (Gabriel 27/11, lote 114360) — a sugestão POR ITEM da escada ÚNICA do banco: no NOVO, a que veio com a nota
+     (`xml.proposta.sugestaoDosItens`); no Editar, a da nota gravada. Nenhuma regra na tela (a "aprendida" do navegador saiu). */
+  const [sugestoesDosItens, setSugestoesDosItens] = useState<ItemSugerido[] | null>(null);
+  const contasAprendidas = useMemo(() => contasSugeridasDosItens(sugestoesDosItens ?? []), [sugestoesDosItens]);
+  /* Q3 — as contas que o operador escolheu na vista Contas (resposta obra × manutenção, conta trocada) e o "Juntar tudo numa conta" */
+  const [escolhasDosItens, setEscolhasDosItens] = useState<ReadonlyMap<number, string>>(new Map());
+  const [juntadaEm, setJuntadaEm] = useState<string | null>(null);
+  /* "ver por item" da faixa: a aba Itens abre na vista Contas */
+  const [itensEmContas, setItensEmContas] = useState(false);
+  useEffect(() => { setEscolhasDosItens(new Map()); setJuntadaEm(null); setItensEmContas(false); }, [open, lancamento?.id]);
   /* NOTA-CONTAS-NA-CRIACAO-01 A — a divisao pelos itens escolhida no NOVO lancamento: PENDENTE na tela (nada vai ao banco antes do Salvar);
      o Salvar cria e divide (o parcelado numa transacao so'; o a' vista cancela o recem-criado se a divisao recusar) */
   const [divisaoNaCriacao, setDivisaoNaCriacao] = useState<ReadonlyMap<number, string> | null>(null);
@@ -717,7 +732,8 @@ export function LancamentoV2Dialog({
   const [xmlComparar, setXmlComparar] = useState<CadastroParaComparar | null>(null);
   const [xmlAbrindoComparar, setXmlAbrindoComparar] = useState(false);
   const [xmlCadastroAtualizado, setXmlCadastroAtualizado] = useState(false);
-  const [xmlNotaCompleta, setXmlNotaCompleta] = useState(false);
+  /* AVISO-FORNECEDOR-IGUAL-01 — quantos campos a nota mudaria no cadastro (a MESMA comparação do modal); 0 = sem faixa */
+  const [xmlDadosNovos, setXmlDadosNovos] = useState(0);
   const [xmlFornecedorProposto, setXmlFornecedorProposto] = useState<string | null>(null);
   const [xmlCriandoFornecedor, setXmlCriandoFornecedor] = useState(false);
   /* NOTA-FORNECEDOR-DUPLICA-01 — o CNPJ da nota ja' e' de um cadastro (conferido no banco ANTES de criar): a faixa diz de quem e oferece usar */
@@ -1518,10 +1534,11 @@ export function LancamentoV2Dialog({
   useEffect(() => {
     const d = open && !lancamento ? prefill?.doXml ?? null : null;
     const cli = clienteAtual?.id;
-    setXmlNotaCompleta(false);
+    setXmlDadosNovos(0);
     if (!d?.emitente || !cli || !xmlFornecedorProposto || d.resolucao.achadoPor !== 'documento') return;
     let vivo = true;
-    void camposQueOEmitenteCompleta(cli, xmlFornecedorProposto, d.emitente).then((l) => { if (vivo) setXmlNotaCompleta(l.length > 0); }, () => undefined);
+    const emitente = d.emitente;
+    void cadastroParaComparar(cli, xmlFornecedorProposto).then((hoje) => { if (vivo && hoje) setXmlDadosNovos(dadosNovosDaNota(hoje, propostaDoEmitente(emitente))); }, () => undefined);
     return () => { vivo = false; };
   }, [open, lancamento, prefill, clienteAtual?.id, xmlFornecedorProposto]);
 
@@ -2723,32 +2740,89 @@ export function LancamentoV2Dialog({
     if (recusa) { setErroAntesDeSalvar(recusa); return; }
     setErroAntesDeSalvar(null);
     setDivisaoNaCriacao(new Map(mapa));
-    const c = classificacoesDoModal.find((x) => x.id === contaDaMaiorParte(itensDaNota.lidos.itens, mapa));
-    if (c) {
-      /* a safra so' fica se a maior parte e' da MESMA atividade (a regra de trocar a atividade na Geral; o campo esta' oculto enquanto pendente,
-         e a safra de outra atividade seria recusada no Salvar — PR-FIN-SAFRA-ESCOPO-01) */
-      const escopo = (c.escopo_negocio || '').trim();
-      setClassificacao((atual) => ({ ...atual, plano_conta_id: c.id ?? null, subcentro: c.subcentro, macro_custo: c.macro_custo, grupo_custo: c.grupo_custo || '',
-        centro_custo: c.centro_custo, escopo_negocio: c.escopo_negocio || '', atividade: atividadeValida(c.escopo_negocio),
-        safra_id: escopo === 'administrativo' || escopo !== (atual.escopo_negocio || '').trim() ? '' : atual.safra_id }));
-    }
+    setJuntadaEm(null);
+    porNaContaDoLancamento(contaDaMaiorParte(itensDaNota.lidos.itens, mapa));
   };
-  /* a sugestao aprendida dos itens (as divisoes ja' feitas pelos itens, do mesmo emitente) */
+  /** A conta escolhida vira a do lancamento (o Subcentro da Geral). */
+  const porNaContaDoLancamento = (planoContaId: string | null) => {
+    const c = classificacoesDoModal.find((x) => x.id === planoContaId);
+    if (!c) return;
+    /* a safra so' fica se a maior parte e' da MESMA atividade (a regra de trocar a atividade na Geral; o campo esta' oculto enquanto pendente,
+       e a safra de outra atividade seria recusada no Salvar — PR-FIN-SAFRA-ESCOPO-01) */
+    const escopo = (c.escopo_negocio || '').trim();
+    setClassificacao((atual) => ({ ...atual, plano_conta_id: c.id ?? null, subcentro: c.subcentro, macro_custo: c.macro_custo, grupo_custo: c.grupo_custo || '',
+      centro_custo: c.centro_custo, escopo_negocio: c.escopo_negocio || '', atividade: atividadeValida(c.escopo_negocio),
+      safra_id: escopo === 'administrativo' || escopo !== (atual.escopo_negocio || '').trim() ? '' : atual.safra_id }));
+  };
+  /* NOTA-ITENS-SUGESTAO (caso NJ, Gabriel 27/11 12:18 — NF 1.119: Atividade, Centro e "Compõe DRE" em branco) — o subcentro que chega
+     PREENCHIDO por qualquer origem (a sugestão da nota, a prévia da Receita/Ler a NF, o duplicar, a planilha) e sem o resto da linha do plano
+     herda atividade, macro, grupo e centro do PLANO, como a escolha manual: pela chave; sem ela, pelo nome + tipo. Só no NOVO: nunca mexe no
+     que um lançamento salvo já tem. A chave do efeito leva os campos: se a hidratação os zerar de novo, ele refaz. */
+  const linhaIncompleta = !isEdit && (!!classificacao.plano_conta_id || !!classificacao.subcentro)
+    && (!classificacao.macro_custo || !classificacao.centro_custo || !classificacao.escopo_negocio || !classificacao.atividade);
+  const chaveDaLinhaIncompleta = linhaIncompleta
+    ? [classificacao.plano_conta_id ?? '', classificacao.subcentro, classificacao.macro_custo, classificacao.centro_custo, classificacao.escopo_negocio, classificacao.atividade ?? ''].join('|')
+    : null;
+  useEffect(() => {
+    if (!chaveDaLinhaIncompleta) return;
+    const nome = (classificacao.subcentro || '').trim().toLowerCase();
+    const c = (classificacao.plano_conta_id ? classificacoesDoModal.find((x) => x.id === classificacao.plano_conta_id) : undefined)
+      ?? classificacoesDoModal.find((x) => (x.subcentro || '').trim().toLowerCase() === nome && x.tipo_operacao === tipoOperacao && !!x.macro_custo);
+    if (!c || !c.macro_custo || !c.escopo_negocio) return;
+    setClassificacao((atual) => ({ ...atual, plano_conta_id: atual.plano_conta_id ?? c.id ?? null, subcentro: c.subcentro, macro_custo: c.macro_custo,
+      grupo_custo: c.grupo_custo || '', centro_custo: c.centro_custo, escopo_negocio: c.escopo_negocio || '', atividade: atividadeValida(c.escopo_negocio) }));
+    // eslint-disable-next-line react-hooks/exhaustive-deps -- a chave diz quando a linha está incompleta; o plano chegando refaz
+  }, [chaveDaLinhaIncompleta, classificacoesDoModal]);
+  /* SUGESTAO-ITENS-BUG-01 (Gabriel 27/11) — UMA conta tem UM dono. Sem divisão ativa, a conta da GERAL é a de todos os itens: no Editar
+     (o item não guarda conta sem divisão: nunca a sugestão de novo) e no Novo assim que o operador troca a conta da Geral (ou junta tudo).
+     Com divisão ativa, a Geral mostra "dividida em N contas" e quem manda são os itens. */
+  const contaPropostaDaNota = xml?.proposta.classificacao?.plano_conta_id ?? null;
+  const geralMudouPeloOperador = !!classificacao.plano_conta_id && classificacao.plano_conta_id !== contaPropostaDaNota;
+  const itensSeguemAGeralNoNovo = !divisaoNaCriacao && (geralMudouPeloOperador || !!juntadaEm) ? (classificacao.plano_conta_id ?? null) : null;
+  const itensSeguemAGeralNoEditar = lancDividido ? null : (classificacao.plano_conta_id ?? null);
+  /** NOTA-ITENS-SUGESTAO — "Juntar tudo numa conta": sem divisão; a conta escolhida vira a do lançamento. */
+  const juntarNaCriacao = (planoContaId: string) => {
+    setErroAntesDeSalvar(null);
+    setDivisaoNaCriacao(null);
+    setJuntadaEm(planoContaId);
+    porNaContaDoLancamento(planoContaId);
+  };
+  /** Q3 — depois do Salvar (os itens já gravados pela chave): a conta que o operador ESCOLHEU e que valeu (na divisão, ou a juntada) vira a
+   *  regra do item (`fn_item_regra_gravar`); na próxima nota o mesmo produto já vem decidido. Falha não desfaz nada (só o console). */
+  const lembrarEscolhasDosItens = async () => {
+    const cli = clienteAtual?.id;
+    if (!cli || !xml) return;
+    const valeu = (n: number, p: string) => (divisaoNaCriacao ? divisaoNaCriacao.get(n) === p : juntadaEm === p);
+    const m = new Map([...escolhasDosItens].filter(([n, p]) => valeu(n, p)));
+    /* SUGESTAO-ITENS-BUG-01 (c) — sem divisão, a conta que o operador pôs na GERAL (diferente da sugerida) é a correção de todos os itens
+       cuja sugestão era outra: vira a regra do item (cliente + fornecedor + produto → conta) e vence a escada na próxima nota */
+    const geral = classificacao.plano_conta_id;
+    if (!divisaoNaCriacao && geralMudouPeloOperador && geral && itensDaNota) {
+      const sugDe = new Map((sugestoesDosItens ?? []).map((x) => [x.nItem, x.planoContaId]));
+      for (const i of itensDaNota.lidos.itens) if (!m.has(i.nItem) && sugDe.get(i.nItem) !== geral) m.set(i.nItem, geral);
+    }
+    if (!m.size) return;
+    const falhas = await lembrarContasDosItens(cli, xml.proposta.documento.chaveAcesso, m, `Escolhido no lançamento da ${xml.proposta.rotuloNota}`);
+    if (falhas.length) console.error('[lembrarContasDosItens]', falhas);
+  };
+  /* a sugestao dos itens (a escada unica do banco) */
   const chaveDaNotaDosItens = itensDaNota?.cabecalho.chave ?? null;
-  const emitenteDosItens = itensDaNota?.cabecalho.emitenteDocumento ?? null;
+  const temItensDaNota = !!itensDaNota;
+  const sugestaoDaProposta = xml?.proposta.sugestaoDosItens ?? null;
   useEffect(() => {
     let vivo = true;
-    setContasAprendidas(new Map());
+    setSugestoesDosItens(null);
     const cli = clienteAtual?.id;
-    if ((!podeDividir && !podeDividirNaCriacao) || !cli || !itensDaNota) return;
-    void historicoDoEmitente(cli, emitenteDosItens, chaveDaNotaDosItens).then((h) => {
-      if (!vivo || !h.length) return;
-      const validas = new Set(classificacoesDoModal.filter((c) => c.tipo_operacao === tipoOperacao).map((c) => c.id));
-      setContasAprendidas(sugerir(itensDaNota.lidos.itens, aprender(h), (id) => validas.has(id)));
+    if ((!podeDividir && !podeDividirNaCriacao) || !cli || !temItensDaNota) return;
+    /* no NOVO a sugestão já veio com a nota (a mesma escada, com os itens do arquivo) */
+    if (podeDividirNaCriacao && sugestaoDaProposta) { setSugestoesDosItens(sugestaoDaProposta.itens); return; }
+    void sugestaoDosItensDaNota(cli, chaveDaNotaDosItens).then((r) => {
+      if (!vivo) return;
+      if (r.ok === false) { console.error('[sugestaoDosItensDaNota]', r.motivo); return; }
+      setSugestoesDosItens(r.valor);
     });
     return () => { vivo = false; };
-    // eslint-disable-next-line react-hooks/exhaustive-deps -- a nota e o emitente bastam: a lista do plano so' valida
-  }, [podeDividir, podeDividirNaCriacao, clienteAtual?.id, chaveDaNotaDosItens, emitenteDosItens]);
+  }, [podeDividir, podeDividirNaCriacao, clienteAtual?.id, chaveDaNotaDosItens, sugestaoDaProposta, temItensDaNota]);
   const contasIniciaisDosItens = useMemo(() => {
     const gravadas = divisao ? contasDasPartes(divisao.partes) : new Map<number, string>();
     return gravadas.size ? gravadas : contasAprendidas;
@@ -2868,7 +2942,7 @@ export function LancamentoV2Dialog({
       if (falha) return desfazerCriacao(cli, idCriado, `a nota não foi anexada: ${falha.erro ?? 'falha'}`);
     }
     const frase = await dividirNaCriacao(cli, idCriado, mapa);
-    if (!frase) onLancamentoCriado?.();
+    if (!frase) { await lembrarEscolhasDosItens(); onLancamentoCriado?.(); }
     return frase;
   };
   const aposCriarDoXml = async () => {
@@ -2877,6 +2951,7 @@ export function LancamentoV2Dialog({
     if (clienteAtual?.id) {
       const erroItens = await gravarItensSemTravar(clienteAtual.id, xml.arquivo);
       if (erroItens) toast.error(`Lançamento gravado, mas os itens da nota não foram guardados: ${erroItens}`);
+      else await lembrarEscolhasDosItens();
     }
     onLancamentoCriado?.();
   };
@@ -3035,7 +3110,7 @@ export function LancamentoV2Dialog({
               <div className="space-y-1" data-testid="xml-faixas">
                 <FaixaDoFornecedor xml={xml} fechada={xmlFaixaFechada}
                   cadastro={xmlFornecedorProposto && favorecidoId === xmlFornecedorProposto && (xml.resolucao.cadastroSemDocumento || xml.resolucao.achadoPor === 'documento')
-                    ? { oferece: xml.resolucao.cadastroSemDocumento || xmlNotaCompleta, atualizado: xmlCadastroAtualizado, abrindo: xmlAbrindoComparar,
+                    ? { oferece: xml.resolucao.cadastroSemDocumento || xmlDadosNovos > 0, dadosNovos: xmlDadosNovos, atualizado: xmlCadastroAtualizado, abrindo: xmlAbrindoComparar,
                         onComparar: () => { void abrirComparacaoDoXml(); } }
                     : null}
                   onTrocar={() => {
@@ -3056,6 +3131,19 @@ export function LancamentoV2Dialog({
                     title={`NCM ${xml.proposta.ncmDeBem}: máquina, implemento ou veículo. Se for bem durável, ligue em Patrimônio.${xml.proposta.classificacao?.subcentro ? ` Última classe deste fornecedor: ${xml.proposta.classificacao.subcentro}.` : ''}`}>
                     <span className="min-w-0 truncate">Pode ser bem do patrimônio (NCM {xml.proposta.ncmDeBem}) — ligar em Patrimônio</span>
                   </div>
+                ) : xml.proposta.sugestaoDosItens ? (
+                  /* NOTA-ITENS-SUGESTAO (mock aprovado 27/11 10:47) — a faixa diz a ORIGEM ("pelos itens (N): …", "último deste fornecedor …");
+                     com os itens em várias contas, o AVISO PEQUENO "N itens em X classificações · ver por item" (a mesma faixa, uma linha) */
+                  (xml.proposta.sugestaoDosItens.frase && (xml.proposta.sugestaoDosItens.varias || xmlAmbar('subcentro') || !xml.proposta.classificacao)) ? (
+                    <div className="flex h-6 min-w-0 items-center gap-2 overflow-hidden rounded border border-amber-300 bg-amber-50 px-2 text-[10px] text-amber-900" data-testid="origem-xml-subcentro"
+                      title={xml.proposta.sugestaoDosItens.porque || xml.proposta.sugestaoDosItens.frase}>
+                      <span className="min-w-0 truncate">{xml.proposta.sugestaoDosItens.frase}</span>
+                      {itensDaNota && (podeDividirNaCriacao || podeDividir) && xml.proposta.sugestaoDosItens.itens.some((i) => i.fonte !== 'fornecedor' || i.pergunta) && (
+                        <button type="button" className="ml-auto shrink-0 font-medium underline underline-offset-2 hover:text-amber-950" data-testid="ver-por-item"
+                          onClick={() => { setItensEmContas(true); setAbaAtiva('itens'); }}>ver por item</button>
+                      )}
+                    </div>
+                  ) : null
                 ) : xmlAmbar('subcentro') && (
                   <div className="flex h-6 min-w-0 items-center overflow-hidden rounded border border-amber-300 bg-amber-50 px-2 text-[10px] text-amber-900" data-testid="origem-xml-subcentro"
                     title={`Classificação sugerida: ${xml.proposta.classificacao?.subcentro ?? ''} · ${xml.proposta.origens.subcentro ?? ''}`}>
@@ -3312,21 +3400,22 @@ export function LancamentoV2Dialog({
 
             </BlocoFormulario>
             <BlocoFormulario titulo="Identificação" testId="bloco-identificacao" className="gap-1">
-            {/* ── LINHA 2 — Produto e Favorecido ── */}
-            <div className="grid grid-cols-12 gap-2">
+            {/* ── LINHA 2 — Produto e Favorecido ── LANC-IDENTIFICACAO-LARGURA-01 (Gabriel 27/11 17:16): larguras FIXAS, nada depende do dado —
+                Produto 40% · Fornecedor 60% (o campo ≈ 50% + o ✎ e o + de 28px, juntos); nome com mais de 45 letras: inteiro na linha de baixo */}
+            <div className="grid grid-cols-10 gap-2">
               {/* Produto — PR-U2c-1A: <ProdutoAutocomplete /> (fonte única) */}
               <ProdutoAutocomplete
                 value={descricao}
                 onChange={setDescricao}
                 clienteId={clienteAtual?.id}
                 label={xmlRotTexto('Produto / descrição *', 'descricao')}
-                className="col-span-7"
+                className="col-span-4"
                 inputClassName={cn(fieldBg, 'h-7 text-[11px]', xmlCls('descricao'))}
                 tabIndex={5}
                 placeholder="Descrição do produto"
               />
               {/* Fornecedor — PR-U2c-1C: <FavorecidoSelect /> (fonte única) */}
-              <div className="col-span-5" id={xml ? 'campo-fornecedor-financeiro' : undefined}>
+              <div className="col-span-6" id={xml ? 'campo-fornecedor-financeiro' : undefined}>
                 <FavorecidoSelect
                   value={favorecidoId}
                   onChange={setFavorecidoId}
@@ -3349,6 +3438,7 @@ export function LancamentoV2Dialog({
                   label={xmlRotTexto('Fornecedor *', 'fornecedor')}
                   triggerClassName={cn(fieldBg, 'h-7 text-[11px]', xmlCls('fornecedor'))}
                   novoButtonClassName="h-7 w-7"
+                  nomeLongoEmbaixo={45}
                   tabIndex={6}
                   /* ⚠ O FORNECEDOR NAO E SOBERANIA DA OC — FIN-FORNECEDOR-OC-EDIT (B-19),
                      decisao do Gabriel. A OC manda em VALOR, CLASSIFICACAO, TIPO e
@@ -3545,9 +3635,10 @@ export function LancamentoV2Dialog({
             <section className={sectionClass}>
               <TituloDoBloco nome="Pagamento" />
               {/* NOTA-PAGA-POR-TERCEIRO-01 (Fatia A, mock aprovado 23/11) — "Quem paga: Nós · Terceiro": só na edição; gravou = fecha e a lista relê */}
-              {isEdit && lancamento?.id && clienteAtual?.id && (
-                <QuemPagaTerceiro lancamentoId={lancamento.id} clienteId={clienteAtual.id} tipoOperacao={tipoOperacao}
-                  status={lancamento.status_transacao ?? null}
+              {/* CONSERTO 27/11 — a linha fica em TODO lançamento (novo, entrada, já pago: desligada no mesmo lugar) */}
+              {clienteAtual?.id && (
+                <QuemPagaTerceiro lancamentoId={isEdit ? lancamento?.id ?? null : null} clienteId={clienteAtual.id} tipoOperacao={tipoOperacao}
+                  status={lancamento?.status_transacao ?? null}
                   documentos={(documentosApi.documentos ?? []).map((d) => ({ id: d.id, nome: d.nome }))}
                   aoMudarQuemPaga={setQuemPaga}
                   aoGravar={(frase) => { toast.success(frase); notificarLancamentosMudaram(clienteAtual.id); onClose(); }} />
@@ -3714,9 +3805,10 @@ export function LancamentoV2Dialog({
                       rotuloVoltar={xml && xml.proposta.duplicatas.length > 0 ? 'Voltar às duplicatas da nota' : 'Desfazer edições'}
                       /* D2 — no cartão, a 1ª fatura sugerida vem no recado (o lugar fixo da grade: nada se desloca) */
                       recado={sugestaoDoCartao ? [sugestaoDoCartao, recadoDasParcelas].filter(Boolean).join(' · ') : recadoDasParcelas}
-                      /* a altura segue a JANELA (nunca o conteúdo): medido, o corpo do modal tem 100vh − 131 e a grade começa a 207
-                         com 15 de respiro embaixo — assim o modal não rola e só a lista rola */
-                      altura="clamp(140px, calc(100vh - 355px), 236px)"
+                      /* a altura segue a JANELA (nunca o conteúdo): medido, o corpo do modal tem 100vh − 131 e a grade começa a 239
+                         (207 + os 32 da linha "Quem paga", que ficou de LUGAR FIXO no conserto de 27/11) com 15 de respiro embaixo —
+                         assim o modal não rola e só a lista rola, com o cabeçalho preso nela */
+                      altura="clamp(96px, calc(100vh - 387px), 236px)"
                     />
                   )}
 
@@ -3892,16 +3984,21 @@ export function LancamentoV2Dialog({
             {itensDaNota && (
               <TabsContent value="itens" className="mt-0 h-full focus-visible:outline-none" data-testid="aba-itens-da-nota">
                 <ItensDaNota cabecalho={itensDaNota.cabecalho} lidos={itensDaNota.lidos} contaDoLancamento={subcentro || null}
+                  visaoInicial={itensEmContas && (podeDividir || podeDividirNaCriacao) ? 'contas' : undefined}
                   vistaContas={podeDividir ? (
-                    <ContasDosItens itens={itensDaNota.lidos.itens} classificacoes={classificacoesDoModal} tipoOperacao={tipoOperacao}
+                    /* SUGESTAO-ITENS-02 — com sugestão: o resumo + "Classificar itens ▸" (o modal); sem ela, a vista de antes */
+                    <ComOuSemSugestao comSugestao={!lancDividido && !!sugestoesDosItens}>{(Vista) => <Vista itens={itensDaNota.lidos.itens} classificacoes={classificacoesDoModal} tipoOperacao={tipoOperacao}
                       contaDeHoje={lancDividido ? null : (classificacao.plano_conta_id ?? null)} sugeridas={contasIniciaisDosItens} atividadeSugerida={classificacao.atividade}
                       gravando={!!motivoDaDivisao} onDividir={(mapa) => setMotivoDaDivisao({ tipo: 'itens', mapa })}
-                      pendente={contasDosItensMudadas} onMudou={setContasDosItensMudadas} />
+                      pendente={contasDosItensMudadas} onMudou={setContasDosItensMudadas}
+                      sugestoes={lancDividido ? undefined : sugestoesDosItens ?? undefined} todasNaConta={itensSeguemAGeralNoEditar} />}</ComOuSemSugestao>
                   ) : podeDividirNaCriacao ? (
                     /* NOTA-CONTAS-NA-CRIACAO-01 A — no NOVO: a mesma vista; "Dividir … ao salvar" deixa a divisao PENDENTE (o Salvar grava) */
-                    <ContasDosItens itens={itensDaNota.lidos.itens} classificacoes={classificacoesDoModal} tipoOperacao={tipoOperacao} aoSalvar
+                    <ComOuSemSugestao comSugestao={!!sugestoesDosItens}>{(Vista) => <Vista itens={itensDaNota.lidos.itens} classificacoes={classificacoesDoModal} tipoOperacao={tipoOperacao} aoSalvar
                       contaDeHoje={classificacao.plano_conta_id ?? null} sugeridas={divisaoNaCriacao ?? contasAprendidas} atividadeSugerida={classificacao.atividade}
-                      gravando={saving} onDividir={aplicarDivisaoNaCriacao} />
+                      gravando={saving} onDividir={aplicarDivisaoNaCriacao}
+                      sugestoes={sugestoesDosItens ?? undefined} onJuntar={sugestoesDosItens ? juntarNaCriacao : undefined} onEscolhas={setEscolhasDosItens}
+                      todasNaConta={itensSeguemAGeralNoNovo} />}</ComOuSemSugestao>
                   ) : undefined} />
               </TabsContent>
             )}
@@ -4479,6 +4576,9 @@ export function LancamentoV2Dialog({
           proposta={propostaDoEmitente(xml.emitente ?? { documento: xml.emitenteDocumento, nome: xml.emitenteNome, fantasia: null, ie: null })}
           emitente={{ documento: xml.emitenteDocumento, nomes: [xml.emitenteNome, xml.emitente?.fantasia] }}
           onConfirmar={gravarComparacaoDoXml} onClose={() => setXmlComparar(null)}
+          /* FORN-NOTA-ATUALIZAR-01 (3) — o mesmo "criar pela nota" da faixa: confere o CNPJ no banco antes (conflito = "Usar este"), nasce com os
+             campos do emitente e fica escolhido */
+          onCadastrarNovo={() => { setXmlComparar(null); void criarFornecedorDoXml(); }}
           onEscolherOutro={() => {
             setXmlComparar(null); setXmlFaixaFechada(true);
             document.getElementById('campo-fornecedor-financeiro')?.querySelector('button')?.focus();
