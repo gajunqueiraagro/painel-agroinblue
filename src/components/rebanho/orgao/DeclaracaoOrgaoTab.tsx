@@ -406,7 +406,7 @@ function Quadro({ f, encerrada, semDesde, ocupado, aoEditar, aoCausa }: {
         <span className="shrink-0 whitespace-nowrap text-right text-[10px] text-muted-foreground" data-testid="datas-da-comparacao"
           title="o órgão na data do comprovante; o sistema é o MAPA do mês da etapa (o fechamento é mensal), sem cortar por data">
           órgão em {dataCurta} × mapa de {mapaDe}
-          {f.mapaAberto && <span className="text-amber-700" data-testid="mapa-aberto"> · mapa de {mapaDe} ainda aberto</span>}
+          {f.mapaAberto && <span className="text-amber-700" data-testid="mapa-aberto" title={`o mapa de ${mapaDe} ainda está aberto: a conta usa o mapa atual`}> · aberto</span>}
         </span>
       </div>
       {/* a frase que amarra com o Fechamento (Gabriel 28/11): o número do mapa e o da declaração batem ou se explicam */}

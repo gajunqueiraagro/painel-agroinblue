@@ -109,7 +109,7 @@ describe('REBANHO-ORGAO-01 F3 v3 — a tela da declaração', () => {
     /* a fazenda do teste NÃO tem novilhas no mapa (só vacas): as fêmeas 13+ são UM bloco, uma diferença só (Gabriel 28/11, BG) */
     expect(screen.getByTestId('sistema-F-1').getAttribute('rowspan')).toBe('3');
     expect(screen.getByTestId('sistema-F-1').getAttribute('title')).toMatch(/não separa novilhas de vacas no mapa/);
-    expect(screen.getByTestId('datas-da-comparacao').textContent).toBe('órgão em 23/11/2026 × mapa de nov/2026 · mapa de nov/2026 ainda aberto');
+    expect(screen.getByTestId('datas-da-comparacao').textContent).toBe('órgão em 23/11/2026 × mapa de nov/2026 · aberto');
     expect(screen.getByTestId('tabela-evolucao').textContent).not.toMatch(/depois de/);
     expect(api.mapaFechado).toHaveBeenCalledWith('A', '2026-11');
     /* a frase que amarra com o Fechamento: o mapa, o órgão, o que se declara e o resultado */
