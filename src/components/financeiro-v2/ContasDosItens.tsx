@@ -56,6 +56,10 @@ const REGUA: Record<'aba' | 'modal', Regua> = {
   },
 };
 
+/** NF 7.611 (Gabriel 28/11) — o "Total por conta" reserva no máximo estas linhas de conta (as outras rolam dentro dele): a lista dos itens
+ *  nunca é espremida pelo total, com qualquer número de itens sem conta */
+export const MAX_LINHAS_DO_TOTAL = 5;
+
 export type RespostaDaPergunta = 'obra' | 'manutencao';
 
 /* SELETOR-CONTA-POR-ATIVIDADE-01 — o `EscolherConta`: a atividade primeiro (a da conta do item, senao a do lancamento), a busca filtrada */
@@ -371,14 +375,22 @@ export function ContasDosItens({ itens, classificacoes, tipoOperacao, contaDeHoj
         </div>
         {/* ── o TOTAL POR CONTA (com o que está sem conta) ─────────────────────────────────────────────────────────────────── */}
         {comSugestao && (
-          <div className="shrink-0 border-t" data-testid="contas-total-por-conta" style={{ minHeight: R.cabTotal + linhasReservadas * R.linhaTotal + R.linhaTotal }}>
-            <table className="w-full table-fixed border-collapse">
+          /* NF 7.611 (Gabriel 28/11 08:18, 37 itens, 20 sem conta): a reserva era 1 linha por conta + 1 por item sem conta (~750px) e
+             espremia a lista dos itens a ZERO. A reserva agora tem TETO (`MAX_LINHAS_DO_TOTAL`): a altura do bloco é fixa (nada se desloca
+             ao escolher contas), as contas além do teto rolam dentro dele e o "Total da nota" fica preso embaixo. */
+          <div className="flex shrink-0 flex-col border-t" data-testid="contas-total-por-conta"
+            style={{ height: R.cabTotal + Math.min(linhasReservadas, MAX_LINHAS_DO_TOTAL) * R.linhaTotal + R.linhaTotal }}>
+            <table className="w-full shrink-0 table-fixed border-collapse">
               <colgroup><col /><col style={{ width: noModal ? 70 : 50 }} /><col style={{ width: noModal ? 120 : 80 }} /><col style={{ width: noModal ? 80 : 60 }} /></colgroup>
               <thead className="bg-primary"><tr>
                 <th className={cn(R.th, 'text-left')}>Total por conta</th><th className={cn(R.th, 'text-right')}>Itens</th>
                 <th className={cn(R.th, 'text-right')}>Líquido</th><th className={cn(R.th, 'text-right')}>% nota</th>
               </tr></thead>
-              <tbody>
+            </table>
+            <div className="min-h-0 flex-1 overflow-y-auto" data-testid="contas-total-rolagem">
+              <table className="w-full table-fixed border-collapse">
+                <colgroup><col /><col style={{ width: noModal ? 70 : 50 }} /><col style={{ width: noModal ? 120 : 80 }} /><col style={{ width: noModal ? 80 : 60 }} /></colgroup>
+                <tbody>
                 {porConta.map((c) => (
                   <tr key={c.planoContaId} className="border-b border-border/50" data-testid="contas-total-linha">
                     <td className={cn(R.tdt, 'truncate')} title={nome(c.planoContaId)}><i className="mr-1 inline-block h-2 w-2 rounded-full align-middle" style={{ background: cor(c.planoContaId) }} />{nome(c.planoContaId)}</td>
@@ -395,6 +407,12 @@ export function ContasDosItens({ itens, classificacoes, tipoOperacao, contaDeHoj
                     <td className={cn(R.tdt, 'text-right tabular-nums')}>{somaCent > 0 ? pct((semContaCent * 100) / somaCent) : '—'}</td>
                   </tr>
                 )}
+                </tbody>
+              </table>
+            </div>
+            <table className="w-full shrink-0 table-fixed border-collapse">
+              <colgroup><col /><col style={{ width: noModal ? 70 : 50 }} /><col style={{ width: noModal ? 120 : 80 }} /><col style={{ width: noModal ? 80 : 60 }} /></colgroup>
+              <tbody>
                 <tr className="bg-muted/40" data-testid="contas-total-da-nota">
                   <td className={cn(R.tdt, 'font-semibold')}>Total da nota</td>
                   <td className={cn(R.tdt, 'text-right font-semibold tabular-nums')}>{itens.length}</td>

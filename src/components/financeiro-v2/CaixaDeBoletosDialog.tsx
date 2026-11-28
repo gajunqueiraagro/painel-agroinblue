@@ -15,7 +15,7 @@
  *   arquivo com o nome de origem (a linha com XML + PDF pergunta qual, no menu da casa). Os guardados na caixa baixam o PDF deles.
  * ⚠ MODAL DE TAMANHO FIXO, UM SCROLLPORT (a tabela); a faixa, a área de soltar e o rodapé no MESMO lugar em todas as abas.
  */
-import { useEffect, useMemo, useState, type ReactNode } from 'react';
+import { useEffect, useMemo, useRef, useState, type ReactNode } from 'react';
 import { Download, Eye } from 'lucide-react';
 import { EnderecoDeBoletosDialog } from './EnderecoDeBoletosDialog';
 import { VisualizadorDeDocumento } from './VisualizadorDeDocumento';
@@ -437,7 +437,7 @@ function LinhaIgnorada({ tipo, arquivo, de, chegou, motivo, em, ocupado, selecio
 const motivoSugerido = (ls: readonly LinhaDaCaixa[]): MotivoDeIgnorar | null =>
   ls.every((l) => l.antigo) ? 'antigo' : ls.every((l) => l.tipo === 'nada' || l.tipo === 'sem_anexo' || l.tipo === 'gmail') ? 'nao_e_documento' : null;
 
-export function CaixaDeBoletosDialog({ clienteId, clienteNome, aoFechar, api, parcela, ler, entrada, hoje, aoLancarNota, folha, intervaloMs, vincular }: {
+export function CaixaDeBoletosDialog({ clienteId, clienteNome, aoFechar, api, parcela, ler, entrada, hoje, aoLancarNota, folha, intervaloMs, vincular, arquivosIniciais }: {
   clienteId: string; clienteNome?: string | null; aoFechar: () => void;
   /** a bancada sintética injeta a API e o leitor; a tela de verdade usa os do banco e do pdfjs */
   api?: CaixaApi; parcela?: ParcelaApi; ler?: LerArquivoDaCaixa; entrada?: EntradaEmailApi; hoje?: string;
@@ -449,8 +449,16 @@ export function CaixaDeBoletosDialog({ clienteId, clienteNome, aoFechar, api, pa
   folha?: { api?: FolhaCaixaApi; dividir?: (b: Uint8Array, g: number[][]) => Promise<Divisao>; resumo?: ResumoCaixaApi };
   /** CAIXA-VINCULAR-01: a bancada e o teste injetam as leituras dos lançamentos (sugestão da linha e o modal) */
   vincular?: { perto?: typeof lancamentosPerto; lista?: typeof lancamentosParaVincular; vinculo?: VinculoApi };
+  /** FOLHA-FONTE-UNICA-01: o "Arrastar" da Folha do mês abre a Caixa com os arquivos — o MESMO caminho (entrada arrastada, leitor, pacote) */
+  arquivosIniciais?: readonly File[];
 }) {
   const caixa = useCaixaDeBoletos(clienteId, { api, parcela, ler, entrada, hoje, podeLancar: !!aoLancarNota, intervaloMs, vinculo: vincular?.vinculo });
+  const recebeuIniciais = useRef(false);
+  useEffect(() => {
+    if (recebeuIniciais.current || !arquivosIniciais || arquivosIniciais.length === 0) return;
+    recebeuIniciais.current = true;
+    caixa.receber(arquivosIniciais);
+  }, [arquivosIniciais, caixa]);
   const largura = useLarguraDaJanela();
   const aoLado = largura >= LARGURA_DO_PAINEL_AO_LADO;
   const [aba, setAba] = useState<AbaDaCaixaV2>('a_resolver');
