@@ -3865,19 +3865,28 @@ if (v === 'xml') {
 /* NOTA-ITENS-SUGESTAO (Gabriel 27/11, mock aprovado 10:47) — a sugestão da escada única na proposta da nota (os 6 itens sintéticos do XML):
    `xmlsug1` = todos na mesma conta (a faixa "pelos itens (6): …"); `xmlsug3` = 3 contas + o arame que PERGUNTA obra × manutenção (o aviso
    pequeno "· ver por item"; a aba Itens › Contas com a pergunta, a origem e o total por conta). As contas a mais só nestas cenas. */
-if (v === 'xmlsug1' || v === 'xmlsug3') {
+/* NF 7.611 (Gabriel 28/11 08:18) — `xmlsug37`: 37 itens (material de construção/elétrico, sintéticos), 17 com conta em 4 contas e 20 SEM conta: o
+   "Total por conta" reservava 24 linhas e espremia a lista dos itens a zero. */
+if (v === 'xmlsug1' || v === 'xmlsug3' || v === 'xmlsug37') {
   CLASSIF.push(
     { id: 'pl-vac', subcentro: 'Vacinas e Vermífugos', centro_custo: 'Sanidade', grupo_custo: 'Sanidade', macro_custo: 'Custeio Produtivo', tipo_operacao: '2-Saídas', escopo_negocio: 'pecuaria' },
     { id: 'pl-bri', subcentro: 'Brincos de Identificação', centro_custo: 'Sanidade', grupo_custo: 'Sanidade', macro_custo: 'Custeio Produtivo', tipo_operacao: '2-Saídas', escopo_negocio: 'pecuaria' },
     { id: 'pl-mcer', subcentro: 'Manutenção de Cercas Pecuária', centro_custo: 'Manutenção Fazenda', grupo_custo: 'Manutenção', macro_custo: 'Custeio Produtivo', tipo_operacao: '2-Saídas', escopo_negocio: 'pecuaria' },
     { id: 'pl-icer', subcentro: 'Investimento em Cercas Pecuária', centro_custo: 'Infraestrutura', grupo_custo: 'Investimento na Fazenda', macro_custo: 'Investimento na Fazenda', tipo_operacao: '2-Saídas', escopo_negocio: 'pecuaria' });
-  const bytes = utf8(montarNFe({ duplicatas: [['001', '2026-10-30', '8119.00'], ['002', '2026-11-29', '8119.00']] }));
+  const MATERIAIS = ['CIMENTO CP II 50KG', 'TINTA ACRILICA FOSCA BRANCO 18L', 'CABO FLEXIVEL 2,5MM 100M AZUL', 'DISJUNTOR BIPOLAR 32A CURVA C',
+    'LIXA FERRO GRAO 100', 'PREGO 17X27 COM CABECA KG', 'ARAME RECOZIDO 18 KG', 'PARAFUSO SEXTAVADO ZINCADO 1/4 X 2 COM PORCA E ARRUELA'];
+  const itens37: [string, string, string, string][] = Array.from({ length: 37 }, (_x, k) => [`${MATERIAIS[k % MATERIAIS.length]} ${k + 1}`, '2.0000', 'UN', (40 + k * 3.1).toFixed(2)]);
+  const bytes = utf8(montarNFe(v === 'xmlsug37' ? { itens: itens37, duplicatas: [['001', '2026-10-30', '2828.40']] } : { duplicatas: [['001', '2026-10-30', '8119.00'], ['002', '2026-11-29', '8119.00']] }));
   const lido: any = lerNFe(bytes);
   const resolucao = resolverEmitente(lido.nota.emitente, [AGRO], null);
   const lidos: any = itensDoXml(bytes);
   const conta = (n: number, plano: string, sub: string, fonte: string, origem: string) =>
     ({ itemId: null, nItem: n, planoContaId: plano, subcentro: sub, fonte, confianca: 'alta', porque: `${origem} (sintético)`, origem, pergunta: null });
-  const itens = v === 'xmlsug1'
+  const CONTAS37: [string, string][] = [['pl-nut', 'Nutrição Engorda'], ['pl-vac', 'Vacinas e Vermífugos'], ['pl-bri', 'Brincos de Identificação'], ['pl-mcer', 'Manutenção de Cercas Pecuária']];
+  const itens = v === 'xmlsug37'
+    ? Array.from({ length: 37 }, (_x, k) => (k < 17 ? conta(k + 1, CONTAS37[k % 4][0], CONTAS37[k % 4][1], 'familia', 'família (sintético)')
+      : { itemId: null, nItem: k + 1, planoContaId: null, subcentro: null, fonte: null, confianca: null, porque: 'sem regra (sintético)', origem: null, pergunta: null }))
+    : v === 'xmlsug1'
     ? [conta(1, 'pl-nut', 'Nutrição Engorda', 'mesmo_produto', 'mesmo produto em 14/08'), conta(2, 'pl-nut', 'Nutrição Engorda', 'ncm_cliente', 'NCM 2309 · 8× no cliente'),
       conta(3, 'pl-nut', 'Nutrição Engorda', 'fornecedor', 'último deste fornecedor'), conta(4, 'pl-nut', 'Nutrição Engorda', 'regra', 'regra sua'),
       conta(5, 'pl-nut', 'Nutrição Engorda', 'regra', 'regra sua'), conta(6, 'pl-nut', 'Nutrição Engorda', 'regra', 'regra sua')]

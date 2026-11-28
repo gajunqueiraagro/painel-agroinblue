@@ -7,7 +7,7 @@ import { describe, it, expect, vi, beforeEach } from 'vitest';
 import { render, screen, fireEvent, within } from '@testing-library/react';
 import type { ClassificacaoItem } from '@/hooks/useFinanceiroV2';
 import type { ItemSugerido } from '@/lib/financeiro/nfe/sugestaoDosItens';
-import { ClassificarItens, ContasDosItens } from './ContasDosItens';
+import { ClassificarItens, ContasDosItens, MAX_LINHAS_DO_TOTAL } from './ContasDosItens';
 
 vi.mock('@/integrations/supabase/client', () => ({ supabase: { rpc: vi.fn(), from: vi.fn() } }));
 
@@ -129,6 +129,25 @@ describe('ContasDosItens com a sugestão da escada', () => {
     expect(screen.getByTestId('contas-dividir').className).not.toContain('invisible');
   });
 
+  /* NF 7.611 (Gabriel 28/11 08:18, Santa Rita: 37 itens, 20 sem conta) — o "Total por conta" reservava 1 linha por conta + 1 por item sem conta
+     (~750px) e a lista dos itens ficava com altura ZERO no modal: só o total aparecia. A reserva tem teto; os 37 itens são linhas. */
+  it('NF 7.611 — 37 itens com 20 sem conta: as 37 linhas existem e o Total por conta tem altura de no máximo 5 contas (não espreme os itens)', async () => {
+    const itens = Array.from({ length: 37 }, (_x, k) => ({ nItem: k + 1, descricao: `MATERIAL SINTETICO ${k + 1}`, liquidoCent: 7600 + k }));
+    const sug = itens.map((i) => (i.nItem <= 17 ? s(i.nItem, ['pn', 'pv', 'pb', 'pm'][i.nItem % 4], 'x', 'família') : s(i.nItem, null, null, null)));
+    const sugeridas = new Map(sug.filter((x) => x.planoContaId).map((x) => [x.nItem, x.planoContaId ?? '']));
+    render(<ClassificarItens itens={itens} classificacoes={CLASSIF} tipoOperacao="2-Saídas" contaDeHoje="pn" sugeridas={sugeridas} gravando={false}
+      onDividir={vi.fn()} aoSalvar sugestoes={sug} onJuntar={vi.fn()} />);
+    fireEvent.click(screen.getByTestId('classificar-itens'));
+    const modal = await screen.findByTestId('classificar-itens-modal');
+    expect(within(modal).getAllByTestId('contas-linha')).toHaveLength(37);
+    const total = within(modal).getByTestId('contas-total-por-conta');
+    /* modal: cabeçalho 26 + 5 contas × 29 + o "Total da nota" 29 = 200px — nunca as 24 linhas (26 + 24 × 29 + 29 = 751px) */
+    expect(MAX_LINHAS_DO_TOTAL).toBe(5);
+    expect(total.style.height).toBe('200px');
+    expect(total.style.minHeight).toBe('');
+    expect(within(total).getByTestId('contas-total-sem-conta').textContent).toContain('20');
+    expect(within(total).getByTestId('contas-total-da-nota').textContent).toContain('37');
+  });
   it('sem `sugestoes` a vista é a de antes (sem as colunas novas, sem total, sem Juntar)', () => {
     render(<ContasDosItens itens={ITENS} classificacoes={CLASSIF} tipoOperacao="2-Saídas" contaDeHoje="pn" sugeridas={new Map()} gravando={false} onDividir={vi.fn()} aoSalvar />);
     expect(screen.queryByText('Obra ou manutenção?')).toBeNull();

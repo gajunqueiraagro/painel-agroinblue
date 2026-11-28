@@ -2254,6 +2254,13 @@ const CENARIOS = [
   { nome: 'lancamento-xml-sugestao-classificar', url: 'tela=lancamento&m=novo&v=xmlsug3', tamanhos: TAMANHOS_DO_CONSORCIO,
     semRolagem: { dentro: '[data-testid="classificar-itens-modal"]', exceto: '[data-testid="contas-rolagem"]' },
     antes: async (p) => { await p.locator('[data-testid="ver-por-item"]').click(); await p.locator('[data-testid="classificar-itens"]').click(); await p.locator('[data-testid="classificar-itens-modal"]').waitFor({ timeout: 8000 }); await p.waitForTimeout(400); } },
+  /* NF 7.611 (Gabriel 28/11 08:18) — 37 itens, 20 sem conta: as LINHAS dos itens aparecem (a lista rola por dentro; o Total por conta tem teto) */
+  { nome: 'lancamento-xml-sugestao-37-itens', url: 'tela=lancamento&m=novo&v=xmlsug37', tamanhos: [[1000, 600], [1126, 579], [1168, 657], [1280, 720], [1440, 800], [1920, 1080]],
+    semRolagem: { dentro: '[data-testid="classificar-itens-modal"]', exceto: '[data-testid="contas-rolagem"], [data-testid="contas-total-rolagem"]' },
+    antes: async (p) => { await p.locator('[data-testid="ver-por-item"]').click(); await p.locator('[data-testid="classificar-itens"]').click(); await p.locator('[data-testid="classificar-itens-modal"]').waitFor({ timeout: 8000 }); await p.waitForTimeout(400);
+      /* a prova do bug: a lista dos itens tem altura para pelo menos 6 linhas */
+      const h = await p.locator('[data-testid="contas-rolagem"]').evaluate((e) => e.clientHeight);
+      if (h < 6 * 32) throw new Error(`a lista dos itens tem ${h}px (menos de 6 linhas): o Total espremeu os itens`); } },
   { nome: 'lancamento-xml-sugestao-respondida', url: 'tela=lancamento&m=novo&v=xmlsug3', tamanhos: TAMANHOS_DO_CONSORCIO,
     semRolagem: { dentro: '[data-testid="classificar-itens-modal"]', exceto: '[data-testid="contas-rolagem"]' },
     antes: async (p) => { await p.locator('[data-testid="ver-por-item"]').click(); await p.locator('[data-testid="classificar-itens"]').click(); await p.locator('[data-testid="pergunta-5-manutencao"]').click(); await p.waitForTimeout(300); } },
