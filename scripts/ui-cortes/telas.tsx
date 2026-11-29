@@ -100,6 +100,8 @@ import P6_PUREZA from '@/lib/mapa/__fixtures__/p6Pureza.json';
 import PRACA_P06 from '@/lib/mapa/__fixtures__/pracaP06Pureza.json';
 import { areaDoBancoHa } from '@/lib/mapa/criarPiquetes';
 import { mapaGlobal } from './dados/mapaGlobal';
+import { FechamentoGlobalResumo } from '@/components/FechamentoGlobalResumo';
+import { montarResumoGlobal } from '@/lib/pecuaria/fechamentoGlobal';
 import { MapaGeoPastosTab } from '@/pages/MapaGeoPastosTab';
 import { rotuloDoTipo } from '@/lib/mapa/tiposDeArea';
 import * as CONTAS_BANC from './dados/contas';
@@ -1458,6 +1460,26 @@ if (tela === 'mesclar') {
     rpc: () => null,
   };
   montar(<div className="flex h-full min-h-0 flex-col"><MapaGeoPastosTab /></div>);
+} else if (tela === 'fechamento-global') {
+  /* FECH-AREA-GLOBAL-LAYOUT-01 — Produção › Fechamento área em Global (o resumo por fazenda), SINTÉTICO: nov/2026, `n` fazendas (5 =
+     o nome mais longo, uma fechada, abertas com meses diferentes e uma SEM pastos; 1; 0 = o vazio dentro do quadro). */
+  const n = Number(q.get('n') ?? '5');
+  const NOMES = ['Fazenda Santa Clara do Ribeirão das Antas e Anexos', 'Fazenda Boa Vista', 'Fazenda Retiro Novo', 'Fazenda Três Barras', 'Fazenda Eucalipto Sul'];
+  const fz = NOMES.slice(0, n).map((nome, i) => ({ id: `fg${i}`, nome, status_operacional: 'ativa' }));
+  const pastosG = fz.flatMap((f, i) => (i === 4 ? [] : Array.from({ length: 6 + i * 9 }, (_, k) => ({
+    id: `${f.id}-p${k}`, fazenda_id: f.id, ativo: true, tipo_uso: 'cria', area_produtiva_ha: 38.5 + ((k * 7 + i) % 11), data_inicio: null, data_fim: null }))));
+  let nk = 0;
+  const cardsG = pastosG.flatMap((p) => {
+    const i = Number(p.fazenda_id.slice(2)); const k = Number(p.id.split('-p')[1]);
+    const out = [{ id: `kg${++nk}`, fazenda_id: p.fazenda_id, pasto_id: p.id, ano_mes: '2026-10', status: i === 3 ? 'rascunho' : 'fechado' }];
+    if (i === 3) out.push({ id: `kg${++nk}`, fazenda_id: p.fazenda_id, pasto_id: p.id, ano_mes: '2026-09', status: 'fechado' });
+    if (i === 1 || (i === 0 && k % 3 === 0) || (i === 2 && k % 2 === 0)) out.push({ id: `kg${++nk}`, fazenda_id: p.fazenda_id, pasto_id: p.id, ano_mes: '2026-11', status: i === 1 ? 'fechado' : 'rascunho' });
+    return out;
+  });
+  const resumoG = montarResumoGlobal({ fazendas: fz, pastos: pastosG, cards: cardsG, ano: 2026, mes: 11 });
+  const cabG = new Map(resumoG.linhas.filter(l => l.ultimo).map((l, i) => [l.fazendaId, 1240 + i * 2317]));
+  montar(<div className="flex h-full min-h-0 flex-col"><FechamentoGlobalResumo resumo={resumoG} cabecas={cabG} lendo={false} lendoCabecas={false}
+    erro={null} anoFiltro="2026" setAnoFiltro={() => {}} anosDisp={['2026', '2025']} mesFiltro={11} setMesFiltro={() => {}} onAbrirFazenda={() => {}} /></div>);
 } else if (tela === 'chuvas-lancar') {
   /* CHUVAS-LANCAR-01 — Produção › Chuvas › lançar (a planilha do ano de UMA fazenda), banco SINTÉTICO: 2026 (jan → out, dias de chuva
      espalhados; o pior caso de largura, 93,0 mm) e 2024–2025 (as linhas do histórico). `&global=1` = o Global (a escolha da estação). */

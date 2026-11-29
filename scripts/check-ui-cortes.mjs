@@ -833,6 +833,11 @@ const CENARIOS = [
     await p.locator('[data-testid="mapa-filtros"] button', { hasText: 'Ocultar' }).first().click(); await p.waitForTimeout(400); } },
   /* MAPA-GLOBAL-01 — Geo Pastos em Global (dados sintéticos `dados/mapaGlobal.ts`): 2 fazendas; 5 com o nome mais longo, uma sem fechamento
      no mês e uma sem mapa; a visão Pastos com o filtro "Carga alta"; as abas Área por situação e Atividade do gráfico */
+  /* FECH-AREA-GLOBAL-LAYOUT-01 — o resumo Global do Fechamento área (largura toda, uma informação por coluna, total só nos números,
+     "Sem pastos" sem clique, o ⓘ dos meses): 5/1/0 fazendas (o vazio dentro do quadro), nos 4 tamanhos do mock aprovado */
+  ...[5, 1, 0].map((n) => ({ nome: `fechamento-global-${n}`, url: `tela=fechamento-global&n=${n}`,
+    tamanhos: [[1168, 640], [1280, 720], [1440, 900], [1920, 1080]], regiao: '[data-testid="fechamento-global-resumo"]',
+    antes: async (p) => { await p.locator('[data-testid="quadro-do-resumo"]').waitFor(); await p.waitForTimeout(400); } })),
   { nome: 'mapa-global-2', url: 'tela=mapa-global&n=2', tamanhos: MAPA_TAMANHOS, cabecalhoInteiro: true },
   /* CHUVAS-LANCAR-01 — a planilha de Chuvas (uma fazenda; o Global = a escolha da estação) · PEC-ABAS-01 — a barra com as 4 abas e a volta */
   { nome: 'chuvas-lancar', url: 'tela=chuvas-lancar', cabecalhoInteiro: true },
