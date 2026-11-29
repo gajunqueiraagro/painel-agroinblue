@@ -166,8 +166,10 @@ export interface CaixaApi {
 /** O documento que a caixa anexa: o PDF do boleto (`boleto`), o PDF/DANFE da nota (`nf`, com a chave e o número) ou o PDF ORIGINAL de
  *  vários boletos (`outro`, BOLETO-SEPARAR-01: "PDF original (N boletos)", guardado no 1º lançamento; a parcela leva só o seu). */
 export interface DocumentoDaCaixa {
-  especie: 'boleto' | 'nf' | 'outro' | 'comprovante'; nome: string; url: string; tamanhoBytes: number | null;
+  especie: 'boleto' | 'nf' | 'outro' | 'comprovante' | 'guia' | 'recibo'; nome: string; url: string; tamanhoBytes: number | null;
   numero?: string | null; chaveAcesso?: string | null;
+  /** CAIXA-VINCULAR-01 (Chat 10:33): o documento salvo com o que foi LIDO (nunca "Outro" vazio quando dá para ler) */
+  serie?: string | null; dataEmissao?: string | null; valorDocumento?: number | null; emitenteNome?: string | null; emitenteDocumento?: string | null;
   /** o tipo do arquivo (padrão PDF); a nota vai em PDF (o DANFE) E em XML (Gabriel 14:47: "o XML do e-mail não entrou") */
   tipo?: 'application/pdf' | 'application/xml';
 }
@@ -206,7 +208,7 @@ export const caixaApiDoBanco: CaixaApi = {
       if ((ja.count ?? 0) > 0) return { ok: true, dados: 'ja_estava' };
     }
     /* o original de vários boletos: o MESMO arquivo no mesmo lançamento entra uma vez só */
-    if (doc.especie === 'outro' || doc.especie === 'comprovante') {
+    if (doc.especie === 'outro' || doc.especie === 'comprovante' || doc.especie === 'guia' || doc.especie === 'recibo') {
       const ja = await (supabase as any).from('financeiro_lancamento_documentos').select('id', { count: 'exact', head: true })
         .eq('cliente_id', clienteId).eq('lancamento_id', lancamentoId).eq('url', doc.url).eq('cancelado', false);
       if (ja.error) return { ok: false, erro: fraseDoErroDaCaixa(ja.error) };
@@ -216,7 +218,8 @@ export const caixaApiDoBanco: CaixaApi = {
       p_lancamento_id: lancamentoId, p_cliente_id: clienteId,
       p_payload: {
         especie: doc.especie, nome: doc.nome, tipo: doc.tipo ?? 'application/pdf', url: doc.url, tamanho_bytes: doc.tamanhoBytes,
-        numero: doc.numero ?? null, chave_acesso: doc.chaveAcesso ?? null,
+        numero: doc.numero ?? null, chave_acesso: doc.chaveAcesso ?? null, serie: doc.serie ?? null, data_emissao: doc.dataEmissao ?? null,
+        valor_documento: doc.valorDocumento ?? null, emitente_nome: doc.emitenteNome ?? null, emitente_documento: doc.emitenteDocumento ?? null,
         ...(doc.especie === 'nf' ? { tipo_arquivo: doc.tipo ?? 'application/pdf' } : {}),
       },
     });

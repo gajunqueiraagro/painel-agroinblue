@@ -117,7 +117,12 @@ describe('REBANHO-ORGAO-01 F3 v3 — a tela da declaração', () => {
     expect(screen.getByTestId('tabela-evolucao').textContent).not.toMatch(/depois de/);
     expect(api.mapaFechado).toHaveBeenCalledWith('A', '2026-11');
     /* a frase que amarra com o Fechamento: o mapa, o órgão, o que se declara e o resultado */
-    expect(screen.getByTestId('frase-do-fechamento').textContent).toMatch(/^mapa de nov\/2026: \d+ · órgão 23\/11\/2026: 125 · a declarar: \+\d+ nasc\. · −\d+ mortes · −\d+ consumo → \d+$/);
+    expect(screen.getByTestId('frase-do-fechamento').textContent).toMatch(/^mapa de nov\/2026: \d+ · órgão 23\/11\/2026: 125 · a declarar: \+\d+ nasc\. · −\d+ mortes · −\d+ consumo → \d+ⓘ$/);
+    expect(screen.getByTestId('legenda-estimado').getAttribute('title')).toMatch(/^itálico = estimado pelo tempo/);
+    /* R8: a troca de faixa estimada em itálico, com o porquê no title (13-24 pelo tempo; a mais velha do grupo pelo mapa) */
+    expect(screen.getByTestId('passa-F-1').closest('td')?.getAttribute('data-estimado')).toBe('tempo');
+    expect(screen.getByTestId('passa-F-1').closest('td')?.className).toMatch(/\bitalic\b/);
+    expect(screen.getByTestId('sugerido-F-1').getAttribute('title')).toMatch(/estimado pelo tempo: o mapa não separa estas faixas/);
     /* os subtotais por sexo (tabela) e o card "A declarar" (Fêmeas · Machos · Total = os mesmos Sugeridos) */
     const subF = within(screen.getByTestId('subtotal-F')).getAllByRole('cell').map((c) => c.textContent);
     expect(subF[0]).toBe('Total fêmeas');
@@ -323,8 +328,18 @@ describe('REBANHO-ORGAO-01 F3 v3 — a tela da declaração', () => {
     expect(screen.getByTestId('status-da-fazenda').textContent).toBe('registrada');
     fireEvent.keyDown(screen.getByTestId('enviar'), { key: 'Enter' });
     fireEvent.click(await screen.findByTestId('enviar-contador'));
+    /* CONTADOR-CONTATOS-01: "ao contador" abre o MODAL ÚNICO de envio (o mesmo do Exportar ▾); sem contato cadastrado, digita-se o e-mail */
+    const digitado = await screen.findByTestId('envio-digitado');
+    expect(screen.getByTestId('envio-marcar').hasAttribute('disabled')).toBe(true);          // ninguém no Para: não marca
+    fireEvent.change(digitado, { target: { value: 'contador@escritorio' } }); fireEvent.keyDown(digitado, { key: 'Enter' });
+    expect(screen.getByTestId('envio-erro-digitado').textContent).toMatch(/E-mail inválido/);   // nunca em toast
+    fireEvent.change(digitado, { target: { value: 'contador@escritorio.test' } }); fireEvent.keyDown(digitado, { key: 'Enter' });
+    expect(screen.getAllByTestId('envio-chip').map((c) => c.textContent)).toEqual(['contador@escritorio.test✕']);
+    expect(screen.getByDisplayValue(/^Evolução do rebanho novembro\/2026 — Cliente Teste · \d+ fazendas?$/).getAttribute('data-testid')).toBe('envio-assunto');
+    fireEvent.click(screen.getByTestId('envio-marcar'));
     await waitFor(() => expect(screen.getByTestId('fluxo').getAttribute('data-estado')).toBe('enviada'));
-    expect(JSON.stringify(api.gravar.mock.calls[api.gravar.mock.calls.length - 1][2])).toMatch(/"enviada":\{"em":"[^"]+","destino":"contador"\}/);
+    expect(JSON.stringify(api.gravar.mock.calls[api.gravar.mock.calls.length - 1][2]))
+      .toMatch(/"enviada":\{"em":"[^"]+","destino":"contador","para":\[\{"nome":null,"email":"contador@escritorio.test"\}\],"via":"manual"\}/);
     /* o comprovante da declaração DESTA campanha (fictício): 8 linhas de bovino que fecham */
     lerPdf.mockImplementation(async () => ['Comprovante da Declaração Semestral de Rebanhos',
       'Declaração: | 99990001 | Usuário Registro: | FULANO | Data do Registro: | 28/11/2026 10:00:00',

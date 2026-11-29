@@ -203,7 +203,7 @@ export function useDeclaracaoOrgao(opcoes: { clienteId: string | null; hoje: str
     const naData = fatosNaData(fatos, dataDoMapa);
     const soEsta = { ...naData, fazendas: naData.fazendas.filter((f) => f.id === fz.id) };
     const conta = soEsta.fazendas.length
-      ? propostaDaDeclaracao(entradaDaProposta(soEsta, { [fz.id]: { iagro, extrato: l.extrato } }, { [fz.id]: editados }, etapa.fim, desde.data))
+      ? propostaDaDeclaracao({ ...entradaDaProposta(soEsta, { [fz.id]: { iagro, extrato: l.extrato } }, { [fz.id]: editados }, etapa.fim, desde.data), evolucaoPorSemestre: regras?.evolucaoPct })
       : null;
     const casamento = l.extrato ? casarEgta(egtasDoExtrato(l.extrato.operacoes), movimentosParaCasar(fatos, fz.id)) : null;
     return {
@@ -214,7 +214,7 @@ export function useDeclaracaoOrgao(opcoes: { clienteId: string | null; hoje: str
         ...(casamento ? explicacoesDeGta(fz.id, casamento.movimentoSemEgta, casamento.egtaSemMovimento) : [])],
       brucelose: etapaBrucelose ? bruceloseDaFazenda(fatos, fz.id, prazoDaEtapa(etapaBrucelose), l.extrato, l.comprovante?.vacinaBrucelose ?? null) : null,
     };
-  }), [daUf, declaracoes, lidos, fatos, etapa, etapaBrucelose, desde.data, encerrada, dataPadrao, dataDoMapa, mesDoMapa, mapaFechado]);
+  }), [daUf, declaracoes, lidos, fatos, etapa, etapaBrucelose, desde.data, encerrada, dataPadrao, dataDoMapa, mesDoMapa, mapaFechado, regras]);
 
   /** As faixas negativas da fazenda com estes editados (a MESMA conta da tela) — o gesto de editar confere antes de gravar. */
   const recusasCom = useCallback((fazendaId: string, editados: EditadosDaFazenda): string[] => {
@@ -225,9 +225,9 @@ export function useDeclaracaoOrgao(opcoes: { clienteId: string | null; hoje: str
     const naData = fatosNaData(fatos, dataDoMapa);
     const soEsta = { ...naData, fazendas: naData.fazendas.filter((f) => f.id === fz.id) };
     if (!soEsta.fazendas.length) return [];
-    const conta = propostaDaDeclaracao(entradaDaProposta(soEsta, { [fz.id]: { iagro, extrato: l.extrato } }, { [fz.id]: editados }, etapa.fim, desde.data));
+    const conta = propostaDaDeclaracao({ ...entradaDaProposta(soEsta, { [fz.id]: { iagro, extrato: l.extrato } }, { [fz.id]: editados }, etapa.fim, desde.data), evolucaoPorSemestre: regras?.evolucaoPct });
     return conta.fazendas.find((p) => p.fazendaId === fz.id)?.recusas ?? [];
-  }, [daUf, fatos, etapa, desde.data, lidos, dataDoMapa]);
+  }, [daUf, fatos, etapa, desde.data, lidos, dataDoMapa, regras]);
 
   /* ── os gestos ── */
   const fazer = useCallback(async (chave: string, f: () => Promise<string | null>): Promise<string | null> => {
@@ -323,6 +323,26 @@ export function useDeclaracaoOrgao(opcoes: { clienteId: string | null; hoje: str
     const g = await api.gravar(fazendaId, etapa.id, { editados: editadosComFluxo(d.editados, {
       registrada: fl.registrada ? { ...fl.registrada, versao: d.versao + 1 } : undefined, enviada: { em: new Date().toISOString(), destino } }) }, d.versao);
     if (g.ok === false) return g.erro;
+    await recarregarDeclaracoes();
+    return null;
+  }), [fazer, porFazenda, etapa, encerrada, api, recarregarDeclaracoes]);
+
+  /** CONTADOR-CONTATOS-01 (D3, caminho manual): o PDF vai com AS FAZENDAS juntas — "Marcar como enviada" marca toda fazenda REGISTRADA
+   *  (ou já enviada: reenvio) com para quem e quando. Nenhuma registrada = a frase (registre antes). */
+  const marcarEnviada = useCallback((para: { nome: string | null; email: string }[]) => fazer('env:todas', async () => {
+    if (!etapa || encerrada) return 'Etapa encerrada: só leitura.';
+    if (!para.length) return 'Escolha para quem foi.';
+    const alvos = porFazenda.filter((f) => f.declaracao && (f.fluxo === 'registrada' || f.fluxo === 'enviada'));
+    if (!alvos.length) return 'Registre a evolução antes de marcar como enviada.';
+    const em = new Date().toISOString();
+    for (const f of alvos) {
+      const d = f.declaracao;
+      if (!d) continue;
+      const fl = fluxoDe(d.editados);
+      const g = await api.gravar(f.fazenda.id, etapa.id, { editados: editadosComFluxo(d.editados, {
+        registrada: fl.registrada ? { ...fl.registrada, versao: d.versao + 1 } : undefined, enviada: { em, destino: 'contador', para, via: 'manual' } }) }, d.versao);
+      if (g.ok === false) { await recarregarDeclaracoes(); return `${f.fazenda.nome}: ${g.erro}`; }
+    }
     await recarregarDeclaracoes();
     return null;
   }), [fazer, porFazenda, etapa, encerrada, api, recarregarDeclaracoes]);
@@ -468,6 +488,6 @@ export function useDeclaracaoOrgao(opcoes: { clienteId: string | null; hoje: str
   return {
     carregando: !fazendas, erro, uf, etapa, etapaBrucelose, encerrada, desde, porFazenda, foraDaUf, ocupado,
     anos: anosDasEtapas(daUfEtapas), meses: mesesDasEtapas(daUfEtapas), ano, mes, escolherEtapa,
-    soltarPdf, editar, informarUltima, bytesDoPdf, desfazerPdf, anexarLaudo, declarar, registrar, enviar, regras, gravarRegras, desfazer, gravarEgtas, abrirComprovante,
+    soltarPdf, editar, informarUltima, bytesDoPdf, desfazerPdf, anexarLaudo, declarar, registrar, enviar, marcarEnviada, regras, gravarRegras, desfazer, gravarEgtas, abrirComprovante,
   };
 }

@@ -1,4 +1,4 @@
-import { useState, useEffect, useCallback, useMemo } from 'react';
+import { useState, useEffect, useCallback, useMemo, useRef } from 'react';
 import { supabase } from '@/integrations/supabase/client';
 import { useFazenda, GLOBAL_FAZENDA } from '@/contexts/FazendaContext';
 import { Dialog, DialogContent, DialogHeader, DialogTitle, DialogTrigger } from '@/components/ui/dialog';
@@ -12,7 +12,7 @@ import { Save, ArrowLeft, Plus } from 'lucide-react';
 import { Segmentado } from '@/components/ui/segmentado';
 import { SearchableSelect } from '@/components/ui/searchable-select';
 import { BlocoFormulario, Rotulo, REGUA_CAMPO } from '@/components/ui/bloco-formulario';
-import { BlocoArea, BlocoHistorico, BlocoResumoDeHoje, FaixaDePendencias, type LinhaDoUso } from '@/components/fazendas/BlocosDoCadastro';
+import { BlocoArea, BlocoHistorico, BlocoResumoDeHoje, type LinhaDoUso } from '@/components/fazendas/BlocosDoCadastro';
 import { useResumoDaFazenda } from '@/hooks/useResumoDaFazenda';
 import { camposQueMudaram, ehUf, emUsoDesde, mesAnoBR, UFS } from '@/lib/fazendas/cadastroDaFazenda';
 import { isPastoAtivoNoMes } from '@/hooks/usePastos';
@@ -36,7 +36,11 @@ import { fazendaAdministrativa } from '@/lib/financeiro/escopoDoSubcentro';
    por `pages/Index.tsx`, que saiu das rotas no PR-BARRA-UNICA-01a. Ficou órfão — código vivo sem
    pai, como o `ResumoPastosTab`. Ele volta aqui, ao lado de Pastos, porque é a mesma pergunta:
    o que esta fazenda tem. Nenhum formulário novo foi escrito. */
-type TabKey = 'area' | 'pastos' | 'rebanho';
+/* UI-PADRAO-01 piloto (Gabriel 29/11, mock aprovado 10:38) — a ficha em ABAS, sem rolagem: Resumo · Identificação · Áreas e uso · Pastos ·
+   Rebanho inicial · Localização. Documentos/Posse/Anexos (e a Infraestrutura) entram com o lote das matrículas (D2: aba só com dado). */
+type TabKey = 'resumo' | 'identificacao' | 'areas' | 'pastos' | 'rebanho' | 'localizacao';
+/** as abas que EDITAM o cadastro (o Salvar/Cancelar aparece nelas) */
+const ABAS_QUE_EDITAM: readonly TabKey[] = ['identificacao', 'localizacao'];
 
 interface CadastroRow {
   id?: string;
@@ -77,8 +81,10 @@ export interface V2FazendasProps {
   fichaDoPastoParaAbrir?: string | null;
   onFichaDoPastoAberta?: () => void;
   aoAbrirPastoNoMapa?: (pastoId: string, desenhar: boolean) => void;
+  /** UI-PADRAO-01 (item 1) — a tela abre SEMPRE na lista do cliente, qualquer que seja a fazenda da barra lateral (padrão: sim) */
+  abrirNaLista?: boolean;
 }
-export function V2Fazendas({ fichaDoPastoParaAbrir = null, onFichaDoPastoAberta, aoAbrirPastoNoMapa }: V2FazendasProps = {}) {
+export function V2Fazendas({ fichaDoPastoParaAbrir = null, onFichaDoPastoAberta, aoAbrirPastoNoMapa, abrirNaLista = true }: V2FazendasProps = {}) {
   const { fazendaAtual, isGlobal, fazendas, setFazendaAtual, reloadFazendas, criarFazenda } = useFazenda();
   const { clienteAtual } = useCliente();
   const { pastos } = usePastos();
@@ -145,7 +151,18 @@ export function V2Fazendas({ fichaDoPastoParaAbrir = null, onFichaDoPastoAberta,
   // Callback ref, NÃO useRef: useRef não dispara re-render quando o nó monta, e o
   // portal do PastosTab renderizaria contra null na primeira passada.
   const [hostBarra, setHostBarra] = useState<HTMLDivElement | null>(null);
-  const [activeTab, setActiveTab] = useState<TabKey>(fichaDoPastoParaAbrir ? 'pastos' : 'area');
+  const [activeTab, setActiveTab] = useState<TabKey>(fichaDoPastoParaAbrir ? 'pastos' : 'resumo');
+  /* UI-PADRAO-01 (item 1, Gabriel 29/11) — entrar na tela = a LISTA do cliente: a fazenda da barra lateral deixava o operador direto numa
+     ficha, perdido. Com mais de uma fazenda, a tela passa ao Global (a lista); ao sair SEM ter escolhido uma, volta a fazenda de antes.
+     A volta do Geo (`fichaDoPastoParaAbrir`) segue abrindo a ficha. Cliente de UMA fazenda não tem Global: abre a ficha dela. */
+  const sairSemEscolher = useRef(true);
+  useEffect(() => {
+    if (!abrirNaLista || fichaDoPastoParaAbrir || isGlobal || fazendas.filter(f => f.id !== '__global__').length < 2) return;
+    const antes = fazendaAtual;
+    setFazendaAtual(GLOBAL_FAZENDA);
+    return () => { if (antes && sairSemEscolher.current) setFazendaAtual(antes); };
+    // eslint-disable-next-line react-hooks/exhaustive-deps -- só na entrada da tela
+  }, []);
   const [data, setData] = useState<CadastroRow>(EMPTY);
   /* FAZENDA-CADASTRO-01 · F1b — sem modo "Editar": a tela é o formulário. O que se LEU fica guardado; o Salvar acende só quando algo
      difere disso, e o Cancelar volta ao lido. Erro nunca vai ao toast (UX-TOAST-01 / OC-ABRIR-LENTO-01): fica ao lado do Salvar. */
@@ -490,7 +507,7 @@ export function V2Fazendas({ fichaDoPastoParaAbrir = null, onFichaDoPastoAberta,
 
         <div className="mb-4">
           <ListaDeFazendas linhas={lista.linhas} totais={lista.totais} administrativa={administrativa} erro={dadosDaLista.erro}
-            carregando={dadosDaLista.carregando} onAbrir={id => { const f = fazendas.find(x => x.id === id); if (f) setFazendaAtual(f); }} />
+            carregando={dadosDaLista.carregando} onAbrir={id => { const f = fazendas.find(x => x.id === id); if (f) { sairSemEscolher.current = false; setActiveTab('resumo'); setFazendaAtual(f); } }} />
         </div>
 
         {/* a composição de hoje, embaixo (P1): mesma tabela, sem coluna de % (D1) e com as famílias zeradas (D2) */}
@@ -607,11 +624,19 @@ export function V2Fazendas({ fichaDoPastoParaAbrir = null, onFichaDoPastoAberta,
   /* FAZENDA-CADASTRO-01 · F1b — os contadores das abas: pastos VIGENTES no mês, sem piquete e sem a Divergência (D6), e as cabeças da partida */
   const pastosVigentes = pastosDaArea(pastos).filter(p => p.fazenda_id === fazendaAtual.id && isPastoAtivoNoMes(p, mesCorrente)
     && p.tipo_uso !== 'divergencia').length;
-  const TABS: { key: TabKey; label: string }[] = [
-    { key: 'area', label: 'Cadastro' },
-    { key: 'pastos', label: `Pastos ${pastosVigentes}` },
-    { key: 'rebanho', label: resumo.partida ? `Rebanho inicial ${formatNum(resumo.partida.cabecas, 0)} cab` : 'Rebanho inicial' },
+  /* UI-PADRAO-01 (item 3) — o rótulo e a CONTAGEM (cinza pequena) separados: UM número de pastos = os VIGENTES no mês (D3), com a regra no title */
+  const TABS: { key: TabKey; label: string; conta?: string; dica?: string }[] = [
+    { key: 'resumo', label: 'Resumo' },
+    { key: 'identificacao', label: 'Identificação' },
+    { key: 'areas', label: 'Áreas e uso' },
+    { key: 'pastos', label: 'Pastos', conta: String(pastosVigentes),
+      dica: `${pastosVigentes} = pastos VIGENTES em ${mesAnoBR(mesCorrente)} (em uso desde ≤ o mês e sem encerramento), sem piquete e sem a linha "Divergência" (ajuste do fechamento, não é pasto). Os inativos aparecem com "Inativos".` },
+    { key: 'rebanho', label: 'Rebanho inicial', conta: resumo.partida ? `${formatNum(resumo.partida.cabecas, 0)} cab` : undefined },
+    { key: 'localizacao', label: 'Localização' },
   ];
+  /* a área ARRENDADA (pastos de terceiro): explica a diferença soma dos pastos × matrícula no Resumo e na aba Áreas */
+  const arrendadoHa = pastosDaArea(pastos).filter(p => p.fazenda_id === fazendaAtual.id && isPastoAtivoNoMes(p, mesCorrente) && p.posse === 'arrendada')
+    .reduce((s, p) => s + (p.area_produtiva_ha ?? 0), 0);
 
   // ── Derivação por família/destino ───────────────────────────────────────────
   // familias[].tipos[] traz `.pastos`, não `.somaHa` — o módulo devolve a forma
@@ -701,15 +726,23 @@ export function V2Fazendas({ fichaDoPastoParaAbrir = null, onFichaDoPastoAberta,
                 {rotuloDaSituacao(lido.data.status_operacional || null)}
               </span>
             </h2>
-            <p className="truncate text-[10px] text-muted-foreground">
-              {[lido.data.municipio, lido.data.estado].filter(Boolean).join(' · ') || 'município não informado'}
-              {' · '}{matriculaHa != null ? `${formatNum(matriculaHa, 2)} ha na matrícula` : 'matrícula não informada'}
+            <p className="flex min-w-0 items-center gap-2 text-[10px] text-muted-foreground">
+              <span className="truncate">
+                {[lido.data.municipio, lido.data.estado].filter(Boolean).join(' · ') || 'município não informado'}
+                {' · '}{matriculaHa != null ? `${formatNum(matriculaHa, 2)} ha na matrícula` : 'matrícula não informada'}
+              </span>
+              {/* UI-PADRAO-01 (item 2) — o que falta no cadastro é um CONTADOR pequeno que leva à aba, nunca a faixa grande (nenhum bloqueia o uso) */}
+              {pendencias.length > 0 && (
+                <button type="button" className="flex-none text-amber-700 hover:underline" title={`${pendencias.join(' · ')} — nenhum bloqueia o uso`}
+                  onClick={() => setActiveTab(pendencias.includes('roteiro') && pendencias.length === 1 ? 'localizacao' : 'identificacao')}
+                  data-testid="cadastro-pendencias">{pendencias.length} a completar ›</button>
+              )}
             </p>
           </div>
         </div>
         {/* LIMPEZA-TELAS-01 C5: o lugar do Salvar existe nas 3 abas (invisível fora do Cadastro) — sem ele, a 918 o nome da fazenda
             cortava no Cadastro e esticava +75,8 px nas outras abas */}
-          <div className={`flex flex-none items-center gap-1.5 ${activeTab === 'area' ? '' : 'invisible'}`} aria-hidden={activeTab !== 'area' || undefined}
+          <div className={`flex flex-none items-center gap-1.5 ${ABAS_QUE_EDITAM.includes(activeTab) ? '' : 'invisible'}`} aria-hidden={!ABAS_QUE_EDITAM.includes(activeTab) || undefined}
             data-testid="cadastro-lugar-salvar">
             <span className={`w-[300px] truncate text-right text-[10px] ${erroDoCadastro ? 'text-red-700' : 'text-muted-foreground'}`} title={fraseDoSalvar}
               data-testid="cadastro-frase-salvar">
@@ -732,14 +765,20 @@ export function V2Fazendas({ fichaDoPastoParaAbrir = null, onFichaDoPastoAberta,
             <button
               key={t.key}
               onClick={() => setActiveTab(t.key)}
-              className={`px-3 py-1.5 text-xs font-medium transition-colors border-b-2 -mb-px whitespace-nowrap ${
+              /* UI-PADRAO-01 (item 3) — o padrão de ABA do sistema: a ativa em navy NEGRITO com sublinhado grosso; as outras cinza; a contagem
+                 em cinza pequeno ao lado do rótulo (nada de pílula) */
+              className={`px-2.5 py-1.5 text-[11px] transition-colors border-b-[3px] -mb-px whitespace-nowrap ${
                 activeTab === t.key
-                  ? 'border-primary text-foreground'
-                  : 'border-transparent text-muted-foreground hover:text-foreground'
+                  ? 'border-primary font-bold text-primary'
+                  : 'border-transparent font-medium text-muted-foreground hover:text-foreground'
               }`}
+              title={t.dica}
               data-testid={`cadastro-aba-${t.key}`}
             >
-              {t.label}
+              {/* a largura do NEGRITO fica reservada em toda aba (uma cópia invisível em negrito embaixo): trocar de aba não move as vizinhas */}
+              <span className="inline-grid"><span className="invisible col-start-1 row-start-1 font-bold" aria-hidden>{t.label}</span>
+                <span className="col-start-1 row-start-1">{t.label}</span></span>
+              {t.conta && <span className="ml-1 text-[10px] font-normal text-muted-foreground" data-testid={`cadastro-aba-${t.key}-conta`}>{t.conta}</span>}
             </button>
           ))}
         </div>
@@ -748,12 +787,25 @@ export function V2Fazendas({ fichaDoPastoParaAbrir = null, onFichaDoPastoAberta,
       </div>
       </div>
 
-      {activeTab === 'area' && (
-        <div data-testid="cadastro-da-fazenda" data-aba-miolo="">
-          <FaixaDePendencias pendencias={pendencias} />
-          {resumo.erro && <p className="mb-1 text-[10px] text-red-700" data-testid="cadastro-erro-leitura">{resumo.erro}</p>}
-          <div className="grid grid-cols-2 gap-3 items-start">
-            {/* ── ESQUERDA — o que se digita ─────────────────────────────────────── */}
+      {/* UI-PADRAO-01 piloto — a ficha em ABAS, sem rolagem (cada aba cabe em 1168×640). O que falta no cadastro é o contador do topo
+          ("N a completar ›"), não faixa. */}
+      {resumo.erro && <p className="mb-1 text-[10px] text-red-700" data-testid="cadastro-erro-leitura">{resumo.erro}</p>}
+      {activeTab === 'resumo' && (
+        <div className="grid grid-cols-[1.2fr_1fr] gap-3 items-start" data-testid="cadastro-resumo-da-fazenda" data-aba-miolo="">
+          <div className="space-y-2">
+              <BlocoArea matriculaHa={matriculaHa} pastosHa={somaPastosTotal} desenho={resumo.desenho} uso={usoDaArea} total={somaPastosTotal}
+                totalPastos={totalDePastosNoUso} arrendadoHa={arrendadoHa} soMedidas
+                conferida={matriculaConferida ? new Date(data.matricula_conferida_em).toLocaleDateString('pt-BR') : null}
+                acaoConferir={<span className="font-medium text-amber-700">não conferida</span>} />
+          </div>
+          <div className="space-y-2">
+              <BlocoResumoDeHoje resumo={resumo} />
+          </div>
+        </div>
+      )}
+
+      {activeTab === 'identificacao' && (
+        <div className="grid grid-cols-2 gap-3 items-start" data-testid="cadastro-da-fazenda" data-aba-miolo="">
             <div className="space-y-2">
               <BlocoFormulario titulo="Identificação" testId="cadastro-identificacao">
                 <div className="grid grid-cols-[1fr_110px] gap-x-3 gap-y-1">
@@ -792,7 +844,8 @@ export function V2Fazendas({ fichaDoPastoParaAbrir = null, onFichaDoPastoAberta,
                 </div>
                 <p className="mt-1 text-[9.5px] text-muted-foreground">O código aparece em todas as tabelas do sistema. Fazenda inativa mantém o histórico.</p>
               </BlocoFormulario>
-
+            </div>
+            <div className="space-y-2">
               {/* A MATRÍCULA é documento, não derivado — terceira referência do sistema, ao lado dos pastos e do fechamento. Alterar o valor
                   limpa a conferência: número novo é número não conferido. */}
               <BlocoFormulario titulo="Matrícula" dica="área do documento; mudar a área limpa a conferência" testId="cadastro-matricula">
@@ -821,7 +874,6 @@ export function V2Fazendas({ fichaDoPastoParaAbrir = null, onFichaDoPastoAberta,
                   </div>
                 </div>
               </BlocoFormulario>
-
               <BlocoFormulario titulo="Documentos e inscrições" testId="cadastro-documentos">
                 <div className="grid grid-cols-2 gap-x-3 gap-y-1">
                   {campo('CAR', 'car', 'cadastro-car')}
@@ -831,7 +883,27 @@ export function V2Fazendas({ fichaDoPastoParaAbrir = null, onFichaDoPastoAberta,
                 </div>
                 <p className="mt-1 text-[9.5px] text-muted-foreground">Produtores e inscrições usados nas notas ficam em Cadastros › Produtores, ligados à fazenda.</p>
               </BlocoFormulario>
+            </div>
+        </div>
+      )}
 
+      {activeTab === 'areas' && (
+        <div className="grid grid-cols-[1.2fr_1fr] gap-3 items-start" data-testid="cadastro-areas-e-uso" data-aba-miolo="">
+          <div className="space-y-2">
+              <BlocoArea matriculaHa={matriculaHa} pastosHa={somaPastosTotal} desenho={resumo.desenho} uso={usoDaArea} total={somaPastosTotal}
+                totalPastos={totalDePastosNoUso} arrendadoHa={arrendadoHa}
+                conferida={matriculaConferida ? new Date(data.matricula_conferida_em).toLocaleDateString('pt-BR') : null}
+                acaoConferir={<span className="font-medium text-amber-700">não conferida</span>} />
+          </div>
+          <div className="space-y-2">
+              <BlocoHistorico historico={resumo.historico} />
+          </div>
+        </div>
+      )}
+
+      {activeTab === 'localizacao' && (
+        <div className="grid grid-cols-2 gap-3 items-start" data-testid="cadastro-localizacao" data-aba-miolo="">
+            <div className="space-y-2">
               <BlocoFormulario titulo="Acesso e localização" testId="cadastro-acesso">
                 <div>
                   <Rotulo texto="Sede no mapa" />
@@ -852,17 +924,6 @@ export function V2Fazendas({ fichaDoPastoParaAbrir = null, onFichaDoPastoAberta,
                 </div>
               </BlocoFormulario>
             </div>
-
-            {/* ── DIREITA — o que se lê ─────────────────────────────────────────── */}
-            <div className="space-y-2">
-              <BlocoArea matriculaHa={matriculaHa} pastosHa={somaPastosTotal} desenho={resumo.desenho} uso={usoDaArea} total={somaPastosTotal}
-                totalPastos={totalDePastosNoUso}
-                conferida={matriculaConferida ? new Date(data.matricula_conferida_em).toLocaleDateString('pt-BR') : null}
-                acaoConferir={<span className="font-medium text-amber-700">não conferida</span>} />
-              <BlocoResumoDeHoje resumo={resumo} />
-              <BlocoHistorico historico={resumo.historico} />
-            </div>
-          </div>
         </div>
       )}
 

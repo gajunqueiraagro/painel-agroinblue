@@ -587,25 +587,27 @@ const CENARIOS = [
   /* LIMPEZA-TELAS-01 C5 (Gabriel 16/11) — trocar Cadastro ↔ Pastos ↔ Rebanho inicial não move o cabeçalho nem as abas (a barra dos Pastos
      entra pelo portal numa faixa de altura fixa, `data-desloca-livre`), e o miolo das 3 abas começa na MESMA régua (esquerda e topo) */
   { nome: 'fazenda-abas', url: 'tela=fazendas&f=cadastro', tamanhos: [[918, 516], [1126, 579], [1366, 768]], regiao: 'div.sticky',
-    antes: noTopo(async (p) => { await p.locator('[data-testid="cadastro-historico"]').waitFor(); await espera(p, 600); }),
+    antes: noTopo(async (p) => { await p.locator('[data-testid="cadastro-tres-medidas"]').waitFor(); await espera(p, 600); }),
     estados: (() => {
       const regua = async (p) => p.locator('[data-aba-miolo]').first().evaluate((e) => { const r = e.getBoundingClientRect(); return `${Math.round(r.left)},${Math.round(r.top + window.scrollY)}`; });
       let daCadastro = null;
       const aba = (k) => noTopo(async (p) => {
         await clicar(`[data-testid="cadastro-aba-${k}"]`)(p); await espera(p, 500);
         const r = await regua(p);
-        if (k === 'area') daCadastro = r; else if (daCadastro && r !== daCadastro) throw new Error(`o miolo da aba ${k} começa em ${r}; o do Cadastro em ${daCadastro}`);
+        if (k === 'resumo') daCadastro = r; else if (daCadastro && r !== daCadastro) throw new Error(`o miolo da aba ${k} começa em ${r}; o do Resumo em ${daCadastro}`);
       });
-      return [['Cadastro', aba('area')], ['Pastos', aba('pastos')], ['Rebanho inicial', aba('rebanho')], ['Cadastro de volta', aba('area')]];
+      /* UI-PADRAO-01 piloto — as 6 abas da ficha: trocar não move o cabeçalho nem as abas, e todo miolo começa na mesma régua */
+      return [['Resumo', aba('resumo')], ['Identificação', aba('identificacao')], ['Áreas e uso', aba('areas')], ['Pastos', aba('pastos')],
+        ['Rebanho inicial', aba('rebanho')], ['Localização', aba('localizacao')], ['Resumo de volta', aba('resumo')]];
     })() },
   { nome: 'fazenda-cadastro-salvar', url: 'tela=fazendas&f=cadastro', tamanhos: [[1126, 579], [1366, 768]], regiao: '#root',
-    antes: noTopo(async (p) => { await p.locator('[data-testid="cadastro-historico"]').waitFor(); await espera(p, 600); }),
+    antes: noTopo(async (p) => { await p.locator('[data-testid="cadastro-tres-medidas"]').waitFor(); await clicar('[data-testid="cadastro-aba-identificacao"]')(p);
+      await p.locator('[data-testid="cadastro-ccir"]').waitFor(); await espera(p, 600); }),
     estados: (() => {
       /* a página do cadastro rola (é mais alta que a janela): o foco no campo rola até ele — mede-se o LUGAR das coisas, com a rolagem no topo */
       const digitar = (sel, t) => noTopo(async (p) => { await p.locator(sel).fill(t); await espera(p); });
       return [
         ['CCIR digitado', digitar('[data-testid="cadastro-ccir"]', '950.123.456.789-0')], ['Cancelar', noTopo(clicar('[data-testid="cadastro-cancelar"]'))],
-        ['roteiro', digitar('[data-testid="cadastro-roteiro"]', 'BR-163, km 720, entrada à direita depois do posto')],
         ['nome vazio', digitar('[data-testid="cadastro-nome"]', '')], ['Salvar com erro', noTopo(clicar('[data-testid="cadastro-salvar"]'))],
         ['nome de volta', digitar('[data-testid="cadastro-nome"]', 'Santa Clara')],
       ];
