@@ -117,7 +117,8 @@ describe('REBANHO-ORGAO-01 F3 v3 — a tela da declaração', () => {
     expect(screen.getByTestId('tabela-evolucao').textContent).not.toMatch(/depois de/);
     expect(api.mapaFechado).toHaveBeenCalledWith('A', '2026-11');
     /* a frase que amarra com o Fechamento: o mapa, o órgão, o que se declara e o resultado */
-    expect(screen.getByTestId('frase-do-fechamento').textContent).toMatch(/^mapa de nov\/2026: \d+ · órgão 23\/11\/2026: 125 · a declarar: \+\d+ nasc\. · −\d+ mortes · −\d+ consumo → \d+ · itálico = estimado \(o mapa junta as faixas\)$/);
+    expect(screen.getByTestId('frase-do-fechamento').textContent).toMatch(/^mapa de nov\/2026: \d+ · órgão 23\/11\/2026: 125 · a declarar: \+\d+ nasc\. · −\d+ mortes · −\d+ consumo → \d+ⓘ$/);
+    expect(screen.getByTestId('legenda-estimado').getAttribute('title')).toMatch(/^itálico = estimado pelo tempo/);
     /* R8: a troca de faixa estimada em itálico, com o porquê no title (13-24 pelo tempo; a mais velha do grupo pelo mapa) */
     expect(screen.getByTestId('passa-F-1').closest('td')?.getAttribute('data-estimado')).toBe('tempo');
     expect(screen.getByTestId('passa-F-1').closest('td')?.className).toMatch(/\bitalic\b/);

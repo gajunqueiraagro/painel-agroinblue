@@ -567,7 +567,7 @@ function Quadro({ f, encerrada, semDesde, ocupado, aoEditar, aoCausa, regras }: 
           {' · a declarar: '}+{n0(total((l) => (l.faixa === 0 ? l.nascimentos : 0)))} nasc. · −{n0(total((l) => l.mortes))} mortes · −{n0(total((l) => l.consumo))} consumo
           {' → '}<b className="text-foreground">{n0(total((l) => l.proposto))}</b>
           {[...p.linhas.F, ...p.linhas.M].some((l) => l.estimado) && (
-            <span className="italic" data-testid="legenda-estimado" title={TITULO_ESTIMADO}> · itálico = estimado (o mapa junta as faixas)</span>
+            <span className="ml-1 cursor-help font-semibold text-amber-700" data-testid="legenda-estimado" title={`itálico = ${TITULO_ESTIMADO}`}>ⓘ</span>
           )}</> : ''}
       </div>
       {/* sem rolagem: a altura é a das linhas fixas (o vazio ocupa o mesmo lugar: nada se desloca) */}
