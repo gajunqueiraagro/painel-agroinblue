@@ -15,7 +15,7 @@ import { ReactNode } from 'react';
 import {
   LayoutDashboard, Beef, DollarSign, Target,
   Settings, ChevronRight,
-  Briefcase, ShieldCheck, Folder,
+  Briefcase, ShieldCheck, Folder, ChevronsLeft, ChevronsRight, Building2,
 } from 'lucide-react';
 import { cn } from '@/lib/utils';
 import { LogoAgroinblue } from '@/components/marca/LogoAgroinblue';
@@ -40,6 +40,9 @@ export interface V2SidebarProps {
   className?: string;
   /** RESUMO-CLIENTES-01 — no "Resumo dos clientes" o menu do cliente some e entram as abas do painel. */
   menuDoPainel?: ReactNode;
+  /** UI-ESPACO-01 — a barra só com os ícones (44px); o botão no topo, ao lado do logo, alterna (a escolha é do usuário, no banco) */
+  recolhida?: boolean;
+  onAlternarRecolhida?: () => void;
 }
 
 // Ícones dos grupos (ordem idêntica ao NAV_GRUPOS)
@@ -63,6 +66,10 @@ const GRUPO_ICONS: Record<string, React.ComponentType<{ className?: string }>> =
    8, a seta de 12 e o padding do botão (6 + 6): 133,8; + o da navegação (4 + 4) = 141,8. 144px deixa 2,2px de folga. A tela à direita
    ganha 8px (152 → 144). */
 export const LARGURA_DA_LATERAL = 144;
+/* UI-ESPACO-01 (mock aprovado 28/11 09:37; botão no TOPO, correção 09:43) — RECOLHIDA: só os ícones. Item 28px · ícone 16 centrado +
+   o padding da navegação (4 + 4) = 44px; a tela à direita ganha 100px. O nome de cada item fica no `title`; o grupo abre o submenu (o
+   painel de sempre) ao passar o mouse. Os seletores de cliente e fazenda não cabem: viram UM ícone que reabre a barra. */
+export const LARGURA_RECOLHIDA = 44;
 
 /* UI-VARREDURA-01 L5 — o item da lateral, UM lugar só (eram três cópias). Ativo: fundo 16% + barra branca de 3px à esquerda + negrito;
    hover discreto (7%). O `before:` é a barra; ela não ocupa largura (absoluta), então ativar não empurra o texto. */
@@ -82,6 +89,8 @@ export function V2Sidebar({
   fazendaSelector,
   className,
   menuDoPainel,
+  recolhida = false,
+  onAlternarRecolhida,
 }: V2SidebarProps) {
   const { isAdmin, clienteAtual } = useCliente();
   /* ACESSOS-02a — o que se OFERECE vem de UM dono (`nivelDaTela`): grupo sem item visivel some, e os dois botoes soltos
@@ -103,16 +112,36 @@ export function V2Sidebar({
     <aside className={cn(
       'flex flex-col shrink-0 h-screen bg-primary text-primary-foreground overflow-hidden',
       className,
-    )} style={{ width: LARGURA_DA_LATERAL }} data-testid="barra-lateral">
+    )} style={{ width: recolhida ? LARGURA_RECOLHIDA : LARGURA_DA_LATERAL }} data-testid="barra-lateral" data-recolhida={recolhida ? 'sim' : 'nao'}>
 
       {/* Logo — MARCA-PADRAO-01: o compacto de fundo escuro (o nome em curvas, sem texto ao lado). A linha guarda a altura de antes
           (27px de conteúdo + 10 + 10), para o menu não subir. 144 − 8 − 8 = 128px de largura; o compacto a 20px de altura mede 120px. */}
-      <div className="flex items-center px-2 py-2.5 border-b border-primary-foreground/10 shrink-0" style={{ minHeight: 47 }}>
-        <LogoAgroinblue variante="compacto" fundo="escuro" alturaPx={20} className="shrink-0 max-w-full" />
+      {/* UI-ESPACO-01: o botão de recolher fica NO TOPO, ao lado do logo (Gabriel 09:43); recolhida, o logo (120px) não cabe e o botão
+          fica sozinho, centrado, no mesmo lugar */}
+      <div className={cn('flex items-center border-b border-primary-foreground/10 shrink-0', recolhida ? 'justify-center px-0' : 'gap-1 px-2')}
+        style={{ minHeight: 47 }}>
+        {/* 144 − 8 − 8 = 128px: o botão (28) + 4 de espaço deixam 96 para o logo — o compacto mede 120px a 20px de altura, então 16px */}
+        {!recolhida && <LogoAgroinblue variante="compacto" fundo="escuro" alturaPx={16} className="shrink-0" />}
+        {onAlternarRecolhida && (
+          <button type="button" onClick={onAlternarRecolhida} data-testid="recolher-barra"
+            title={recolhida ? 'Abrir a barra' : 'Recolher a barra (fica só com os ícones; a escolha fica guardada para você)'}
+            aria-label={recolhida ? 'Abrir a barra' : 'Recolher a barra'}
+            className="ml-auto flex h-7 w-7 shrink-0 items-center justify-center rounded-md text-primary-foreground/80 hover:bg-primary-foreground/[0.07] hover:text-primary-foreground">
+            {recolhida ? <ChevronsRight className="h-4 w-4" /> : <ChevronsLeft className="h-4 w-4" />}
+          </button>
+        )}
       </div>
 
       {/* Seletores */}
-      {(clienteSelector || fazendaSelector) && (
+      {recolhida && (clienteSelector || fazendaSelector) && (
+        <div className="flex justify-center py-1.5 border-b border-primary-foreground/10 shrink-0">
+          <button type="button" onClick={onAlternarRecolhida} title="Cliente e fazenda — abrir a barra para trocar" aria-label="Cliente e fazenda"
+            data-testid="seletores-recolhidos" className={cn(ITEM_LATERAL, 'w-7 justify-center px-0', ITEM_INATIVO)}>
+            <Building2 className={ICONE_LATERAL} />
+          </button>
+        </div>
+      )}
+      {!recolhida && (clienteSelector || fazendaSelector) && (
         <div className="px-1 py-1.5 border-b border-primary-foreground/10 space-y-1 shrink-0">
           {/* `[&_button>span]:flex-1`: o nome fica colado ao icone; sem ele um nome curto ia para o meio do campo */}
           {clienteSelector && (
@@ -138,10 +167,11 @@ export function V2Sidebar({
         {veHome && (
         <button
           onClick={() => { onNavigate('home'); onDrawerToggle?.(null); }}
-          className={cn(ITEM_LATERAL, activeSection === 'home' ? ITEM_ATIVO : ITEM_INATIVO)}
+          title={recolhida ? 'Visão geral' : undefined}
+          className={cn(ITEM_LATERAL, recolhida && 'justify-center px-0', activeSection === 'home' ? ITEM_ATIVO : ITEM_INATIVO)}
         >
           <LayoutDashboard className={ICONE_LATERAL} />
-          <span className="min-w-0 truncate" title="Visão geral">Visão geral</span>
+          {!recolhida && <span className="min-w-0 truncate" title="Visão geral">Visão geral</span>}
         </button>
         )}
 
@@ -159,16 +189,20 @@ export function V2Sidebar({
             <button
               key={grupo.id}
               onClick={() => handleGroup(grupo.id)}
-              className={cn(ITEM_LATERAL, 'justify-between', isHighlighted ? ITEM_ATIVO : ITEM_INATIVO)}
+              /* UI-ESPACO-01: recolhida, o submenu (o painel do grupo) abre ao passar o mouse */
+              onMouseEnter={recolhida && !isDrawerOpen ? () => onDrawerToggle?.(grupo.id) : undefined}
+              title={recolhida ? grupo.label : undefined}
+              data-testid={`grupo-lateral-${grupo.id}`}
+              className={cn(ITEM_LATERAL, recolhida ? 'justify-center px-0' : 'justify-between', isHighlighted ? ITEM_ATIVO : ITEM_INATIVO)}
             >
               <span className="flex min-w-0 items-center gap-2">
                 <Icon className={ICONE_LATERAL} />
-                <span className="min-w-0 truncate" title={grupo.label}>{grupo.label}</span>
+                {!recolhida && <span className="min-w-0 truncate" title={grupo.label}>{grupo.label}</span>}
               </span>
-              <ChevronRight className={cn(
+              {!recolhida && <ChevronRight className={cn(
                 'h-3 w-3 shrink-0 transition-transform duration-200',
                 isDrawerOpen && 'rotate-90',
-              )} />
+              )} />}
             </button>
           );
         })}
@@ -177,10 +211,11 @@ export function V2Sidebar({
         {veConfiguracoes && (
         <button
           onClick={() => { onNavigate('configuracoes'); onDrawerToggle?.(null); }}
-          className={cn(ITEM_LATERAL, activeSection === 'configuracoes' ? ITEM_ATIVO : ITEM_INATIVO)}
+          title={recolhida ? 'Configurações' : undefined}
+          className={cn(ITEM_LATERAL, recolhida && 'justify-center px-0', activeSection === 'configuracoes' ? ITEM_ATIVO : ITEM_INATIVO)}
         >
           <Settings className={ICONE_LATERAL} />
-          <span className="min-w-0 truncate" title="Configurações">Configurações</span>
+          {!recolhida && <span className="min-w-0 truncate" title="Configurações">Configurações</span>}
         </button>
         )}
         </>)}

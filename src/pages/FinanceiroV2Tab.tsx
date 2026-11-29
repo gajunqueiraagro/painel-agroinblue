@@ -145,6 +145,9 @@ const ROTULO_DATA_POR: Readonly<Record<string, string>> = { financeira: 'Finance
 const ROTULO_TIPO: Readonly<Record<string, string>> = { '1-Entradas': 'Entradas', '2-Saídas': 'Saídas', '3-Transferências': 'Transferências' };
 /* FIN-PRONTO-PAGAR-01 — a contagem do seletor e dos totais Prontos/Faltando reserva 5 algarismos (o NJ tem ~5.700 linhas no ano) */
 const RESERVA_CONTAGEM_PRONTO = '00.000';
+/* UI-ESPACO-01 (E4, Gabriel 09:37) — Produto (5) e Fornecedor (6) ficam com a SOBRA da janela na lista normal (o Ampliado rola na
+   horizontal e segue com a régua fixa); a mínima de cada uma é a da régua. Medido no mock: a 1168, 110/105 → 147/147 (barra aberta). */
+const COLUNAS_FLEXIVEIS_DA_LISTA: readonly number[] = [5, 6];
 
 /**
  * A memória da busca dos comboboxes desta tela.
@@ -2078,7 +2081,8 @@ export function FinanceiroV2Tab({ onBack, filtroAnoInicial, filtroMesInicial, on
        card não tem onde cair. 8px é o menor recuo em que ainda se vê que é um card.
        FIN-V2-DESEMPENHO-01b: o Ampliado desconta a barra do topo (32px) — com 100vh−8 a página rolava 24px e o rodapé da página
        (agora DENTRO do quadro) ficava abaixo da janela. */
-    <div className={cn("relative", isMobile ? "px-2" : "px-2.5", modoIntensivo ? "flex flex-col gap-1 h-[calc(100vh-40px)]" : "space-y-1 pb-20")}>
+    /* UI-ESPACO-01 (E1, Gabriel 09:37): o recuo vai a 4px (px-1), o MESMO da `BarraSecao` — a regra de um recuo só segue */
+    <div className={cn("relative", isMobile ? "px-2" : "px-1", modoIntensivo ? "flex flex-col gap-1 h-[calc(100vh-40px)]" : "space-y-1 pb-20")}>
       {/* UI-MESES-PADRAO-01 (D1; revisão 11:33) — o cabeçalho navy da casa em UMA linha (título + subtítulo curto). Os filtros ficam COMO
           ESTÃO (Gabriel 11:25), no card branco logo abaixo. `-mx-2` encosta a faixa nas bordas. No Ampliado ele não entra (a altura é da tabela). */}
       {!modoIntensivo && (
@@ -3099,7 +3103,7 @@ export function FinanceiroV2Tab({ onBack, filtroAnoInicial, filtroMesInicial, on
                       ficava POR CIMA do status sempre que a lista rolava. É a última coluna, no fim da linha;
                       se a tabela rolar, ele rola junto. */}
                   <ThDaLista recuo="px-1" aria-label="Ações"></ThDaLista>
-              </>}>
+              </>} flexiveis={modoIntensivo ? undefined : COLUNAS_FLEXIVEIS_DA_LISTA}>
                 {/* FIN-MODAL-FAZENDA-TRAVA-01 — as linhas só se redesenham quando a CHAVE muda (dado, filtro, seleção); abrir o
                     modal ou mexer nele não as toca. As ações entram por referência estável (`acoesDaLista`). */}
                 <CorpoDaListaMemo chave={chaveDaLista} total={linhasDaGrade.length} colunas={modoIntensivo && contasAmpliado ? 17 : 15}

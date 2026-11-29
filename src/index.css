@@ -584,9 +584,11 @@ input[type='number'] {
      ancoram na CAIXA DE PADDING do container que rola. Padding na `<table>`
      deixaria as fixas coladas e o resto recuado — pior que nao ter recuo.
      ───────────────────────────────────────────────────────────────────────────── */
+  /* UI-ESPACO-01 (Gabriel 28/11, mock aprovado 09:37): a tabela ENCOSTA na borda do card — 8 → 0 à esquerda; à direita fica só o que
+     a barra de rolagem em overlay pede (12 → 8: os ~7px dela). */
   .respiro-lista {
-    padding-left: 8px;
-    padding-right: 12px;
+    padding-left: 0;
+    padding-right: 8px;
   }
 }
 /* FIN-CLASSIF-DIVIDIDA-01c — EXCEÇÃO (7) AO PISO, SÓ NESTA LISTA (mock aprovado 22/10): o lançamento DIVIDIDO filtrado por uma conta

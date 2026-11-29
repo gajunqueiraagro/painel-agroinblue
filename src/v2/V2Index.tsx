@@ -17,6 +17,7 @@ import { mesDaCobranca } from '@/lib/consultor/esteira';
 import { AvisoPendenciasCliente, LARGURA_DO_AVISO } from '@/components/consultor/AvisoPendenciasCliente';
 import { FazendaSelector } from '@/components/FazendaSelector';
 import { useCliente } from '@/contexts/ClienteContext';
+import { useBarraLateralRecolhida } from '@/hooks/useBarraLateralRecolhida';
 /* PR-VALIDAR-01 — as tres telas da bancada do admin, embutidas como estao. */
 import { AnaliseTrimestralTab } from '@/pages/AnaliseTrimestralTab';
 import { AnaliseOperacionalTab } from '@/pages/AnaliseOperacionalTab';
@@ -428,6 +429,8 @@ function ehSectionConhecida(v: string | null | undefined): v is V2Section {
 }
 
 export default function V2Index() {
+  /* UI-ESPACO-01 — a barra lateral recolhida (só ícones) é escolha do usuário, guardada no banco (lote 119020) */
+  const barraLateral = useBarraLateralRecolhida();
   // Restauração de section ao retornar de telas globais (ex: /caderno-importacao).
   // Mesmo padrão do flag 'fechamento:autoOpenMapaImport' já usado no projeto.
   const sectionInicial: V2Section = (() => {
@@ -1875,6 +1878,8 @@ export default function V2Index() {
           clienteSelector={clienteSelector}
           fazendaSelector={fazendaSelector}
           menuDoPainel={menuDoPainel}
+          recolhida={barraLateral.recolhida}
+          onAlternarRecolhida={barraLateral.alternar}
           className="hidden md:flex"
         />
       )}
