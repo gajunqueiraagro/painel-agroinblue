@@ -2871,7 +2871,8 @@ if (tela === 'mesclar') {
   };
   const montarFazendas = async () => {
     const { V2Fazendas } = await import('@/v2/pages/V2Fazendas');
-    montar(<V2Fazendas />);
+    /* UI-PADRAO-01 — na bancada a fazenda vem pela URL (`f=`): a ficha abre direto, sem a ida ao Global da entrada da tela */
+    montar(<V2Fazendas abrirNaLista={false} />);
   };
   void montarFazendas();
 } else if (tela === 'pastos') {

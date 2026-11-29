@@ -4,7 +4,7 @@
  */
 import { describe, it, expect } from 'vitest';
 import { faixaNaData, mesesCompletos } from './tipos';
-import { explicacoesDeGta, nascimentosComSexo, propostaDaDeclaracao, type EntradaDaProposta, type NascimentoLancado } from './propostaDaDeclaracao';
+import { explicacoesDeGta, nascimentosComSexo, propostaDaDeclaracao, type EntradaDaProposta, type FazendaDaDeclaracao, type NascimentoLancado } from './propostaDaDeclaracao';
 
 const N = (fazendaId: string, data: string, categoria: string, cab: number): NascimentoLancado => ({ fazendaId, data, categoria, cab });
 const BASE: EntradaDaProposta = {
@@ -53,16 +53,37 @@ describe('R2/R3/R5 — a proposta das 2 fazendas', () => {
     expect(A.linhas.F[0].passa).toBe(37);
     expect(B.linhas.F[0].passa).toBe(0);
   });
-  it('13-24 → 25-36: ficam os nascidos de 11/2024 em diante (A 12/24: 5) → passa 30 − 5 = 25', () => {
-    expect(A.linhas.F[1].passa).toBe(25);
+  /* R8 (Gabriel 29/11 10:46): 13-24 e 25-36 são UM grupo no mapa (desmama velha + novilhas) — a troca segue o TEMPO, não a R2 */
+  it('R8: a faixa que o mapa conta separada fica como era (0-12 pela R2, sem marca); dentro do grupo 13-36, 13-24 passa METADE do saldo anterior (30 → 15)', () => {
+    expect(A.linhas.F[0].passa).toBe(37);
+    expect(A.linhas.F[0].estimado).toBeUndefined();
+    expect(A.linhas.F[1].passa).toBe(15);
+    expect(A.linhas.F[1].estimado).toBe('tempo');
   });
-  it('25-36 → 37+: a janela de quem fica começa em 11/2023, antes do 1º nascimento lançado (07/2024): EM BRANCO, com aviso', () => {
-    expect(A.linhas.F[2].passa).toBeNull();
-    expect(A.avisos.some((a) => a.includes('fica em branco'))).toBe(true);
+  it('R8: a mais velha do grupo (25-36) passa o que FECHA o grupo com o mapa; se fechar pediria negativo, passa 0 e a diferença fica à vista (com aviso)', () => {
+    /* o grupo tem 88 no mapa; 52 + (35 − passa) = 88 pediria passar −1 → 0; o grupo fica 87, Dif. 1 */
+    expect(A.linhas.F[2].passa).toBe(0);
+    expect(A.linhas.F[2].estimado).toBe('mapa');
+    expect(A.avisos.some((a) => a.includes('Fêmeas 13-24 a 25-36') && a.includes('(+1)'))).toBe(true);
   });
-  it('o que passa entra IGUAL na faixa seguinte, e o proposto fecha', () => {
-    expect(A.linhas.F.map((l) => [l.entra, l.proposto])).toEqual([[0, 14], [37, 42], [25, 45], [0, 10]]);   // 50+2−1−37 · 30+37−25 · 20+25 · 10
+  it('o que passa entra IGUAL na faixa seguinte, e o proposto fecha; o saldo que depende de troca estimada é marcado', () => {
+    expect(A.linhas.F.map((l) => [l.entra, l.proposto])).toEqual([[0, 14], [37, 52], [15, 35], [0, 10]]);   // 50+2−1−37 · 30+37−15 · 20+15 · 10
+    expect(A.linhas.F.map((l) => !!l.saldoEstimado)).toEqual([false, true, true, true]);
     expect(B.linhas.F.map((l) => l.proposto)).toEqual([9, 0, 0, 0]);
+  });
+  it('R8: a fazenda que NÃO separa novilhas de vacas (13+ UM grupo): metade passa a cada faixa, a 37+ recebe; o percentual vem da regra da UF', () => {
+    const C: FazendaDaDeclaracao = { id: 'C', iagro: { F: [0, 10, 100, 200], M: [0, 0, 0, 0] }, jaDeclarado: null, rebanhoHoje: [{ categoria: 'vacas', cab: 310 }] };
+    const r = propostaDaDeclaracao({ ...BASE, fazendas: [C], nascimentos: [], reclassificacoes: [], mortesConsumo: [], ajustes: [] }).fazendas[0];
+    expect(r.linhas.F.map((l) => [l.passa, l.proposto])).toEqual([[0, 0], [5, 5], [50, 55], [null, 250]]);   // 10−5 · 100+5−50 · 200+50
+    expect(r.linhas.F.slice(1, 3).map((l) => l.estimado)).toEqual(['tempo', 'tempo']);
+    expect(r.sistema.F[1]).toEqual({ de: 1, ate: 3, cab: 310, proposto: 310, dif: 0 });
+    const vinte = propostaDaDeclaracao({ ...BASE, fazendas: [C], nascimentos: [], reclassificacoes: [], mortesConsumo: [], ajustes: [], evolucaoPorSemestre: 20 }).fazendas[0];
+    expect(vinte.linhas.F.slice(1, 3).map((l) => l.passa)).toEqual([2, 20]);
+  });
+  it('R8: a troca EDITADA vale e perde a marca de estimada', () => {
+    const r = propostaDaDeclaracao({ ...BASE, editados: { A: { F: { passa: { 1: 9 } } } } }).fazendas[0];
+    expect(r.linhas.F[1].passa).toBe(9);
+    expect(r.linhas.F[1].estimado).toBeUndefined();
   });
   it('R5: o sistema hoje em 3 faixas por sexo (Gabriel 28/11): 0-12 pelos nascidos registrados · 13-36 (desmama velha + novilhas/garrotes) · 37+ (vacas / bois + touros)', () => {
     /* A 0-12: os 2 da etapa + os antigos que ficam (A 5 + 7 da B) = 14; 13-36: desmama velha 40+2−14 = 28 + novilhas 60 = 88 (proposto 42+45); 37+: vacas 10 */
