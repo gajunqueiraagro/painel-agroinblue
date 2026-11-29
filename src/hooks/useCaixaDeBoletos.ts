@@ -34,15 +34,20 @@ import { importarDoApp } from '@/lib/app/falhaDeVersao';
 import { lerDaCaixa, type LerArquivoDaCaixa, type LeituraDaCaixa } from '@/lib/financeiro/boleto/lerDaCaixa';
 import { daGravada, gravadaAtual, paraGravar } from '@/lib/financeiro/boleto/leituraGravada';
 import { novosEmails, ultimaChegada, ultimoArrastado, type ResultadoDoAtualizar } from '@/lib/financeiro/boleto/chegadasDaCaixa';
-import { cancelarDocumento, documentoDoArquivo } from '@/lib/financeiro/boleto/vincularApi';
+import { aplicarDocumento, cancelarDocumento, desfazerDocumento, documentoDoArquivo, preencherCnpjDoFornecedor } from '@/lib/financeiro/boleto/vincularApi';
+import { documentoDaLinha, type EspecieDoDocumento } from '@/lib/financeiro/boleto/documentoLido';
 import { comRateio, competenciasDoRateio, type LancamentoDoRateio, type TerceiroDoRateio } from '@/lib/financeiro/boleto/rateioNaCaixa';
 /* ENTRADA-CENTRAL-01 F1: o leitor mudou para `lerDaCaixa.ts` (puro, o mesmo da Lambda); os chamadores de sempre seguem importando daqui */
 export { FRASE_PDF_IMAGEM, lerDaCaixa, lerDaCaixaCom, notaPelaChave, pdfPareceFolha, type LeituraDaCaixa, type LerArquivoDaCaixa } from '@/lib/financeiro/boleto/lerDaCaixa';
 
 /** CAIXA-VINCULAR-01: o motivo do anexo tirado do lançamento pelo Desfazer do 'vinculado' (a trilha do documento o guarda) */
 export const MOTIVO_DO_VINCULO_DESFEITO = 'vinculado pela Caixa por engano — desfeito';
-export interface VinculoApi { documentoDoArquivo: typeof documentoDoArquivo; cancelarDocumento: typeof cancelarDocumento }
-const VINCULO_DO_BANCO: VinculoApi = { documentoDoArquivo, cancelarDocumento };
+export interface VinculoApi {
+  documentoDoArquivo: typeof documentoDoArquivo; cancelarDocumento: typeof cancelarDocumento;
+  /** CAIXA-VINCULAR-01 · o documento manda (113680) e o CNPJ do fornecedor vazio */
+  aplicarDocumento?: typeof aplicarDocumento; desfazerDocumento?: typeof desfazerDocumento; preencherCnpj?: typeof preencherCnpjDoFornecedor;
+}
+const VINCULO_DO_BANCO: VinculoApi = { documentoDoArquivo, cancelarDocumento, aplicarDocumento, desfazerDocumento, preencherCnpj: preencherCnpjDoFornecedor };
 
 /** O arquivo arrastado nesta sessão (não está no banco: ignorar = tirar da lista). */
 interface Local { chave: string; arquivo: File }
@@ -726,7 +731,8 @@ export function useCaixaDeBoletos(clienteId: string | null, opcoes: {
    *  · a nota: a mesma do "Vincular" da nota (`vincularNota`) com o lançamento escolhido;
    *  · o resto (folha, guia, recibo…): o arquivo da Caixa entra nos DOCUMENTOS do lançamento (o gravador de sempre) e a linha vai para
    *    Resolvidos como 'vinculado' (113630). Nada muda no lançamento (valor, datas, status). */
-  const vincularALancamento = useCallback((l: LinhaDaCaixa, lancamentoId: string): Promise<string | null> => {
+  const vincularALancamento = useCallback((l: LinhaDaCaixa, lancamentoId: string,
+    opcoes: { especie?: EspecieDoDocumento; fornecedorSemCnpj?: string | null } = {}): Promise<string | null> => {
     if (l.boleto) return vincularBoleto(l, [lancamentoId]);
     if (l.nota) return vincularNota(l, lancamentoId);
     return fazer(l.chave, async () => {
@@ -734,16 +740,33 @@ export function useCaixaDeBoletos(clienteId: string | null, opcoes: {
       const fonte = l.fontes[0];
       const e = entradas?.find((x) => x.id === fonte);
       if (!e?.storagePath) return 'Este arquivo ainda não está guardado na Caixa: espere um instante e tente de novo.';
-      const especie: DocumentoDaCaixa['especie'] = l.tipo === 'folha' || l.tipo === 'guia' || l.rateio ? 'comprovante' : 'outro';
-      const d = await api.registrarDocumento(clienteId, lancamentoId, { especie, nome: l.arquivoTitulo || l.arquivo, url: e.storagePath, tamanhoBytes: e.tamanhoBytes });
+      /* Chat 10:33: o documento entra com o TIPO certo e o que foi LIDO (nunca "Outro" vazio quando dá para ler) */
+      const lido = documentoDaLinha(l);
+      const especie: DocumentoDaCaixa['especie'] = opcoes.especie ?? lido?.especie ?? (l.tipo === 'folha' || l.tipo === 'guia' || l.rateio ? 'comprovante' : 'outro');
+      const d = await api.registrarDocumento(clienteId, lancamentoId, {
+        especie, nome: l.arquivoTitulo || l.arquivo, url: e.storagePath, tamanhoBytes: e.tamanhoBytes,
+        numero: lido?.numero ?? null, chaveAcesso: lido?.chave ?? null, serie: lido?.serie ?? null, dataEmissao: lido?.emissao ?? null,
+        valorDocumento: lido?.valor ?? null, emitenteNome: lido?.emitenteNome ?? null, emitenteDocumento: lido?.emitenteDocumento ?? null,
+      });
       if (d.ok === false) return `Nada foi feito: o arquivo não entrou nos documentos do lançamento (${d.erro}).`;
       const r = await entradaApi.resolver(fonte, 'vinculado', null, lancamentoId);
       if (r.ok === false) { await recarregar(); return `O arquivo entrou no lançamento, mas a linha não foi para Resolvidos: ${r.erro}`; }
       marcarFeito(l.chave);
+      /* O DOCUMENTO MANDA (113680): valor, vencimento, status e o código — o operador viu tudo lado a lado antes do Confirmar */
+      let frase: string | null = null;
+      if (lido && (lido.valor != null || lido.vencimento) && vinculo.aplicarDocumento) {
+        const a = await vinculo.aplicarDocumento(lancamentoId, lido, true, false);
+        if (a.ok === false) frase = `O arquivo entrou no lançamento, mas o lançamento não recebeu o valor/vencimento do documento: ${a.motivo}`;
+        else if (a.valor.frase) frase = `O arquivo entrou no lançamento; ${a.valor.frase}`;
+      }
+      if (lido?.emitenteDocumento && opcoes.fornecedorSemCnpj && vinculo.preencherCnpj) {
+        const c = await vinculo.preencherCnpj(opcoes.fornecedorSemCnpj, lido.emitenteDocumento, `caixa:${fonte}`);
+        if (c.ok === false) frase = frase ?? `Feito, mas o CNPJ do fornecedor não foi gravado: ${c.motivo}`;
+      }
       await recarregar();
-      return null;
+      return frase;
     });
-  }, [vincularBoleto, vincularNota, fazer, clienteId, entradas, api, entradaApi, recarregar]);
+  }, [vincularBoleto, vincularNota, fazer, clienteId, entradas, api, entradaApi, recarregar, vinculo]);
 
   /** Voltar para "A resolver": a entrada ignorada ou resolvida (o Desfazer), ou o boleto descartado (volta a "novo").
    *  CAIXA-VINCULAR-01: o 'vinculado' tira ANTES o anexo do lançamento (cancelado com o motivo; nada se apaga). */
@@ -755,6 +778,11 @@ export function useCaixaDeBoletos(clienteId: string | null, opcoes: {
       if (doc.valor) {
         const c = await vinculo.cancelarDocumento(clienteId, doc.valor, MOTIVO_DO_VINCULO_DESFEITO);
         if (c.ok === false) return `Nada foi desfeito: o anexo não saiu do lançamento (${c.motivo}).`;
+      }
+      /* o lançamento volta como era antes do documento (113680; só se ninguém mexeu depois) */
+      if (vinculo.desfazerDocumento) {
+        const dd = await vinculo.desfazerDocumento(vinculada.lancamentoId);
+        if (dd.ok === false) return `O anexo saiu, mas o lançamento não voltou como era (${dd.motivo}).`;
       }
     }
     /* CAIXA-VINCULAR-01 (113640): o boleto resolvido que PROGRAMOU o lançamento volta o lançamento como era (só se ninguém mexeu depois) */
