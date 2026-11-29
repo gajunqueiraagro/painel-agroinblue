@@ -92,7 +92,9 @@ function fechoDoLeitor(): string[] {
 /* caixa-3 (Code 6, 27/11, CAIXA-FOLHA-RATEIO-01): o DARF sai com o pagador (o contribuinte impresso), a GFD e a relação do FGTS com o
    empregador, e a relação de trabalhadores do FGTS passa a ser lida na Caixa (antes "Não sei"). As leituras caixa-2 guardadas se releem. */
 const ASSINATURA: Record<string, string> = { 'caixa-1': '8591035d6c3d97bd2416cca1cab31c89', 'caixa-2': '2a52029f6bef4efdb2d5603281974aca',
-  'caixa-3': '5bc9417f740e11bb8f85dfdb14150dbf' };
+  'caixa-3': '5bc9417f740e11bb8f85dfdb14150dbf',
+  /* CAIXA-LEITURA-GUIA-01: o boleto do DARF leva o período de apuração (a competência da guia guardada) */
+  'caixa-4': '8ef46af8529213c33a3807326649f644' };
 
 describe('a versão do leitor', () => {
   it('o leitor de hoje tem a assinatura desta versão (mudou um arquivo do leitor = suba LEITOR_VERSAO)', () => {

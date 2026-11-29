@@ -301,6 +301,12 @@ const CENARIOS = [
      corta seco, nada rola, e as alturas são as do MESMO lançamento com nomes curtos (`alturasComo`) */
   /* P121b — a NF da compra de 11 dígitos na linha "Nota" do Resumo: o número inteiro, o selo "da compra" cede */
   { nome: 'lancamento-editar-nota-11', url: 'tela=lancamento&m=editar&v=salparcela&nota=11' },
+  /* LANC-IDENTIFICACAO-LARGURA-01 — o Fornecedor até 45 letras sem corte; 91 (o mais longo da base) com o nome inteiro na linha de baixo;
+     RESUMO-LATERAL-FORMA-01 — as formas mais longas (gravadas, inclusive as antigas) curtas no Resumo: 1280/1440/1920, zero corte */
+  ...[['45', 'nome=45'], ['91', 'nome=91'], ['forma-da', 'forma=Débito Automático'], ['forma-pix-ted', 'forma=PIX/Transferência Bancária'],
+    ['forma-cartao', 'forma=Cartão de crédito'], ['forma-dinheiro', 'forma=Dinheiro']].map(([n, p]) => ({
+    nome: `lancamento-identificacao-${n}`, url: `tela=lancamento&m=editar&v=sal&${encodeURI(p)}`,
+    tamanhos: [[1280, 800], [1440, 900], [1920, 1080]] })),
   { nome: 'lancamento-resumo-longo', url: 'tela=lancamento&m=editar&v=sal&resumo=longo', alturasComo: 'tela=lancamento&m=editar&v=sal' },
   /* NOTA-PAGA-POR-TERCEIRO-01 — "Quem paga" na aba Pagamento de uma saída Programada: Nós (o de sempre), Terceiro (o formulário) e já marcado */
   { nome: 'lancamento-terceiro-nos', url: 'tela=lancamento&m=editar&v=sal', antes: clicarTexto('Pagamento') },
@@ -1491,6 +1497,38 @@ const CENARIOS = [
     } }];
   })(),
   ...(() => {
+    /* REBANHO-ORGAO-01 F3 v3 (mock v3 aprovado 27/11) — a "Declaração ao órgão" (dado SINTÉTICO, `dados/declaracaoOrgao.ts`): com o comprovante
+       lido (a célula editada, o bloco que o sistema não separa, a diferença com causa), a outra fazenda (nome comprido, sem PDF), a sem
+       rebanho (o vazio DENTRO do quadro), a etapa encerrada (maio: só leitura), a declarada (marcada pelo modal: só leitura, os números
+       congelados), o modal da causa e a vazia */
+    const T = [[1126, 579], [1280, 720], [1366, 768], [1440, 800], [1920, 1080]];
+    const pronto = async (p) => { await p.locator('[data-testid="tabela-evolucao"]').waitFor({ timeout: 20000 }); await p.waitForTimeout(700); };
+    const fazenda = (re) => async (p) => {
+      await pronto(p); await p.locator('[data-testid="seletor-fazenda"] button').first().click(); await p.waitForTimeout(300);
+      await p.getByText(re).last().click(); await p.waitForTimeout(600);
+    };
+    const R = '[data-testid="declaracao-orgao"]';
+    /* Gabriel 28/11: o notebook dele (1168×640) — a tela não rola */
+    const TD = [...T, [1168, 640]];
+    return [
+      { nome: 'declaracao-orgao', url: 'tela=declaracao-orgao', tamanhos: TD, regiao: R, antes: pronto },
+      { nome: 'declaracao-orgao-outra-fazenda', url: 'tela=declaracao-orgao', tamanhos: TD, regiao: R, antes: fazenda(/^Fazenda Sintética Dois/) },
+      { nome: 'declaracao-orgao-sem-rebanho', url: 'tela=declaracao-orgao', tamanhos: TD, regiao: R, antes: fazenda(/^Fazenda Sem Gado$/) },
+      { nome: 'declaracao-orgao-encerrada', url: 'tela=declaracao-orgao', tamanhos: TD, regiao: R, antes: async (p) => {
+        await pronto(p); await p.locator('[data-testid="declaracao-orgao"] button', { hasText: /^maio$/ }).first().click(); await p.waitForTimeout(700);
+      } },
+      { nome: 'declaracao-orgao-declarada', url: 'tela=declaracao-orgao', tamanhos: TD, regiao: R, antes: async (p) => {
+        await pronto(p); await p.locator('[data-testid="marcar-declarado"]').click(); await p.locator('[data-testid="confirmar-declarado"]').click();
+        await p.locator('[data-testid="faixa-so-leitura"]').waitFor({ timeout: 10000 }); await p.waitForTimeout(600);
+      } },
+      { nome: 'declaracao-orgao-causa', url: 'tela=declaracao-orgao', tamanhos: TD, regiao: '[data-testid="modal-causa"]', antes: async (p) => {
+        await pronto(p); await p.locator('[data-testid^="causa-"]').first().click(); await p.locator('[data-testid="modal-causa"]').waitFor({ timeout: 10000 });
+        await p.waitForTimeout(500);
+      } },
+      { nome: 'declaracao-orgao-vazia', url: 'tela=declaracao-orgao&v=vazia', tamanhos: TD, regiao: R, antes: pronto },
+    ];
+  })(),
+  ...(() => {
     /* BOLETO D3d — a caixa por e-mail v2 (dado SINTÉTICO, `dados/caixaBoletos.ts`): "A resolver" com 6 e-mails (nota XML+DANFE, o pior caso
        com o valor no teto, os antigos com o PDF de 2 boletos, senha/escaneado/por nome/já ligado, sem anexo/recusado/Gmail) e os guardados;
        os arrastados; a senha; Resolvidos; Ignorados; o minimodal do Ignorar; a linha clicada (o PDF ao lado ≥1366); sem o "Lançar nota".
@@ -1520,6 +1558,15 @@ const CENARIOS = [
         await pronto(p); await p.locator('[data-testid="ignorar-antigos"]').first().click(); await p.waitForTimeout(400);
         await p.locator('[data-testid="motivo-outro"]').click(); await p.locator('[data-testid="confirmar-ignorar"]').click(); await p.waitForTimeout(300); } },
       { nome: 'caixa-boletos-sem-lancar', url: `${URL}&caso=sem_lancar`, tamanhos: T, regiao: R, antes: pronto },
+      /* CAIXA-VINCULAR-01 (mocks aprovados 28/11 06:03): o modal "Vincular a um lançamento" (nada escolhido; o pior caso da lista),
+         com um escolhido, e a confirmação do valor diferente (113640) depois do "Anexar" */
+      { nome: 'caixa-vincular-modal', url: URL, tamanhos: T, regiao: '[data-testid="vincular-a-lancamento"]', antes: async (p) => {
+        await pronto(p); await p.locator('[data-testid="acao-vincular-a-lancamento"]').first().click(); await p.waitForTimeout(900); } },
+      { nome: 'caixa-vincular-escolhido', url: URL, tamanhos: T, regiao: '[data-testid="vincular-a-lancamento"]', antes: async (p) => {
+        await pronto(p); await p.locator('[data-testid="acao-vincular-a-lancamento"]').first().click(); await p.waitForTimeout(900);
+        await p.locator('[data-testid="vincular-candidato"]').nth(1).click(); await p.waitForTimeout(300); } },
+      { nome: 'caixa-confirmar-valor', url: `${URL}&caso=valor`, tamanhos: T, regiao: '[data-testid="confirmar-valor-do-documento"]', antes: async (p) => {
+        await pronto(p); await p.locator('[data-testid="acao-anexar"]').first().click(); await p.waitForTimeout(900); } },
       /* FOLHA-NA-CAIXA-01 — a prévia do recibo do contador (dado SINTÉTICO, `dados/folhaDaCaixa.ts`): o pior caso (nome no teto, o que divide
          em 1ª + 2ª, valores no teto, sem lançamento com o "Criar"); com o "Criar" marcado; aplicado (um PDF que não subiu: o "de novo");
          o já aplicado com o Desfazer aberto e o que volta */
@@ -2240,12 +2287,35 @@ const CENARIOS = [
      a pergunta, o "Usar divisão" libera (nada se desloca) */
   { nome: 'lancamento-xml-sugestao-uma', url: 'tela=lancamento&m=novo&v=xmlsug1', tamanhos: TAMANHOS_DO_CONSORCIO },
   { nome: 'lancamento-xml-sugestao-varias', url: 'tela=lancamento&m=novo&v=xmlsug3', tamanhos: TAMANHOS_DO_CONSORCIO },
+  /* SUGESTAO-ITENS-02 (mock `sugestao-itens-02-classificar.html` aprovado, fonte 12/11) — a aba fica com o RESUMO + "Classificar itens ▸"; o modal
+     (1180×660) com a Conta larga, o atalho opcional, o Total fixo e o rodapé; respondido o atalho; e o "Escolher outra conta…" do Juntar */
   { nome: 'lancamento-xml-sugestao-itens', url: 'tela=lancamento&m=novo&v=xmlsug3', tamanhos: TAMANHOS_DO_CONSORCIO,
     semRolagem: { dentro: '[role="dialog"]', exceto: '[data-testid="contas-quadro"] .overflow-y-auto, [data-testid="resumo-lancamento"]' },
-    antes: async (p) => { await p.locator('[data-testid="ver-por-item"]').click(); await p.locator('[data-testid="contas-total-por-conta"]').waitFor({ timeout: 8000 }); await p.waitForTimeout(300); } },
+    antes: async (p) => { await p.locator('[data-testid="ver-por-item"]').click(); await p.locator('[data-testid="classificar-itens"]').waitFor({ timeout: 8000 }); await p.waitForTimeout(300); } },
+  { nome: 'lancamento-xml-sugestao-classificar', url: 'tela=lancamento&m=novo&v=xmlsug3', tamanhos: TAMANHOS_DO_CONSORCIO,
+    semRolagem: { dentro: '[data-testid="classificar-itens-modal"]', exceto: '[data-testid="contas-rolagem"]' },
+    antes: async (p) => { await p.locator('[data-testid="ver-por-item"]').click(); await p.locator('[data-testid="classificar-itens"]').click(); await p.locator('[data-testid="classificar-itens-modal"]').waitFor({ timeout: 8000 }); await p.waitForTimeout(400); } },
+  /* NF 7.611 (Gabriel 28/11 08:18) — 37 itens, 20 sem conta: as LINHAS dos itens aparecem (a lista rola por dentro; o Total por conta tem teto) */
+  { nome: 'lancamento-xml-sugestao-37-itens', url: 'tela=lancamento&m=novo&v=xmlsug37', tamanhos: [[1000, 600], [1126, 579], [1168, 657], [1280, 720], [1440, 800], [1920, 1080]],
+    semRolagem: { dentro: '[data-testid="classificar-itens-modal"]', exceto: '[data-testid="contas-rolagem"], [data-testid="contas-total-rolagem"]' },
+    antes: async (p) => { await p.locator('[data-testid="ver-por-item"]').click(); await p.locator('[data-testid="classificar-itens"]').click(); await p.locator('[data-testid="classificar-itens-modal"]').waitFor({ timeout: 8000 }); await p.waitForTimeout(400);
+      /* a prova do bug (a lista tinha 0px): altura para pelo menos 5 linhas de 32px mesmo na janela mais baixa (1126×579: 188px) */
+      const h = await p.locator('[data-testid="contas-rolagem"]').evaluate((e) => e.clientHeight);
+      if (h < 5 * 32) throw new Error(`a lista dos itens tem ${h}px (menos de 5 linhas): o Total espremeu os itens`); } },
   { nome: 'lancamento-xml-sugestao-respondida', url: 'tela=lancamento&m=novo&v=xmlsug3', tamanhos: TAMANHOS_DO_CONSORCIO,
-    semRolagem: { dentro: '[role="dialog"]', exceto: '[data-testid="contas-quadro"] .overflow-y-auto, [data-testid="resumo-lancamento"]' },
-    antes: async (p) => { await p.locator('[data-testid="ver-por-item"]').click(); await p.locator('[data-testid="pergunta-5-manutencao"]').click(); await p.waitForTimeout(300); } },
+    semRolagem: { dentro: '[data-testid="classificar-itens-modal"]', exceto: '[data-testid="contas-rolagem"]' },
+    antes: async (p) => { await p.locator('[data-testid="ver-por-item"]').click(); await p.locator('[data-testid="classificar-itens"]').click(); await p.locator('[data-testid="pergunta-5-manutencao"]').click(); await p.waitForTimeout(300); } },
+  { nome: 'lancamento-xml-sugestao-outra-conta', url: 'tela=lancamento&m=novo&v=xmlsug3', tamanhos: TAMANHOS_DO_CONSORCIO,
+    antes: async (p) => { await p.locator('[data-testid="ver-por-item"]').click(); await p.locator('[data-testid="classificar-itens"]').click(); await p.locator('[data-testid="contas-juntar"]').click();
+      await p.locator('[data-testid="contas-juntar-outra-conta"]').click(); await p.locator('[data-testid="contas-juntar-outra"]').waitFor({ timeout: 8000 }); await p.waitForTimeout(400); } },
+  /* FINANC-VINCULO-OBRIGATORIO-01 FASE 1 — "Vincular a um contrato" (nenhum escolhido; selo do valor igual), um escolhido, e a lista das pendências */
+  { nome: 'contrato-vinculo-lista', url: 'tela=vinculo-contrato&v=lista', tamanhos: TAMANHOS_DO_CONSORCIO,
+    semRolagem: { dentro: '[data-testid="vincular-a-um-contrato"]', exceto: '[data-testid="vinculo-lista"]' } },
+  { nome: 'contrato-vinculo-escolhido', url: 'tela=vinculo-contrato&v=lista', tamanhos: TAMANHOS_DO_CONSORCIO,
+    semRolagem: { dentro: '[data-testid="vincular-a-um-contrato"]', exceto: '[data-testid="vinculo-lista"]' },
+    antes: async (p) => { await p.locator('[data-testid="vinculo-contrato"]').first().click(); await p.waitForTimeout(300); } },
+  { nome: 'contrato-vinculo-pendencias', url: 'tela=vinculo-contrato&v=pendencias', tamanhos: TAMANHOS_DO_CONSORCIO,
+    semRolagem: { dentro: '[data-testid="pendencias-de-vinculo"]', exceto: '[data-testid="pendencias-lista"]' } },
   { nome: 'lancamento-xml-Geral-dividida', url: 'tela=lancamento&m=novo&v=xml', tamanhos: TAMANHOS_DO_CONSORCIO,
     antes: async (p) => {
       await p.getByRole('tab', { name: /^Itens da nota/ }).first().click(); await p.waitForTimeout(500); await clicarTexto('Contas')(p);
@@ -2279,8 +2349,17 @@ const CENARIOS = [
   { nome: 'financeiro-barra-lote', url: 'tela=financeiro', tamanhos: TAMANHOS_DO_CONTRATO, regiao: '[data-testid="barra-lote"]',
     antes: async (p) => { await p.locator('tbody button[role="checkbox"]').first().click(); await p.waitForTimeout(500); } },
   /* BPO-FUNCIONAR-01 — o "Enviar para aprovação" SAIU da barra (entra sozinho pela regra, 118500): as cenas dele saíram junto */
-  /* NOTA-FORNECEDOR-COMPARAR-01 — o comparar antes de atualizar o cadastro, normal e "nao parece o certo"; e o "Confirmar" */
-  ...['', 'mesmo', 'errado'].map((x) => ({ nome: `comparar-cadastro${x ? `-${x}` : ''}`, url: `tela=comparar-cadastro&v=${x}`, tamanhos: TAMANHOS_DO_CONSORCIO,
+  /* PARCELAR-DO-EXTRATO-01 (Gabriel 28/11) — o Criar pela linha (saída) com Pagamento › Parcelada aberta: a parcela 1 = o movimento (paga) */
+  { nome: 'criar-do-extrato-parcelado', url: 'tela=lancamento&m=novo&v=extratoparc', tamanhos: TAMANHOS_DO_CONSORCIO,
+    antes: async (p) => { await p.getByRole('tab', { name: /Pagamento/ }).click(); await p.getByRole('combobox').filter({ hasText: 'À vista' }).first().click();
+      await p.getByRole('option', { name: 'Parcelada' }).click(); await p.locator('[data-testid="grade-de-parcelas"]').waitFor({ timeout: 8000 }); await p.waitForTimeout(400); } },
+  /* UI-SELETOR-PADRAO-01 (mock aprovado 28/11 09:40) — o modal Morte na régua; o Motivo ABERTO (o seletor com a busca) e o "Outro" digitado */
+  ...['', 'outro'].map((x) => ({ nome: `morte-modal${x ? `-${x}` : ''}`, url: `tela=morte&v=${x}`, tamanhos: [[1000, 600], [1126, 579], [1280, 720], [1440, 800], [1920, 1080]] })),
+  /* o menu ABERTO se mede no PAINEL (o padrão das cenas de seletor aberto: `fechamento-grupo-*`) — o painel fica por cima dos campos de propósito */
+  { nome: 'morte-modal-motivo-aberto', url: 'tela=morte&v=', tamanhos: [[1126, 579], [1440, 800]], regiao: '[data-testid="searchable-select-painel"]',
+    antes: async (p) => { await p.locator('button', { hasText: 'Selecione o motivo' }).click(); await p.locator('[data-testid="searchable-select-painel"]').waitFor({ timeout: 8000 }); await p.waitForTimeout(300); } },
+  /* NOTA-FORNECEDOR-COMPARAR-01 — o comparar antes de atualizar o cadastro, normal e "nao parece o certo"; e o "Confirmar"; FORN-NOTA-ATUALIZAR-01: `provavel` */
+  ...['', 'mesmo', 'errado', 'provavel'].map((x) => ({ nome: `comparar-cadastro${x ? `-${x}` : ''}`, url: `tela=comparar-cadastro&v=${x}`, tamanhos: TAMANHOS_DO_CONSORCIO,
     semRolagem: { dentro: '[role="dialog"]', exceto: '[data-testid="comparar-corpo"]' } })),
   /* FORN-ACHAR-CNPJ-01 — o confirmar é o do cadastro que É o da nota (o de nome à mão não oferece o CNPJ: nada vem marcado) */
   { nome: 'comparar-cadastro-confirmar', url: 'tela=comparar-cadastro&v=mesmo', tamanhos: TAMANHOS_DO_CONSORCIO, semRolagem: { dentro: '[role="dialog"]', exceto: '[data-testid="comparar-corpo"]' },
@@ -2536,7 +2615,12 @@ const CENARIOS = [
   { nome: 'importar-banco-conferir', url: 'tela=importar-banco&v=conferir', tamanhos: [[1000, 600], [1280, 720], [1440, 800], [1920, 1080]],
     regiao: '[data-testid="openfinance-conferencia"]',
     visivelNaTela: { sels: ['[data-testid="openfinance-conferencia-frase"]', '[data-testid="openfinance-outra-data"]'], inteirosEm: ['[data-testid="openfinance-conferencia"]'] },
-    antes: async (p) => { await p.locator('[data-testid="openfinance-conferir-com-banco"]').click(); await p.locator('[data-testid="openfinance-outra-data"]').waitFor(); await p.waitForTimeout(400); } },
+    /* OF-TRAZER-DO-BANCO-01: o "Conferir um período com o banco" mora no ⋯ */
+    antes: async (p) => {
+      await p.locator('[data-testid="openfinance-trazer-do-banco"]').waitFor();
+      await p.locator('[data-testid="menu-importar-banco"]').click(); await p.locator('[data-testid="menu-conferir-periodo"]').click();
+      await p.locator('[data-testid="openfinance-outra-data"]').waitFor(); await p.waitForTimeout(400);
+    } },
   /* OF-IMPORTAR-BANCO-QUEBROU-01 (Gabriel 17/11 08:51) — a linha do Importar banco com a conta LIGADA ao Open Finance (Buscar/Conferir
      do banco): numa linha de 28px, as pílulas na horizontal, nenhum botão fora da faixa; a recusa da borda numa linha própria, inteira, na
      janela. A bancada não tinha a linha (o "Buscar do banco" estourou e o gate não viu). */
@@ -2549,9 +2633,28 @@ const CENARIOS = [
       dentro: '[data-testid="linha-importar-banco"]', altura: 28, inteirosEm: ['[data-testid="linha-importar-banco"]', '[data-testid="importar-banco-cena"]'] },
     antes: async (p) => {
       await p.locator('[data-testid="linha-importar-banco"]').waitFor();
-      if (url.endsWith('importar-banco')) await p.locator('[data-testid="openfinance-conferir-com-banco"]').waitFor();
-      if (estado) { await p.locator('[data-testid="openfinance-conferir-com-banco"]').click(); await p.locator('[data-testid="resultado-busca-erro"]').waitFor(); }
+      /* OF-TRAZER-DO-BANCO-01: a linha do Open Finance + "Trazer do banco"; a recusa da borda (o "Conferir um período", pelo ⋯) na linha 2 */
+      if (url.endsWith('importar-banco')) { await p.locator('[data-testid="openfinance-trazer-do-banco"]').waitFor(); await p.locator('[data-testid="openfinance-banco-atualizado"]', { hasText: 'banco atualizado' }).waitFor(); }
+      if (estado) {
+        await p.locator('[data-testid="menu-importar-banco"]').click(); await p.locator('[data-testid="menu-conferir-periodo"]').click();
+        await p.locator('[data-testid="resultado-busca-erro"]').waitFor();
+      }
       await p.waitForTimeout(300);
+    } })),
+  /* OF-TRAZER-DO-BANCO-01 (mock aprovado 26/11) — o modal do "Trazer do banco": os 3 passos, os 4 cartões, a prévia (40 linhas no pior caso:
+     nomes compridos, valores no teto, as três situações) e o rodapé (o saldo depois de gravar e o "Gravar N novas"), tudo inteiro na
+     janela; só o corpo da tabela rola. `-nada`: sem prévia ("Nada a gravar"). `-reconectar`: o banco pede o titular (o Reconectar no modal). */
+  ...[['trazer-do-banco', 'tela=trazer-do-banco', 'trazer-gravar'], ['trazer-do-banco-nada', 'tela=trazer-do-banco&v=nada', 'trazer-vazio'],
+      ['trazer-do-banco-reconectar', 'tela=trazer-do-banco&v=reconectar', 'trazer-botao-reconectar']].map(([nome, url, espera]) => ({ nome, url,
+    tamanhos: [[1000, 600], [1126, 579], [1280, 720], [1440, 800], [1920, 1080]], regiao: '[data-testid="trazer-do-banco"]',
+    /* inteiros: os passos, os cartões e o rodapé (a tabela corta nome com "…" e o texto inteiro no title — a regra de corte) */
+    visivelNaTela: { sels: ['[data-testid="trazer-passos"]', '[data-testid="trazer-cartoes"]', '[data-testid="trazer-rodape"]', '[data-testid="trazer-gravar"]'],
+      inteirosEm: ['[data-testid="trazer-passos"]', '[data-testid="trazer-cartoes"]', '[data-testid="trazer-rodape"]'] },
+    antes: async (p) => {
+      await p.locator('[data-testid="openfinance-trazer-do-banco"]').click();
+      await p.locator(`[data-testid="${espera}"]`).waitFor();
+      await p.locator('[data-testid="trazer-passo-1"]:not([data-estado="rodando"])').waitFor();
+      await p.waitForTimeout(400);
     } })),
   /* P124 — a Conciliação do mês com o lote (de 1000px para cima: CONC-ESTREITA); antes e depois de buscar as sugestões, com o resumo do
      lote aberto e com a recusa do banco na linha */
@@ -2748,6 +2851,12 @@ const CENARIOS = [
       await p.locator('[data-qual="clipe-documento-danfe"]').first().waitFor({ timeout: 8000 }); await p.waitForTimeout(300); } },
   { nome: 'financeiro-clipe-popover', url: 'tela=financeiro', regiao: '[data-testid="clipe-popover"]',
     tamanhos: [[1240, 700], [1024, 600], [948, 593], [1067, 667], ...TAMANHOS_DO_CONTRATO], antes: clicar('[data-testid="clipe-da-linha"]') },
+  /* FIN-PRONTO-PAGAR-02 (mock v2 aprovado 28/11 08:25) — os minimodais novos: o do PONTO (o composto vermelho: título, status, ✓/✗ e os 3 botões;
+     o previsto: nada a conferir, só "Abrir o lançamento") e o do clipe ÂMBAR (falta o documento) — inclusive a 1168×640 (o painel do Gabriel) */
+  { nome: 'financeiro-ponto-minimodal', url: 'tela=financeiro', regiao: '[data-testid="ponto-pronto-minimodal"]',
+    tamanhos: [[1240, 700], [1024, 600], [1168, 640], ...TAMANHOS_DO_CONTRATO], antes: clicar('[data-testid="ponto-pronto"][data-codigo="falta_boleto+falta_nota"]') },
+  { nome: 'financeiro-clipe-ambar', url: 'tela=financeiro', regiao: '[data-testid="clipe-popover"]',
+    tamanhos: [[1240, 700], [1024, 600], [1168, 640]], antes: clicar('[data-testid="clipe-da-linha"][data-falta="sim"]') },
   { nome: 'financeiro-tabela-pagina-2', url: 'tela=financeiro&v=volume&n=450', regiao: '[data-testid="quadro-lancamentos"]', tamanhos: TAMANHOS_DO_CONTRATO,
     antes: clicar('[data-testid="pagina-proxima"]') },
   /* o item 2 do 01b: a faixa de totais + controles nunca fica por cima do que vem embaixo — dez trocas de filtro e o "sobreposicao" */

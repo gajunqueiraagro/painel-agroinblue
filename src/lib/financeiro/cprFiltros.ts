@@ -54,9 +54,10 @@ export function marcadoNoFiltroCpr(f: FiltrosCpr, g: GrupoDoFiltroCpr, valor: st
 /** Por que o grupo Pagamento estaria desligado; `null` = ligado (a `fn_pronto_para_pagar_dos` está no ar). */
 export const MOTIVO_PAGAMENTO_DESLIGADO_CPR: string | null = null;
 
-/** O código da `fn_pronto_para_pagar_dos` → pronta? (true/false); nulo = a regra não se aplica à linha. */
+/** O código da `fn_pronto_para_pagar_estado` (FIN-PRONTO-PAGAR-02; antes a `_dos`) → pronta? (true/false); nulo = a regra não se aplica à
+ *  linha — e o PREVISTO ('previsao'), que não é pronto nem faltando (nunca verde): com o filtro Pagamento ligado, ele sai. */
 export function prontaDoCodigoCpr(codigo: string | null | undefined): boolean | null {
-  if (codigo == null || codigo === '') return null;
+  if (codigo == null || codigo === '' || codigo === 'previsao') return null;
   if (codigo.startsWith('pronto_') || codigo === 'nada_a_fazer') return true;
   return false;
 }

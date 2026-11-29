@@ -21,6 +21,8 @@ import { FinV2FornecedoresTab } from '@/pages/FinV2FornecedoresTab';
 import { FormaPeloExtratoDialog } from '@/components/financeiro-v2/FormaPeloExtratoDialog';
 import FinanciamentoDetalhe from '@/pages/FinanciamentoDetalhe';
 import { ListaDeFinanciamentos } from '@/components/financiamentos/ListaDeFinanciamentos';
+import { VincularAUmContrato } from '@/components/financiamentos/VincularAUmContrato';
+import { PendenciasDeVinculo } from '@/components/financiamentos/PendenciasDeVinculo';
 import { LinhaCreditoDialog } from '@/components/financiamentos/LinhaCreditoDialog';
 import { faixaDaLinha } from '@/lib/financiamentos/linhaDeCredito';
 import { LancamentoV2Dialog } from '@/components/financeiro-v2/LancamentoV2Dialog';
@@ -48,6 +50,7 @@ import { lerForaDaVigencia } from '@/hooks/useRecorrencias';
 import { ConciliacaoBancariaTab } from '@/pages/ConciliacaoBancariaTab';
 import { PalcoDoMes } from '@/components/conciliacao/PalcoDoMes';
 import { ImportarBancoInline } from '@/components/conciliacao/ImportarBancoInline';
+import { TrazerDoBanco } from '@/components/conciliacao/TrazerDoBanco';
 import { EscolherContasDoBanco } from '@/components/financeiro-v2/EscolherContasDoBanco';
 import { ExtratoDoSistemaDialog } from '@/components/conciliacao/ExtratoDoSistemaDialog';
 import * as FAT from './dados/fatura';
@@ -78,6 +81,7 @@ import { ModalNegociarLote } from '@/components/abate/ModalNegociarLote';
 import { linhaVazia, type LoteAbate } from '@/components/abate/calculoDoLote';
 import type { LinhaAbate } from '@/hooks/useOperacaoAbate';
 import { CompraModalShell } from '@/components/compra/CompraModalShell';
+import { MorteModalShell } from '@/components/morte/MorteModalShell';
 import { AvisoPendenciasCliente } from '@/components/consultor/AvisoPendenciasCliente';
 import { NovaPendenciaDialog } from '@/components/consultor/NovaPendenciaDialog';
 import { ResumoClientesPainel } from '@/components/consultor/ResumoClientesPainel';
@@ -299,16 +303,22 @@ function paginaDaBancada(base0: any[], a: any) {
     : k === 1 ? { ...l, valor_parte: Math.abs(Number(l.valor)), partes_total: 2, partes_casadas: 2 } : l));
   /* FIN-PRONTO-PAGAR-01 — o código da regra (o banco o calcula; aqui SINTÉTICO, um por linha) nas saídas ainda a pagar; a contagem é do
      recorte sem o filtro de pagamento e o filtro `pronto_pagar` corta a página (a regra do banco: "falta%" = faltando) */
-  const CODIGOS = [['falta_forma', null], ['pronto_boleto', 'Boleto'], ['falta_chave', 'PIX'], ['nada_a_fazer', 'Débito Automático'],
-    ['pronto_chave_cadastro', 'PIX'], ['falta_dados_bancarios', 'Transferência']];
+  /* FIN-PRONTO-PAGAR-02 — + o composto (o meio e o documento), o só documento e o PREVISTO (cinza), e a COR de cada um (o banco a manda
+     em `pronto_cor`; aqui SINTÉTICA: o composto vermelho = vence em até 2 dias) */
+  const CODIGOS: [string | null, string | null, string | null][] = [['falta_forma', null, 'ambar'], ['pronto_boleto', 'Boleto', 'verde'],
+    ['falta_chave', 'PIX', 'ambar'], ['nada_a_fazer', 'Débito Automático', 'verde'], ['pronto_chave_cadastro', 'PIX', 'verde'],
+    ['falta_dados_bancarios', 'Transferência', 'ambar'], ['falta_boleto+falta_nota', 'Boleto', 'vermelho'], ['previsao', 'PIX', 'cinza'],
+    ['falta_nota', 'Débito', 'ambar']];
   const comCodigo = base.map((l, k) => {
     const aPagar = l.tipo_operacao === '2-Saídas' && l.status_transacao !== 'realizado' && l.sem_movimentacao_caixa !== true;
-    const [codigo, forma] = aPagar ? CODIGOS[k % CODIGOS.length] : [null, null];
-    return { ...l, pronto_pagar: codigo, forma_efetiva: forma };
+    const [codigo, forma, cor] = aPagar ? CODIGOS[k % CODIGOS.length] : [null, null, null];
+    return { ...l, pronto_pagar: codigo, forma_efetiva: forma, pronto_cor: cor };
   });
+  const ehFalta = (l: any) => String(l.pronto_pagar).startsWith('falta');
+  const ehProntoB = (l: any) => !!l.pronto_pagar && !ehFalta(l) && l.pronto_pagar !== 'previsao';
   const todosCaixa = comCodigo.filter((l) => l.sem_movimentacao_caixa !== true).slice(0, corte === null ? undefined : Number(corte));
   const pp = a?.p_filtros?.pronto_pagar;
-  const caixa = !pp || pp === 'todos' ? todosCaixa : todosCaixa.filter((l) => l.pronto_pagar && (String(l.pronto_pagar).startsWith('falta') === (pp === 'faltando')));
+  const caixa = !pp || pp === 'todos' ? todosCaixa : todosCaixa.filter((l) => (pp === 'faltando' ? ehFalta(l) : ehProntoB(l)));
   const comPonto = todosCaixa.filter((l) => l.pronto_pagar);
   const falta = comPonto.filter((l) => String(l.pronto_pagar).startsWith('falta'));
   const soma = (xs: any[]) => Math.round(xs.reduce((t, l) => t + Math.abs(Number(l.valor)), 0) * 100) / 100;
@@ -327,8 +337,9 @@ function paginaDaBancada(base0: any[], a: any) {
     };
   }
   return {
-    pronto_pagar: { prontos: comPonto.length - falta.length, prontos_valor: soma(comPonto.filter((l) => !String(l.pronto_pagar).startsWith('falta'))),
-      faltando: falta.length, faltando_valor: soma(falta) },
+    pronto_pagar: { prontos: comPonto.filter(ehProntoB).length, prontos_valor: soma(comPonto.filter(ehProntoB)),
+      faltando: falta.length, faltando_valor: soma(falta),
+      previsao: comPonto.filter((l) => l.pronto_pagar === 'previsao').length, previsao_valor: soma(comPonto.filter((l) => l.pronto_pagar === 'previsao')) },
     versao: 'bancada', pagina: pag, por_pagina: por, total_linhas: caixa.length,
     linhas: caixa.slice(pag * por, (pag + 1) * por).map((l) => ({ ...l, conciliado: false })),
     totais: (({ entradas, saidas, transferencias, entradasSemCaixa, saidasSemCaixa }) => ({ entradas, saidas, transferencias,
@@ -582,6 +593,52 @@ if (tela === 'mesclar') {
   montar(<FornecedorFormDialog open onClose={() => {}} editing={linha as any} allFornecedores={[]} fazendas={[{ id: 'f1', nome: 'Faz. Exemplo' }] as any} clienteId="cli" onSaved={() => {}}
     lerCadastro={async () => []} lerLinha={async () => linha}
     lerUso={async () => ({ cadastradoEm: '2026-01-05T10:00:00Z', lancamentos: 6, comprasParceladas: 1, documentos: 4, ultimoLancamento: '2026-09-30' } as any)} />);
+} else if (tela === 'morte') {
+  /* UI-SELETOR-PADRAO-01 (mock aprovado 28/11 09:40) — o modal Morte na régua (sem o bloco grande de cima): `v=` '' o formulário,
+     `outro` o "Outro" com o motivo digitado (o campo aparece embaixo). Categorias e fazenda SINTÉTICAS, nome de fazenda longo. */
+  g.__bancoBancada = { from: () => [], rpc: (fn: string) => fn === 'get_status_pilares_fechamento' ? { p1_mapa_pastos: { status: 'aberto' } } : null };
+  const mascara = (t: string) => ({ displayValue: t, onChange: () => {}, onBlur: () => {}, onFocus: () => {} });
+  const Morte = () => {
+    const [motivo, setMotivo] = React.useState(v === 'outro' ? '__custom__' : '');
+    const [outro, setOutro] = React.useState(v === 'outro' ? 'Não mamou depois do parto, encontrado no pasto da beira do rio' : '');
+    const [base, setBase] = React.useState('');
+    return (
+      <Dialog open><DialogContent className="max-w-5xl max-h-none p-0 gap-0 overflow-hidden [&>button.absolute]:hidden">
+        <MorteModalShell modo="criacao" data="2026-11-01" setData={() => {}} qtdInput={mascara('1')} pesoInput={mascara('450,00')}
+          categoria="vacas" setCategoria={() => {}} categoriasDisponiveis={[{ value: 'vacas', label: 'Vacas' }, { value: 'novilhas', label: 'Novilhas' }, { value: 'bezerros', label: 'Bezerros machos' }, { value: 'touros', label: 'Touros' }]}
+          observacao={base} setObservacao={setBase} morteFazendaId="f" setMorteFazendaId={() => {}} fazendasOC={[{ id: 'f', nome: 'Fazenda Sintética da Baía Grande do Exemplo' }]}
+          morteFazendaNome="Fazenda Sintética da Baía Grande do Exemplo" morteFazendaFalta={false}
+          motivoMorte={motivo} setMotivoMorte={setMotivo} motivoMorteCustom={outro} setMotivoMorteCustom={setOutro}
+          motivosDisponiveis={['Raio', 'Picada de cobra', 'Doença respiratória', 'Tristeza parasitária', 'Clostridiose', 'Intoxicação por planta', 'Acidente', 'Desidratação', 'Parto distócico', 'Ataque de animal', 'Causa desconhecida']}
+          valorMorte={null} setValorMorte={() => {}} morteQtd={1} mortePeso={450} submitting={false} handleRequestRegister={() => {}} fecharModalOCComAutosave={() => {}} />
+      </DialogContent></Dialog>
+    );
+  };
+  montar(<Morte />);
+} else if (tela === 'vinculo-contrato') {
+  /* FINANC-VINCULO-OBRIGATORIO-01 FASE 1 (mock aprovado com ajuste) — `v=lista`: "Vincular a um contrato" (nenhum escolhido; o de parcela de valor
+     igual com o selo), `v=escolhido`: um escolhido (a frase do encargo), `v=pendencias`: a lista de todas, com o ano. Pior caso SINTÉTICO: nº de
+     20, credor de 39, descrição de 43, valores na casa das dezenas de milhões. */
+  const CONTRATOS = [
+    { id: 'f1', numero_contrato: 'C_102.022.070.010200', descricao: 'Custeio pecuário de reforma de pastagem ex', credor_id: 'b1', data_contrato: '2025-11-21', valor_total: 48500000, status: 'ativo', natureza: 'financiamento' },
+    { id: 'f2', numero_contrato: '197006191819500', descricao: 'Custeio agrícola sintético', credor_id: 'b2', data_contrato: '2026-04-30', valor_total: 2000000, status: 'ativo', natureza: 'financiamento' },
+    { id: 'f3', numero_contrato: '237/1702/2025/005', descricao: 'Investimento', credor_id: 'b1', data_contrato: '2025-09-30', valor_total: 3300000, status: 'ativo', natureza: 'financiamento' },
+    { id: 'f4', numero_contrato: '541.203.246', descricao: 'Capital de giro', credor_id: 'b3', data_contrato: '2025-07-23', valor_total: 800000, status: 'quitado', natureza: 'financiamento' },
+  ];
+  const CREDORES = [{ id: 'b1', nome: 'Banco Exemplo de Desenvolvimento Regional' }, { id: 'b2', nome: 'Banco Exemplo BBA' }, { id: 'b3', nome: 'Cooperativa Exemplo' }];
+  const PEND = Array.from({ length: 24 }, (_x, k) => ({ lancamento_id: `l${k}`, data: `20${20 + (k % 7)}-${String((k % 12) + 1).padStart(2, '0')}-15`, valor: 12345678.9 / (k + 1),
+    tipo: ['juros', 'amortizacao', 'captacao'][k % 3], subcentro: ['Juros de Financiamento Pecuária', 'Amortização Financiamento Agricultura', 'Entrada de Financiamento Administrativo'][k % 3],
+    fornecedor: 'Banco Exemplo de Desenvolvimento Regional', descricao: 'Pagamento de juros da operação de custeio pecuário exemplo' }));
+  g.__bancoBancada = {
+    from: (t: string) => t === 'financiamentos' ? CONTRATOS : t === 'financeiro_fornecedores' ? CREDORES : [],
+    rpc: (fn: string) => fn === 'fn_financiamentos_situacao_lote' ? {} : fn === 'fn_financiamento_vinculos_pendentes'
+      ? { ok: true, anos: [2026, 2025, 2024, 2023, 2022, 2021, 2020].map((ano) => ({ ano, n: 88, valor: 2334125.64 })), itens: PEND }
+      : fn === 'fn_lancamento_financiamento' ? null : null,
+  };
+  const exata = { parcelaId: 'q3', financiamentoId: 'f2', numeroContrato: '197006191819500', numeroParcela: 3, vencimento: '2027-04-30', papel: 'juros' };
+  montar(v === 'pendencias' ? <PendenciasDeVinculo clienteId="cli" aoFechar={() => {}} />
+    : <VincularAUmContrato lancamentoId="l1" clienteId="cli" tipo="juros" subcentro="Juros de Financiamento Pecuária" valor={12345678.9} data="2026-10-30"
+        exata={exata} aoFechar={() => {}} aoVincular={() => {}} onCriarContrato={() => {}} />);
 } else if (tela === 'financiamentos-lista') {
   /* FIN-FINANC-LAYOUT-03 — a aba Financiamentos da lista (o `ListaDeFinanciamentos`, que só desenha: os contratos chegam prontos), no
      pior caso SINTÉTICO com os TAMANHOS REAIS do proto (12/11: descrição até 43 caracteres, credor até 39, nº até 20): o nº de contrato mais
@@ -2035,10 +2092,14 @@ if (tela === 'mesclar') {
     ...Array.from({ length: 5 }, (_, i) => ({ id: `w${i}`, accountId: 'acc', description: NOME_LONGO(100 + i), amount: -(6000 + i), date: '2031-10-04T15:00:00.000Z', status: 'POSTED', type: 'DEBIT', providerId: `pw${i}`, currencyCode: 'BRL' })),
     ...Array.from({ length: 5 }, (_, i) => ({ id: `b${i}`, accountId: 'acc', description: NOME_LONGO(300 + i), amount: i === 0 ? 99999999.99 : -(7.5 + i), date: '2031-10-09T15:00:00.000Z', status: 'POSTED', type: i === 0 ? 'CREDIT' : 'DEBIT', providerId: `pb${i}`, currencyCode: 'BRL' })),
   ];
+  /* OF-TRAZER-DO-BANCO-01: a linha mostra a situação (o 'situacao' da borda: atualizado agora) e o "Trazer do banco"; o "Conferir um
+     período" e os "Bancos conectados" moram no ⋯ (o gate abre o menu e clica) */
   g.__bancoBancada = {
-    from: (t: string) => t === 'openfinance_contas_permitidas' ? (v === 'sem' ? [] : [{ id: 'perm-1' }])
+    from: (t: string) => t === 'openfinance_contas_permitidas' ? (v === 'sem' ? [] : [{ id: 'perm-1', item_id: 'item-sintetico' }])
       : t === 'extrato_bancario_v2' ? (v === 'conferir' ? SISTEMA : [{ data_movimento: '2031-10-13' }]) : [],
-    funcao: (nome: string) => nome !== 'openfinance-extrato' ? { data: null, error: { message: 'sem função na bancada' } }
+    funcao: (nome: string, op: any) => nome !== 'openfinance-extrato' ? { data: null, error: { message: 'sem função na bancada' } }
+      : op?.body?.acao === 'situacao'
+        ? { data: { ok: true, acao: 'situacao', item: { status: 'UPDATED', lastUpdatedAt: new Date().toISOString(), nextAutoSyncAt: null } }, error: null }
       : v === 'conferir'
         ? { data: { ok: true, acao: 'conferir', de: '2031-10-01', ate: '2031-10-13', hoje: '2031-10-16', corte: '2031-10-14', ultimoDia: '2031-10-13',
             conta: { id: 'acc', type: 'BANK', subtype: 'CHECKING_ACCOUNT', number: null, balance: null, currencyCode: 'BRL', saldoEm: null }, transacoes: TX, saldoGravado: null }, error: null }
@@ -2047,6 +2108,39 @@ if (tela === 'mesclar') {
   montar(<div className="p-3" data-testid="importar-banco-cena">
     <ImportarBancoInline contas={[{ id: 'itau', label: 'Itaú Personalite 7225', tipo_conta: 'cc' }]}
       contaId="itau" onContaChange={() => {}} />
+  </div>);
+} else if (tela === 'trazer-do-banco') {
+  /* OF-TRAZER-DO-BANCO-01 (mock aprovado 26/11) — o modal do "Trazer do banco" no PIOR CASO: 40 linhas da prévia (nomes compridos, valores no
+     teto, as três situações: nova · já no sistema · diferente com o nome comprido de lá), o saldo do banco no teto. `&v=nada`: o banco não tem
+     nada novo (sem prévia; "Nada a gravar"). `&v=reconectar`: o banco pede o titular (passo 1 para, com o Reconectar). SINTÉTICO; o gate
+     clica "Trazer do banco". */
+  const NOME = (i: number) => `PIX RECEBIDO DE FAVORECIDO SINTÉTICO COM O NOME BEM COMPRIDO PARA O PIOR CASO NÚMERO ${i}`;
+  const hojeISO = new Date().toISOString();
+  const hoje = new Intl.DateTimeFormat('en-CA', { timeZone: 'America/Sao_Paulo' }).format(new Date());
+  const MOVS = Array.from({ length: 40 }, (_, i) => ({
+    data: hoje, valor: i === 0 ? -99999999.99 : i === 1 ? 99999999.99 : (i % 2 ? 1 : -1) * (1000 + i * 37.11), descricao: NOME(i),
+    existeNoDB: i % 5 === 2, dupClassificacao: i % 5 === 3 ? 'GEMEA' : null, dupImportar: i % 5 === 3 ? false : true,
+    dupExistenteDescricao: i % 5 === 3 ? `PIX ENVIADO COM O NOME DE LÁ TAMBÉM BEM COMPRIDO NÚMERO ${i}` : null, dupOutraData: i % 10 === 3 ? hoje : null,
+  }));
+  const previa = v === 'nada' || v === 'reconectar' ? null : { movimentos: MOVS, novosParaSalvar: MOVS.filter((m) => !m.existeNoDB && m.dupImportar !== false).length };
+  g.__bancoBancada = {
+    from: (t: string) => t === 'extrato_bancario_v2' ? [{ data_movimento: hoje, valor: 10 }]
+      : t === 'financeiro_saldos_bancarios_v2' ? [{ saldo_inicial: 1000 }] : [],
+    funcao: (nome: string, op: any) => {
+      if (nome !== 'openfinance-extrato') return { data: null, error: { message: 'sem função na bancada' } };
+      const acao = op?.body?.acao;
+      if (acao === 'situacao') return { data: { ok: true, acao, item: { status: 'UPDATED', lastUpdatedAt: v === 'reconectar' ? '2025-01-01T10:00:00.000Z' : hojeISO, nextAutoSyncAt: null } }, error: null };
+      if (acao === 'atualizar') return { data: { ok: false, frase: 'O banco pede o titular de novo (confirmação ou consentimento vencido): Contas bancárias › Bancos conectados › Reconectar. Nada foi lido.', reconectar: true }, error: null };
+      return { data: { ok: true, acao: 'buscar', de: hoje, ate: hoje, hoje, corte: hoje, ultimoDia: hoje,
+        conta: { id: 'acc', type: 'BANK', subtype: 'CHECKING_ACCOUNT', number: null, balance: 99999999.99, currencyCode: 'BRL', saldoEm: hojeISO },
+        transacoes: v === 'nada' ? [] : [{ id: 't1', accountId: 'acc', description: NOME(1), amount: -10, date: hojeISO, status: 'POSTED', type: 'DEBIT', providerId: 'p1', currencyCode: 'BRL' }],
+        saldoGravado: true, item: { status: 'UPDATED', lastUpdatedAt: hojeISO, nextAutoSyncAt: null } }, error: null };
+    },
+  };
+  montar(<div className="flex justify-end p-3" data-testid="trazer-do-banco-cena">
+    <TrazerDoBanco contaId="itau" contaNome="Itaú Personalite Conta Corrente com Nome Comprido 7225" itemId="item-sintetico" desabilitado={false}
+      previa={previa} gravando={false} erroDaGravacao={null} aoFonte={async () => null} aoGravar={async () => false} aoCancelar={() => {}}
+      aoFrase={() => {}} aoReconectar={() => {}} />
   </div>);
 } else if (tela === 'palco-do-mes') {
   /* P124 (CONC-LOTE-SUGESTOES-01) — a Conciliação do mês com o lote: 30 movimentos SINTÉTICOS no pior caso (descrições longas, valores
@@ -2572,10 +2666,38 @@ if (tela === 'mesclar') {
        "Lançar nota" presente (a tela de Lançamentos); `caso=sem_lancar` = a caixa aberta do Editar lançamento (sem o "Lançar nota") */
     const entrada = q.get('caso') === 'sem_endereco' ? API_ENTRADA_BANCADA_SEM_ENDERECO : API_ENTRADA_BANCADA;
     const aoLancarNota = q.get('caso') === 'sem_lancar' ? undefined : () => {};
-    montar(<CaixaDeBoletosDialog clienteId="cli" clienteNome="Cliente Bancada" api={API_CAIXA_BANCADA} parcela={PARCELA_BANCADA} ler={LER_CAIXA_BANCADA}
-      entrada={entrada} hoje={HOJE_DA_BANCADA} aoLancarNota={aoLancarNota} aoFechar={() => {}} folha={folha} intervaloMs={0} />);   /* CAIXA-ATUALIZAR-01: a bancada não relê sozinha (a medição é estável) */
+    /* CAIXA-VINCULAR-01: os lançamentos SINTÉTICOS do Vincular — perto de cada linha um já PAGO de mesmo CNPJ/valor (a linha mostra
+       "já pago em…" + "Anexar"), e a lista do modal no pior caso (nomes e descrições no teto, valores altos, todos os status);
+       `caso=valor` = o programar recusa por valor diferente (o minimodal da confirmação) */
+    const lancBancada = (i: number, o: Record<string, unknown> = {}) => ({
+      id: `lv${i}`, descricao: i % 2 ? 'Locação de copiadora e cópias excedentes do mês de janeiro de 2025 · contrato 0042' : `Parcela ${i}/12`,
+      fornecedor: i % 3 ? 'União Indústria de Suplementação Animal Ltda — Filial Campo Grande' : 'ST Repro', documento: '12345678000190',
+      valor: 9_999_999.99 - i, vencimento: '2026-12-10', pagamento: i % 2 ? '2026-12-08' : null, status: ['previsto', 'programado', 'realizado', 'conciliado'][i % 4],
+      conta: 'Sicredi Cooperativa 0812 · conta corrente 99999-9', ...o });
+    const vincular = {
+      perto: async (_c: string, lidos: readonly { valor: number | null; vencimento: string | null; documento: string | null; nome: string | null }[]) => ({ ok: true as const,
+        valor: lidos.filter((l) => l.valor != null && l.vencimento).map((l, i) => lancBancada(100 + i, { valor: l.valor, vencimento: l.vencimento,
+          documento: l.documento ?? '12345678000190', fornecedor: l.nome ?? 'ST Repro', status: 'realizado', pagamento: l.vencimento })) }),
+      lista: async () => ({ ok: true as const, valor: Array.from({ length: 16 }, (_, i) => lancBancada(i)) }),
+      vinculo: { documentoDoArquivo: async () => ({ ok: true as const, valor: null }), cancelarDocumento: async () => ({ ok: true as const, valor: true as const }) },
+    };
+    const parcela = q.get('caso') === 'valor' ? { ...PARCELA_BANCADA, programar: async (_b: string, _l: string, aceitar: boolean) => ({ ok: true as const, dados: aceitar
+      ? { ok: true as const, jaEstava: false, mudaValor: true }
+      : { ok: false as const, motivo: 'valor_diferente', frase: 'O documento é R$ 9.999.999,99 e o lançamento R$ 9.000.000,00.', valorDocumento: 9_999_999.99, valorLancamento: 9_000_000 } }) } : PARCELA_BANCADA;
+    montar(<CaixaDeBoletosDialog clienteId="cli" clienteNome="Cliente Bancada" api={API_CAIXA_BANCADA} parcela={parcela} ler={LER_CAIXA_BANCADA}
+      entrada={entrada} hoje={HOJE_DA_BANCADA} aoLancarNota={aoLancarNota} aoFechar={() => {}} folha={folha} intervaloMs={0} vincular={vincular} />);   /* CAIXA-ATUALIZAR-01: a bancada não relê sozinha (a medição é estável) */
   };
   void montarCaixa();
+} else if (tela === 'declaracao-orgao') {
+  /* REBANHO-ORGAO-01 F3 — a "Declaração ao órgão" (a tela REAL) com a API e o leitor do PDF em memória (`dados/declaracaoOrgao.ts`,
+     SINTÉTICO). `&v=vazia` = nenhum PDF lido (IAGRO "—", declarar apagado com o motivo) */
+  const montarDeclaracao = async () => {
+    const { DeclaracaoOrgao } = await import('@/components/rebanho/orgao/DeclaracaoOrgaoTab');
+    const { apiDaDeclaracao, LER_PDF_DA_BANCADA, HOJE_DA_DECLARACAO } = await import('./dados/declaracaoOrgao');
+    montar(<DeclaracaoOrgao clienteId="cli" clienteNome="Cliente Bancada" api={apiDaDeclaracao(q.get('v') === 'vazia')} lerPdf={LER_PDF_DA_BANCADA}
+      hoje={HOJE_DA_DECLARACAO} />);
+  };
+  void montarDeclaracao();
 } else if (tela === 'anexar-boletos-caixa') {
   /* BOLETO D1d — o "Anexar vários boletos" com a coluna "Na caixa" (as parcelas gravadas e a caixa em memória, `dados/anexarBoletosCaixa.ts`) */
   const montarAnexar = async () => {
@@ -3245,12 +3367,15 @@ if (tela === 'mesclar') {
 } else if (tela === 'comparar-cadastro') {
   /* NOTA-FORNECEDOR-COMPARAR-01 — o "Atualizar o cadastro" (comparar antes de gravar), dados SINTETICOS e longos:
      `v=` ''  o cadastro sem CNPJ, nome digitado a' mao (diferente: FORN-ACHAR-CNPJ-01 — "parece outro fornecedor", sem CNPJ/IE/razão) ·
-          `mesmo` o cadastro sem CNPJ com a MESMA razão social (sem o "Ltda": o CNPJ vazio vem marcado) · `errado` o cadastro com OUTRO CNPJ */
+          `mesmo` o cadastro sem CNPJ com a MESMA razão social (sem o "Ltda": o CNPJ vazio vem marcado) · `errado` o cadastro com OUTRO CNPJ ·
+          `provavel` FORN-NOTA-ATUALIZAR-01: sem CNPJ, a razão escrita com um "e" a mais, o MESMO endereço e a mesma cidade ("provável o mesmo") */
   const montarComparar = async () => {
     const { CompararCadastroDialog } = await import('@/components/financeiro-v2/CompararCadastroDialog');
     const hoje = v === 'errado'
       ? { nome: 'Posto Exemplo Combustiveis e Lubrificantes da Regiao Centro Oeste Sintetico Ltda', cpf_cnpj: '11.444.777/0001-61', municipio: 'Campo Grande', uf: 'MS' }
       : v === 'mesmo' ? { nome: 'Cooperativa Agroindustrial Sintética dos Produtores Rurais de Exemplo e Região', cpf_cnpj: null, municipio: 'Campo Grande', uf: 'MS' }
+      : v === 'provavel' ? { nome: 'Cooperativa Agroindustrial e Sintética dos Produtores Rurais de Exemplo e Região', nome_fantasia: 'Coop Exemplo', cpf_cnpj: null,
+        logradouro: 'RODOVIA SINTETICA BR-000 KM 12, GALPAO 3', numero: 'S/N', bairro: 'DISTRITO INDUSTRIAL', cep: '79000000', municipio: 'CAMPO GRANDE', uf: 'MS' }
       : { nome: 'Pec.3M-Esc. Garças Cooperativa Agroindustrial Sintetica dos Produtores de Exemplo', cpf_cnpj: null, municipio: 'Campo Grande', uf: 'MS' };
     const proposta = { nome: 'COOPERATIVA AGROINDUSTRIAL SINTETICA DOS PRODUTORES RURAIS DE EXEMPLO E REGIAO LTDA', nome_fantasia: 'COOP EXEMPLO',
       cpf_cnpj: '11.222.333/0004-24', inscricao_estadual: '283456789', logradouro: 'Rodovia Sintetica BR-000 Km 12, Galpao 3', numero: 'S/N', bairro: 'Distrito Industrial',
@@ -3773,6 +3898,13 @@ if (m === 'editar' && q.get('resumo') === 'longo') {
   props.lancamento = { ...SAL, valor: 1234567.89, subcentro: CLASSIF[0].subcentro, centro_custo: CLASSIF[0].centro_custo,
     descricao: 'Peças de reposição para trator e implementos, conforme pedido de compra 4521 e orçamento aprovado' };
 }
+/* LANC-IDENTIFICACAO-LARGURA-01 / RESUMO-LATERAL-FORMA-01 (Gabriel 27/11) — `&nome=45|91`: o fornecedor com 45 letras (o limite sem corte a 1280) e
+   com 91 (o mais longo da base, medido 27/11; o nome inteiro vai à linha de baixo); `&forma=`: a forma gravada (o Resumo a mostra curta) */
+if (m === 'editar' && (q.get('nome') === '45' || q.get('nome') === '91')) {
+  AGRO.nome = q.get('nome') === '45' ? 'Cooperativa Agropecuaria de Exemplo do Sul Ltd'.slice(0, 45)
+    : 'Cooperativa Agroindustrial dos Produtores Rurais do Vale do Rio Exemplo e Região Centro Lt'.padEnd(91, 'a').slice(0, 91);
+}
+if (m === 'editar' && q.get('forma')) props.lancamento = { ...(props.lancamento ?? SAL), forma_pagamento: q.get('forma') };
 const NOME_LONGO ='COOPERATIVA AGROINDUSTRIAL DOS PRODUTORES RURAIS DO MATO GROSSO DO SUL E REGIAO CENTRO OESTE LTDA FILIAL CAMPO GRANDE';
 if (v === 'xmlnome') {
   const SEM_DOC = { id: 'agro-nd', nome: NOME_LONGO, cpf_cnpj: null, fazenda_id: null, ativo: true, tipo_recebimento: null } as any;
@@ -3829,19 +3961,28 @@ if (v === 'xml') {
 /* NOTA-ITENS-SUGESTAO (Gabriel 27/11, mock aprovado 10:47) — a sugestão da escada única na proposta da nota (os 6 itens sintéticos do XML):
    `xmlsug1` = todos na mesma conta (a faixa "pelos itens (6): …"); `xmlsug3` = 3 contas + o arame que PERGUNTA obra × manutenção (o aviso
    pequeno "· ver por item"; a aba Itens › Contas com a pergunta, a origem e o total por conta). As contas a mais só nestas cenas. */
-if (v === 'xmlsug1' || v === 'xmlsug3') {
+/* NF 7.611 (Gabriel 28/11 08:18) — `xmlsug37`: 37 itens (material de construção/elétrico, sintéticos), 17 com conta em 4 contas e 20 SEM conta: o
+   "Total por conta" reservava 24 linhas e espremia a lista dos itens a zero. */
+if (v === 'xmlsug1' || v === 'xmlsug3' || v === 'xmlsug37') {
   CLASSIF.push(
     { id: 'pl-vac', subcentro: 'Vacinas e Vermífugos', centro_custo: 'Sanidade', grupo_custo: 'Sanidade', macro_custo: 'Custeio Produtivo', tipo_operacao: '2-Saídas', escopo_negocio: 'pecuaria' },
     { id: 'pl-bri', subcentro: 'Brincos de Identificação', centro_custo: 'Sanidade', grupo_custo: 'Sanidade', macro_custo: 'Custeio Produtivo', tipo_operacao: '2-Saídas', escopo_negocio: 'pecuaria' },
     { id: 'pl-mcer', subcentro: 'Manutenção de Cercas Pecuária', centro_custo: 'Manutenção Fazenda', grupo_custo: 'Manutenção', macro_custo: 'Custeio Produtivo', tipo_operacao: '2-Saídas', escopo_negocio: 'pecuaria' },
     { id: 'pl-icer', subcentro: 'Investimento em Cercas Pecuária', centro_custo: 'Infraestrutura', grupo_custo: 'Investimento na Fazenda', macro_custo: 'Investimento na Fazenda', tipo_operacao: '2-Saídas', escopo_negocio: 'pecuaria' });
-  const bytes = utf8(montarNFe({ duplicatas: [['001', '2026-10-30', '8119.00'], ['002', '2026-11-29', '8119.00']] }));
+  const MATERIAIS = ['CIMENTO CP II 50KG', 'TINTA ACRILICA FOSCA BRANCO 18L', 'CABO FLEXIVEL 2,5MM 100M AZUL', 'DISJUNTOR BIPOLAR 32A CURVA C',
+    'LIXA FERRO GRAO 100', 'PREGO 17X27 COM CABECA KG', 'ARAME RECOZIDO 18 KG', 'PARAFUSO SEXTAVADO ZINCADO 1/4 X 2 COM PORCA E ARRUELA'];
+  const itens37: [string, string, string, string][] = Array.from({ length: 37 }, (_x, k) => [`${MATERIAIS[k % MATERIAIS.length]} ${k + 1}`, '2.0000', 'UN', (40 + k * 3.1).toFixed(2)]);
+  const bytes = utf8(montarNFe(v === 'xmlsug37' ? { itens: itens37, duplicatas: [['001', '2026-10-30', '2828.40']] } : { duplicatas: [['001', '2026-10-30', '8119.00'], ['002', '2026-11-29', '8119.00']] }));
   const lido: any = lerNFe(bytes);
   const resolucao = resolverEmitente(lido.nota.emitente, [AGRO], null);
   const lidos: any = itensDoXml(bytes);
   const conta = (n: number, plano: string, sub: string, fonte: string, origem: string) =>
     ({ itemId: null, nItem: n, planoContaId: plano, subcentro: sub, fonte, confianca: 'alta', porque: `${origem} (sintético)`, origem, pergunta: null });
-  const itens = v === 'xmlsug1'
+  const CONTAS37: [string, string][] = [['pl-nut', 'Nutrição Engorda'], ['pl-vac', 'Vacinas e Vermífugos'], ['pl-bri', 'Brincos de Identificação'], ['pl-mcer', 'Manutenção de Cercas Pecuária']];
+  const itens = v === 'xmlsug37'
+    ? Array.from({ length: 37 }, (_x, k) => (k < 17 ? conta(k + 1, CONTAS37[k % 4][0], CONTAS37[k % 4][1], 'familia', 'família (sintético)')
+      : { itemId: null, nItem: k + 1, planoContaId: null, subcentro: null, fonte: null, confianca: null, porque: 'sem regra (sintético)', origem: null, pergunta: null }))
+    : v === 'xmlsug1'
     ? [conta(1, 'pl-nut', 'Nutrição Engorda', 'mesmo_produto', 'mesmo produto em 14/08'), conta(2, 'pl-nut', 'Nutrição Engorda', 'ncm_cliente', 'NCM 2309 · 8× no cliente'),
       conta(3, 'pl-nut', 'Nutrição Engorda', 'fornecedor', 'último deste fornecedor'), conta(4, 'pl-nut', 'Nutrição Engorda', 'regra', 'regra sua'),
       conta(5, 'pl-nut', 'Nutrição Engorda', 'regra', 'regra sua'), conta(6, 'pl-nut', 'Nutrição Engorda', 'regra', 'regra sua')]
@@ -3870,6 +4011,17 @@ if (v === 'extrato' || v === 'planilha') {
     : { origem: 'planilha', fornecedor_texto: 'Fornecedor Exemplo da Planilha', fazenda_texto: 'Faz. Exemplo', plano_texto: 'Receitas Financeiras',
         produto_texto: hist, observacao: 'Observação da planilha de referência', valor: 1.09, data_referencia: '2025-09-05' };
   if (v === 'extrato') props.ocultarParcelamento = true;
+}
+/* PARCELAR-DO-EXTRATO-01 (Gabriel 28/11) — `extratoparc`: o Criar pela linha de uma SAÍDA (proposta BRK sintética: o Pix de 1.678,80 em 26/11)
+   com o parcelar do Novo; a cena abre Pagamento › Parcelada (a parcela 1 = o movimento, paga e travada). Valores sintéticos. */
+if (v === 'extratoparc') {
+  props.prefill = { fazenda_id: 'f-pur', conta_bancaria_id: 'bb', data_pagamento: '2026-11-26', data_competencia: '2026-11-26', data_vencimento: '2026-11-26',
+    valor: 1678.8, tipo_operacao: '2-Saídas', status_transacao: 'realizado', descricao: 'Uniformes da equipe de campo', forma_pagamento: 'PIX' };
+  props.lockedFields = ['valor', 'data_pagamento', 'conta_bancaria_id'];
+  props.tiposOperacaoPermitidos = ['2-Saídas', '3-Transferências'];
+  props.referenciaOperacionalInfo = { origem: 'extrato', conta_nome: 'Banco Alfa', produto_texto: 'PIX ENVIADO UNIFORMES EXEMPLO', valor: -1678.8,
+    data_referencia: '2026-11-26', observacao: 'Movimento do extrato bancário' };
+  props.parceladoDoExtrato = { valorCent: 167880, data: '2026-11-26', gravar: async () => ({ financiamentoId: 'fin-bancada' }) };
 }
 if (v === 'semvenc' && m === 'editar') props.lancamento = { ...MILHO, data_vencimento: null };
 /* P138 — `&safra=sem`: o lançamento gravado SEM safra (o campo mostra "Sem safra" e embaixo "sugestão: <safra> · Usar", pela competência) */

@@ -104,11 +104,11 @@ import {
 } from '@/lib/financeiro/valorDoMes';
 import { danfeDaNota, pendenteDaNota, type DoXml } from '@/lib/financeiro/nfePrefill';
 import {
-  atualizarCamposDoCadastro, cadastroParaComparar, camposQueOEmitenteCompleta, completarCadastroPeloXml, desfazerCamposDoCadastro, fornecedorPeloDocumento,
+  atualizarCamposDoCadastro, cadastroParaComparar, completarCadastroPeloXml, desfazerCamposDoCadastro, fornecedorPeloDocumento,
   type CadastroComODocumento, type OcorrenciaDaNota,
 } from '@/lib/financeiro/nfeConsultas';
 import { CompararCadastroDialog } from './CompararCadastroDialog';
-import { ContasDosItens } from './ContasDosItens';
+import { ClassificarItens, ContasDosItens } from './ContasDosItens';
 import { PartesDaClassificacao } from './PartesDaClassificacao';
 import { DividirClassificacaoDialog, MotivoDaDivisaoDialog } from './DivisaoDialogs';
 import {
@@ -118,7 +118,7 @@ import {
 } from '@/lib/financeiro/divisaoDaClassificacao';
 import { contasSugeridasDosItens, type ItemSugerido } from '@/lib/financeiro/nfe/sugestaoDosItens';
 import { lembrarContasDosItens, sugestaoDosItensDaNota } from '@/lib/financeiro/nfeConsultas';
-import { propostaDoEmitente, type CadastroParaComparar } from '@/lib/fornecedores/compararCadastro';
+import { dadosNovosDaNota, propostaDoEmitente, type CadastroParaComparar } from '@/lib/fornecedores/compararCadastro';
 import { documentoFormatado, reais } from '@/lib/financeiro/nfe/formatos';
 import { fraseParcelasComoNaNota, type CampoDoXml } from '@/lib/financeiro/nfe/proporLancamento';
 import { AvisosDoXml, CAMPO_AMBAR, FaixaDoFornecedor, OrigemDoXml, PilulaDoXml } from './LancamentoDoXml';
@@ -162,7 +162,7 @@ import { ParcelarEsteLancamento } from './ParcelarEsteLancamento';
 import { VoltarParaAVista } from './VoltarParaAVista';
 import { GradeDeParcelas, type ModoDasParcelas } from '@/components/financiamentos/GradeDeParcelas';
 import {
-  centavos, houveEdicao, motivoNaoSalva, parcelasComoPrevistas, parcelasDaNota, parcelasDoMensal, parcelasParaPayload,
+  centavos, houveEdicao, motivoNaoSalva, novaChave, parcelasComoPrevistas, parcelasDaNota, parcelasDoMensal, parcelasParaPayload,
   type ParcelaLivre,
 } from '@/lib/financiamentos/parcelasLivres';
 import { AnexarBoletosDialog, type BoletoAtribuido } from '@/components/financeiro-v2/AnexarBoletosDialog';
@@ -308,6 +308,16 @@ interface Props {
    * movimento cobre. Sem a prop, o bloco aparece como sempre.
    */
   ocultarParcelamento?: boolean;
+  /**
+   * PARCELAR-DO-EXTRATO-01 (Gabriel 28/11 09:53: "sempre! tudo igual e padrão!") — o Criar pela linha do extrato com o PARCELAR do Novo:
+   * a parcela 1 é o pagamento da linha (`valorCent` em `data`, PAGA: a grade a trava), as outras a pagar; o total = a soma. "Criar N
+   * Parcelas" grava por `gravar` (`fn_criar_parcelado_de_extrato`, lote 114550: o lançamento, o vínculo e as parcelas numa transação) e
+   * devolve o id do parcelamento ou a frase da recusa. Ausente = o Novo de sempre.
+   */
+  parceladoDoExtrato?: {
+    valorCent: number; data: string;
+    gravar: (form: LancamentoV2Form, p: { valorTotal: number; parcelas: { numero: number; data_vencimento: string; valor: number }[] }) => Promise<{ financiamentoId: string } | string>;
+  };
   /**
    * CONC-CRIAR-TRANSFERENCIA-01 — os tipos que o select oferece. O Criar a partir do extrato restringe ao par do sinal
    * (saída do banco: Saídas ou Transferências; entrada: Entradas ou Transferências) — nunca o tipo contrário. Sem a prop,
@@ -528,6 +538,11 @@ export async function gravarParcelamento(
   return typeof data === 'string' ? data : null;
 }
 
+/** SUGESTAO-ITENS-02 — a mesma lista de props vai à vista de antes (sem sugestão) ou ao resumo + "Classificar itens ▸" (com ela) */
+function ComOuSemSugestao({ comSugestao, children }: { comSugestao: boolean; children: (Vista: typeof ContasDosItens) => React.ReactNode }) {
+  return <>{children(comSugestao ? ClassificarItens : ContasDosItens)}</>;
+}
+
 function formatNotaFiscal(raw: string): string {
   const digits = raw.replace(/\D/g, '').slice(0, 9);
   const padded = digits.padStart(9, '0');
@@ -640,7 +655,7 @@ const REGRA_DA_NF_LIDA: RegraDeAceite = { tipos: ['xml', 'pdf'] };
 export function LancamentoV2Dialog({
   open, carregando, onClose, onSave, onDelete, lancamento: lancamentoDaProp, fazendas, contas, classificacoes,
   fornecedores, safras, defaultFazendaId, onCriarFornecedor, prefill: prefillDaProp, lockedFields: travasDaProp, onLancamentoCriado,
-  ocultarParcelamento, tiposOperacaoPermitidos, origemOC,
+  ocultarParcelamento, parceladoDoExtrato, tiposOperacaoPermitidos, origemOC,
   referenciaOperacionalInfo, excelContext, permiteEditarFavorecidoOC, onAbrirOperacaoOC, onAbrirContrato, onTrocarLancamento, onAbrirFuncionario,
   documentosAntesDeSalvar, onLerNotaFiscal, onLerNotaNoNovo, abaInicial,
 }: Props) {
@@ -727,7 +742,8 @@ export function LancamentoV2Dialog({
   const [xmlComparar, setXmlComparar] = useState<CadastroParaComparar | null>(null);
   const [xmlAbrindoComparar, setXmlAbrindoComparar] = useState(false);
   const [xmlCadastroAtualizado, setXmlCadastroAtualizado] = useState(false);
-  const [xmlNotaCompleta, setXmlNotaCompleta] = useState(false);
+  /* AVISO-FORNECEDOR-IGUAL-01 — quantos campos a nota mudaria no cadastro (a MESMA comparação do modal); 0 = sem faixa */
+  const [xmlDadosNovos, setXmlDadosNovos] = useState(0);
   const [xmlFornecedorProposto, setXmlFornecedorProposto] = useState<string | null>(null);
   const [xmlCriandoFornecedor, setXmlCriandoFornecedor] = useState(false);
   /* NOTA-FORNECEDOR-DUPLICA-01 — o CNPJ da nota ja' e' de um cadastro (conferido no banco ANTES de criar): a faixa diz de quem e oferece usar */
@@ -1528,10 +1544,11 @@ export function LancamentoV2Dialog({
   useEffect(() => {
     const d = open && !lancamento ? prefill?.doXml ?? null : null;
     const cli = clienteAtual?.id;
-    setXmlNotaCompleta(false);
+    setXmlDadosNovos(0);
     if (!d?.emitente || !cli || !xmlFornecedorProposto || d.resolucao.achadoPor !== 'documento') return;
     let vivo = true;
-    void camposQueOEmitenteCompleta(cli, xmlFornecedorProposto, d.emitente).then((l) => { if (vivo) setXmlNotaCompleta(l.length > 0); }, () => undefined);
+    const emitente = d.emitente;
+    void cadastroParaComparar(cli, xmlFornecedorProposto).then((hoje) => { if (vivo && hoje) setXmlDadosNovos(dadosNovosDaNota(hoje, propostaDoEmitente(emitente))); }, () => undefined);
     return () => { vivo = false; };
   }, [open, lancamento, prefill, clienteAtual?.id, xmlFornecedorProposto]);
 
@@ -1674,9 +1691,9 @@ export function LancamentoV2Dialog({
   const trocouParaCartao = isEdit && !travaCasado.contaOrigem && !!contaOrigemId && contaOrigemId !== contaGravada;
   const cartaoDaCompra = useMemo(() => {
     /* só a SAÍDA paga no cartão (a transferência que paga a fatura e a entrada não são compra) */
-    const c = (!isEdit || trocouParaCartao) && !modoOC && !ocultarParcelamento && !livresAbertas && !isTransferencia && !isEntrada ? contas.find((x) => x.id === contaOrigemId) : undefined;
+    const c = (!isEdit || trocouParaCartao) && !modoOC && !ocultarParcelamento && !parceladoDoExtrato && !livresAbertas && !isTransferencia && !isEntrada ? contas.find((x) => x.id === contaOrigemId) : undefined;
     return c && c.tipo_conta === 'cartao' ? { id: c.id, nome: c.nome_exibicao || c.nome_conta } : null;
-  }, [isEdit, trocouParaCartao, modoOC, ocultarParcelamento, livresAbertas, isTransferencia, isEntrada, contas, contaOrigemId]);
+  }, [isEdit, trocouParaCartao, modoOC, ocultarParcelamento, parceladoDoExtrato, livresAbertas, isTransferencia, isEntrada, contas, contaOrigemId]);
   /* os dias da fatura: a MESMA leitura da prévia da nota e do Parcelar este lançamento (`useDiasDaFatura`) */
   const diasDaCompra = useDiasDaFatura(open && cartaoDaCompra ? cartaoDaCompra.id : null);
   const diaDoCartao = diasDaCompra.vencimento?.dia ?? null;
@@ -1719,6 +1736,32 @@ export function LancamentoV2Dialog({
   const motivoDasParcelas = !livresAbertas ? null
     : parcelasLivres.length < 2 ? 'O parcelado pede ao menos duas parcelas.'
       : motivoNaoSalva(parcelasLivres, centavos(Math.abs(valorNum)));
+  /* PARCELAR-DO-EXTRATO-01 — no Criar pela linha: Parcelada abre as LIVRES com a parcela 1 = o pagamento da linha (paga, travada) e a 2ª um
+     mês depois, vazia; à vista volta o valor ao do movimento. Fora dele, a troca de sempre. */
+  const escolherModalidade = (v: 'avista' | 'parcelada') => {
+    setFormaPagamentoParc(v);
+    if (!parceladoDoExtrato) return;
+    if (v === 'parcelada') {
+      const d = parceladoDoExtrato.data;
+      const [a, m, dia] = [Number(d.slice(0, 4)), Number(d.slice(5, 7)), Number(d.slice(8, 10))];
+      const prox = new Date(a, m, Math.min(dia, new Date(a, m + 1, 0).getDate()));
+      const segunda = `${prox.getFullYear()}-${String(prox.getMonth() + 1).padStart(2, '0')}-${String(prox.getDate()).padStart(2, '0')}`;
+      const partida: ParcelaLivre[] = [
+        { chave: 'extrato', vencimento: d, valorCent: parceladoDoExtrato.valorCent, origem: 'gravada', era: null, paga: { em: d } },
+        { chave: novaChave(), vencimento: segunda, valorCent: 0, origem: 'nova', era: null },
+      ];
+      setModoParcelas('livres'); setParcelasLivres(partida); setBaseLivres(partida);
+    } else {
+      setModoParcelas('mensal'); setParcelasLivres([]); setBaseLivres(null);
+      setValorDisplay(toBRL(parceladoDoExtrato.valorCent / 100));
+    }
+  };
+  /* …e o total é SEMPRE a soma das parcelas (o campo Valor, travado pelo extrato, mostra o total da compra) */
+  const somaDasLivresCent = parcelasLivres.reduce((t, p) => t + p.valorCent, 0);
+  useEffect(() => {
+    if (!parceladoDoExtrato || !livresAbertas) return;
+    setValorDisplay(toBRL(somaDasLivresCent / 100));
+  }, [parceladoDoExtrato, livresAbertas, somaDasLivresCent]);
   const trocarModoDasParcelas = (m: ModoDasParcelas) => {
     if (m === 'livres') {
       /* o ponto de partida: as duplicatas da nota (quando a tela ainda as descreve) ou a prévia mensal */
@@ -2302,7 +2345,7 @@ export function LancamentoV2Dialog({
        ⚠ É O MESMO WRITER DA TELA DE PARCELAMENTOS, pelo MESMO montador
        (`montarPayloadParcelamento`). Um parcelamento criado aqui e um criado lá ficam idênticos
        no banco — que é o item 4 da homologação. */
-    if (!currentIsEdit && formaPagamentoParc === 'parcelada' && numParcelas >= 2) {
+    if (!currentIsEdit && formaPagamentoParc === 'parcelada' && numParcelas >= 2 && !parceladoDoExtrato) {
       if (!clienteAtual?.id) { toast.error('Sessão inválida'); setSaving(false); return; }
       /* PR 2b — boleto de parcela que saiu do plano não tem onde nascer: pára ANTES de gravar, e diz. */
       if (pendentes.some(p => p.parcela != null && p.parcela > numParcelas)) {
@@ -2493,6 +2536,25 @@ export function LancamentoV2Dialog({
       if (recusa) { setErroAntesDeSalvar(recusa); setSaving(false); return; }
     }
 
+    /* PARCELAR-DO-EXTRATO-01 — o Criar pela linha PARCELADO: o MESMO form vai ao gravador do extrato com a lista; os documentos sobem nas N
+       (a cadeia do parcelado). A recusa do banco fica ao lado do botão e nada foi gravado (uma transação). */
+    if (!currentIsEdit && parceladoDoExtrato && formaPagamentoParc === 'parcelada') {
+      if (motivoDasParcelas) { setErroAntesDeSalvar(motivoDasParcelas); setSaving(false); return; }
+      const r = await parceladoDoExtrato.gravar(form, { valorTotal: somaDasLivresCent / 100, parcelas: parcelasParaPayload(parcelasLivres) });
+      if (typeof r === 'string') { setErroAntesDeSalvar(`Nada foi criado: ${r}`); setSaving(false); return; }
+      await aposCriarDoXml();
+      if (pendentes.length > 0) {
+        const parcelasGravadas = await lancamentosDoParcelamento(r.financiamentoId).catch(() => []);
+        if (parcelasGravadas.length === 0) { setSaving(false); setPosSalvar({ alvo: null, erro: 'Parcelamento gravado, mas as parcelas não foram encontradas — anexe os documentos pelo Editar de cada parcela.' }); return; }
+        const tudo = await gravarPendentesDepoisDoSalvar({ tipo: 'parcelado', parcelas: parcelasGravadas });
+        setSaving(false);
+        if (tudo) onClose();
+        return;
+      }
+      setSaving(false);
+      onClose();
+      return;
+    }
     // CRITICAL: pass the stable ID for edits — ensures UPDATE, never INSERT
     const ok = await onSave(form, currentEditId || undefined, (e) => { setCampoInvalido(e); setErroAntesDeSalvar(e.frase); setAbaAtiva('geral'); });
     if (!ok) { setSaving(false); return; }
@@ -3103,7 +3165,7 @@ export function LancamentoV2Dialog({
               <div className="space-y-1" data-testid="xml-faixas">
                 <FaixaDoFornecedor xml={xml} fechada={xmlFaixaFechada}
                   cadastro={xmlFornecedorProposto && favorecidoId === xmlFornecedorProposto && (xml.resolucao.cadastroSemDocumento || xml.resolucao.achadoPor === 'documento')
-                    ? { oferece: xml.resolucao.cadastroSemDocumento || xmlNotaCompleta, atualizado: xmlCadastroAtualizado, abrindo: xmlAbrindoComparar,
+                    ? { oferece: xml.resolucao.cadastroSemDocumento || xmlDadosNovos > 0, dadosNovos: xmlDadosNovos, atualizado: xmlCadastroAtualizado, abrindo: xmlAbrindoComparar,
                         onComparar: () => { void abrirComparacaoDoXml(); } }
                     : null}
                   onTrocar={() => {
@@ -3393,21 +3455,22 @@ export function LancamentoV2Dialog({
 
             </BlocoFormulario>
             <BlocoFormulario titulo="Identificação" testId="bloco-identificacao" className="gap-1">
-            {/* ── LINHA 2 — Produto e Favorecido ── */}
-            <div className="grid grid-cols-12 gap-2">
+            {/* ── LINHA 2 — Produto e Favorecido ── LANC-IDENTIFICACAO-LARGURA-01 (Gabriel 27/11 17:16): larguras FIXAS, nada depende do dado —
+                Produto 40% · Fornecedor 60% (o campo ≈ 50% + o ✎ e o + de 28px, juntos); nome com mais de 45 letras: inteiro na linha de baixo */}
+            <div className="grid grid-cols-10 gap-2">
               {/* Produto — PR-U2c-1A: <ProdutoAutocomplete /> (fonte única) */}
               <ProdutoAutocomplete
                 value={descricao}
                 onChange={setDescricao}
                 clienteId={clienteAtual?.id}
                 label={xmlRotTexto('Produto / descrição *', 'descricao')}
-                className="col-span-7"
+                className="col-span-4"
                 inputClassName={cn(fieldBg, 'h-7 text-[11px]', xmlCls('descricao'))}
                 tabIndex={5}
                 placeholder="Descrição do produto"
               />
               {/* Fornecedor — PR-U2c-1C: <FavorecidoSelect /> (fonte única) */}
-              <div className="col-span-5" id={xml ? 'campo-fornecedor-financeiro' : undefined}>
+              <div className="col-span-6" id={xml ? 'campo-fornecedor-financeiro' : undefined}>
                 <FavorecidoSelect
                   value={favorecidoId}
                   onChange={setFavorecidoId}
@@ -3430,6 +3493,7 @@ export function LancamentoV2Dialog({
                   label={xmlRotTexto('Fornecedor *', 'fornecedor')}
                   triggerClassName={cn(fieldBg, 'h-7 text-[11px]', xmlCls('fornecedor'))}
                   novoButtonClassName="h-7 w-7"
+                  nomeLongoEmbaixo={45}
                   tabIndex={6}
                   /* ⚠ O FORNECEDOR NAO E SOBERANIA DA OC — FIN-FORNECEDOR-OC-EDIT (B-19),
                      decisao do Gabriel. A OC manda em VALOR, CLASSIFICACAO, TIPO e
@@ -3753,7 +3817,7 @@ export function LancamentoV2Dialog({
                     {(
                       <div>
                         <Label className={REGUA_ROTULO}>{xmlRot('Modalidade', 'parcelamento')}</Label>
-                        <Select value={formaPagamentoParc} onValueChange={(v: 'avista' | 'parcelada') => setFormaPagamentoParc(v)}>
+                        <Select value={formaPagamentoParc} onValueChange={(v: 'avista' | 'parcelada') => escolherModalidade(v)}>
                           <SelectTrigger className={cn("h-7 text-[11px]", fieldBg, xmlCls('parcelamento'))}><SelectValue /></SelectTrigger>
                           <SelectContent>
                             <SelectItem value="avista">À vista</SelectItem>
@@ -3787,7 +3851,7 @@ export function LancamentoV2Dialog({
                   {formaPagamentoParc === 'parcelada' && (
                     <GradeDeParcelas
                       modo={modoParcelas}
-                      onModo={trocarModoDasParcelas}
+                      onModo={parceladoDoExtrato ? undefined : trocarModoDasParcelas}
                       parcelas={livresAbertas ? parcelasLivres : (duplicatasNaGrade ? parcelasDaNota(duplicatasNaGrade) : parcelasDoMensal(parcelasMensais))}
                       onParcelas={setParcelasLivres}
                       compraCent={centavos(Math.abs(valorNum))}
@@ -3977,18 +4041,19 @@ export function LancamentoV2Dialog({
                 <ItensDaNota cabecalho={itensDaNota.cabecalho} lidos={itensDaNota.lidos} contaDoLancamento={subcentro || null}
                   visaoInicial={itensEmContas && (podeDividir || podeDividirNaCriacao) ? 'contas' : undefined}
                   vistaContas={podeDividir ? (
-                    <ContasDosItens itens={itensDaNota.lidos.itens} classificacoes={classificacoesDoModal} tipoOperacao={tipoOperacao}
+                    /* SUGESTAO-ITENS-02 — com sugestão: o resumo + "Classificar itens ▸" (o modal); sem ela, a vista de antes */
+                    <ComOuSemSugestao comSugestao={!lancDividido && !!sugestoesDosItens}>{(Vista) => <Vista itens={itensDaNota.lidos.itens} classificacoes={classificacoesDoModal} tipoOperacao={tipoOperacao}
                       contaDeHoje={lancDividido ? null : (classificacao.plano_conta_id ?? null)} sugeridas={contasIniciaisDosItens} atividadeSugerida={classificacao.atividade}
                       gravando={!!motivoDaDivisao} onDividir={(mapa) => setMotivoDaDivisao({ tipo: 'itens', mapa })}
                       pendente={contasDosItensMudadas} onMudou={setContasDosItensMudadas}
-                      sugestoes={lancDividido ? undefined : sugestoesDosItens ?? undefined} todasNaConta={itensSeguemAGeralNoEditar} />
+                      sugestoes={lancDividido ? undefined : sugestoesDosItens ?? undefined} todasNaConta={itensSeguemAGeralNoEditar} />}</ComOuSemSugestao>
                   ) : podeDividirNaCriacao ? (
                     /* NOTA-CONTAS-NA-CRIACAO-01 A — no NOVO: a mesma vista; "Dividir … ao salvar" deixa a divisao PENDENTE (o Salvar grava) */
-                    <ContasDosItens itens={itensDaNota.lidos.itens} classificacoes={classificacoesDoModal} tipoOperacao={tipoOperacao} aoSalvar
+                    <ComOuSemSugestao comSugestao={!!sugestoesDosItens}>{(Vista) => <Vista itens={itensDaNota.lidos.itens} classificacoes={classificacoesDoModal} tipoOperacao={tipoOperacao} aoSalvar
                       contaDeHoje={classificacao.plano_conta_id ?? null} sugeridas={divisaoNaCriacao ?? contasAprendidas} atividadeSugerida={classificacao.atividade}
                       gravando={saving} onDividir={aplicarDivisaoNaCriacao}
                       sugestoes={sugestoesDosItens ?? undefined} onJuntar={sugestoesDosItens ? juntarNaCriacao : undefined} onEscolhas={setEscolhasDosItens}
-                      todasNaConta={itensSeguemAGeralNoNovo} />
+                      todasNaConta={itensSeguemAGeralNoNovo} />}</ComOuSemSugestao>
                   ) : undefined} />
               </TabsContent>
             )}
@@ -4566,6 +4631,9 @@ export function LancamentoV2Dialog({
           proposta={propostaDoEmitente(xml.emitente ?? { documento: xml.emitenteDocumento, nome: xml.emitenteNome, fantasia: null, ie: null })}
           emitente={{ documento: xml.emitenteDocumento, nomes: [xml.emitenteNome, xml.emitente?.fantasia] }}
           onConfirmar={gravarComparacaoDoXml} onClose={() => setXmlComparar(null)}
+          /* FORN-NOTA-ATUALIZAR-01 (3) — o mesmo "criar pela nota" da faixa: confere o CNPJ no banco antes (conflito = "Usar este"), nasce com os
+             campos do emitente e fica escolhido */
+          onCadastrarNovo={() => { setXmlComparar(null); void criarFornecedorDoXml(); }}
           onEscolherOutro={() => {
             setXmlComparar(null); setXmlFaixaFechada(true);
             document.getElementById('campo-fornecedor-financeiro')?.querySelector('button')?.focus();

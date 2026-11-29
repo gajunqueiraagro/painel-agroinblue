@@ -54,35 +54,35 @@ const buscar = (extra: Record<string, unknown> = {}) =>
   ({ token: 'tok-admin', acao: 'buscar', clienteId: CLIENTE, contaBancariaId: CONTA, hoje: '2026-11-16', ...extra });
 
 describe('OPENFINANCE-P3b — buscar do banco (só a conta permitida, desde o corte)', () => {
-  it('corte = dia seguinte à última linha do extrato; lê só a conta ligada, de 14/11 a hoje; grava o saldo com a hora do banco', async () => {
-    const { pecas: pc, pedidos, registrarSaldo } = pecas({}, { [q('2026-11-14', '2026-11-16')]: { status: 200, corpo: { totalPages: 1, results: [tx('a', '2026-11-14T13:00:00Z', -50), tx('b', '2026-11-15T13:00:00Z', 80)] } } });
+  it('OF-TRAZER-DO-BANCO-01: o corte RELÊ o último dia do extrato (13/11); lê só a conta ligada, de 13/11 a hoje; grava o saldo com a hora do banco', async () => {
+    const { pecas: pc, pedidos, registrarSaldo } = pecas({}, { [q('2026-11-13', '2026-11-16')]: { status: 200, corpo: { totalPages: 1, results: [tx('a', '2026-11-14T13:00:00Z', -50), tx('b', '2026-11-15T13:00:00Z', 80)] } } });
     const r = await extrato(buscar(), pc);
     expect(r.status).toBe(200);
     if (!r.corpo.ok) throw new Error('falhou');
-    expect(r.corpo).toMatchObject({ acao: 'buscar', de: '2026-11-14', ate: '2026-11-16', corte: '2026-11-14', ultimoDia: '2026-11-13' });
+    expect(r.corpo).toMatchObject({ acao: 'buscar', de: '2026-11-13', ate: '2026-11-16', corte: '2026-11-13', ultimoDia: '2026-11-13' });
     expect(r.corpo.transacoes.map((t) => t.id)).toEqual(['a', 'b']);
     expect(r.corpo.conta).toMatchObject({ balance: 1234.56, saldoEm: '2026-11-16T21:00:00.000Z', type: 'BANK' });
     expect(registrarSaldo).toHaveBeenCalledWith({ p_item: ITEM, p_account: ACC, p_saldo: 1234.56, p_saldo_em: '2026-11-16T21:00:00.000Z', p_autor: 'autor-1' });
     expect(r.corpo.saldoGravado).toBe(true);
     /* nada além do item, da conta permitida e das transações dela */
-    expect(pedidos).toEqual(['POST /auth', `GET /items/${ITEM}`, `GET /accounts/${ACC}`, q('2026-11-14', '2026-11-16')]);
+    expect(pedidos).toEqual(['POST /auth', `GET /items/${ITEM}`, `GET /accounts/${ACC}`, q('2026-11-13', '2026-11-16')]);
   });
 
   it('segue o cursor (`after` do `next`) repetindo conta e período, até o `next` nulo; não repete transação ilegível', async () => {
     const { pecas: pc, pedidos } = pecas({}, {
-      [q('2026-11-14', '2026-11-16')]: { status: 200, corpo: { next: `?accountId=${ACC}&after=cursor-1%3D`, results: [tx('a', '2026-11-14', -1), { id: 'sem-valor', date: '2026-11-14' }] } },
-      [q('2026-11-14', '2026-11-16', 'cursor-1=')]: { status: 200, corpo: { next: null, results: [tx('b', '2026-11-15', 2)] } },
+      [q('2026-11-13', '2026-11-16')]: { status: 200, corpo: { next: `?accountId=${ACC}&after=cursor-1%3D`, results: [tx('a', '2026-11-14', -1), { id: 'sem-valor', date: '2026-11-14' }] } },
+      [q('2026-11-13', '2026-11-16', 'cursor-1=')]: { status: 200, corpo: { next: null, results: [tx('b', '2026-11-15', 2)] } },
     });
     const r = await extrato(buscar(), pc);
     if (!r.corpo.ok) throw new Error('falhou');
     expect(r.corpo.transacoes.map((t) => t.id)).toEqual(['a', 'b']);
-    expect(pedidos.filter((p) => p.startsWith('GET /v2/transactions'))).toEqual([q('2026-11-14', '2026-11-16'), q('2026-11-14', '2026-11-16', 'cursor-1=')]);
+    expect(pedidos.filter((p) => p.startsWith('GET /v2/transactions'))).toEqual([q('2026-11-13', '2026-11-16'), q('2026-11-13', '2026-11-16', 'cursor-1=')]);
     expect(pedidos.some((p) => p.startsWith('GET /transactions'))).toBe(false);
   });
 
   it('cursor que não acaba: para na 20ª página e não importa nada pela metade', async () => {
-    const rotas: Record<string, { status: number; corpo: unknown }> = { [q('2026-11-14', '2026-11-16')]: { status: 200, corpo: { next: `?after=c1`, results: [tx('t0', '2026-11-14', -1)] } } };
-    for (let i = 1; i <= 25; i++) rotas[q('2026-11-14', '2026-11-16', `c${i}`)] = { status: 200, corpo: { next: `?after=c${i + 1}`, results: [tx(`t${i}`, '2026-11-14', -1)] } };
+    const rotas: Record<string, { status: number; corpo: unknown }> = { [q('2026-11-13', '2026-11-16')]: { status: 200, corpo: { next: `?after=c1`, results: [tx('t0', '2026-11-14', -1)] } } };
+    for (let i = 1; i <= 25; i++) rotas[q('2026-11-13', '2026-11-16', `c${i}`)] = { status: 200, corpo: { next: `?after=c${i + 1}`, results: [tx(`t${i}`, '2026-11-14', -1)] } };
     const { pecas: pc, pedidos } = pecas({}, rotas);
     const r = await extrato(buscar(), pc);
     expect(r.status).toBe(502);
@@ -97,8 +97,18 @@ describe('OPENFINANCE-P3b — buscar do banco (só a conta permitida, desde o co
     expect(r.corpo).toMatchObject({ de, corte: null, ultimoDia: null });
   });
 
-  it('extrato já em dia (corte depois de hoje): não pede transação, só o saldo', async () => {
-    const { pecas: pc, pedidos } = pecas({ ultimoDiaDoExtrato: async () => '2026-11-16' });
+  it('OF-TRAZER-DO-BANCO-01: extrato até hoje → relê HOJE (o banco pode ter lançado mais coisa no dia)', async () => {
+    const { pecas: pc, pedidos } = pecas({ ultimoDiaDoExtrato: async () => '2026-11-16' },
+      { [q('2026-11-16', '2026-11-16')]: { status: 200, corpo: { next: null, results: [tx('h', '2026-11-16T15:00:00Z', -7)] } } });
+    const r = await extrato(buscar(), pc);
+    if (!r.corpo.ok) throw new Error('falhou');
+    expect(r.corpo).toMatchObject({ de: '2026-11-16', corte: '2026-11-16', ultimoDia: '2026-11-16' });
+    expect(r.corpo.transacoes.map((t) => t.id)).toEqual(['h']);
+    expect(pedidos.filter((p) => p.startsWith('GET /v2/transactions'))).toEqual([q('2026-11-16', '2026-11-16')]);
+  });
+
+  it('extrato com linha DEPOIS de hoje (corte > hoje): não pede transação, só o saldo', async () => {
+    const { pecas: pc, pedidos } = pecas({ ultimoDiaDoExtrato: async () => '2026-11-17' });
     const r = await extrato(buscar(), pc);
     if (!r.corpo.ok) throw new Error('falhou');
     expect(r.corpo.transacoes).toEqual([]);
@@ -106,7 +116,7 @@ describe('OPENFINANCE-P3b — buscar do banco (só a conta permitida, desde o co
   });
 
   it('a falha ao gravar o saldo não derruba a busca (saldoGravado = false)', async () => {
-    const { pecas: pc } = pecas({ registrarSaldo: async () => { throw new Error('x'); } }, { [q('2026-11-14', '2026-11-16')]: { status: 200, corpo: { totalPages: 1, results: [] } } });
+    const { pecas: pc } = pecas({ registrarSaldo: async () => { throw new Error('x'); } }, { [q('2026-11-13', '2026-11-16')]: { status: 200, corpo: { totalPages: 1, results: [] } } });
     const r = await extrato(buscar(), pc);
     if (!r.corpo.ok) throw new Error('falhou');
     expect(r.corpo.saldoGravado).toBe(false);
@@ -116,7 +126,7 @@ describe('OPENFINANCE-P3b — buscar do banco (só a conta permitida, desde o co
     const registrarSaldo = vi.fn(async () => true);
     const { pecas: pc } = pecas({ registrarSaldo }, {
       [`GET /accounts/${ACC}`]: { status: 200, corpo: { id: ACC, type: 'BANK' } },
-      [q('2026-11-14', '2026-11-16')]: { status: 200, corpo: { totalPages: 1, results: [] } },
+      [q('2026-11-13', '2026-11-16')]: { status: 200, corpo: { totalPages: 1, results: [] } },
     });
     const r = await extrato(buscar(), pc);
     if (!r.corpo.ok) throw new Error('falhou');
@@ -161,7 +171,7 @@ describe('OPENFINANCE-P3b — portas fechadas do extrato', () => {
   it('erro ao ler a ligação ou o extrato = 500 sem falar com a Pluggy; erro nas transações = 502 e o saldo NÃO se grava', async () => {
     expect((await extrato(buscar(), pecas({ permitidaDaConta: async () => 'erro' }).pecas)).status).toBe(500);
     expect((await extrato(buscar(), pecas({ ultimoDiaDoExtrato: async () => 'erro' }).pecas)).status).toBe(500);
-    const { pecas: pc, registrarSaldo } = pecas({}, { [q('2026-11-14', '2026-11-16')]: { status: 500, corpo: {} } });
+    const { pecas: pc, registrarSaldo } = pecas({}, { [q('2026-11-13', '2026-11-16')]: { status: 500, corpo: {} } });
     expect((await extrato(buscar(), pc)).status).toBe(502);
     expect(registrarSaldo).not.toHaveBeenCalled();
   });
@@ -169,7 +179,7 @@ describe('OPENFINANCE-P3b — portas fechadas do extrato', () => {
   it('a recusa da Pluggy nas transações: a frase diz o status e a fila guarda status + código (nada da mensagem dela)', async () => {
     const registrarFalha = vi.fn(async () => true);
     const { pecas: pc } = pecas({ registrarFalha }, {
-      [q('2026-11-14', '2026-11-16')]: { status: 400, corpo: { code: 400, codeDescription: 'INVALID_PARAMETERS', message: 'Conta de Fulano CPF 123' } },
+      [q('2026-11-13', '2026-11-16')]: { status: 400, corpo: { code: 400, codeDescription: 'INVALID_PARAMETERS', message: 'Conta de Fulano CPF 123' } },
     });
     const r = await extrato(buscar(), pc);
     expect(r.status).toBe(502);
@@ -182,24 +192,24 @@ describe('OPENFINANCE-P3b — portas fechadas do extrato', () => {
     const resumos: string[] = [];
     const registrarLeitura = async (p: { resumo: string }) => { resumos.push(p.resumo); return true; };
     const { pecas: pc } = pecas({ registrarLeitura }, {
-      [q('2026-11-14', '2026-11-16')]: { status: 200, corpo: { next: null, results: [tx('a', '2026-11-14T13:00:00Z', -50, { description: 'PIX FULANO' }), tx('b', '2026-11-15T02:30:00Z', 80), tx('c', '2026-11-16T13:00:00Z', 1, { status: 'PENDING' })] } },
+      [q('2026-11-13', '2026-11-16')]: { status: 200, corpo: { next: null, results: [tx('a', '2026-11-14T13:00:00Z', -50, { description: 'PIX FULANO' }), tx('b', '2026-11-15T02:30:00Z', 80), tx('c', '2026-11-16T13:00:00Z', 1, { status: 'PENDING' })] } },
     });
     const r = await extrato(buscar(), pc);
     expect(r.status).toBe(200);
     const resumo = resumos[0] ?? '';
-    expect(resumo).toBe('buscar 2026-11-14..2026-11-16 (pedido 2026-11-13..2026-11-17) · 3 recebidas · POSTED 2 · PENDING 1 · por dia: 14/11:2 16/11:1 · item —/— · atualizado — · próximo auto-sync —');
+    expect(resumo).toBe('buscar 2026-11-13..2026-11-16 (pedido 2026-11-12..2026-11-17) · 3 recebidas · POSTED 2 · PENDING 1 · por dia: 14/11:2 16/11:1 · item —/— · atualizado — · próximo auto-sync —');
     expect(resumo).not.toMatch(/FULANO|50|80/);
   });
 
   it('a trilha da falha que quebra não muda a resposta', async () => {
-    const { pecas: pc } = pecas({ registrarFalha: async () => { throw new Error('x'); } }, { [q('2026-11-14', '2026-11-16')]: { status: 503, corpo: null } });
+    const { pecas: pc } = pecas({ registrarFalha: async () => { throw new Error('x'); } }, { [q('2026-11-13', '2026-11-16')]: { status: 503, corpo: null } });
     const r = await extrato(buscar(), pc);
     expect(r.status).toBe(502);
     expect(r.corpo).toMatchObject({ frase: 'Não consegui ler o extrato no banco (Pluggy 503). Nada foi lido; tente de novo.' });
   });
 
   it('a resposta nunca leva a chave da API', async () => {
-    const { pecas: pc } = pecas({}, { [q('2026-11-14', '2026-11-16')]: { status: 200, corpo: { totalPages: 1, results: [] } } });
+    const { pecas: pc } = pecas({}, { [q('2026-11-13', '2026-11-16')]: { status: 200, corpo: { totalPages: 1, results: [] } } });
     expect(JSON.stringify((await extrato(buscar(), pc)).corpo)).not.toContain('chave-sintetica');
   });
 });

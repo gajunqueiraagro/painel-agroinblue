@@ -486,7 +486,8 @@ export async function ligarConta(pedido: { token: string | null; clienteId: unkn
 
 /**
  * OPENFINANCE-P3b — o EXTRATO da conta permitida (desenho aprovado 16/11). `openfinance-extrato`, só o admin AGROinBLUE (piloto):
- *  · 'buscar'   → desde o CORTE (o dia seguinte à última linha viva do extrato da conta; sem extrato, os últimos 90 dias) até hoje;
+ *  · 'buscar'   → desde o CORTE (OF-TRAZER-DO-BANCO-01: o PRÓPRIO último dia da linha viva do extrato da conta, relido — o resto daquele
+ *                 dia não se perde e o que já existe a prévia não repete; sem extrato, os últimos 90 dias) até hoje;
  *                 grava o SALDO que o banco informou (`_fn_openfinance_saldo_registrar`, 118140) — a falha dele não derruba a busca.
  *  · 'conferir' → SÓ LEITURA, um período JÁ coberto pelo extrato (até a última linha; no máximo 62 dias): a tela compara com o que
  *                 já está no sistema. Não grava nada, nem o saldo.
@@ -520,7 +521,7 @@ export interface PecasExtrato {
 }
 export interface RespostaExtrato {
   ok: true; acao: 'buscar' | 'conferir'; de: string; ate: string; hoje: string;
-  /** o dia seguinte à última linha do extrato (nulo = conta sem extrato) e a própria última linha */
+  /** o 1º dia lido = a última linha do extrato, relida (OF-TRAZER-DO-BANCO-01; nulo = conta sem extrato) e a própria última linha */
   corte: string | null; ultimoDia: string | null;
   conta: ContaDaBorda; transacoes: TransacaoDaBorda[]; saldoGravado: boolean | null;
   /** OF-ATUALIZAR-DO-BANCO-01: a situação do item na Pluggy (quando o banco foi lido pela última vez) */
@@ -665,7 +666,9 @@ export async function extrato(pedido: { token: string | null; acao: unknown; cli
   const ultimo = await pecas.ultimoDiaDoExtrato(contaId);
   if (ultimo === 'erro') return falha(500, 'Não consegui ler o extrato desta conta. Nada foi lido no banco.');
   const hoje = pedido.hoje;
-  const corte = ultimo ? somarDias(ultimo, 1) : null;
+  /* OF-TRAZER-DO-BANCO-01 (mock aprovado 26/11): relê o ÚLTIMO dia já importado — o banco pode ter lançado mais coisa nele depois da
+     importação; o que já está no extrato a prévia marca "já no sistema" (hash) e não repete */
+  const corte = ultimo;
 
   let de: string; let ate: string;
   if (acao === 'buscar') {

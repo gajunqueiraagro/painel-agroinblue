@@ -21,7 +21,9 @@ import type { ItemDoDanfe } from '@/lib/financeiro/nfe/danfe';
 /** A leitura de UM arquivo pela caixa (injetável: a bancada e os testes passam a sua). */
 export type LeituraDaCaixa =
   | { k: 'nota'; nota: ResumoDaNota }
-  | { k: 'boletos'; boletos: BoletoNormalizado[]; beneficiario: ParteDoBoleto; pagador: ParteDoBoleto; paginaDeCada?: number[]; totalDePaginas?: number }
+  | { k: 'boletos'; boletos: BoletoNormalizado[]; beneficiario: ParteDoBoleto; pagador: ParteDoBoleto; paginaDeCada?: number[]; totalDePaginas?: number;
+      /** CAIXA-LEITURA-GUIA-01: o DARF lido — o período de apuração ('AAAA-MM'); só no DARF */
+      periodo?: string }
   | { k: 'folha'; folha: FolhaLida }
   | { k: 'resumo'; resumo: ResumoLido }
   | { k: 'analitica'; analitica: FolhaAnaliticaLida }
@@ -82,7 +84,7 @@ export const lerDaCaixaCom = (pdfjs?: PdfjsMinimo): LerArquivoDaCaixa => async (
        vira comprovante (nunca "Guardar" como conta do cliente) */
     const contribuinte = darf && darf.ok === true ? darf.darf.contribuinte : null;
     const pagador = contribuinte && !b.leitura.pagador.documento ? { documento: contribuinte.documento, nome: contribuinte.nome, confira: false } : b.leitura.pagador;
-    return { k: 'boletos', ...b.leitura, beneficiario, pagador };
+    return { k: 'boletos', ...b.leitura, beneficiario, pagador, ...(darf && darf.ok === true ? { periodo: darf.darf.periodo } : {}) };
   }
   const n = await lerNota(bytes.slice(0), { pdfjs });
   if (n.ok && n.nota.chave) return { k: 'nota', nota: resumoDaNota(n.nota) };

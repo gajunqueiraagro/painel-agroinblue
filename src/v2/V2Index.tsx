@@ -54,6 +54,7 @@ import { ChuvasTab } from '@/pages/ChuvasTab';
 import { MapaPastosTab } from '@/pages/MapaPastosTab';
 import { MapaGeoPastosTab } from '@/pages/MapaGeoPastosTab';
 import { LotesTab } from '@/pages/LotesTab';
+import { DeclaracaoOrgaoTab } from '@/components/rebanho/orgao/DeclaracaoOrgaoTab';
 import { AuditoriaTecnicaTab } from '@/pages/AuditoriaTecnicaTab';
 import { AuditoriaZootecnicaTab } from '@/pages/AuditoriaZootecnicaTab';
 import { ResumoPastosTab } from '@/pages/ResumoPastosTab';
@@ -1419,6 +1420,8 @@ export default function V2Index() {
     );
     /* LOTES-03 F1 — Produção › Lotes (lista + ficha + assistente) */
     if (section === 'lotes') return <LotesTab />;
+    /* REBANHO-ORGAO-01 F3 — Produção › Declaração ao órgão */
+    if (section === 'declaracao-orgao') return <DeclaracaoOrgaoTab />;
     if (section === 'mapa-pastos') return (
       <MapaPastosTab
         onBack={mapaPastosOriginRef.current ? () => { mapaPastosOriginRef.current = false; setSection('fechamento'); } : undefined}
@@ -1851,6 +1854,9 @@ export default function V2Index() {
     'produtores',
     /* BPO-NOMES-LARGURA-01 — Aprovar pagamentos usa a área inteira, como Lançamentos: a altura vem do pai e a lista vai até o fim */
     'aprovar-pagamentos',
+    /* REBANHO-ORGAO-01 F3 (Gabriel 28/11 12:31: "a tela ainda rola") — a Declaração tem a linha dos passos, a tabela que rola por dentro
+       (cabeçalho e Total presos) e a coluna de cards: a altura vem do pai, a página não cresce */
+    'declaracao-orgao',
     'fornecedores']);
   const appShell = modoResumo || SECOES_APP_SHELL.has(section);
 

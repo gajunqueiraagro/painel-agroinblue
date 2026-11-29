@@ -12,7 +12,8 @@
  *    117510) e a prévia diz por quê — a decisão sobre o centavo do SM-LT06 é a D-ABATE-1 (FILA 11/11 16:32).
  */
 import type { CamposLidos } from '@/lib/oc/leitura/layoutsAbate';
-import type { DetalhesDoAcerto, DetalhesDoRomaneio } from './detalhesMinerva';
+import type { DetalhesDoAcerto, DetalhesDoRomaneio, FaixaDoAcerto } from './detalhesMinerva';
+import type { Categoria } from '@/types/cattle';
 
 export interface LoteDoPacote {
   ordem: number; cab: number; peso_carcaca_kg: number; preco_arroba: number; valor_liquido: number; senar: number; funrural: number; observacao: string;
@@ -22,7 +23,12 @@ export interface LoteDoPacote {
   incentivo?: number;
   /** 117539 (IMPORTAR-ABATE-PESO-POR-LOTE-01): o peso vivo médio DESTE lote; sem ele, o geral do pacote */
   peso_vivo_kg?: number;
+  /** IMPORTAR-ABATE-LOTES-01 D1(a): o bruto do lote (a soma das faixas) e as faixas do acerto DENTRO dele (2+; com 1 faixa, ausente) */
+  bruto?: number;
+  faixas?: FaixaDoLote[];
 }
+/** Uma faixa de preço do acerto dentro do lote: o que o papel imprime + a categoria que o texto da faixa diz (nula = não diz) */
+export interface FaixaDoLote { descricao: string; cab: number; peso_carcaca_kg: number; preco_arroba: number; total: number; categoria: Categoria | null }
 export interface PacoteDoAbate {
   fazenda_id: string; contraparte_id: string; data_abate: string; categoria: string; peso_vivo_medio_kg: number; observacoes: string;
   chave_nf: string | null;
@@ -47,6 +53,8 @@ export interface EntradaDoPacote extends AcertoDaEntrada {
   categoriasPorLote?: Record<number, string | null>;
   /** 117539 (Chat 13/11 10:25): o peso vivo médio de um lote (pela ordem); o do lote manda, sem ele vale o geral */
   pesosPorLote?: Record<number, number | null>;
+  /** IMPORTAR-ABATE-LOTES-01 D1(a): a categoria escolhida para uma faixa ("lote:faixa", contando de 1); sem ela, a que o texto da faixa diz */
+  categoriasPorFaixa?: Record<string, string | null>;
   /** 117537 (proposta A, Chat 18:35): os OUTROS acertos do mesmo abate (Fortunceres: um por ordem de compra) → um lote cada, na MESMA OC */
   maisAcertos?: AcertoDaEntrada[];
   /** com `maisAcertos`: de qual acerto (0 = o de cima) é cada documento, na ordem de `documentos`; nulo = de todos */
@@ -56,7 +64,9 @@ export interface Montagem { pacote: PacoteDoAbate | null; duvidas: Duvida[]; dif
   /** o que falta e NÃO trava (117537: "falta a NF do lote N") */
   avisos?: string[];
   /** os lotes como vão ao pacote (também com Dúvidas em aberto: a tela pergunta a categoria de cada um) */
-  lotes: LoteDoPacote[] }
+  lotes: LoteDoPacote[];
+  /** D1(a): a categoria que os DOCUMENTOS dizem de cada lote (pela ordem − 1): a das faixas, 'mista', ou nula (o texto não diz) */
+  categoriasDoDocumento?: (Categoria | 'mista' | null)[] }
 
 const cent = (n: number) => Math.round(n * 100);
 const real = (c: number) => c / 100;
@@ -110,6 +120,116 @@ const precoBR = (n: number) => n.toLocaleString('pt-BR', { minimumFractionDigits
 const textoDaComposicao = (d: DetalhesDoAcerto) => (d.composicaoDoPreco
   ? ` · @ ${precoBR(d.composicaoDoPreco.base)} + idade ${precoBR(d.composicaoDoPreco.idade)} + programa ${precoBR(d.composicaoDoPreco.programa)}` : '');
 
+/* ── IMPORTAR-ABATE-LOTES-01 D1(a) (Gabriel 28/11): UM lote da OC por lote do frigorífico (o acerto), as faixas DENTRO ────────────
+   O lote leva cab e kg somados, o bruto = a soma das faixas, R$/@ = bruto ÷ @ (DERIVADO, não lido) e o SENAR/Funrural/incentivo do acerto
+   inteiro (nada se rateia: o incentivo do PROAPE não vai para a cabeça sem protocolo). As faixas vão no lote (`faixas`, a prévia e a baixa
+   por categoria) e no documento ACERTO como componentes `faixa` · natureza `informativo` (não somam). Com 1 faixa, o lote é a faixa. */
+
+/** A categoria que o TEXTO diz ("Novilha Normal", "VACA GORDA", "Boi Inteiro"); nula quando não diz ou diz duas */
+export function categoriaDoTexto(texto: string): Categoria | null {
+  const t = texto.normalize('NFD').replace(/[\u0300-\u036f]/g, '').toLowerCase();
+  const achadas = new Set<Categoria>();
+  if (/\bnovilh/.test(t)) achadas.add('novilhas');
+  if (/\bvaca/.test(t)) achadas.add('vacas');
+  if (/\bbo(i|is)\b/.test(t)) achadas.add('bois');
+  if (/\btour/.test(t)) achadas.add('touros');
+  if (/\bgarrot/.test(t)) achadas.add('garrotes');
+  return achadas.size === 1 ? [...achadas][0] : null;
+}
+/** A categoria do DOCUMENTO para um lote: a das faixas, se todas dizem a mesma; 'mista' se dizem diferentes; nula se alguma não diz */
+export function categoriaDasFaixas(faixas: readonly Pick<FaixaDoLote, 'categoria'>[]): Categoria | 'mista' | null {
+  if (faixas.length === 0 || faixas.some(f => f.categoria == null)) return null;
+  const cs = new Set(faixas.map(f => f.categoria));
+  return cs.size === 1 ? faixas[0].categoria : 'mista';
+}
+const faixasOrdenadas = (d: DetalhesDoAcerto): FaixaDoAcerto[] => [...d.faixas].sort((a, b) => b.cab - a.cab);
+const faixasDoLote = (fs: readonly FaixaDoAcerto[]): FaixaDoLote[] => fs.map(f => ({
+  descricao: f.descricao, cab: f.cab, peso_carcaca_kg: f.kg, preco_arroba: f.precoArroba, total: f.total, categoria: categoriaDoTexto(f.descricao) }));
+/** "Novilhas 12 cab · @ 290,00 · Vacas 10 cab · @ 280,00" */
+const textoDasFaixas = (fs: readonly FaixaDoAcerto[]) => fs.map(f => `${f.descricao} ${f.cab} cab · @ ${precoBR(f.precoArroba)}`).join(' · ');
+/** O lote do acerto `g` (ordem `k`): com 1 faixa, a faixa (como sempre); com 2+, a soma delas e as faixas dentro */
+function loteDoAcerto(g: Pick<AcertoDaEntrada, 'detalhes'>, k: number, prefixo: (umaFaixa: boolean) => string): LoteDoPacote {
+  const fs = faixasOrdenadas(g.detalhes);
+  const bruto = fs.reduce((a, f) => a + cent(f.total), 0);
+  const kg = real(fs.reduce((a, f) => a + cent(f.kg), 0));
+  const senar = g.detalhes.despesas.filter(d => d.tipo === 'senar').reduce((a, d) => a + cent(d.valor), 0);
+  const funrural = g.detalhes.funruralPelaFolha ? 0 : g.detalhes.despesas.filter(d => d.tipo === 'funrural').reduce((a, d) => a + cent(d.valor), 0);
+  const incentivo = g.detalhes.creditos.reduce((a, c) => a + cent(c.valor), 0);
+  const uma = fs.length === 1;
+  return {
+    ordem: k, cab: fs.reduce((a, f) => a + f.cab, 0), peso_carcaca_kg: kg,
+    preco_arroba: uma ? fs[0].precoArroba : (kg > 0 ? Math.round((real(bruto) / (kg / 15)) * 1e6) / 1e6 : 0),
+    valor_liquido: real(bruto - senar - funrural + incentivo), senar: real(senar), funrural: real(funrural),
+    observacao: `${prefixo(uma)}${uma ? fs[0].descricao : textoDasFaixas(fs)}${textoDaComposicao(g.detalhes)}`,
+    ...(incentivo > 0 ? { incentivo: real(incentivo) } : {}),
+    ...(uma ? {} : { bruto: real(bruto), faixas: faixasDoLote(fs) }),
+  };
+}
+/** O documento ACERTO do lote com 2+ faixas leva cada faixa como componente informativo (depois dos que já tem) */
+function acertoComFaixas(d: Record<string, unknown>, fs: readonly FaixaDoLote[] | undefined): Record<string, unknown> {
+  if (d.especie !== 'acerto' || !fs || fs.length < 2) return d;
+  const comps = Array.isArray(d.componentes) ? d.componentes : [];
+  return { ...d, componentes: [...comps, ...fs.map((f, i) => ({ tipo: 'faixa', natureza: 'informativo', valor: f.total, ordem: comps.length + i + 1,
+    descricao: `Faixa ${i + 1} do acerto: ${f.descricao} · ${f.cab} cab · ${brl(f.peso_carcaca_kg)} kg · @ ${precoBR(f.preco_arroba)} = R$ ${brl(f.total)}` }))] };
+}
+
+/** A linha TOTAL da prévia (mock D1 a): cab e kg somados; vivo médio ponderado pela cabeça; Rend. = (carcaça ÷ cab) ÷ vivo médio;
+    R$/@ = bruto ÷ @. `pesoVivoDe(ordem)` = o peso vivo do lote (o dele ou o geral); nulo = sem peso (vivo e rendimento ficam nulos). */
+export interface TotalDosLotes { cab: number; kg: number; vivoMedio: number | null; rendimentoPct: number | null; precoArroba: number | null;
+  bruto: number; senar: number; funrural: number; incentivo: number; liquido: number }
+export function totalDosLotes(lotes: readonly LoteDoPacote[], pesoVivoDe: (ordem: number) => number | null): TotalDosLotes {
+  const cab = lotes.reduce((a, l) => a + l.cab, 0);
+  const kg = real(lotes.reduce((a, l) => a + cent(l.peso_carcaca_kg), 0));
+  const bruto = real(lotes.reduce((a, l) => a + cent(l.bruto ?? l.valor_liquido + l.senar + l.funrural - (l.incentivo ?? 0)), 0));
+  const pesos = lotes.map(l => pesoVivoDe(l.ordem));
+  const vivoMedio = cab > 0 && pesos.every(p => p != null && p > 0)
+    ? lotes.reduce((a, l, i) => a + l.cab * (pesos[i] ?? 0), 0) / cab : null;
+  return {
+    cab, kg, vivoMedio, rendimentoPct: vivoMedio != null && cab > 0 ? (kg / cab) / vivoMedio * 100 : null,
+    precoArroba: kg > 0 ? bruto / (kg / 15) : null, bruto,
+    senar: real(lotes.reduce((a, l) => a + cent(l.senar), 0)), funrural: real(lotes.reduce((a, l) => a + cent(l.funrural), 0)),
+    incentivo: real(lotes.reduce((a, l) => a + cent(l.incentivo ?? 0), 0)), liquido: real(lotes.reduce((a, l) => a + cent(l.valor_liquido), 0)),
+  };
+}
+
+/** "Como nasce o a receber" (mock D1 a; D4 a' 28/11): a venda pelo sexo da categoria (Abates de Fêmeas / de Machos), o incentivo em
+    Outras Receitas Pecuária, SENAR e Funrural com sinal negativo; a soma = o recebimento. A categoria de cada faixa (a do documento) manda;
+    sem ela, a do lote. Só exibe: quem grava é o banco. */
+export type ParteDoReceber = { parte: 'venda' | 'incentivo' | 'senar' | 'funrural' | 'diferenca'; conta: string; valor: number };
+const FEMEAS: readonly string[] = ['novilhas', 'vacas', 'mamotes_f', 'desmama_f'];
+const contaDaVenda = (c: string | null) => (c == null ? 'Abates (categoria em aberto)' : FEMEAS.includes(c) ? 'Abates de Fêmeas' : 'Abates de Machos');
+export function partesDoReceber(pacote: Pick<PacoteDoAbate, 'lotes' | 'categoria' | 'diferenca_acerto'>): ParteDoReceber[] {
+  const venda = new Map<string, number>();
+  for (const l of pacote.lotes) {
+    const doLote = l.categoria ?? (pacote.categoria || null);
+    const bruto = cent(l.bruto ?? l.valor_liquido + l.senar + l.funrural - (l.incentivo ?? 0));
+    /* 118960: o banco baixa o lote misto POR FAIXA e divide o bruto do lote entre as saídas pela CABEÇA (o peso de cada saída; a de mais
+       cabeças leva o resto de centavo) — a prévia mostra o MESMO que o banco grava, não o total impresso de cada faixa */
+    const fs = l.faixas && l.faixas.length > 1 ? l.faixas : null;
+    const partes = fs ? fs.map((f, i) => (i === 0 ? 0 : Math.round(bruto * f.cab / Math.max(l.cab, 1)))) : [bruto];
+    if (fs) partes[0] = bruto - partes.slice(1).reduce((a2, x) => a2 + x, 0);
+    (fs ?? [{ categoria: null }]).forEach((f, i) => { const k = contaDaVenda(f.categoria ?? doLote); venda.set(k, (venda.get(k) ?? 0) + partes[i]); });
+  }
+  const out: ParteDoReceber[] = [...venda].map(([conta, c]) => ({ parte: 'venda', conta, valor: real(c) }));
+  const t = totalDosLotes(pacote.lotes, () => null);
+  if (t.incentivo > 0) out.push({ parte: 'incentivo', conta: 'Outras Receitas Pecuária', valor: t.incentivo });
+  if (pacote.diferenca_acerto && pacote.diferenca_acerto.valor !== 0) out.push({ parte: 'diferenca', conta: 'Diferença do acerto', valor: pacote.diferenca_acerto.valor });
+  if (t.senar > 0) out.push({ parte: 'senar', conta: 'Impostos e Despesas de Abates e Vendas', valor: -t.senar });
+  if (t.funrural > 0) out.push({ parte: 'funrural', conta: 'Impostos e Despesas de Abates e Vendas', valor: -t.funrural });
+  return out;
+}
+
+const CATEGORIAS_VALIDAS: readonly Categoria[] = ['mamotes_m', 'desmama_m', 'garrotes', 'bois', 'touros', 'mamotes_f', 'desmama_f', 'novilhas', 'vacas'];
+const comoCategoria = (v: string | null | undefined): Categoria | null => CATEGORIAS_VALIDAS.find(c => c === v) ?? null;
+/** A escolha do operador para cada faixa ("lote:faixa") manda sobre a do texto */
+function comEscolhaDasFaixas(l: LoteDoPacote, e: Pick<EntradaDoPacote, 'categoriasPorFaixa'>): LoteDoPacote {
+  if (!l.faixas) return l;
+  return { ...l, faixas: l.faixas.map((f, i) => { const c = comoCategoria(e.categoriasPorFaixa?.[`${l.ordem}:${i + 1}`]); return c ? { ...f, categoria: c } : f; }) };
+}
+/** A categoria do DOCUMENTO de cada acerto (1 faixa: o texto dela; 2+: as faixas) */
+const categoriaDoAcerto = (d: DetalhesDoAcerto): Categoria | 'mista' | null =>
+  categoriaDasFaixas(d.faixas.map(f => ({ categoria: categoriaDoTexto(f.descricao) })));
+
 /** O peso vivo próprio do lote `k` (pela ordem), só quando informado e > 0 */
 export function pesoProprioDoLote(e: Pick<EntradaDoPacote, 'pesosPorLote'>, k: number): number | null {
   const p = e.pesosPorLote?.[k];
@@ -149,25 +269,21 @@ function montarVariosAcertos(e: EntradaDoPacote, grupos: AcertoDaEntrada[]): Mon
   const nome = (g: AcertoDaEntrada, k: number) => `lote ${k} (ordem de compra ${g.acerto.ordemCompra ?? '—'})`;
   for (const [i, g] of grupos.entries()) {
     const k = i + 1;
-    if (g.detalhes.faixas.length !== 1) {
-      return { pacote: null, duvidas, diferencas, recusa: `O acerto do ${nome(g, k)} tem ${g.detalhes.faixas.length} faixas de preço: com vários acertos no mesmo abate, só sei montar um lote por acerto.`, lotes: [], avisos };
+    const fs = g.detalhes.faixas;
+    if (fs.length === 0) {
+      return { pacote: null, duvidas, diferencas, recusa: `O acerto do ${nome(g, k)} não trouxe nenhuma faixa de preço.`, lotes: [], avisos };
     }
-    const f = g.detalhes.faixas[0];
-    const total = cent(f.total);
+    /* D1(a): o acerto com 2+ faixas é UM lote (a soma delas); a conferência do total impresso segue: ele tem de ser a soma das faixas */
+    const total = fs.reduce((a, f) => a + cent(f.total), 0);
     if (g.acerto.bruto != null && cent(g.acerto.bruto) !== total) {
-      return { pacote: null, duvidas, diferencas, recusa: `O total impresso no acerto do ${nome(g, k)} (R$ ${brl(g.acerto.bruto)}) não é o da faixa (R$ ${brl(f.total)}): com vários acertos, a diferença do acerto ainda não entra.`, lotes: [], avisos };
+      return { pacote: null, duvidas, diferencas, recusa: `O total impresso no acerto do ${nome(g, k)} (R$ ${brl(g.acerto.bruto)}) não é ${fs.length === 1 ? 'o da faixa' : 'a soma das faixas'} (R$ ${brl(real(total))}): com vários acertos, a diferença do acerto ainda não entra.`, lotes: [], avisos };
     }
     for (const d of diferencasDoAbate(g)) diferencas.push({ ...d, frase: `Lote ${k}: ${d.frase}` });
     if (!g.nf) avisos.push(`Falta a NF do frigorífico do ${nome(g, k)}: esse lote não é conferido com a NF.`);
-    const senar = g.detalhes.despesas.filter(d => d.tipo === 'senar').reduce((a, d) => a + cent(d.valor), 0);
-    const funrural = g.detalhes.funruralPelaFolha ? 0 : g.detalhes.despesas.filter(d => d.tipo === 'funrural').reduce((a, d) => a + cent(d.valor), 0);
-    const incentivo = g.detalhes.creditos.reduce((a, c) => a + cent(c.valor), 0);
+    const oc = g.acerto.ordemCompra ?? '—';
     lotes.push({
-      ordem: k, cab: f.cab, peso_carcaca_kg: f.kg, preco_arroba: f.precoArroba,
-      valor_liquido: real(total - senar - funrural + incentivo), senar: real(senar), funrural: real(funrural),
-      observacao: `Ordem de compra ${g.acerto.ordemCompra ?? '—'} · faixa do acerto: ${f.descricao}${textoDaComposicao(g.detalhes)}`,
+      ...comEscolhaDasFaixas(loteDoAcerto(g, k, uma => `Ordem de compra ${oc} · ${uma ? 'faixa' : 'faixas'} do acerto: `), e),
       ...(() => { const c = e.categoriasPorLote?.[k]; return c && c !== cat ? { categoria: c } : {}; })(),
-      ...(incentivo > 0 ? { incentivo: real(incentivo) } : {}),
       ...comPesoProprio(e, k),
     });
   }
@@ -185,7 +301,7 @@ function montarVariosAcertos(e: EntradaDoPacote, grupos: AcertoDaEntrada[]): Mon
   const nfs = grupos.map(g => g.nf?.numero).filter((n): n is string => !!n);
   const documentos = e.documentos.map((d, i) => {
     const g = e.acertoDoDocumento?.[i];
-    return g == null ? d : { ...d, lote_ordem: g + 1 };
+    return g == null ? d : { ...acertoComFaixas(d, lotes[g]?.faixas), lote_ordem: g + 1 };
   });
   return {
     pacote: {
@@ -203,11 +319,16 @@ function montarVariosAcertos(e: EntradaDoPacote, grupos: AcertoDaEntrada[]): Mon
 }
 
 export function montarPacoteDoAbate(e: EntradaDoPacote): Montagem {
+  const grupos = [e, ...(e.maisAcertos ?? [])];
+  return { ...montarUmOuVarios(e), categoriasDoDocumento: grupos.map(g => categoriaDoAcerto(g.detalhes)) };
+}
+function montarUmOuVarios(e: EntradaDoPacote): Montagem {
   if (e.maisAcertos && e.maisAcertos.length > 0) return montarVariosAcertos(e, [e, ...e.maisAcertos]);
   const diferencas = diferencasDoAbate(e);
-  const duvidas = duvidasDa(e, e.detalhes.faixas.length);
-  const cat = categoriaGeralDe(e, e.detalhes.faixas.length);
-  const faixas = [...e.detalhes.faixas].sort((a, b) => b.cab - a.cab);
+  /* D1(a): o acerto é UM lote, as faixas dentro (antes: um lote por faixa) */
+  const duvidas = duvidasDa(e, 1);
+  const cat = categoriaGeralDe(e, 1);
+  const faixas = e.detalhes.faixas;
   if (faixas.length === 0) return { pacote: null, duvidas, diferencas, recusa: 'O acerto não trouxe nenhuma faixa de preço.', lotes: [] };
   const dataAbate = e.acerto.dataAbate ?? e.nf?.dataAbate;
   const vencimento = e.acerto.vencimento;
@@ -215,32 +336,26 @@ export function montarPacoteDoAbate(e: EntradaDoPacote): Montagem {
   if (!dataAbate || !vencimento || liquido == null) {
     return { pacote: null, duvidas, diferencas, recusa: 'O acerto não trouxe a data do abate, o vencimento ou o líquido.', lotes: [] };
   }
-  const pesos = faixas.map(f => cent(f.total));
+  const somaFaixas = faixas.reduce((a, f) => a + cent(f.total), 0);
   /* D-ABATE-1 (Gabriel 11/11 18:25; banco 117530): a diferença entre o total impresso no acerto e a soma das faixas vira COMPONENTE
      EXPLÍCITO — no pacote (`diferenca_acerto`) e no documento ACERTO (`tipo: 'diferenca_acerto'`, o mesmo valor). Nunca arredonda: os lotes
      ficam como as faixas, e lotes + diferença = o líquido do acerto (a conferência do banco). */
-  const difCent = e.acerto.bruto != null ? cent(e.acerto.bruto) - pesos.reduce((a, p) => a + p, 0) : 0;
+  const difCent = e.acerto.bruto != null ? cent(e.acerto.bruto) - somaFaixas : 0;
   const difAcerto = difCent !== 0 ? diferencas.find(d => d.qual === 'faixas_x_acerto') : undefined;
   const diferencaAcerto = difCent !== 0 ? { valor: real(difCent), texto: difAcerto?.frase ?? '' } : undefined;
-  const documentos = !diferencaAcerto ? e.documentos : e.documentos.map(d => {
+  const lote: LoteDoPacote = {
+    ...comEscolhaDasFaixas(loteDoAcerto(e, 1, uma => (uma ? 'Faixa do acerto: ' : 'Faixas do acerto: ')), e),
+    ...(() => { const c = e.categoriasPorLote?.[1]; return c && c !== cat ? { categoria: c } : {}; })(),
+    ...comPesoProprio(e, 1),
+  };
+  const lotes = [lote];
+  const comDiferenca = !diferencaAcerto ? e.documentos : e.documentos.map(d => {
     if (d.especie !== 'acerto') return d;
     const comps = Array.isArray(d.componentes) ? d.componentes : [];
     return { ...d, componentes: [...comps, { tipo: 'diferenca_acerto', natureza: difCent > 0 ? 'acrescimo' : 'desconto_comercial',
       valor: real(Math.abs(difCent)), ordem: comps.length + 1, descricao: `Diferença do acerto do frigorífico: ${diferencaAcerto.texto}` }] };
   });
-  const senarTotal = e.detalhes.despesas.filter(d => d.tipo === 'senar').reduce((a, d) => a + cent(d.valor), 0);
-  const funruralTotal = e.detalhes.funruralPelaFolha ? 0 : e.detalhes.despesas.filter(d => d.tipo === 'funrural').reduce((a, d) => a + cent(d.valor), 0);
-  const senar = ratearCentavos(senarTotal, pesos);
-  const funrural = ratearCentavos(funruralTotal, pesos);
-  const incentivo = ratearCentavos(e.detalhes.creditos.reduce((a, c) => a + cent(c.valor), 0), pesos);
-  const lotes: LoteDoPacote[] = faixas.map((f, i) => ({
-    ordem: i + 1, cab: f.cab, peso_carcaca_kg: f.kg, preco_arroba: f.precoArroba,
-    valor_liquido: real(pesos[i] - senar[i] - funrural[i] + incentivo[i]), senar: real(senar[i]), funrural: real(funrural[i]),
-    observacao: `Faixa do acerto: ${f.descricao}${textoDaComposicao(e.detalhes)}`,
-    ...(() => { const c = e.categoriasPorLote?.[i + 1]; return c && c !== cat ? { categoria: c } : {}; })(),
-    ...(incentivo[i] > 0 ? { incentivo: real(incentivo[i]) } : {}),
-    ...comPesoProprio(e, i + 1),
-  }));
+  const documentos = comDiferenca.map(d => acertoComFaixas(d, lote.faixas));
   if (duvidas.length > 0) return { pacote: null, duvidas, diferencas, recusa: null, lotes };
   return {
     pacote: {

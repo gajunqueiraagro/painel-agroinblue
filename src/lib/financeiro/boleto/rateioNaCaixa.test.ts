@@ -5,7 +5,8 @@
 import { describe, it, expect } from 'vitest';
 import { linhasDasFontes, type Lido, type LinhaDaCaixa } from './caixaPorEmail';
 import type { LeituraDaCaixa } from './lerDaCaixa';
-import { comRateio, competenciasDoRateio, FRASE_PAGADOR_NAO_TITULAR, mesSeguinte, nomeDoRateio, type ContextoDoRateio } from './rateioNaCaixa';
+import { comRateio, competenciasDoRateio, ehEscaneado, FRASE_PAGADOR_NAO_TITULAR, mesSeguinte, nomeDoRateio, type ContextoDoRateio } from './rateioNaCaixa';
+import { FRASE_PDF_IMAGEM } from './lerDaCaixa';
 import { CPF_DO_CLIENTE, LANCAMENTOS, PACOTE, TERCEIRO } from './rateioNaCaixa.casos';
 
 /* o que o hook faz com a leitura (o boleto vira BoletoLido com o pagador) */
@@ -75,5 +76,15 @@ describe('o pacote da outra parte do rateio', () => {
     expect(mesSeguinte('2026-12')).toBe('2027-01');
     expect(nomeDoRateio('Pec.3M-Ana Exemplo')).toBe('ana exemplo');
     expect(nomeDoRateio('Ana Exemplo')).toBeNull();
+  });
+  it('FOLHA-FONTE-UNICA-01: só o ESCANEADO vira o reembolso; outro sem leitura (a previsão de férias) fica fora do pacote', () => {
+    const comFerias = { ...PACOTE, 'previsao ferias.pdf': { k: 'nada' as const, frase: 'Sem linha digitável nem chave de nota.' } };
+    const l = porArquivo(comRateio(linhasDo(comFerias), CTX));
+    expect(l['previsao ferias.pdf'].rateio).toBeNull();
+    expect(l['previsao ferias.pdf'].acoes).toEqual(['ignorar']);
+    expect(l['resumo a mao.pdf'].rateio?.natureza).toBe('reembolso');
+    expect(l['gfd nov.pdf'].rateio?.documentos).toBe(8);
+    expect(ehEscaneado(FRASE_PDF_IMAGEM)).toBe(true);
+    expect(ehEscaneado('Sem linha digitável nem chave de nota.')).toBe(false);
   });
 });
