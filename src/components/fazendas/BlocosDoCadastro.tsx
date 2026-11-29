@@ -29,7 +29,9 @@ const ha = (v: number | null | undefined) => (v == null ? '—' : `${formatNum(v
 
 export interface LinhaDoUso { rotulo: string; ha: number; base: number; pastos: number; destino?: boolean }
 
-export function BlocoArea({ matriculaHa, conferida, acaoConferir, pastosHa, desenho, uso, total, totalPastos }: {
+/* UI-PADRAO-01 piloto Fazendas e pastos (Gabriel 29/11, mock aprovado 10:38) — `arrendadoHa`: a área dos pastos ARRENDADOS (de terceiro): ela
+   entra na soma dos pastos e NÃO na matrícula — quando é ela a diferença, o bloco DIZ isso (não é erro). `soMedidas`: só as três medidas (o Resumo). */
+export function BlocoArea({ matriculaHa, conferida, acaoConferir, pastosHa, desenho, uso, total, totalPastos, arrendadoHa = 0, soMedidas = false }: {
   matriculaHa: number | null;
   conferida: string | null;
   acaoConferir: ReactNode;
@@ -38,6 +40,8 @@ export function BlocoArea({ matriculaHa, conferida, acaoConferir, pastosHa, dese
   uso: LinhaDoUso[];
   total: number;
   totalPastos: number;
+  arrendadoHa?: number;
+  soMedidas?: boolean;
 }) {
   const difPastos = matriculaHa != null ? pastosHa - matriculaHa : null;
   const refDesenho = matriculaHa ?? pastosHa;
@@ -57,7 +61,8 @@ export function BlocoArea({ matriculaHa, conferida, acaoConferir, pastosHa, dese
           </div>
         </div>
         <div className="rounded border bg-muted/40 px-2 py-1">
-          <p className="text-[9.5px] text-muted-foreground">Soma dos pastos (cadastro)</p>
+          <p className="text-[9.5px] text-muted-foreground" title="a área OFICIAL: é a que lotação, UA/ha, custo/ha e fechamento usam (o mapa é medição)">
+            Soma dos pastos · <b className="font-semibold text-foreground">oficial</b></p>
           <p className="text-[12px] font-semibold tabular-nums whitespace-nowrap">{ha(pastosHa)}</p>
           <p className={cn('h-5 text-[9.5px] leading-5 tabular-nums',
             difPastos == null ? 'text-muted-foreground' : conferida && Math.abs(difPastos) < 0.01 ? 'text-emerald-700' : Math.abs(difPastos) < 0.01 ? 'text-muted-foreground' : 'text-amber-700')}>
@@ -79,6 +84,12 @@ export function BlocoArea({ matriculaHa, conferida, acaoConferir, pastosHa, dese
         </div>
       </div>
 
+      {difPastos != null && arrendadoHa > 0 && Math.abs(difPastos - arrendadoHa) < 0.01 && (
+        <p className="mt-1 text-[10px] text-muted-foreground" data-testid="cadastro-diferenca-arrendado">
+          A diferença de {formatNum(arrendadoHa, 2)} ha é a área ARRENDADA: ela é usada (entra na soma dos pastos) e não entra na matrícula.
+        </p>
+      )}
+      {!soMedidas && (<>
       <div className="mt-1.5 overflow-hidden rounded border" data-testid="cadastro-uso-da-area">
         <div className="grid grid-cols-[1fr_84px_58px_44px] gap-1 bg-primary py-1 text-primary-foreground">
           <p className="pl-1 text-[9.5px] font-medium">Uso da área</p>
@@ -107,6 +118,7 @@ export function BlocoArea({ matriculaHa, conferida, acaoConferir, pastosHa, dese
         </div>
       </div>
       <p className="mt-1 text-[9.5px] text-muted-foreground">A composição vem do cadastro dos pastos (aba Pastos) — aqui só se lê. Piquete conta uma vez, dentro do pasto dele.</p>
+      </>)}
     </BlocoFormulario>
   );
 }

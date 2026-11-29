@@ -1332,9 +1332,14 @@ const CENARIOS = [
         const w = await p.locator('[data-testid="tabela-fazendas"] thead th').nth(1).evaluate((e) => e.getBoundingClientRect().width);
         /* LIMPEZA-TELAS-01 C5: o mínimo subiu de 70 para 105 ("Faz. Sto. Expedito" inteiro) */
         if (w < 105) throw new Error(`a coluna Fazenda tem ${Math.round(w)} px (mínimo 105)`); } },
-      { nome: 'fazenda-cadastro', url: 'tela=fazendas&f=cadastro', tamanhos: TAM, regiao: '[data-testid="cadastro-da-fazenda"]', antes: pronta('[data-testid="cadastro-historico"]') },
+      /* UI-PADRAO-01 piloto (Gabriel 29/11, mock aprovado 10:38) — a ficha em ABAS: cada aba uma cena (nada rola na página, a 1168×640 também) */
+      ...[['resumo', 'cadastro-resumo-da-fazenda'], ['identificacao', 'cadastro-da-fazenda'], ['areas', 'cadastro-areas-e-uso'], ['localizacao', 'cadastro-localizacao']]
+        .map(([aba, miolo]) => ({ nome: aba === 'identificacao' ? 'fazenda-cadastro' : `fazenda-aba-${aba}`, url: 'tela=fazendas&f=cadastro',
+          tamanhos: [...TAM, [1168, 640]], regiao: `[data-testid="${miolo}"]`, antes: async (p) => {
+            await pronta('[data-testid="cadastro-tres-medidas"]')(p); await p.locator(`[data-testid="cadastro-aba-${aba}"]`).click(); await pronta(`[data-testid="${miolo}"]`)(p); } })),
       { nome: 'fazenda-cadastro-topo', url: 'tela=fazendas&f=cadastro', tamanhos: TAM, regiao: 'div.sticky', antes: async (p) => {
-        await pronta('[data-testid="cadastro-historico"]')(p); await p.locator('[data-testid="cadastro-ccir"]').fill('950.123.456.789-0'); await p.waitForTimeout(300); } },
+        await pronta('[data-testid="cadastro-tres-medidas"]')(p); await p.locator('[data-testid="cadastro-aba-identificacao"]').click();
+        await p.locator('[data-testid="cadastro-ccir"]').fill('950.123.456.789-0'); await p.waitForTimeout(300); } },
     ];
   })(),
   /* REBANHO-INICIAL-EDITAR-01 — o Editar do saldo inicial (dado SINTÉTICO, a lista chega depois do 1º render): abre em jan/2024 (nunca no
