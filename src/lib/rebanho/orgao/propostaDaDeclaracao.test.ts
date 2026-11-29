@@ -127,7 +127,10 @@ describe('editado e faixa negativa', () => {
     const r = propostaDaDeclaracao({ ...BASE, editados: { A: { F: { passa: { 0: 100 } } } } });
     const l = r.fazendas[0].linhas.F[0];
     expect([l.passa, l.sugerido.passa]).toEqual([100, 37]);
-    expect(r.fazendas[0].recusas).toEqual(['Fêmeas 0-12: passa 100, mas só há 51.']);
+    expect(r.fazendas[0].recusas).toEqual(['Fêmeas 0-12: passa 100, mas só há 51 na faixa.']);
+    /* mortes e consumo que passam do que há também viram recusa (Gabriel 28/11: nenhuma faixa negativa) */
+    const mc = propostaDaDeclaracao({ ...BASE, editados: { A: { F: { mortes: { 3: 999 } } } } });
+    expect(mc.fazendas[0].recusas.some((x) => /mortes e consumo \(\d+\) passam do que há — só há \d+ na faixa\./.test(x))).toBe(true);
   });
 });
 

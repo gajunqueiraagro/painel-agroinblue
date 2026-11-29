@@ -197,6 +197,19 @@ export function useDeclaracaoOrgao(opcoes: { clienteId: string | null; hoje: str
     };
   }), [daUf, declaracoes, lidos, fatos, etapa, etapaBrucelose, desde.data, encerrada, dataPadrao, dataDoMapa, mesDoMapa, mapaFechado]);
 
+  /** As faixas negativas da fazenda com estes editados (a MESMA conta da tela) — o gesto de editar confere antes de gravar. */
+  const recusasCom = useCallback((fazendaId: string, editados: EditadosDaFazenda): string[] => {
+    const fz = daUf.find((x) => x.id === fazendaId);
+    if (!fz || !fatos || !etapa || !desde.data) return [];
+    const l = lidos[fz.id] ?? { comprovante: null, extrato: null };
+    const iagro = l.comprovante ? bovinosDoComprovante(l.comprovante) : null;
+    const naData = fatosNaData(fatos, dataDoMapa);
+    const soEsta = { ...naData, fazendas: naData.fazendas.filter((f) => f.id === fz.id) };
+    if (!soEsta.fazendas.length) return [];
+    const conta = propostaDaDeclaracao(entradaDaProposta(soEsta, { [fz.id]: { iagro, extrato: l.extrato } }, { [fz.id]: editados }, etapa.fim, desde.data));
+    return conta.fazendas.find((p) => p.fazendaId === fz.id)?.recusas ?? [];
+  }, [daUf, fatos, etapa, desde.data, lidos, dataDoMapa]);
+
   /* ── os gestos ── */
   const fazer = useCallback(async (chave: string, f: () => Promise<string | null>): Promise<string | null> => {
     if (ocupado) return 'Espere o gesto anterior terminar.';
@@ -253,12 +266,18 @@ export function useDeclaracaoOrgao(opcoes: { clienteId: string | null; hoje: str
   const editar = useCallback((fazendaId: string, celula: CelulaEditavel, valor: number | null) => fazer(`ed:${fazendaId}`, async () => {
     if (!etapa || encerrada) return null;
     const d = declaracoes.find((y) => y.fazendaId === fazendaId);
-    const novo = editadosComUltima(comEditado(editadosDoBanco(d?.editados), celula, valor), ultimaInformadaDe(d?.editados));
+    const ed = comEditado(editadosDoBanco(d?.editados), celula, valor);
+    /* NENHUMA FAIXA FICA NEGATIVA (Gabriel 28/11): a edição que cria uma faixa negativa é recusada na hora (a que conserta passa) */
+    const nova = recusasCom(fazendaId, ed);
+    const antes = recusasCom(fazendaId, editadosDoBanco(d?.editados));
+    const piora = nova.find((x) => !antes.includes(x));
+    if (piora) return `${piora} Nada foi gravado.`;
+    const novo = editadosComUltima(ed, ultimaInformadaDe(d?.editados));
     const g = await api.gravar(fazendaId, etapa.id, { editados: novo }, d?.versao ?? null);
     if (g.ok === false) return g.erro;
     await recarregarDeclaracoes();
     return null;
-  }), [fazer, etapa, encerrada, declaracoes, api, recarregarDeclaracoes]);
+  }), [fazer, etapa, encerrada, declaracoes, api, recarregarDeclaracoes, recusasCom]);
 
   /** A data da última declaração, digitada (null = tirar a informada). Grava na declaração da fazenda (cria o rascunho se não há), com trilha. */
   const informarUltima = useCallback((fazendaId: string, data: string | null) => fazer(`ult:${fazendaId}`, async () => {

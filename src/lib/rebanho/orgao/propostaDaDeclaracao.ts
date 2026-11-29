@@ -243,8 +243,12 @@ export function propostaDaDeclaracao(e: EntradaDaProposta): { fazendas: Proposta
         const iagro = f.iagro ? f.iagro[s][k] : null;
         const disponivel = iagro === null ? null : iagro + (nascimentos ?? 0) - mortesConsumo + entra;
         const proposto = disponivel === null ? null : disponivel - (passa ?? 0);
+        /* NENHUMA FAIXA FICA NEGATIVA (Gabriel 28/11): mortes, consumo e o que passa não podem passar do que há na faixa (órgão + nasc. + entra) */
         if (disponivel !== null && proposto !== null && proposto < 0) {
-          out.recusas.push(`${NOME[s]} ${ROT[k]}: passa ${passa ?? 0}, mas só há ${disponivel}.`);
+          const ha = iagro === null ? 0 : iagro + (nascimentos ?? 0) + entra;
+          out.recusas.push(disponivel < 0
+            ? `${NOME[s]} ${ROT[k]}: mortes e consumo (${mortesConsumo}) passam do que há — só há ${ha} na faixa.`
+            : `${NOME[s]} ${ROT[k]}: passa ${passa ?? 0}, mas só há ${disponivel} na faixa.`);
         }
         linhas.push({ faixa: k, iagro, nascimentos, mortesConsumo, mortes, consumo, passa, entra, proposto,
           sugerido: { nascimentos: k === 0 ? nascSug : null, mortesConsumo: mcSug, mortes: mSug, consumo: cSug, passa: sugPassa } });

@@ -227,6 +227,16 @@ describe('REBANHO-ORGAO-01 F3 v3 — a tela da declaração', () => {
     expect(within(screen.getByTestId('sugestao')).getAllByTitle(/^sistema: \d+ · você: \d+$/).length).toBeGreaterThan(0);
   });
 
+  it('BUG 28/11: nenhuma faixa pode ficar negativa — a edição que deixaria a faixa negativa é recusada na hora ("só há N na faixa") e NADA grava', async () => {
+    await comSaldo();
+    const antes = api.gravar.mock.calls.length;
+    const mortes = within(screen.getByTestId('mc-F-3')).getByRole('textbox');
+    fireEvent.change(mortes, { target: { value: '100' } }); fireEvent.blur(mortes);
+    await waitFor(() => expect(screen.getByTestId('frase-da-declaracao').textContent).toMatch(/só há \d+ na faixa\. Nada foi gravado\./));
+    expect(api.gravar.mock.calls.length).toBe(antes);
+    expect(Number(screen.getByTestId('sugerido-F-3').textContent)).toBeGreaterThanOrEqual(0);
+  });
+
   it('o PDF que não é do órgão: a frase e NADA grava (nem sobe)', async () => {
     lerPdf.mockResolvedValue([...PDF_QUALQUER]);
     montar();
