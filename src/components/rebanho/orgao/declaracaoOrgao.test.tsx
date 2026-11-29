@@ -312,7 +312,9 @@ describe('REBANHO-ORGAO-01 F3 v3 — a tela da declaração', () => {
   });
 
   it('o FLUXO (Gabriel 29/11): Registrar evolução → Enviar ao contador → Importar a declaração aprovada (desta campanha) ENCERRA com o declarado; desfazer pede motivo', async () => {
-    const abrir = vi.spyOn(window, 'open').mockImplementation(() => null);
+    /* a aba "abre" (não null): sem isso o PDF cai no "baixar" e o jsPDF grava o arquivo no disco do teste */
+    const abrir = vi.spyOn(window, 'open').mockImplementation(() => window);
+    if (typeof URL.createObjectURL !== 'function') Object.assign(URL, { createObjectURL: () => 'blob:teste', revokeObjectURL: () => {} });
     await comSaldo();
     expect(screen.getByTestId('fluxo').getAttribute('data-estado')).toBe('a_declarar');
     fireEvent.click(screen.getByTestId('registrar-evolucao'));
