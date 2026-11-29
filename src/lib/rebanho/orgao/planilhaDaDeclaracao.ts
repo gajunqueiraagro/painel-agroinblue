@@ -20,7 +20,7 @@ export const CABECALHO_PLANILHA = ['Sexo', 'Faixa Etária', 'Saldo Anterior', 'N
 const soma = (xs: readonly (number | null)[]): number | null => (xs.some((x) => x === null) ? null : xs.reduce<number>((a, x) => a + (x ?? 0), 0));
 
 /** O tipo de cada célula da grade (o PDF pinta por ele; o Excel leva só os valores) — o modelo da planilha do Gabriel (mock v3, 28/11). */
-export type TipoDaCelula = 'cabecalho' | 'sexo' | 'faixa' | 'numero' | 'cinza' | 'real' | 'dif' | 'total' | 'vazio';
+export type TipoDaCelula = 'cabecalho' | 'sexo' | 'faixa' | 'orgao' | 'numero' | 'cinza' | 'real' | 'dif' | 'total' | 'vazio';
 
 /**
  * A GRADE do modelo do Gabriel (a mesma no Excel e no PDF): Sexo (F/M mesclado) · Faixa Etária · Saldo Anterior (= órgão) · Nascimentos
@@ -50,7 +50,7 @@ export function linhasDaPlanilha(fazendaNome: string, dataRotulo: string, p: Pro
       const era: Celula = k === 3 ? null : passaSemNumero ? '?' : branco(l.entra - (l.passa ?? 0));
       linhas.push([null, k === 0 ? s : null, ROTULO_PLANILHA[k], l.iagro, k === 0 ? branco(l.nascimentos) : null, branco(l.consumo), branco(l.mortes),
         era, l.proposto, null, null, real, dif]);
-      tipos.push(['vazio', 'sexo', 'faixa', 'numero', k === 0 ? 'numero' : 'cinza', 'numero', 'numero', k === 3 ? 'cinza' : 'numero', 'numero', 'numero',
+      tipos.push(['vazio', 'sexo', 'faixa', 'orgao', k === 0 ? 'numero' : 'cinza', 'numero', 'numero', k === 3 ? 'cinza' : 'numero', 'numero', 'numero',
         'vazio', 'real', 'dif']);
       totais.push([l.iagro, k === 0 ? l.nascimentos : 0, l.consumo, l.mortes, l.proposto, g && primeiraDoGrupo ? g.cab : 0, g && primeiraDoGrupo ? g.dif : 0]);
     });

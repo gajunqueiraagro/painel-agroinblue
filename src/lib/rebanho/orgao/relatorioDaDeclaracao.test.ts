@@ -66,9 +66,16 @@ describe('o PDF no modelo da planilha do Gabriel (mock v3)', () => {
     const total = corpo[corpo.length - 1];
     expect(total.every((c) => c.styles?.lineWidth === 0)).toBe(true);
   });
+  it('Gabriel 29/11: Saldo Anterior (órgão) cinza; a linha GROSSA entre F e M; tudo centralizado', () => {
+    expect(JSON.stringify(corpo[0][2].styles?.fillColor)).toBe(JSON.stringify([230, 230, 230]));   // F 00-12: Saldo Anterior
+    const m = corpo.find((l) => l[0]?.content === 'M');
+    expect(m?.[0].styles?.lineWidth).toMatchObject({ top: 0.9 });
+    expect(corpo[0].every((c) => c.styles?.halign !== 'right')).toBe(true);
+  });
   it('uma linha de rodapé, sem causa; diz de onde vem cada coluna', () => {
     const r = rodapeDoRelatorio({ nome: 'X', dataDoSaldo: '23/11/2026', proposta: P, explicacoes: [] }, { ...R, mesCurto: 'nov/26' });
-    expect(r).toMatch(/^Saldo Anterior = órgão \(comprovante de 23\/11\/2026\) · Saldo Real = mapa de nov\/26 · Dif\. Cab ≠ 0 → conferir antes de declarar/);
+    expect(r).toMatch(/^Saldo Anterior = órgão \(comprovante de 23\/11\/2026\) · Saldo Real = mapa de nov\/26 · Dif\. Cab diferente de 0: conferir antes de declarar/);
+    expect(r).not.toMatch(/[≠→]/);   // a fonte do PDF não tem esses caracteres
     expect(r).not.toMatch(/causa|sem registro|GTA/);
   });
 });

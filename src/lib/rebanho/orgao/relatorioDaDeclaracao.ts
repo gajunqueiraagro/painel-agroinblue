@@ -74,7 +74,8 @@ const nomeDaAba = (nome: string, usados: Set<string>) => {
 
 /** A linha de rodapé (uma só) do PDF e do Excel. */
 export function rodapeDoRelatorio(f: FazendaDoRelatorio, r: Relatorio): string {
-  return `Saldo Anterior = órgão${f.dataDoSaldo ? ` (comprovante de ${f.dataDoSaldo})` : ''} · Saldo Real = mapa de ${r.mesCurto} · Dif. Cab ≠ 0 → conferir antes de declarar`
+  /* sem "≠"/"→": a fonte do PDF (helvetica) não tem esses caracteres */
+  return `Saldo Anterior = órgão${f.dataDoSaldo ? ` (comprovante de ${f.dataDoSaldo})` : ''} · Saldo Real = mapa de ${r.mesCurto} · Dif. Cab diferente de 0: conferir antes de declarar`
     + ' · ? = troca de faixa a preencher · quem declara é o produtor ou o contador';
 }
 
@@ -107,8 +108,9 @@ export function corpoDoPdf(linhas: readonly Celula[][], tipos: readonly TipoDaCe
       case 'sexo': return { fillColor: [242, 242, 242], halign: 'center', valign: 'middle', fontStyle: 'bold', fontSize: 14 };
       case 'faixa': return { fillColor: [242, 242, 242], halign: 'left' };
       case 'cinza': return { fillColor: [208, 208, 208] };
-      case 'real': return { fillColor: [251, 227, 214], halign: 'right' };
-      case 'dif': return { fillColor: [231, 231, 231], halign: 'right' };
+      case 'orgao': return { fillColor: [230, 230, 230], halign: 'center' };   // o Saldo Anterior = o órgão, em cinza (Gabriel 29/11)
+      case 'real': return { fillColor: [251, 227, 214], halign: 'center' };
+      case 'dif': return { fillColor: [231, 231, 231], halign: 'center' };
       case 'total': return { fillColor: CINZA_FUNDO, fontStyle: 'bold', lineWidth: 0, halign: 'center' };
       case 'vazio': return { fillColor: CINZA_FUNDO, lineWidth: 0 };
       default: return { fillColor: [255, 255, 255], halign: 'center' };
@@ -122,7 +124,10 @@ export function corpoDoPdf(linhas: readonly Celula[][], tipos: readonly TipoDaCe
       const v = linhas[r][c];
       const m = mesclas.find((x) => x.linha === r && x.coluna === c);
       const content = v === null ? '' : typeof v === 'number' ? v.toLocaleString('pt-BR') : v;
-      linha.push({ content, ...(m ? { rowSpan: m.linhas } : {}), styles: estilo(tipos[r]?.[c] ?? 'numero') });
+      const t = tipos[r]?.[c] ?? 'numero';
+      /* a LINHA GROSSA entre fêmeas e machos (a 1ª linha do M), como na planilha dele */
+      const grossa = linhas[r]?.[1] === 'M' && t !== 'vazio' ? { lineWidth: { top: 0.9, right: 0.2, bottom: 0.2, left: 0.2 } } : {};
+      linha.push({ content, ...(m ? { rowSpan: m.linhas } : {}), styles: { ...estilo(t), ...grossa } });
     }
     out.push(linha);
   }
@@ -130,6 +135,11 @@ export function corpoDoPdf(linhas: readonly Celula[][], tipos: readonly TipoDaCe
 }
 
 export async function baixarRelatorioPdf(nomeDoArquivo: string, r: Relatorio): Promise<void> {
+  (await montarRelatorioPdf(r)).save(nomeDoArquivo);
+}
+
+/** O PDF montado (o baixar só salva) — separado para a prova visual. */
+export async function montarRelatorioPdf(r: Relatorio) {
   const [{ jsPDF }, { default: autoTable }] = await Promise.all([importarDoApp(() => import('jspdf')), importarDoApp(() => import('jspdf-autotable'))]);
   const doc = new jsPDF({ orientation: 'landscape', unit: 'mm', format: 'a4' });
   const com = r.fazendas.filter((f) => f.proposta);
@@ -147,12 +157,12 @@ export async function baixarRelatorioPdf(nomeDoArquivo: string, r: Relatorio): P
     const corpo = corpoDoPdf(linhas, tipos, mesclas, 5, linhas.length - 1);
     autoTable(doc, {
       startY: 37, head: [cab], body: corpo, theme: 'grid', margin: { left: 12, right: 12 },
-      styles: { font: 'helvetica', fontSize: 10, textColor: [0, 0, 0], lineColor: [0, 0, 0], lineWidth: 0.2, cellPadding: 1.2, minCellHeight: 6.5 },
+      styles: { font: 'helvetica', fontSize: 10, textColor: [0, 0, 0], lineColor: [0, 0, 0], lineWidth: 0.2, cellPadding: 1.2, minCellHeight: 6.5, valign: 'middle' },
       headStyles: { textColor: [0, 0, 0], minCellHeight: 13 },
       columnStyles: { 0: { cellWidth: 20 }, 1: { cellWidth: 24 }, 9: { cellWidth: 8 } },
     });
     doc.setFont('helvetica', 'normal'); doc.setFontSize(8); doc.setTextColor(60, 60, 60);
     doc.text(rodapeDoRelatorio(f, r), 12, 201);
   });
-  doc.save(nomeDoArquivo);
+  return doc;
 }

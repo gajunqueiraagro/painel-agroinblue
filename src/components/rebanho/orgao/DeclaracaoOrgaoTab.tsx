@@ -51,7 +51,10 @@ const GRUPO: Record<Sexo, string> = { F: 'Fêmeas', M: 'Machos' };
 /* Gabriel 28/11: Consumo separado de Mortes (11 colunas); as editáveis em 62 px (campo de 42) para caber em 1126 */
 const COLS = [42, 100, 48, 62, 62, 62, 62, 42, 54, 52, 46];
 const LARGURA = COLS.reduce((a, c) => a + c, 0);
-const TH = cn(TH_REGUA, 'sticky top-0 z-10 bg-primary text-right');
+const TH = cn(TH_REGUA, 'sticky top-0 z-10 bg-primary text-center');
+/* Gabriel 29/11: TODAS as colunas numéricas centralizadas; a coluna do ÓRGÃO em cinza (é o real do órgão, não se edita) */
+const NUM = cn(TD_REGUA_NUM, 'text-center');
+const ORGAO = 'bg-slate-200/70';
 const COR_DO_STATUS: Record<StatusDaFazenda, string> = {
   a_declarar: 'bg-amber-100 text-amber-900', declarada: 'bg-emerald-100 text-emerald-800', sem_rebanho: 'bg-slate-200 text-slate-600',
 };
@@ -206,13 +209,18 @@ export function DeclaracaoOrgao(props: { clienteId: string | null; clienteNome: 
           {/* arrastar o PDF sobre a tabela ou os cards também vale (o gesto do sistema, `useSoltarArquivo`; fora da área pequena, sem repetir) */}
           <div className={cn('grid min-h-0 flex-1 grid-cols-[minmax(0,1fr)_300px] gap-3 rounded-lg', soltarNaTela.sobre && 'ring-2 ring-emerald-500')}
             data-testid="corpo-solta-pdf" {...(atual.soLeitura ? {} : soltarNaTela.alvo)}>
-            <Quadro f={atual} encerrada={d.encerrada} semDesde={!d.desde.data} ocupado={!!d.ocupado} aoEditar={(c, v) => agir(d.editar(atual.fazenda.id, c, v))}
-              aoCausa={(s, g) => setCausa({ s, g })} />
-            <div className="flex min-h-0 min-w-0 flex-col gap-2.5 overflow-y-auto">
+            {/* Gabriel 29/11: Diferenças e Brucelose numa faixa de 2 cards ABAIXO da tabela; a coluna da direita é só o "A declarar" e não rola */}
+            <div className="flex min-h-0 min-w-0 flex-col gap-2.5">
+              <Quadro f={atual} encerrada={d.encerrada} semDesde={!d.desde.data} ocupado={!!d.ocupado} aoEditar={(c, v) => agir(d.editar(atual.fazenda.id, c, v))}
+                aoCausa={(s, g) => setCausa({ s, g })} />
+              <div className="grid h-[150px] shrink-0 grid-cols-[minmax(0,1fr)_minmax(0,1fr)] gap-2.5" data-testid="faixa-de-baixo">
+                <Diferencas f={atual} aoCausa={(s, g) => setCausa({ s, g })} />
+                <CardBrucelose f={atual} />
+              </div>
+            </div>
+            <div className="flex min-h-0 min-w-0 flex-col gap-2.5 overflow-hidden">
               <Sugestao f={atual} ocupado={!!d.ocupado} aoDeclarar={(arq) => agir(d.declarar(atual.fazenda.id, arq))}
-                aoDesfazer={(m) => agir(d.desfazer(atual.fazenda.id, m))} aoEditar={(c, v) => agir(d.editar(atual.fazenda.id, c, v))} />
-              <Diferencas f={atual} aoCausa={(s, g) => setCausa({ s, g })} />
-              <CardBrucelose f={atual} />
+                aoDesfazer={(m) => agir(d.desfazer(atual.fazenda.id, m))} />
             </div>
           </div>
           <ModalDaCausa f={atual} aberto={causa} aoFechar={() => setCausa(null)}
@@ -344,7 +352,7 @@ function CelulaEditada({ valor, sugerido, editavel, aoMudar, testid }: {
   const editado = valor !== sugerido;
   if (!editavel) return <span className="tabular-nums" data-testid={testid}>{n0(valor)}</span>;
   return (
-    <span className="inline-flex items-center justify-end gap-0.5" data-testid={testid}>
+    <span className="inline-flex items-center justify-center gap-0.5" data-testid={testid}>
       <CampoNumeroComConta valor={valor} casas={0} soAoSair onChange={(v) => aoMudar(v === null ? null : Math.max(0, Math.round(v)))}
         placeholder="—" title={valor === null ? 'o sistema não sabe: preencha' : editado ? `editado · sugerido ${n0(sugerido)}` : 'sugerido pelo sistema · editável'}
         className={cn('h-[17px] w-[42px] text-right text-[10px]', editado && 'bg-amber-100', valor === null && 'border-amber-500 bg-amber-50')} />
@@ -402,7 +410,7 @@ function Quadro({ f, encerrada, semDesde, ocupado, aoEditar, aoCausa }: {
         t2: f.comprovante ? 'O Comprovante de Saldo já foi lido.' : 'E o Comprovante de Saldo desta fazenda.' }
       : { b: 'Falta o saldo do órgão', t: 'Solte acima o Comprovante de Saldo do e-Saniagro: o sistema compara na mesma data.', t2: '' }) : null;
   return (
-    <div className="flex min-h-0 min-w-0 flex-col overflow-hidden rounded-lg border bg-card" data-testid="tabela-evolucao">
+    <div className="flex min-h-0 min-w-0 flex-1 flex-col overflow-hidden rounded-lg border bg-card" data-testid="tabela-evolucao">
       <div className="flex h-[30px] shrink-0 items-center gap-2 px-2.5">
         <span className="shrink-0 whitespace-nowrap text-[12px] font-semibold">Sugestão de evolução por sexo e faixa · bovinos</span>
         {/* a legenda vira ⓘ (Gabriel 28/11: a tela não rola) */}
@@ -457,25 +465,25 @@ function Quadro({ f, encerrada, semDesde, ocupado, aoEditar, aoCausa }: {
                       <tr key={k} className="h-[19px]" data-testid={`linha-${s}-${k}`}>
                         <td className={cn(TD_REGUA, 'border-b border-border/40', fundo)}>{NOME[s]}</td>
                         <td className={cn(TD_REGUA, 'border-b border-border/40', fundo)}>{ROTULO_DA_FAIXA[k]}</td>
-                        <td className={cn(TD_REGUA_NUM, 'border-b border-border/40', fundo)}>{n0(l.iagro)}</td>
-                        <td className={cn(TD_REGUA_NUM, 'border-b border-border/40', fundo)}>{k === 0 ? (
+                        <td className={cn(NUM, 'border-b border-border/40', fundo, ORGAO)} data-testid={`orgao-${s}-${k}`}>{n0(l.iagro)}</td>
+                        <td className={cn(NUM, 'border-b border-border/40', fundo)}>{k === 0 ? (
                           <CelulaEditada valor={l.nascimentos} sugerido={l.sugerido.nascimentos} editavel={editavel} testid={`nasc-${s}`}
                             aoMudar={(v) => aoEditar({ sexo: s, campo: 'nascimentos' }, v)} />) : '—'}</td>
-                        <td className={cn(TD_REGUA_NUM, 'border-b border-border/40', fundo)}>
+                        <td className={cn(NUM, 'border-b border-border/40', fundo)}>
                           <CelulaEditada valor={l.mortes} sugerido={l.sugerido.mortes} editavel={editavel} testid={`mc-${s}-${k}`}
                             aoMudar={(v) => aoEditar({ sexo: s, campo: 'mortes', faixa: k }, v)} /></td>
-                        <td className={cn(TD_REGUA_NUM, 'border-b border-border/40', fundo)}>
+                        <td className={cn(NUM, 'border-b border-border/40', fundo)}>
                           <CelulaEditada valor={l.consumo} sugerido={l.sugerido.consumo} editavel={editavel} testid={`consumo-${s}-${k}`}
                             aoMudar={(v) => aoEditar({ sexo: s, campo: 'consumo', faixa: k }, v)} /></td>
-                        <td className={cn(TD_REGUA_NUM, 'border-b border-border/40', fundo)}>{k === 3 ? '—' : (
+                        <td className={cn(NUM, 'border-b border-border/40', fundo)}>{k === 3 ? '—' : (
                           <CelulaEditada valor={l.passa} sugerido={l.sugerido.passa} editavel={editavel} testid={`passa-${s}-${k}`}
                             aoMudar={(v) => aoEditar({ sexo: s, campo: 'passa', faixa: k === 0 ? 0 : k === 1 ? 1 : 2 }, v)} />)}</td>
-                        <td className={cn(TD_REGUA_NUM, 'border-b border-border/40', fundo)}>{k === 0 ? '—' : n0(l.entra)}</td>
-                        <td className={cn(TD_REGUA_NUM, 'border-b border-border/40 font-semibold', naoFecha ? 'bg-red-100/70' : 'bg-blue-50',
+                        <td className={cn(NUM, 'border-b border-border/40', fundo)}>{k === 0 ? '—' : n0(l.entra)}</td>
+                        <td className={cn(NUM, 'border-b border-border/40 font-semibold', naoFecha ? 'bg-red-100/70' : 'bg-blue-50',
                           l.proposto !== null && l.proposto < 0 && 'bg-red-200 text-red-800')} data-testid={`sugerido-${s}-${k}`}
                           title={l.proposto !== null && l.proposto < 0 ? 'nenhuma faixa pode ficar negativa: corrija mortes, consumo ou o que passa' : undefined}>{n0(l.proposto)}</td>
                         {(!g || primeira) && (
-                          <td rowSpan={g ? alt : 1} className={cn(TD_REGUA_NUM, 'border-b border-border/40', fundo, alt > 1 && 'border-l bg-slate-50')}
+                          <td rowSpan={g ? alt : 1} className={cn(NUM, 'border-b border-border/40', fundo, alt > 1 && 'border-l bg-slate-50')}
                             title={g ? composicaoDoBloco(s, g) : undefined}
                             data-testid={`sistema-${s}-${k}`}>{g ? n0(g.cab) : '—'}</td>
                         )}
@@ -484,7 +492,7 @@ function Quadro({ f, encerrada, semDesde, ocupado, aoEditar, aoCausa }: {
                             /* a diferença que FECHOU por edição (sem lançamento no sistema): sinalizada, nunca escondida (Gabriel 28/11) */
                             data-editado-para-bater={g && paraBater(s, g) ? '' : undefined}
                             title={g && paraBater(s, g) ? 'editado para bater: a diferença fechou por edição, sem lançamento no sistema — confira' : undefined}
-                            className={cn(TD_REGUA_NUM, 'border-b border-border/40 font-semibold', fundo, alt > 1 && 'bg-slate-50',
+                            className={cn(NUM, 'border-b border-border/40 font-semibold', fundo, alt > 1 && 'bg-slate-50',
                               g && paraBater(s, g) && 'bg-amber-100 text-amber-800',
                               !g || g.dif === null ? '' : g.dif < 0 ? 'text-red-600' : g.dif > 0 ? 'text-amber-700' : 'text-emerald-700')}>
                             {!g || g.dif === null ? '—' : comSinal(g.dif)}
@@ -497,15 +505,15 @@ function Quadro({ f, encerrada, semDesde, ocupado, aoEditar, aoCausa }: {
                   {/* o subtotal do sexo (Gabriel 28/11), logo abaixo do bloco */}
                   <tr className="h-[19px] bg-muted font-semibold" data-testid={`subtotal-${s}`}>
                     <td className={TD_REGUA} colSpan={2}>Total {GRUPO[s].toLowerCase()}</td>
-                    <td className={TD_REGUA_NUM}>{n0(doSexo(s, (l) => l.iagro))}</td>
-                    <td className={TD_REGUA_NUM}>{n0(doSexo(s, (l) => (l.faixa === 0 ? l.nascimentos : 0)))}</td>
-                    <td className={TD_REGUA_NUM}>{n0(doSexo(s, (l) => l.mortes))}</td>
-                    <td className={TD_REGUA_NUM}>{n0(doSexo(s, (l) => l.consumo))}</td>
-                    <td className={TD_REGUA_NUM}>{n0(doSexo(s, (l) => (l.faixa < 3 ? l.passa : 0)))}</td>
-                    <td className={TD_REGUA_NUM}>{n0(doSexo(s, (l) => l.entra))}</td>
-                    <td className={TD_REGUA_NUM}>{n0(doSexo(s, (l) => l.proposto))}</td>
-                    <td className={TD_REGUA_NUM}>{n0(sistemaDoSexo(s, (g) => g.cab))}</td>
-                    <td className={TD_REGUA_NUM}>{(() => { const v = sistemaDoSexo(s, (g) => g.dif); return v === null ? '—' : comSinal(v); })()}</td>
+                    <td className={NUM}>{n0(doSexo(s, (l) => l.iagro))}</td>
+                    <td className={NUM}>{n0(doSexo(s, (l) => (l.faixa === 0 ? l.nascimentos : 0)))}</td>
+                    <td className={NUM}>{n0(doSexo(s, (l) => l.mortes))}</td>
+                    <td className={NUM}>{n0(doSexo(s, (l) => l.consumo))}</td>
+                    <td className={NUM}>{n0(doSexo(s, (l) => (l.faixa < 3 ? l.passa : 0)))}</td>
+                    <td className={NUM}>{n0(doSexo(s, (l) => l.entra))}</td>
+                    <td className={NUM}>{n0(doSexo(s, (l) => l.proposto))}</td>
+                    <td className={NUM}>{n0(sistemaDoSexo(s, (g) => g.cab))}</td>
+                    <td className={NUM}>{(() => { const v = sistemaDoSexo(s, (g) => g.dif); return v === null ? '—' : comSinal(v); })()}</td>
                   </tr>
                 </Fragment>
               ))}
@@ -513,15 +521,15 @@ function Quadro({ f, encerrada, semDesde, ocupado, aoEditar, aoCausa }: {
             {/* o TOTAL logo abaixo da última linha (Gabriel 28/11); preso no fundo SÓ quando a tabela rola (sticky no scrollport) */}
             <tfoot><tr className="sticky bottom-0 z-10 h-[23px] bg-primary font-semibold text-primary-foreground" data-testid="linha-total">
               <td className={cn(TD_REGUA, 'bg-primary')} colSpan={2}>Total bovinos</td>
-              <td className={cn(TD_REGUA_NUM, 'bg-primary')}>{n0(total((l) => l.iagro))}</td>
-              <td className={cn(TD_REGUA_NUM, 'bg-primary')}>{n0(total((l) => (l.faixa === 0 ? l.nascimentos : 0)))}</td>
-              <td className={cn(TD_REGUA_NUM, 'bg-primary')}>{n0(total((l) => l.mortes))}</td>
-              <td className={cn(TD_REGUA_NUM, 'bg-primary')}>{n0(total((l) => l.consumo))}</td>
-              <td className={cn(TD_REGUA_NUM, 'bg-primary')}>{n0(total((l) => (l.faixa < 3 ? l.passa : 0)))}</td>
-              <td className={cn(TD_REGUA_NUM, 'bg-primary')}>{n0(total((l) => l.entra))}</td>
-              <td className={cn(TD_REGUA_NUM, 'bg-primary')}>{n0(total((l) => l.proposto))}</td>
-              <td className={cn(TD_REGUA_NUM, 'bg-primary')}>{n0(totalSistema)}</td>
-              <td className={cn(TD_REGUA_NUM, 'bg-primary')}>{totalDif === null ? '—' : comSinal(totalDif)}</td>
+              <td className={cn(NUM, 'bg-primary')}>{n0(total((l) => l.iagro))}</td>
+              <td className={cn(NUM, 'bg-primary')}>{n0(total((l) => (l.faixa === 0 ? l.nascimentos : 0)))}</td>
+              <td className={cn(NUM, 'bg-primary')}>{n0(total((l) => l.mortes))}</td>
+              <td className={cn(NUM, 'bg-primary')}>{n0(total((l) => l.consumo))}</td>
+              <td className={cn(NUM, 'bg-primary')}>{n0(total((l) => (l.faixa < 3 ? l.passa : 0)))}</td>
+              <td className={cn(NUM, 'bg-primary')}>{n0(total((l) => l.entra))}</td>
+              <td className={cn(NUM, 'bg-primary')}>{n0(total((l) => l.proposto))}</td>
+              <td className={cn(NUM, 'bg-primary')}>{n0(totalSistema)}</td>
+              <td className={cn(NUM, 'bg-primary')}>{totalDif === null ? '—' : comSinal(totalDif)}</td>
             </tr></tfoot>
           </table>
         )}
@@ -547,66 +555,65 @@ function Linha({ rotulo, valor, recuo }: { rotulo: string; valor: string; recuo?
   );
 }
 
-/* uma linha do "A declarar": o número diz de onde veio — do sistema (normal) ou editado por você (âmbar + ↺; title "sistema: X · você: Y") */
-function LinhaDeclarar({ rotulo, valor, sistema, recuo, aoVoltar, testid }: {
-  rotulo: string; valor: number | null; sistema?: number | null; recuo?: boolean; aoVoltar?: () => void; testid?: string;
-}) {
-  const editado = sistema !== undefined && valor !== sistema;
-  return (
-    <div className={cn('flex h-[20px] items-center border-b border-border/40 text-[10.5px]', recuo && 'pl-3 text-muted-foreground')} data-testid={testid}>
-      <span className="min-w-0 flex-1 truncate" title={rotulo}>{rotulo}</span>
-      <span className={cn('w-[52px] shrink-0 rounded-sm text-right font-semibold tabular-nums text-foreground', editado && 'bg-amber-100 px-1')}
-        data-editado={editado ? '' : undefined}
-        title={editado ? `sistema: ${n0(sistema ?? null)} · você: ${n0(valor)}` : sistema !== undefined ? 'do sistema' : undefined}>{n0(valor)}</span>
-      <button type="button" className={cn('w-[12px] shrink-0 text-[10px] text-muted-foreground hover:text-foreground', !(editado && aoVoltar) && 'invisible')}
-        title={`voltar ao do sistema (${n0(sistema ?? null)})`} onClick={aoVoltar} tabIndex={editado && aoVoltar ? 0 : -1}>↺</button>
-    </div>
-  );
-}
-
-function Sugestao({ f, ocupado, aoDeclarar, aoDesfazer, aoEditar }: { f: DaFazenda; ocupado: boolean; aoDeclarar: (arq: File | null) => void;
-  aoDesfazer: (motivo: string) => void; aoEditar: (c: CelulaEditavel, v: number | null) => void }) {
+function Sugestao({ f, ocupado, aoDeclarar, aoDesfazer }: { f: DaFazenda; ocupado: boolean; aoDeclarar: (arq: File | null) => void;
+  aoDesfazer: (motivo: string) => void }) {
   const [marcar, setMarcar] = useState<{ arquivo: File | null } | null>(null);
   const [motivo, setMotivo] = useState<string | null>(null);
   const p = f.proposta;
   const declarada = f.declaracao?.status === 'declarada';
   const nasc = (s: Sexo) => p?.linhas[s][0].nascimentos ?? null;
   const nascSist = (s: Sexo) => p?.linhas[s][0].sugerido.nascimentos ?? null;
-  const editavel = !!p && !ocupado && !f.soLeitura;
   const aPreencher = p ? (['F', 'M'] as const).reduce((a, s) => a + p.linhas[s].filter((l) => l.faixa < 3 && l.passa === null).length, 0) : null;
   const troca = p ? (['F', 'M'] as const).reduce<number | null>((a, s) => p.linhas[s].reduce<number | null>((b, l) => (b === null || (l.faixa < 3 && l.passa === null) ? null : b + (l.faixa < 3 ? l.passa ?? 0 : 0)), a), 0) : null;
   const total = (xs: (number | null)[]) => (xs.some((x) => x === null) ? null : xs.reduce<number>((a, x) => a + (x ?? 0), 0));
   const por = !f.comprovante ? 'leia o comprovante do órgão' : p?.recusas.length ? 'há faixa negativa: corrija' : null;
-  const todas = p ? (['F', 'M'] as const).flatMap((s) => p.linhas[s].map((l) => ({ s, l }))) : [];
-  const doSexo = (s: Sexo) => (p ? total(p.linhas[s].map((l) => l.proposto)) : null);
-  /* Mortes e Consumo em BLOCOS separados, cada um com as faixas embaixo (2 lugares fixos; mais = "e mais N na tabela") */
-  const bloco = (campo: 'mortes' | 'consumo', rotulo: string) => {
-    const comValor = todas.filter(({ l }) => (l[campo] ?? 0) > 0 || l[campo] !== l.sugerido[campo]);
-    const tot = p ? total(todas.map(({ l }) => l[campo])) : null;
-    const totSist = p ? total(todas.map(({ l }) => l.sugerido[campo])) : null;
+  /* Gabriel 29/11: o card é uma TABELINHA — linhas A declarar · Nascimentos · Mortes · Consumo × colunas Fêmeas · Machos · Total; o número
+     editado por você fica âmbar com "sistema: X · você: Y"; Mortes e Consumo têm ⓘ com as faixas */
+  const porSexo = (s: Sexo, sel: (l: LinhaDaProposta) => number | null) => (p ? total(p.linhas[s].map(sel)) : null);
+  const sexos = ['F', 'M'] as const;
+  const faixasDe = (campo: 'mortes' | 'consumo') => (p ? sexos.flatMap((s) => p.linhas[s].filter((l) => (l[campo] ?? 0) > 0 || l[campo] !== l.sugerido[campo])
+    .map((l) => `${NOME[s].toLowerCase()} ${ROTULO_DA_FAIXA[l.faixa]}: ${n0(l[campo])}${l[campo] !== l.sugerido[campo] ? ` (você; sistema ${n0(l.sugerido[campo])})` : ''}`)) : []);
+  type Linha3 = { rotulo: string; testid: string; valor: (s: Sexo) => number | null; sistema?: (s: Sexo) => number | null; info?: string[] };
+  const LINHAS3: Linha3[] = [
+    { rotulo: 'A declarar', testid: 'declarar', valor: (s) => porSexo(s, (l) => l.proposto) },
+    { rotulo: 'Nascimentos', testid: 'declarar-nascimentos', valor: (s) => nasc(s), sistema: (s) => nascSist(s) },
+    { rotulo: 'Mortes', testid: 'declarar-mortes', valor: (s) => porSexo(s, (l) => l.mortes), sistema: (s) => porSexo(s, (l) => l.sugerido.mortes), info: faixasDe('mortes') },
+    { rotulo: 'Consumo', testid: 'declarar-consumo', valor: (s) => porSexo(s, (l) => l.consumo), sistema: (s) => porSexo(s, (l) => l.sugerido.consumo), info: faixasDe('consumo') },
+  ];
+  const celula = (valor: number | null, sistema: number | null | undefined, testid: string) => {
+    const editado = sistema !== undefined && valor !== sistema;
     return (
-      <>
-        <LinhaDeclarar rotulo={rotulo} valor={tot} sistema={p ? totSist : undefined} testid={`declarar-${campo}`} />
-        {[0, 1].map((i) => {
-          const x = comValor[i];
-          if (i === 1 && comValor.length > 2) return <div key={`mais${i}`} className="flex h-[20px] items-center pl-3 text-[10px] text-muted-foreground">e mais {comValor.length - 1} faixas (na tabela)</div>;
-          return x ? <LinhaDeclarar key={`${x.s}${x.l.faixa}`} recuo rotulo={`${NOME[x.s].toLowerCase()} ${ROTULO_DA_FAIXA[x.l.faixa]}`}
-            valor={x.l[campo]} sistema={x.l.sugerido[campo]} testid={`declarar-${campo}-${x.s}-${x.l.faixa}`}
-            aoVoltar={editavel ? () => aoEditar({ sexo: x.s, campo, faixa: x.l.faixa }, null) : undefined} />
-            : <div key={`vazio${i}`} className="h-[20px]" aria-hidden />;
-        })}
-      </>
+      <td className={cn('h-[20px] text-center text-[10.5px] font-semibold tabular-nums', editado && 'bg-amber-100')} data-testid={testid}
+        data-editado={editado ? '' : undefined} title={editado ? `sistema: ${n0(sistema ?? null)} · você: ${n0(valor)}` : undefined}>{n0(valor)}</td>
     );
   };
   return (
     <Card titulo={declarada ? 'O que foi declarado' : 'A declarar'} testid="sugestao"
       selo={<span className="shrink-0 text-[9.5px] text-muted-foreground">{declarada ? 'congelado na declaração' : 'o que vai para o formulário do órgão'}</span>}>
-      <LinhaDeclarar rotulo="Fêmeas" valor={doSexo('F')} testid="declarar-femeas" />
-      <LinhaDeclarar rotulo="Machos" valor={doSexo('M')} testid="declarar-machos" />
-      <LinhaDeclarar rotulo="Total bovinos" valor={p ? total([doSexo('F'), doSexo('M')]) : null} testid="declarar-total" />
-      <LinhaDeclarar rotulo="Nascimentos" valor={p ? total([nasc('F'), nasc('M')]) : null} sistema={p ? total([nascSist('F'), nascSist('M')]) : undefined} />
-      {bloco('mortes', 'Mortes')}
-      {bloco('consumo', 'Consumo')}
+      <table className="w-full table-fixed border-separate border-spacing-0" data-testid="declarar-tabela">
+        <colgroup><col /><col style={{ width: 56 }} /><col style={{ width: 56 }} /><col style={{ width: 60 }} /></colgroup>
+        <thead><tr className="h-[18px] text-[9.5px] text-muted-foreground">
+          <th className="text-left font-medium" />
+          <th className="text-center font-medium">Fêmeas</th><th className="text-center font-medium">Machos</th><th className="text-center font-medium">Total</th>
+        </tr></thead>
+        <tbody>
+          {LINHAS3.map((x) => (
+            <tr key={x.testid} className="border-b border-border/40" data-testid={`${x.testid}-linha`}>
+              <td className="h-[20px] text-[10.5px]">
+                <span className="inline-flex items-center gap-1">{x.rotulo}
+                  {x.info && (
+                    <span className="inline-flex h-[12px] w-[12px] cursor-help items-center justify-center rounded-full border border-current text-[8px] font-bold text-muted-foreground"
+                      title={x.info.length ? x.info.join('\n') : 'nenhuma nesta etapa'} data-testid={`${x.testid}-faixas`}>i</span>
+                  )}
+                </span>
+              </td>
+              {celula(x.valor('F'), x.sistema?.('F'), `${x.testid}-F`)}
+              {celula(x.valor('M'), x.sistema?.('M'), `${x.testid}-M`)}
+              {celula(p ? total([x.valor('F'), x.valor('M')]) : null, x.sistema && p ? total([x.sistema('F'), x.sistema('M')]) : undefined, `${x.testid}-total`)}
+            </tr>
+          ))}
+        </tbody>
+      </table>
       {declarada ? <Linha rotulo="Troca de faixa" valor={n0(troca)} /> : <Linha rotulo="Troca de faixa a preencher" valor={n0(aPreencher)} />}
       {!f.soLeitura && (
         <div className="mt-1.5 flex h-[22px] items-center gap-1.5 text-[10px] text-muted-foreground">

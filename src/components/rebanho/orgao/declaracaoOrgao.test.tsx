@@ -120,7 +120,12 @@ describe('REBANHO-ORGAO-01 F3 v3 — a tela da declaração', () => {
     expect(screen.getByTestId('subtotal-M')).toBeTruthy();
     expect(screen.getByTestId('sugestao').textContent).toMatch(/A declarar/);
     expect(screen.getByTestId('sugestao').textContent).not.toMatch(/Sugestão| m · /);
-    expect(screen.getByTestId('declarar-femeas').textContent).toMatch(new RegExp(`^Fêmeas${subF[7]}`));   // o Sugerido das fêmeas
+    expect(screen.getByTestId('declarar-F').textContent).toBe(subF[7]);   // o card (tabelinha Fêmeas · Machos · Total) = o Sugerido das fêmeas
+    /* Gabriel 29/11: o Órgão em cinza; Diferenças e Brucelose ABAIXO da tabela; a coluna da direita só com o "A declarar" */
+    expect(screen.getByTestId('orgao-F-0').className).toMatch(/bg-slate-200/);
+    const baixo = screen.getByTestId('faixa-de-baixo');
+    expect(within(baixo).getByTestId('diferencas')).toBeTruthy();
+    expect(within(baixo).getByTestId('brucelose')).toBeTruthy();
   });
 
   it('BUG 28/11 (Vera): comprovante lido SEM a data da última declaração (nem no sistema, nem extrato) — a tela diz o que falta, nunca "falta o saldo"', async () => {
@@ -223,7 +228,8 @@ describe('REBANHO-ORGAO-01 F3 v3 — a tela da declaração', () => {
     fireEvent.change(mortes, { target: { value: '5' } }); fireEvent.blur(mortes);
     await waitFor(() => expect(screen.getByTestId('dif-F-1').hasAttribute('data-editado-para-bater')).toBe(true));
     expect(screen.getByTestId('dif-F-1').getAttribute('title')).toMatch(/editado para bater/);
-    expect(screen.getByTestId('declarar-mortes-F-3').textContent).toMatch(/acima de 36 meses5/);
+    expect(screen.getByTestId('declarar-mortes-F').getAttribute('title')).toBe('sistema: 0 · você: 5');
+    expect(screen.getByTestId('declarar-mortes-faixas').getAttribute('title')).toMatch(/fêmea acima de 36 meses: 5 \(você; sistema 0\)/);
     expect(within(screen.getByTestId('sugestao')).getAllByTitle(/^sistema: \d+ · você: \d+$/).length).toBeGreaterThan(0);
   });
 
