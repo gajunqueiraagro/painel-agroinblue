@@ -2253,6 +2253,7 @@ export function FinanceiroV2Tab({ onBack, filtroAnoInicial, filtroMesInicial, on
                   <Input
                     value={produtoFiltro}
                     onChange={e => setProdutoFiltro(e.target.value)}
+                    name="filtro-produto" autoComplete="off"
                     placeholder="Buscar..."
                     className="h-6 !text-[10px] placeholder:!text-[10px] leading-tight px-1.5 bg-white border-[#C9D4E2]"
                     autoCorrect="off" autoCapitalize="none" spellCheck={false}
@@ -2286,6 +2287,7 @@ export function FinanceiroV2Tab({ onBack, filtroAnoInicial, filtroMesInicial, on
                   <Input
                     value={documentoFiltro}
                     onChange={e => setDocumentoFiltro(e.target.value)}
+                    name="filtro-documento" autoComplete="off"
                     placeholder={PLACEHOLDER_FILTRO_DOCUMENTO}
                     className="h-6 !text-[10px] placeholder:!text-[10px] leading-tight px-1.5 bg-white border-[#C9D4E2]"
                     autoCorrect="off" autoCapitalize="none" spellCheck={false}
@@ -2662,7 +2664,7 @@ export function FinanceiroV2Tab({ onBack, filtroAnoInicial, filtroMesInicial, on
                 </div>
                 <div className="min-w-0">
                   <label className={LBL}>Documento</label>
-                  <Input value={documentoFiltro} onChange={e => setDocumentoFiltro(e.target.value)} placeholder={PLACEHOLDER_FILTRO_DOCUMENTO}
+                  <Input value={documentoFiltro} onChange={e => setDocumentoFiltro(e.target.value)} name="filtro-documento" autoComplete="off" placeholder={PLACEHOLDER_FILTRO_DOCUMENTO}
                     className={cn(campoCls(documentoFiltro.trim() !== ''), '!text-[10.5px] placeholder:!text-[10.5px] leading-tight', documentoFiltro.trim() === '' && 'bg-white')}
                     autoCorrect="off" autoCapitalize="none" spellCheck={false} />
                 </div>
@@ -2693,7 +2695,7 @@ export function FinanceiroV2Tab({ onBack, filtroAnoInicial, filtroMesInicial, on
                 </div>
                 <div className="min-w-0">
                   <label className={LBL}>Produto</label>
-                  <Input value={produtoFiltro} onChange={e => setProdutoFiltro(e.target.value)} placeholder="Buscar..."
+                  <Input value={produtoFiltro} onChange={e => setProdutoFiltro(e.target.value)} name="filtro-produto" autoComplete="off" placeholder="Buscar..."
                     className={cn(campoCls(produtoFiltro.trim() !== ''), '!text-[10.5px] placeholder:!text-[10.5px] leading-tight', produtoFiltro.trim() === '' && 'bg-white')}
                     autoCorrect="off" autoCapitalize="none" spellCheck={false} />
                 </div>

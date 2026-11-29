@@ -13,7 +13,7 @@ import { CampoMoeda } from '@/components/ui/campo-moeda';
 import { DatePicker } from '@/components/ui/date-picker';
 import { Segmentado } from '@/components/ui/segmentado';
 import { Ajuda } from '@/components/ui/ajuda';
-import { LEGENDA_DOS_MOTIVOS, MotivosEmIcones } from '@/components/ui/motivos-em-icones';
+import { LEGENDA_DOS_MOTIVOS, MotivosEmIcones } from '@/components/shared/MotivosEmIcones';
 import { ContaBancariaSelect } from '@/components/shared/ContaBancariaSelect';
 import { useContasBancariasLeves } from '@/hooks/useContasBancariasLeves';
 import { cn } from '@/lib/utils';

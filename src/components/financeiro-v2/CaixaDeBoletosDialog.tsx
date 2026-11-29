@@ -25,6 +25,7 @@ import {
 import { Dialog, DialogContent, DialogDescription, DialogTitle } from '@/components/ui/dialog';
 import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
+import { Ajuda } from '@/components/ui/ajuda';
 import { Segmentado } from '@/components/ui/segmentado';
 import { AreaDeArquivo } from '@/components/ui/area-de-arquivo';
 import { DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuTrigger } from '@/components/ui/dropdown-menu';
@@ -88,7 +89,9 @@ const BOTAO_X = cn(BOTAO, 'border-border bg-card text-muted-foreground hover:bg-
 /* ── as colunas (px medidos: a 918 o modal tem ~900 e a tabela ~880; "No sistema" é a elástica) ── */
 /* CAIXA-VINCULAR-01: o "O que fazer" ganhou "Vincular…" (e "Anexar" com a sugestão única): 176 → 250 (o guardado antigo tem 4 botões);
    cedem Tipo 86→72, Arquivo 150→128 e Emitente 136→120, para o "No sistema" seguir com ~114 px a 918 */
-const COLS_A_RESOLVER = [72, 128, 40, 120, 76, 86, null, 250] as const;
+/* Chat 11:03 (3): "Ligar a este" / "Escolher outro…" são mais largos que "Vincular"/"Vincular…": O que fazer 250 → 300; cedem Arquivo 128 → 106
+   e Emitente 120 → 100 (cortam com "…" + title); o "No sistema" fica com ~106 px a 918 */
+const COLS_A_RESOLVER = [72, 106, 40, 100, 76, 86, null, 300] as const;
 /** Chat 11:03 (3): dois botões com o MESMO verbo confundem — o sugerido (o ligar ao alvo que a linha já mostra) é "Ligar a este" e o
  *  modal de escolher é "Escolher outro…" (o rótulo do leitor fica; a tela troca só estes) */
 const rotuloNaCaixa = (a: Acao): string => (a === 'vincular_boleto' || a === 'vincular_nota' ? 'Ligar a este' : ROTULO_DA_ACAO[a]);
@@ -648,11 +651,13 @@ export function CaixaDeBoletosDialog({ clienteId, clienteNome, aoFechar, api, pa
                 valor: a.valor,
                 rotulo: <span>{a.rotulo} <TextoReservado texto={contagem[a.valor] == null ? '—' : String(contagem[a.valor])} reserva="999" /></span>,
               }))} />
-            <Input ref={buscaRef} type="search" name="busca-da-caixa" value={busca} onChange={(e) => setBusca(e.target.value)}
+            <Input ref={buscaRef} name="busca-da-caixa" autoComplete="off" value={busca} onChange={(e) => setBusca(e.target.value)}
               placeholder="Busca emitente, nº, CNPJ, valor" className="h-[24px] w-[170px] flex-none bg-card px-1.5 text-[10px]" data-testid="caixa-busca"
               onKeyDown={(e) => { if (e.key === 'Escape' && busca) { e.stopPropagation(); setBusca(''); } }} />
             <TextoReservado texto={termo ? nDeM : ''} reserva="999 de 999" className="flex-none text-[9.5px] text-muted-foreground" testid="caixa-busca-n-de-m" />
-            <span className="min-w-0 flex-1 truncate text-[9.5px] text-muted-foreground" title={dica}>{dica}</span>
+            {/* a dica foi para o ⓘ: a busca (11:05) ocupa a linha e fora de tabela nada corta com "…" */}
+            <Ajuda titulo="Caixa de entrada" oQueE={dica} porQue="Nada entra sozinho: cada arquivo pede um gesto." comoFazer="Use a busca para achar pelo emitente, CNPJ, nº ou valor." />
+            <span className="min-w-0 flex-1" />
             {/* CAIXA-ATUALIZAR-01: a chegada num lugar FIXO (largura reservada: o aviso de novo e a última chegada não empurram nada) */}
             {/* CAIXA-ATUALIZAR-02: depois do clique, o resultado dele no MESMO lugar fixo ("atualizado às hh:mm · N novos / nada novo", ou o erro);
                 a chegada volta quando chega e-mail novo */}
