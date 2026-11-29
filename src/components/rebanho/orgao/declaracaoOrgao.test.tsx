@@ -338,6 +338,7 @@ describe('REBANHO-ORGAO-01 F3 v3 — a tela da declaração', () => {
     expect([id, comprovante]).toEqual(['d-A', 'cli/orgao/et-nov/A/declaracao_aprovada.pdf']);
     expect(proposta).toMatchObject({ declarado_no_orgao: { numero: '99990001', data: '2026-11-28' } });
     expect(proposta).toMatchObject({ linhas: { F: [{ proposto: 21 }, { proposto: 20 }, { proposto: 30 }, { proposto: 38 }] } });   // vale o DECLARADO no órgão
+    expect(JSON.stringify(proposta)).toContain('"sistema":{"F":[{"de":0,"ate":0,"cab":25,"proposto":21,"dif":4}');   // a Dif. passa a ser mapa - DECLARADO (25 - 21)
     await waitFor(() => expect(screen.getByTestId('fluxo').getAttribute('data-estado')).toBe('declarada'));
     expect(screen.getByTestId('frase-da-declaracao').textContent).toMatch(/^Declarada \(nº 99990001\)/);
     expect(screen.getByTestId('status-da-fazenda').textContent).toBe('declarada ✓');

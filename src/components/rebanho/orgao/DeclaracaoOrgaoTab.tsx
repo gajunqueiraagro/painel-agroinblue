@@ -53,7 +53,7 @@ const NOME: Record<Sexo, string> = { F: 'Fêmea', M: 'Macho' };
 const GRUPO: Record<Sexo, string> = { F: 'Fêmeas', M: 'Machos' };
 /* as colunas do mock v3 (somam 756px) */
 /* Gabriel 28/11: Consumo separado de Mortes (11 colunas); as editáveis em 62 px (campo de 42) para caber em 1126 */
-const COLS = [42, 100, 48, 62, 62, 62, 62, 42, 54, 52, 46];
+const COLS = [38, 110, 48, 62, 62, 62, 62, 40, 54, 52, 42];   // a Faixa cabe "acima de 36 meses ⚠" numa linha (mesma largura total)
 const LARGURA = COLS.reduce((a, c) => a + c, 0);
 const TH = cn(TH_REGUA, 'sticky top-0 z-10 bg-primary text-center');
 /* Gabriel 29/11: TODAS as colunas numéricas centralizadas; a coluna do ÓRGÃO em cinza (é o real do órgão, não se edita) */
@@ -589,7 +589,7 @@ function Quadro({ f, encerrada, semDesde, ocupado, aoEditar, aoCausa, regras }: 
                     return (
                       <tr key={k} className="h-[19px]" data-testid={`linha-${s}-${k}`}>
                         <td className={cn(TD_REGUA, 'border-b border-border/40', fundo)}>{NOME[s]}</td>
-                        <td className={cn(TD_REGUA, 'border-b border-border/40', fundo)}>
+                        <td className={cn(TD_REGUA, 'whitespace-nowrap border-b border-border/40', fundo)}>
                           {ROTULO_DA_FAIXA[k]}
                           {(() => {
                             const a = acimaDoIndice(l, regras);

@@ -62,4 +62,11 @@ export function apiDaDeclaracao(vazia: boolean): DeclaracaoApi {
     gravarRegras: async () => ({ ok: true, dados: true }),
   };
 }
-export const LER_PDF_DA_BANCADA: LerLinhasDoPdf = async () => [...COMPROVANTE_FICTICIO];
+/* "aprovada.pdf" = o Comprovante da Declaração Semestral desta campanha (SINTÉTICO, as linhas fecham) — a cena 'declarada' importa ele */
+const APROVADA_FICTICIA = ['Comprovante da Declaração Semestral de Rebanhos',
+  'Declaração: | 99990001 | Usuário Registro: | FULANO | Data do Registro: | 24/11/2026 10:00:00',
+  'Produtor: | 00000000000 - FULANO | Campanha: | DECLARAÇÃO DE REBANHO NOVEMBRO/2026 - EXEMPLO', 'ESPÉCIE: | BOVINO | TRANSF. DE ERA',
+  '0 A 12 MESES | 15 | 6 | 0 | 0 | 0 | 0 | 21', '13 A 24 MESES | 20 | 0 | 0 | 0 | 0 | 0 | 20', '25 A 36 MESES | 30 | 0 | 0 | 0 | 0 | 0 | 30',
+  'ACIMA DE 36 MESES | 40 | 0 | 2 | 0 | 0 | 0 | 38', '0 A 12 MESES | 11 | 5 | 0 | 0 | 0 | 0 | 16', '13 A 24 MESES | 2 | 0 | 0 | 0 | 0 | 0 | 2',
+  '25 A 36 MESES | 3 | 0 | 0 | 0 | 0 | 0 | 3', 'ACIMA DE 36 MESES | 4 | 0 | 0 | 0 | 0 | 0 | 4', 'TOTAL | 125 | 11 | 2 | 0 | 0 | 0 | 134'];
+export const LER_PDF_DA_BANCADA: LerLinhasDoPdf = async (f) => (f.name.includes('aprovada') ? [...APROVADA_FICTICIA] : [...COMPROVANTE_FICTICIO]);

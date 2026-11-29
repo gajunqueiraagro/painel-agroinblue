@@ -24,7 +24,7 @@ import { fatosNaData, fimDoMes, rebanhoNaData } from '@/lib/rebanho/orgao/sistem
 import { camposParaDesfazer } from '@/lib/rebanho/orgao/documentosDaDeclaracao';
 import { comMetaDe, editadosComFluxo, editadosComLaudos, laudosDe, ehDaEtapa, estadoDoFluxo, fluxoDe, lerDeclaracaoAprovada, mudancasDoAprovado, type DeclaracaoAprovada,
   type DestinoDoEnvio, type EstadoDoFluxo, type Fluxo } from '@/lib/rebanho/orgao/fluxoDaDeclaracao';
-import { FAIXAS as FAIXAS_DA_TELA, ROTULO_DA_FAIXA } from '@/lib/rebanho/orgao/tipos';
+import { FAIXAS as FAIXAS_DA_TELA } from '@/lib/rebanho/orgao/tipos';
 import { regrasDoBanco, type RegrasDoOrgao } from '@/lib/rebanho/orgao/regrasDoOrgao';
 import type { LinhaDaProposta } from '@/lib/rebanho/orgao/propostaDaDeclaracao';
 import { desdeComInformada, editadosComUltima, lerComprovanteDaDeclaracao, ultimaInformadaDaEtapa, ultimaInformadaDe } from '@/lib/rebanho/orgao/ultimaDeclaracao';
@@ -287,13 +287,18 @@ export function useDeclaracaoOrgao(opcoes: { clienteId: string | null; hoje: str
     });
     const linhas = { F: FAIXAS_DA_TELA.map((k) => linha(k, a.linhas.F[k])), M: FAIXAS_DA_TELA.map((k) => linha(k, a.linhas.M[k])) };
     const mud = f.proposta ? mudancasDoAprovado(f.proposta.linhas, a) : [];
-    const r = await api.declarar(f.declaracao.id, { referencia: f.dataDosNumeros, desde: desde.data, linhas, sistema: f.proposta?.sistema ?? { F: [], M: [] },
+    /* a comparação com o mapa passa a ser contra o DECLARADO (o bloco do mapa soma as faixas declaradas dele) */
+    const sistemaContraDeclarado = (sx: 'F' | 'M') => (f.proposta?.sistema[sx] ?? []).map((g) => {
+      const proposto = linhas[sx].filter((l) => l.faixa >= g.de && l.faixa <= g.ate).reduce((acc, l) => acc + (l.proposto ?? 0), 0);
+      return { ...g, proposto, dif: g.cab - proposto };
+    });
+    const r = await api.declarar(f.declaracao.id, { referencia: f.dataDosNumeros, desde: desde.data, linhas, sistema: { F: sistemaContraDeclarado('F'), M: sistemaContraDeclarado('M') },
       declarado_no_orgao: { numero: a.numero, data: a.data, registrado: f.proposta?.linhas ?? null } }, caminho, f.declaracao.versao);
     if (r.ok === false) return r.erro;
     await recarregarDeclaracoes();
-    const nome = (s2: 'F' | 'M') => (s2 === 'F' ? 'Fêmea' : 'Macho');
+    /* curta (a linha da frase não corta): o detalhe por faixa fica gravado com a declaração (declarado_no_orgao.registrado) */
     return mud.length
-      ? `Declarada (nº ${a.numero}). O órgão ficou diferente do registrado em ${mud.map((m) => `${nome(m.sexo)} ${ROTULO_DA_FAIXA[m.faixa]}: ${m.registrado ?? '—'} → ${m.declarado}`).join('; ')}. Vale o declarado.`
+      ? `Declarada (nº ${a.numero}): o órgão difere do registrado em ${mud.length} ${mud.length === 1 ? 'faixa' : 'faixas'} — vale o declarado.`
       : `Declarada (nº ${a.numero}): igual ao registrado.`;
   }, [porFazenda, clienteId, etapa, desde.data, api, recarregarDeclaracoes]);
 
