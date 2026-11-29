@@ -17,6 +17,7 @@ import type { ParcelaApi } from '@/lib/financeiro/boleto/boletoDaParcela';
 import { entradaDaLinha, type EntradaEmailApi } from '@/lib/financeiro/boleto/entradaEmailApi';
 import { FRASE_NAO_SEPAROU, FRASE_PAGINA_COM_2, type LerArquivoDaCaixa } from '@/hooks/useCaixaDeBoletos';
 import type { BoletoNormalizado } from '@/lib/financeiro/linhaDigitavel';
+import { alvosFalsos, confirmarNaCaixa } from '@/test/confirmarNaCaixa';
 
 const LARGURAS = [400, 500, 600];
 async function pdfDe3Paginas(): Promise<Uint8Array> {
@@ -84,7 +85,7 @@ beforeEach(async () => {
 });
 
 const montar = () => render(<CaixaDeBoletosDialog clienteId="cli" clienteNome="Cliente Teste" api={api} parcela={parcela} ler={ler}
-  entrada={entrada} hoje="2026-11-18" aoFechar={() => {}} />);
+  entrada={entrada} hoje="2026-11-18" vincular={{ alvos: alvosFalsos }} aoFechar={() => {}} />);
 const linhaDoVencimento = async (venc: string) => {
   const dd = venc.split('-').reverse().join('/');
   await waitFor(() => { expect(screen.queryAllByText(/^(procurando|lendo)/)).toHaveLength(0); expect(screen.queryAllByTestId('linha-da-caixa').some((x) => (x.textContent ?? '').includes(dd))).toBe(true); }, { timeout: 4000 });
@@ -93,7 +94,7 @@ const linhaDoVencimento = async (venc: string) => {
   if (!l) throw new Error(`linha ${dd} não achada: ${ls.map((x) => x.textContent).join(' | ')}`);
   return l;
 };
-const vincular = async (venc: string) => fireEvent.click(within(await linhaDoVencimento(venc)).getByTestId('acao-vincular_boleto'));
+const vincular = async (venc: string) => { fireEvent.click(within(await linhaDoVencimento(venc)).getByTestId('acao-vincular_boleto')); await confirmarNaCaixa(); };
 const larguras = async (f: File) => (await PDFDocument.load(new Uint8Array(await f.arrayBuffer()))).getPages().map((p) => p.getWidth());
 
 describe('BOLETO-SEPARAR-01 — o PDF de vários boletos se divide na Caixa', () => {

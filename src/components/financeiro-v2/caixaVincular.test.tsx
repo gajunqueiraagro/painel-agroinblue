@@ -15,6 +15,7 @@ import type { ParcelaApi } from '@/lib/financeiro/boleto/boletoDaParcela';
 import { entradaDaLinha, type EntradaEmailApi } from '@/lib/financeiro/boleto/entradaEmailApi';
 import { MOTIVO_DO_VINCULO_DESFEITO, type LerArquivoDaCaixa, type VinculoApi } from '@/hooks/useCaixaDeBoletos';
 import type { LancamentoParaVincular } from '@/lib/financeiro/boleto/vincularDaCaixa';
+import { alvosFalsos, confirmarNaCaixa } from '@/test/confirmarNaCaixa';
 
 const COD = '7'.repeat(44);
 const LINHA = '7'.repeat(47);
@@ -64,6 +65,7 @@ beforeEach(() => {
     boletoDoLancamento: vi.fn<ParcelaApi['boletoDoLancamento']>(async () => ({ ok: true, dados: null })),
     programar: vi.fn<NonNullable<ParcelaApi['programar']>>(async () => ({ ok: true, dados: { ok: true, jaEstava: false, mudaValor: false } })),
     desprogramar: vi.fn<NonNullable<ParcelaApi['desprogramar']>>(async () => ({ ok: true, dados: { ok: true, jaEstava: false, mudaValor: false } })),
+    trocar: vi.fn<NonNullable<ParcelaApi['trocar']>>(async () => ({ ok: true, dados: { ok: true, jaEstava: false, mudaValor: false } })),
   };
   entrada = {
     endereco: vi.fn<EntradaEmailApi['endereco']>(async () => ({ ok: true, dados: { dominio: 'x', endereco: null, criadoEm: null } })),
@@ -87,9 +89,9 @@ beforeEach(() => {
   }
 });
 
-const montar = () => render(<CaixaDeBoletosDialog clienteId="cli" clienteNome="Cliente Teste" api={api} parcela={parcela} ler={ler} entrada={entrada}
+const montar = (aoAbrirLancamento?: (id: string) => void) => render(<CaixaDeBoletosDialog clienteId="cli" clienteNome="Cliente Teste" api={api} parcela={parcela} ler={ler} entrada={entrada}
   hoje="2026-11-28" aoFechar={() => {}} intervaloMs={0}
-  vincular={{ perto: async () => ({ ok: true, valor: perto }), lista, vinculo }} />);
+  vincular={{ perto: async () => ({ ok: true, valor: perto }), lista, vinculo, alvos: alvosFalsos }} aoAbrirLancamento={aoAbrirLancamento} />);
 const linhaCom = (t: RegExp) => screen.getAllByTestId('linha-da-caixa').find((x) => t.test(x.textContent ?? ''));
 const pronto = () => waitFor(() => {
   expect(screen.queryAllByText(/^(procurando|lendo)/)).toHaveLength(0);
@@ -107,6 +109,7 @@ describe('CAIXA-VINCULAR-01 — a linha diz para onde vai; nada escolhido sozinh
     expect(ns.textContent).toMatch(/pago 03\/01\/2025/);
     expect(ns.getAttribute('title')).toMatch(/mesmo CNPJ · valor exato · −3 d/);
     fireEvent.click(within(l).getByTestId('acao-anexar'));
+    await confirmarNaCaixa();
     await waitFor(() => expect(parcela.ligar).toHaveBeenCalledWith('g9', ['l1'], false));
   });
 
@@ -155,6 +158,7 @@ describe('CAIXA-VINCULAR-01 — a linha diz para onde vai; nada escolhido sozinh
     await pronto();
     await waitFor(() => expect(within(linhaCom(/boleto-antigo/) ?? document.body).getByTestId('acao-anexar')).toBeTruthy(), { timeout: 4000 });
     fireEvent.click(within(linhaCom(/boleto-antigo/) ?? document.body).getByTestId('acao-anexar'));
+    await confirmarNaCaixa();
     await waitFor(() => expect(parcela.programar).toHaveBeenCalledWith('g9', 'l1', false, false));
     expect(parcela.programar).toHaveBeenNthCalledWith(1, 'g9', 'l1', false, true);
     expect(parcela.ligar.mock.invocationCallOrder[0]).toBeLessThan(parcela.programar.mock.invocationCallOrder[0]);
@@ -190,6 +194,69 @@ describe('CAIXA-VINCULAR-01 — a linha diz para onde vai; nada escolhido sozinh
     await screen.findByTestId('vincular-a-lancamento');
     await waitFor(() => expect(lista).toHaveBeenCalled());
     expect(lista.mock.calls[0][1]).toMatchObject({ valorDe: null, valorAte: null, de: '2026-12-08', ate: '2026-12-28' });
+  });
+
+  it('C1 (Gabriel 09:04) "Anexar" NÃO grava no clique: abre a confirmação lado a lado (o arquivo × o lançamento); só o Confirmar liga (mutação: ligar direto)', async () => {
+    montar();
+    await pronto();
+    await waitFor(() => expect(within(linhaCom(/boleto-antigo/) ?? document.body).getByTestId('acao-anexar')).toBeTruthy(), { timeout: 4000 });
+    fireEvent.click(within(linhaCom(/boleto-antigo/) ?? document.body).getByTestId('acao-anexar'));
+    const c = await screen.findByTestId('confirmar-alvo');
+    expect(within(c).getByTestId('confirmar-lido').textContent).toContain('boleto-antigo.pdf');
+    await waitFor(() => expect(within(c).getByTestId('confirmar-sistema').textContent).toContain('Lançamento de teste'));
+    expect(parcela.ligar).not.toHaveBeenCalled();
+    expect(api.entrar).not.toHaveBeenCalledWith('cli', expect.anything(), false);
+    await confirmarNaCaixa();
+    await waitFor(() => expect(parcela.ligar).toHaveBeenCalledWith('g9', ['l1'], false));
+  });
+
+  it('C2 "Escolher outro…" abre o Vincular a um lançamento (nada gravado); C3 o "No sistema" é link e abre o lançamento', async () => {
+    const abrir = vi.fn();
+    montar(abrir);
+    await pronto();
+    await waitFor(() => expect(within(linhaCom(/boleto-antigo/) ?? document.body).getByTestId('acao-anexar')).toBeTruthy(), { timeout: 4000 });
+    fireEvent.click(within(linhaCom(/boleto-antigo/) ?? document.body).getByTestId('abrir-lancamento-do-sistema'));
+    expect(abrir).toHaveBeenCalledWith('l1');
+    fireEvent.click(within(linhaCom(/boleto-antigo/) ?? document.body).getByTestId('acao-anexar'));
+    fireEvent.click(await screen.findByTestId('escolher-outro'));
+    expect(await screen.findByTestId('vincular-a-lancamento')).toBeTruthy();
+    expect(screen.queryByTestId('confirmar-alvo')).toBeNull();
+    expect(parcela.ligar).not.toHaveBeenCalled();
+  });
+
+  /* o banco já tem o boleto LIGADO (o 1º clique funcionou; a prévia da linha é de antes) */
+  const jaLigadoA = (id: string) => api.entrar.mockImplementation(async (_c, _l, simular) => ({ ok: true, dados: respostaDeEntrar({
+    ok: true, simulado: simular, ja_existe: !simular, id: simular ? null : 'g9', storage_path: null, avisos: [], candidatos: [],
+    situacao: simular ? { lancamentos: [], avisos: [] } : { lancamentos: [{ id, descricao: 'Automação Confinamento 3/3', valor: 550, status: 'programado', vencimento: '2025-01-06' }], avisos: [] },
+  }) }));
+
+  it('D1 (Gabriel 09:18) o boleto JÁ ligado ao MESMO lançamento: não liga de novo (nada de "já está ligado") e resolve a linha', async () => {
+    jaLigadoA('l1');
+    montar();
+    await pronto();
+    await waitFor(() => expect(within(linhaCom(/boleto-antigo/) ?? document.body).getByTestId('acao-anexar')).toBeTruthy(), { timeout: 4000 });
+    fireEvent.click(within(linhaCom(/boleto-antigo/) ?? document.body).getByTestId('acao-anexar'));
+    await confirmarNaCaixa();
+    await waitFor(() => expect(entrada.resolver).toHaveBeenCalledWith('e1', 'boleto', 'g9', null));
+    expect(parcela.ligar).not.toHaveBeenCalled();
+  });
+
+  it('D2 ligado a OUTRO: mostra a qual ("Ligado hoje" × "Vai para") e só "Trocar para este" troca, numa chamada (mutação: ligar direto)', async () => {
+    jaLigadoA('lX');
+    montar();
+    await pronto();
+    await waitFor(() => expect(within(linhaCom(/boleto-antigo/) ?? document.body).getByTestId('acao-anexar')).toBeTruthy(), { timeout: 4000 });
+    fireEvent.click(within(linhaCom(/boleto-antigo/) ?? document.body).getByTestId('acao-anexar'));
+    await confirmarNaCaixa();
+    await screen.findByText('Trocar para este', {}, { timeout: 4000 });
+    const t = screen.getByTestId('confirmar-alvo');
+    await waitFor(() => expect(within(t).getAllByTestId('titulo-do-alvo').map((x) => x.textContent)).toEqual(['Ligado hoje', 'Vai para']));
+    expect(parcela.ligar).not.toHaveBeenCalled();
+    expect(parcela.trocar).not.toHaveBeenCalled();
+    expect(within(t).getByTestId('confirmar').textContent).toBe('Trocar para este');
+    await confirmarNaCaixa();
+    await waitFor(() => expect(parcela.trocar).toHaveBeenCalledWith('g9', ['l1'], false));
+    expect(parcela.ligar).not.toHaveBeenCalled();
   });
 });
 

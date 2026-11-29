@@ -112,7 +112,7 @@ export function melhorSugestao(lido: LidoParaVincular, ls: readonly LancamentoPa
 export function fraseDaSugestao(c: Candidato): { selo: string; tom: 'ok' | 'ambar'; texto: string; titulo: string } {
   const pago = situacaoDe(c.status) === 'pago';
   const selo = c.exato ? (pago ? `pago ${dataBR(c.pagamento ?? c.vencimento)}` : `a pagar ${dataBR(c.vencimento)}`)
-    : `valor difere ${c.difValor != null && c.valor ? Math.abs(Math.round((c.difValor / (Math.abs(c.valor) - c.difValor)) * 1000) / 10).toLocaleString('pt-BR') : '?'}%`;
+    : fraseDaDiferenca(c.difValor, Math.abs(c.valor) - (c.difValor ?? 0));
   const texto = `${valorBR(Math.abs(c.valor))} · ${c.descricao ?? c.fornecedor ?? 'lançamento'}`;
   /* o title começa pelo que a célula mostra (selo + texto) e completa: quem corta com "…" tem o texto inteiro no title */
   const titulo = [selo, texto, c.fornecedor, `venc ${dataBR(c.vencimento)}`, pago ? `pago em ${dataBR(c.pagamento)}` : c.status, c.conta, c.porque]
@@ -159,4 +159,23 @@ export function filtrarNaTela(ls: readonly LancamentoParaVincular[], f: Pick<Fil
 /** o "O que virou" da linha 'vinculado' em Resolvidos (fica aqui, fora do leitor da Caixa: mudar o leitor pede versão nova) */
 export function virouDoVinculado(d: { descricao: string | null; valor: number | null } | null | undefined): { selo: null; texto: string; guardadoId: null } {
   return { selo: null, texto: d?.descricao ? `anexado a ${d.descricao}${d.valor != null ? ` · ${valorBR(Math.abs(d.valor))}` : ''}` : 'anexado a um lançamento', guardadoId: null };
+}
+
+/** "valor difere 5%" — e, quando o % arredonda a zero (Gabriel 09:04: "valor difere 0%" com R$ 0,01), o valor: "valor difere R$ 0,01" */
+export function fraseDaDiferenca(dif: number | null, base: number): string {
+  if (dif == null || !base) return 'valor difere';
+  const pct = Math.round(Math.abs(dif / base) * 1000) / 10;
+  return pct >= 0.1 ? `valor difere ${pct.toLocaleString('pt-BR')}%` : `valor difere R$ ${valorBR(Math.abs(dif))}`;
+}
+
+/** As diferenças entre o que foi LIDO no arquivo e o ALVO (o minicard e a confirmação as destacam) */
+export function diferencasDoAlvo(lido: LidoParaVincular, alvo: LancamentoParaVincular): string[] {
+  const c = avaliar(lido, alvo);
+  const out: string[] = [];
+  if (c.difValor != null && Math.abs(c.difValor) > MEIO_CENTAVO && lido.valor != null) {
+    out.push(`${fraseDaDiferenca(c.difValor, lido.valor)}: arquivo ${valorBR(lido.valor)} × lançamento ${valorBR(Math.abs(alvo.valor))}`);
+  }
+  if (c.difDias != null && c.difDias !== 0) out.push(`vencimento difere ${Math.abs(c.difDias)} d: arquivo ${dataBR(lido.vencimento)} × lançamento ${dataBR(alvo.vencimento)}`);
+  if (!c.beneficiario && (lido.documento || lido.nome)) out.push(`fornecedor diferente: arquivo ${lido.nome ?? '—'} × lançamento ${alvo.fornecedor ?? '—'}`);
+  return out;
 }

@@ -15,6 +15,7 @@ import { respostaDeEntrar, listaDaCaixa, type CaixaApi } from '@/lib/financeiro/
 import type { ParcelaApi } from '@/lib/financeiro/boleto/boletoDaParcela';
 import type { EntradaEmailApi } from '@/lib/financeiro/boleto/entradaEmailApi';
 import { FRASE_PDF_IMAGEM, type LerArquivoDaCaixa, type LeituraDaCaixa } from '@/hooks/useCaixaDeBoletos';
+import { alvosFalsos, confirmarNaCaixa } from '@/test/confirmarNaCaixa';
 
 const parte = (nome: string | null, documento: string | null) => ({ nome, documento, confira: false });
 const boletos = (linha: string, valor: number): LeituraDaCaixa => ({
@@ -77,7 +78,7 @@ beforeEach(() => {
   }
 });
 
-const montar = () => render(<CaixaDeBoletosDialog clienteId="cli" api={api} parcela={parcela} ler={ler} entrada={entrada} hoje="2026-11-18" aoFechar={() => {}} />);
+const montar = () => render(<CaixaDeBoletosDialog clienteId="cli" api={api} parcela={parcela} ler={ler} entrada={entrada} hoje="2026-11-18" vincular={{ alvos: alvosFalsos }} aoFechar={() => {}} />);
 async function soltar(...nomes: string[]) {
   fireEvent.change(screen.getByTestId('input-da-caixa'), { target: { files: nomes.map((n) => new File([n], n, { type: 'application/pdf' })) } });
   await waitFor(() => expect(screen.queryAllByText(/^(procurando|lendo)/)).toHaveLength(0));
@@ -104,6 +105,7 @@ describe('BOLETO D3d — os arrastados', () => {
     montar();
     await soltar('boleto-a.pdf');
     fireEvent.click(within(linhaDe('boleto-a.pdf')).getByTestId('acao-vincular_boleto'));
+    await confirmarNaCaixa();
     await waitFor(() => expect(parcela.ligar).toHaveBeenCalledWith('id-3', ['l1'], false));
     expect(api.subirArquivo).toHaveBeenCalledWith('cli/boletos/id-3.pdf', expect.any(File));
     expect(entrada.resolver).not.toHaveBeenCalled();   // arrastado: não há linha de e-mail
@@ -117,6 +119,7 @@ describe('BOLETO D3d — os arrastados', () => {
     const l = linhaDe('sem-par.pdf');
     expect(l.textContent).toMatch(/sem lançamento.*nenhum lançamento parecido/);
     fireEvent.click(within(l).getByTestId('acao-guardar'));
+    await confirmarNaCaixa();
     await waitFor(() => expect(screen.getByTestId('rodape-da-caixa').textContent).toBe('O boleto entrou na caixa, mas o arquivo não subiu.'));
     expect(api.entrar.mock.calls.some((c) => c[2] === false)).toBe(true);
     expect(parcela.ligar).not.toHaveBeenCalled();

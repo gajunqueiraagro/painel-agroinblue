@@ -37,6 +37,8 @@ export interface ParcelaApi {
   /** CAIXA-VINCULAR-01 (113640, Gabriel 06:24): o documento de pagamento ligado deixa o lançamento PRONTO — programado, vencimento e
    *  valor do documento (diferente só com `aceitarValor`), forma Boleto, a linha digitável. Opcional: a bancada antiga não tem. */
   programar?: (boletoId: string, lancamentoId: string, aceitarValor: boolean, simular: boolean) => Promise<Resultado<RespostaDeProgramar>>;
+  /** CAIXA-VINCULAR-01 (113670, Gabriel 09:18): troca o lançamento do boleto LIGADO numa transação (o antigo volta como era) */
+  trocar?: (boletoId: string, para: string[], simular: boolean) => Promise<Resultado<RespostaDeProgramar>>;
   /** volta o lançamento como era antes do documento (só se ninguém mexeu depois) */
   desprogramar?: (boletoId: string, lancamentoId: string) => Promise<Resultado<RespostaDeProgramar>>;
 }
@@ -61,6 +63,11 @@ export const parcelaApiDoBanco: ParcelaApi = {
   },
   async programar(boletoId, lancamentoId, aceitarValor, simular) {
     const { data, error } = await (supabase as any).rpc('fn_boleto_programar', { p_boleto: boletoId, p_lancamento: lancamentoId, p_aceitar_valor: aceitarValor, p_simular: simular });
+    if (error) return { ok: false, erro: fraseDoErroDaCaixa(error) };
+    return { ok: true, dados: respostaDeProgramar(data) };
+  },
+  async trocar(boletoId, para, simular) {
+    const { data, error } = await (supabase as any).rpc('fn_boleto_trocar_lancamento', { p_id: boletoId, p_para: para, p_motivo: 'trocado na Caixa', p_simular: simular });
     if (error) return { ok: false, erro: fraseDoErroDaCaixa(error) };
     return { ok: true, dados: respostaDeProgramar(data) };
   },

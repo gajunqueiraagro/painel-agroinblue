@@ -16,6 +16,7 @@ import type { ParcelaApi } from '@/lib/financeiro/boleto/boletoDaParcela';
 import { entradaDaLinha, type EntradaEmailApi } from '@/lib/financeiro/boleto/entradaEmailApi';
 import { MOTIVO_DO_DESFEITO, virouDaEntrada } from '@/lib/financeiro/boleto/caixaPorEmail';
 import type { LerArquivoDaCaixa } from '@/hooks/useCaixaDeBoletos';
+import { alvosFalsos, confirmarNaCaixa } from '@/test/confirmarNaCaixa';
 
 const COD = '7'.repeat(44);
 const LINHA = '7'.repeat(47);
@@ -86,7 +87,7 @@ beforeEach(() => {
 });
 
 const montar = () => render(<CaixaDeBoletosDialog clienteId="cli" clienteNome="Cliente Teste" api={api} parcela={parcela} ler={ler}
-  entrada={entrada} hoje="2026-11-23" aoFechar={() => {}} />);
+  entrada={entrada} hoje="2026-11-23" vincular={{ alvos: alvosFalsos }} aoFechar={() => {}} />);
 const linhasDoBoleto = () => screen.queryAllByTestId('linha-da-caixa').filter((x) => (x.textContent ?? '').includes('05/12/2026'));
 const pronto = (n: number) => waitFor(() => {
   expect(screen.queryAllByText(/^(procurando|lendo)/)).toHaveLength(0);
@@ -130,6 +131,7 @@ describe('CAIXA-GUARDAR-01 — o guardado aparece, se desfaz e se guarda de novo
     await waitFor(() => expect(entrada.voltar).toHaveBeenCalledWith('e1'));
     await pronto(1);
     fireEvent.click(within(linhasDoBoleto()[0]).getByTestId('acao-guardar'));
+    await confirmarNaCaixa();
     await waitFor(() => expect(entrada.resolver).toHaveBeenCalledWith('e1', 'boleto', 'g1', null));
     expect(api.marcar.mock.calls.map((c) => [c[0], c[1]])).toEqual([['g1', 'descartado'], ['g1', 'novo']]);
     expect(api.entrar.mock.calls.some((c) => c[2] === false)).toBe(false);

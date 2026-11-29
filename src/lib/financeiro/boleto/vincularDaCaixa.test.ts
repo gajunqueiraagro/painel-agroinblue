@@ -1,7 +1,7 @@
 /** CAIXA-VINCULAR-01 — a regra do "Vincular a um lançamento…" (casos sintéticos no formato dos da Vera, 27/11). */
 import { describe, expect, it } from 'vitest';
 import {
-  avaliar, filtrarNaTela, filtrosIniciais, fraseDaSugestao, melhorSugestao, mesmoBeneficiario, ordenarCandidatos, sugestaoUnica,
+  avaliar, diferencasDoAlvo, filtrarNaTela, fraseDaDiferenca, filtrosIniciais, fraseDaSugestao, melhorSugestao, mesmoBeneficiario, ordenarCandidatos, sugestaoUnica,
   type LancamentoParaVincular, type LidoParaVincular,
 } from './vincularDaCaixa';
 
@@ -60,4 +60,11 @@ describe('CAIXA-VINCULAR-01 — o porquê e a sugestão', () => {
     expect(f.valorAte).toBeNull();
     expect(f.de).toBe('2026-12-08');
   });
+  it('V9 (Gabriel 09:04) "valor difere 0%" com R$ 0,01 vira "valor difere R$ 0,01"; a diferença do alvo diz arquivo × lançamento', () => {
+    expect(fraseDaDiferenca(0.01, 4618.36)).toBe('valor difere R$ 0,01');
+    expect(fraseDaDiferenca(-217.91, 4358.13)).toBe('valor difere 5%');
+    expect(diferencasDoAlvo({ ...lido, valor: 4358.13, vencimento: '2026-12-05' }, lanc({ valor: 4140.22, vencimento: '2026-12-05' })))
+      .toEqual(['valor difere 5%: arquivo 4.358,13 × lançamento 4.140,22']);
+  });
 });
+

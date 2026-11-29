@@ -2680,6 +2680,9 @@ if (tela === 'mesclar') {
           documento: l.documento ?? '12345678000190', fornecedor: l.nome ?? 'ST Repro', status: 'realizado', pagamento: l.vencimento })) }),
       lista: async () => ({ ok: true as const, valor: Array.from({ length: 16 }, (_, i) => lancBancada(i)) }),
       vinculo: { documentoDoArquivo: async () => ({ ok: true as const, valor: null }), cancelarDocumento: async () => ({ ok: true as const, valor: true as const }) },
+      /* CAIXA-VINCULAR-01 (Gabriel 09:04): o alvo no pior caso (nomes e descrição no teto, 3 documentos anexados) */
+      alvos: async (_c: string, ids: readonly string[]) => ({ ok: true as const, valor: ids.map((id, i) => ({ ...lancBancada(200 + i, { id }),
+        fazenda: 'Fazenda Santa Bárbara do Rio Pardo — Retiro Velho', documentos: ['NF 000.122.048', 'boleto', 'comprovante'] })) }),
     };
     const parcela = q.get('caso') === 'valor' ? { ...PARCELA_BANCADA, programar: async (_b: string, _l: string, aceitar: boolean) => ({ ok: true as const, dados: aceitar
       ? { ok: true as const, jaEstava: false, mudaValor: true }
