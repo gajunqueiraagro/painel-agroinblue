@@ -72,7 +72,7 @@ import type { Periodo } from '@/v2/lib/periodo';
 
 /* UI-PERIODO-01 — a ponte entre o período MENSAL da casa (`f_de`/`f_ate` na URL, { ano, mes }) e o intervalo de datas do componente */
 const ATIVIDADE_PEC: readonly AtividadeDaSafra[] = ['pecuaria'];
-const SEM_MES_SOLTO: readonly string[] = ['este-mes', 'mes-passado'];
+const SEM_MES_SOLTO: readonly string[] = ['este-mes', 'proximo-mes', 'mes-passado'];
 const intervaloDoPeriodo = (p: Periodo): Intervalo => ({
   de: `${p.de.ano}-${String(p.de.mes).padStart(2, '0')}-01`, ate: fimDoMes(p.ate.ano, p.ate.mes - 1),
 });

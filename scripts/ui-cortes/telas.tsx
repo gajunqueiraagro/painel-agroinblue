@@ -1526,19 +1526,24 @@ if (tela === 'mesclar') {
 } else if (tela === 'periodo') {
   /* UI-PERIODO-01 — o componente único de período (mock ui-validar/periodo.html, aprovado 04/11 09:33) numa barra de tela, com o
      "hoje" fixo (04/11/2026) e as safras SINTÉTICAS do cadastro (pecuária jul–jun, lavoura set–ago: a data vem do cadastro).
-     `&modo=datas|mes|ano`, `&ativ=pec|duas`, `&abrir=1` abre o popup; `&cpr=1` = os 3 botões da CPR + "Escolher datas". */
+     `&modo=datas|mes|ano`, `&ativ=pec|duas`, `&abrir=1` abre o popup; `&cpr=1` = os 3 botões da CPR + "Escolher datas".
+     PERIODO-MESES-ANOS-01: `&fin=1` = o do Financeiro (compacto, com o "Todos"); as safras da pecuária vão de 22/23 a 26/27. */
   const modo = q.get('modo') === 'mes' ? 'mes' : q.get('modo') === 'ano' ? 'ano' : 'datas';
   const atividades: ('pecuaria' | 'agricultura')[] = q.get('ativ') === 'duas' ? ['pecuaria', 'agricultura'] : q.get('ativ') === 'nenhuma' ? [] : ['pecuaria'];
   g.__clienteBancada = { clienteAtual: { id: 'cli', nome: 'Cliente Exemplo' }, clientes: [{ id: 'cli', nome: 'Cliente Exemplo' }], isAdmin: true, loading: false };
   const SAFRAS_SINT = [
     { id: 'p27', codigo: '26/27-Pec', escopo_negocio: 'pecuaria', data_inicio: '2026-07-01', data_fim: '2027-06-30', cliente_id: 'cli', ativa: true },
     { id: 'p26', codigo: '25/26-Pec', escopo_negocio: 'pecuaria', data_inicio: '2025-07-01', data_fim: '2026-06-30', cliente_id: 'cli', ativa: true },
+    { id: 'p25', codigo: '24/25-Pec', escopo_negocio: 'pecuaria', data_inicio: '2024-07-01', data_fim: '2025-06-30', cliente_id: 'cli', ativa: true },
+    { id: 'p24', codigo: '23/24-Pec', escopo_negocio: 'pecuaria', data_inicio: '2023-07-01', data_fim: '2024-06-30', cliente_id: 'cli', ativa: true },
+    { id: 'p23', codigo: '22/23-Pec', escopo_negocio: 'pecuaria', data_inicio: '2022-07-01', data_fim: '2023-06-30', cliente_id: 'cli', ativa: true },
     { id: 'l27', codigo: '26/27-Lav', escopo_negocio: 'agricultura', data_inicio: '2026-09-01', data_fim: '2027-08-31', cliente_id: 'cli', ativa: true },
     { id: 'l26', codigo: '25/26-Lav', escopo_negocio: 'agricultura', data_inicio: '2025-09-01', data_fim: '2026-08-31', cliente_id: 'cli', ativa: true },
   ];
   g.__bancoBancada = { from: (t: string) => (t === 'financeiro_safras' ? SAFRAS_SINT : []), rpc: () => null };
   function BarraComPeriodo() {
     const [valor, setValor] = React.useState<Intervalo | null>(q.get('cpr') === '1' ? null : { de: '2026-10-01', ate: '2026-10-31' });
+    const [semPeriodo, setSemPeriodo] = React.useState(false);
     return (
       <div className="p-3">
         <div className="flex h-[34px] items-center gap-1.5 rounded-md border border-[#D9DEE5] bg-white px-2.5" data-testid="barra-periodo">
@@ -1548,7 +1553,8 @@ if (tela === 'mesclar') {
           <SeletorDePeriodo hoje="2026-11-04" valor={valor} onChange={setValor} modo={modo} atividades={atividades} anoMaisAntigo={2020}
             rotuloVazio="Escolher datas"
             /* DRE-LAYOUT-04 — o calendário compacto do DRE (`&dre=1`): por mês, sem mês solto e sem "Redefinir" (o DRE não passa `padrao`) */
-            {...(q.get('dre') === '1' ? { compacto: true, porMes: true, atalhosOcultos: ['este-mes', 'mes-passado'] }
+            {...(q.get('dre') === '1' ? { compacto: true, porMes: true, atalhosOcultos: ['este-mes', 'proximo-mes', 'mes-passado'] }
+              : q.get('fin') === '1' ? { compacto: true, todos: { ativo: semPeriodo, aoEscolher: () => { setSemPeriodo(true); setValor(null); } } }
               : { padrao: { de: '2026-10-01', ate: '2026-10-31' } })} />
         </div>
       </div>

@@ -850,8 +850,23 @@ const CENARIOS = [
     antes: async (p) => { await p.locator('[data-testid="seletor-de-periodo-popup"]').waitFor(); await p.waitForTimeout(300); } })),
   { nome: 'painel-periodo', url: 'tela=painel-periodo' },
   { nome: 'painel-periodo-aberto', url: 'tela=painel-periodo&abrir=1', antes: async (p) => { await p.locator('[data-testid="painel-periodo-popup"]').waitFor(); await p.waitForTimeout(300); } },
-  { nome: 'periodo-selecionar-ano', url: 'tela=periodo&abrir=1&modo=datas&ativ=duas', antes: async (p) => {
-    await p.locator('[data-testid="seletor-de-periodo-popup"]').waitFor(); await p.locator('[data-atalho="selecionar-ano"]').click(); await p.waitForTimeout(300); } },
+  /* PERIODO-MESES-ANOS-01 — as 4 vistas (Dias · Meses · Anos · Safras), no tamanho de sempre e no compacto do Financeiro (com o "Todos"),
+     cada uma com uma faixa escolhida (as pontas e o entre pintados) */
+  ...[['', 'modo=datas&ativ=duas'], ['-fin', 'modo=datas&ativ=duas&fin=1']].flatMap(([suf, q]) => [
+    { nome: `periodo-vista-meses${suf}`, url: `tela=periodo&abrir=1&${q}`, antes: async (p) => {
+      await p.locator('[data-testid="seletor-de-periodo-popup"]').waitFor(); await p.locator('[data-vista="meses"]').click();
+      await p.locator('[data-mes="2026-3"]').click(); await p.locator('[data-mes="2026-9"]').click(); await p.waitForTimeout(300); } },
+    { nome: `periodo-vista-anos${suf}`, url: `tela=periodo&abrir=1&${q}`, antes: async (p) => {
+      await p.locator('[data-testid="seletor-de-periodo-popup"]').waitFor(); await p.locator('[data-vista="anos"]').click();
+      await p.locator('[data-ano="2022"]').click(); await p.locator('[data-ano="2026"]').click(); await p.waitForTimeout(300); } },
+    { nome: `periodo-vista-safras${suf}`, url: `tela=periodo&abrir=1&${q}`, antes: async (p) => {
+      await p.locator('[data-testid="seletor-de-periodo-popup"]').waitFor(); await p.locator('[data-vista="safras"]').click();
+      await p.locator('[data-safra="22/23"]').click(); await p.locator('[data-safra="26/27"]').click(); await p.waitForTimeout(300); } },
+  ]),
+  { nome: 'periodo-fin-dias', url: 'tela=periodo&abrir=1&modo=datas&ativ=duas&fin=1', antes: async (p) => {
+    await p.locator('[data-testid="seletor-de-periodo-popup"]').waitFor(); await p.waitForTimeout(300); } },
+  { nome: 'periodo-fin-todos', url: 'tela=periodo&abrir=1&modo=datas&ativ=duas&fin=1', antes: async (p) => {
+    await p.locator('[data-testid="seletor-de-periodo-popup"]').waitFor(); await p.locator('[data-atalho="todos"]').click(); await p.waitForTimeout(300); } },
   { nome: 'mapa-global-5', url: 'tela=mapa-global&n=5', tamanhos: MAPA_TAMANHOS, cabecalhoInteiro: true },
   /* fix1 (1): o hover do cabeçalho que ordena, nas duas tabelas da visão Fazendas */
   { nome: 'mapa-global-hover-fazendas', url: 'tela=mapa-global&n=5', tamanhos: [[1126, 579], [1366, 768]], hoverCabecalho: '[data-testid="global-card-fazendas"]' },
@@ -3926,7 +3941,15 @@ function medirCabecalho(regiao) {
       const rf = f.getBoundingClientRect();
       const nomeF = (f.textContent ?? '').replace(/\s+/g, ' ').trim().slice(0, 40);
       if (Math.abs(pe - rf.bottom) > 0.5) achados.push({ regra: 'cabecalho', texto: `rodapé de total não fica preso (${(pe - rf.bottom).toFixed(1)}px do pé) "${nomeF}"` });
-      const opacoF = (x) => { const m = getComputedStyle(x).backgroundColor.match(/rgba?\(([^)]+)\)/); if (!m) return false; const v = m[1].split(',').map(Number); return v.length < 4 || v[3] >= 0.99; };
+      /* o alfa do fundo em QUALQUER sintaxe que o navegador devolve: rgb()/rgba() com vírgula e, do `color-mix(...)` (o rodapé do CPR),
+         `color(srgb r g b)` / `color(srgb r g b / a)` — ler só rgb() dava "transparente" a um fundo opaco */
+      const alfaDoFundo = (cor) => {
+        if (!cor || cor === 'transparent') return 0;
+        const barra = cor.match(/\/\s*([\d.]+)(%?)\s*\)$/); if (barra) return barra[2] ? parseFloat(barra[1]) / 100 : parseFloat(barra[1]);
+        const rgba = cor.match(/^rgba?\(([^)]+)\)/); if (rgba) { const v = rgba[1].split(','); return v.length < 4 ? 1 : parseFloat(v[3]); }
+        return /^(color|oklch|oklab|lab|lch|hsl|hwb)\(/.test(cor) ? 1 : 0;
+      };
+      const opacoF = (x) => alfaDoFundo(getComputedStyle(x).backgroundColor) >= 0.99;
       const celulas = [...f.querySelectorAll('td, th')];
       if (!(opacoF(f) || (celulas.length && celulas.every(opacoF)))) achados.push({ regra: 'cabecalho', texto: `rodapé transparente "${nomeF}"` });
     }
@@ -4093,12 +4116,12 @@ try {
       <thead style="position:sticky;top:0"><tr><th style="background:${cab}">Data</th><th style="background:${cab}">Histórico ${id}</th></tr></thead>
       <tbody>${linhas}</tbody><tfoot style="position:sticky;bottom:0"><tr><td style="background:${pe}">Total ${id}</td><td style="background:${pe}">1,00</td></tr></tfoot></table></div>`;
     const pR = await navegador.newPage({ viewport: { width: 800, height: 600 } });
-    await pR.setContent(`${quadro('padding-top:8px', '#162931', '#162931', 'acima')}${quadro('padding-bottom:8px', '#162931', 'rgba(22,41,49,.4)', 'solto')}${quadro('', '#162931', '#162931', 'certo')}`);
+    await pR.setContent(`${quadro('padding-top:8px', '#162931', '#162931', 'acima')}${quadro('padding-bottom:8px', '#162931', 'rgba(22,41,49,.4)', 'solto')}${quadro('', '#162931', '#162931', 'certo')}${quadro('', '#162931', 'color-mix(in srgb, #162931 16%, white)', 'mixopaco')}${quadro('', '#162931', 'color-mix(in srgb, #162931 40%, transparent)', 'mixvazado')}`);
     const achR = await pR.evaluate(medirCabecalho);
     await pR.close();
     const tem = (prefixo, id) => achR.some((x) => x.texto.startsWith(prefixo) && x.texto.includes(id));
     const okR = tem('linha visível acima do cabeçalho', 'acima') && tem('rodapé de total não fica preso', 'solto') && tem('rodapé transparente', 'solto')
-      && !achR.some((x) => x.texto.includes('certo'));
+      && tem('rodapé transparente', 'mixvazado') && !achR.some((x) => x.texto.includes('certo') || x.texto.includes('mixopaco'));
     if (!okR) { console.error(`check-ui-cortes: AUTO-TESTE DA TABELA QUE ROLA FALHOU (${achR.map((x) => x.texto).join(' | ') || 'nada'})`); process.exit(2); }
   }
   /* MAPA-DICAS-01 — auto-teste da `medirDicaAberta`: uma dica CORTADA (overflow hidden, 100 px, texto longo sem quebra) e uma que sai da janela e
@@ -4201,7 +4224,7 @@ try {
     /* ajuste 25/11 (Gabriel, opção 2): na tela do diff, reprova só o ELEMENTO do diff (`elementoDoDiff`, pelo testid); o antigo já aprovado vai
        ao relatório como exceção declarada (`sobARegua: false`) */
     const telaSob = REGUA.telas.has(telaDoCenario(cen));
-    const doDiff = (a) => telaSob && elementoDoDiff(a.elemento, REGUA.testids ?? []);
+    const doDiff = (a) => telaSob && elementoDoDiff(a.elemento, REGUA.testids ?? [], REGUA.antigos);
     if (RELATORIO_FONTES && daFonte.length) fs.appendFileSync(RELATORIO_FONTES, daFonte.map((a) => JSON.stringify({ cena: cen.nome,
       tela: telaDoCenario(cen), tamanho: `${w}x${h}`, sobARegua: doDiff(a), tipo: a.tipo, medida: a.medida, elemento: a.elemento, px: a.tamanho, limite: a.limite })).join('\n') + '\n');
     if (SO_FONTE) { for (const a of daFonte.filter(doDiff)) meus.push({ tela: cen.nome, tamanho: `${w}x${h}`, regra: a.regra, texto: a.texto });

@@ -139,8 +139,6 @@ const RESERVA_TOTAL = 'R$ 00.000.000,00';
 const LBL = 'mb-px block text-[9.5px] leading-[11px] text-[#5b6577]';
 const campoCls = (ativo: boolean) => cn('h-6 w-full rounded-md border px-[7px] text-[10.5px] font-normal',
   ativo ? 'border-[#9fb3d6] bg-[#eef3fb] text-[#1a2742]' : 'border-[#c5cdd9] bg-[#eef1f6]');
-/* os atalhos do Período nesta tela: Este mês · Mês passado · Este ano · Esta safra · 12 meses · Ano… (os "último/última" ficam de fora) */
-const ATALHOS_FORA_DA_LISTA: readonly string[] = ['ultimo-ano', 'ultima-safra-pecuaria', 'ultima-safra-agricultura'];
 const AS_DUAS_ATIVIDADES: readonly AtividadeDaSafra[] = ['pecuaria', 'agricultura'];
 const ROTULO_DATA_POR: Readonly<Record<string, string>> = { financeira: 'Financeira', competencia: 'Competência', vencimento: 'Vencimento', pagamento: 'Pagamento' };
 const ROTULO_TIPO: Readonly<Record<string, string>> = { '1-Entradas': 'Entradas', '2-Saídas': 'Saídas', '3-Transferências': 'Transferências' };
@@ -2017,6 +2015,11 @@ export function FinanceiroV2Tab({ onBack, filtroAnoInicial, filtroMesInicial, on
     ? !(anosDoPadrao.length === 1 && periodo.de === `${anosDoPadrao[0]}-01-01` && periodo.ate === `${anosDoPadrao[0]}-12-31`)
     : !(mesesSelecionados.length === 0 && anosSelecionados.length === anosDoPadrao.length && anosSelecionados.every((a, i) => a === anosDoPadrao[i]));
   const anoMaisAntigoDaLista = anos.length > 0 ? Math.min(...anos.map(Number).filter(Number.isFinite)) : null;
+  /* PERIODO-MESES-ANOS-01 — o "Todos" do Período = sem de/ate: todos os anos e meses (o "Todos os anos" de sempre; a RPC não muda) */
+  const todosOsAnos = {
+    ativo: !periodo && anosSelecionados.length === 0 && mesesSelecionados.length === 0,
+    aoEscolher: () => { setAnosSelecionados([]); setMesesSelecionados([]); },
+  };
   const filtrosDaCaixa: FiltroDaCaixa[] = [
     { campo: 'periodo', rotulo: 'Período', texto: valorDoPeriodo ? rotuloDoIntervalo(valorDoPeriodo) : textoDosAnosEMeses(anosSelecionados, mesesSelecionados), ativo: periodoAtivo },
     { campo: 'dataPor', rotulo: 'Data por', texto: ROTULO_DATA_POR[dataPor] ?? dataPor, ativo: dataPor !== 'financeira' },
@@ -2537,7 +2540,7 @@ export function FinanceiroV2Tab({ onBack, filtroAnoInicial, filtroMesInicial, on
                   <label className={LBL}>Período</label>
                   <SeletorDePeriodo testid="lanc-periodo" compacto valor={valorDoPeriodo} onChange={setPeriodo}
                     rotuloVazio={textoDosAnosEMeses(anosSelecionados, mesesSelecionados)} atividades={AS_DUAS_ATIVIDADES}
-                    atalhosOcultos={ATALHOS_FORA_DA_LISTA} anoMaisAntigo={anoMaisAntigoDaLista}
+                    anoMaisAntigo={anoMaisAntigoDaLista} todos={todosOsAnos}
                     className={cn('w-full', periodoAtivo ? 'border-[#9fb3d6] bg-[#eef3fb]' : 'border-[#1a2742] bg-white', 'text-[10.5px] text-[#1a2742]')} />
                 </div>
                 <div className="min-w-0">

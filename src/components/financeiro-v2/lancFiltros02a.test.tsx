@@ -105,9 +105,12 @@ describe('a tela: a ligação (lida da fonte)', () => {
     expect(tela).toContain('<div className="mt-1 grid grid-cols-6 items-start gap-x-2 gap-y-1" data-testid="grade-dos-filtros">');
     expect(tela).toContain('<div className="col-span-2 min-w-0" data-testid="filtro-periodo">');
   });
-  it('o Período é o SeletorDePeriodo compacto do DRE, com os atalhos da tela', () => {
+  it('o Período é o SeletorDePeriodo compacto do DRE, com todos os atalhos (PERIODO-MESES-ANOS-01) e o "Todos" = todos os anos e meses', () => {
     expect(tela).toMatch(/<SeletorDePeriodo testid="lanc-periodo" compacto valor=\{valorDoPeriodo\} onChange=\{setPeriodo\}/);
-    expect(tela).toContain("const ATALHOS_FORA_DA_LISTA: readonly string[] = ['ultimo-ano', 'ultima-safra-pecuaria', 'ultima-safra-agricultura'];");
+    expect(tela).not.toContain('ATALHOS_FORA_DA_LISTA');
+    expect(tela).toContain('anoMaisAntigo={anoMaisAntigoDaLista} todos={todosOsAnos}');
+    expect(tela).toContain('ativo: !periodo && anosSelecionados.length === 0 && mesesSelecionados.length === 0,');
+    expect(tela).toContain('aoEscolher: () => { setAnosSelecionados([]); setMesesSelecionados([]); },');
   });
   it('mexer em ano/mês (mobile, drill, memória, Limpar) limpa o período; o período vai à lista, ao plano e à memória', () => {
     expect(tela).toContain('const setAnosSelecionados = useCallback((v: string[] | ((prev: string[]) => string[])) => { setPeriodo(null); setAnosCru(v); }, []);');
