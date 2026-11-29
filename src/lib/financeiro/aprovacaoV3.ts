@@ -10,6 +10,7 @@
  */
 import { formatMoeda } from '@/lib/calculos/formatters';
 import type { LinhaDeDocumento } from '@/lib/financeiro/notaDosDocumentos';
+import { lerCorPronto, type CorPronto } from '@/lib/financeiro/prontoParaPagar';
 
 export type AbaV3 = 'aprovar' | 'aprovados' | 'recusados' | 'pagos';
 export type FiltroV3 = 'todos' | 'prontos' | 'faltando';
@@ -22,6 +23,8 @@ export interface PagamentoV3 {
   beneficiarioDoc: string | null; boletoAnexado: boolean; emitenteNfDoc: string | null;
   /** o texto de pagamento gravado no próprio lançamento (`dados_pagamento`: a linha digitável digitada, a chave…) */
   dados: string | null;
+  /** FIN-PRONTO-PAGAR-02 — a COR do pronto (`pagamento.cor` da V3, a mesma regra da lista): verde · ambar · vermelho · cinza; nulo = sem ponto */
+  cor: CorPronto | null;
 }
 
 export interface LinhaV3 {
@@ -42,7 +45,7 @@ function lerPagamento(v: unknown): PagamentoV3 {
     forma: texto(o.forma), chave: texto(o.chave), tipoChave: texto(o.tipo_chave), banco: texto(o.banco), agencia: texto(o.agencia),
     conta: texto(o.conta), titular: texto(o.titular), docPagamento: texto(o.doc_pagamento), docFornecedor: texto(o.doc_fornecedor),
     linhaDigitavel: texto(o.linha_digitavel), beneficiario: texto(o.beneficiario), beneficiarioDoc: texto(o.beneficiario_doc),
-    boletoAnexado: o.boleto_anexado === true, emitenteNfDoc: texto(o.emitente_nf_doc), dados: texto(o.dados),
+    boletoAnexado: o.boleto_anexado === true, emitenteNfDoc: texto(o.emitente_nf_doc), dados: texto(o.dados), cor: lerCorPronto(o.cor),
   };
 }
 
@@ -75,8 +78,16 @@ const TEXTO_DO_PRONTO: Record<string, string> = {
   /* D1 (Gabriel 12:48): seguro e impostos de veículos/máquinas aceitam a nota OU a guia (o código vem no lote 118670) */
   falta_nota_ou_guia: 'falta nota ou guia',
 };
+/** FIN-PRONTO-PAGAR-02: o previsto ("previsão — confirmar o valor", nunca "pronto ✓") e o código composto ("falta_boleto+falta_nota" →
+ *  "falta nota · falta boleto", o documento primeiro); uma parte desconhecida = "—" (nunca o código cru). */
 export function textoDoPronto(codigo: string | null): string {
-  return codigo ? TEXTO_DO_PRONTO[codigo] ?? '—' : '—';
+  if (!codigo) return '—';
+  if (codigo === 'previsao') return 'previsão — confirmar o valor';
+  const partes = codigo.split('+');
+  const textos = partes.map((p) => TEXTO_DO_PRONTO[p]);
+  if (textos.some((t) => !t)) return '—';
+  const doDocumento = (p: string) => ['falta_nota', 'falta_recibo', 'falta_holerite', 'falta_guia', 'falta_nota_ou_guia'].includes(p);
+  return [...partes.filter(doDocumento), ...partes.filter((p) => !doDocumento(p))].map((p) => TEXTO_DO_PRONTO[p]).join(' · ');
 }
 export const estaPronto = (codigo: string | null): boolean => codigo === 'pronto';
 export const estaFaltando = (codigo: string | null): boolean => !!codigo && codigo.startsWith('falta');

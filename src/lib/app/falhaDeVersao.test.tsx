@@ -182,8 +182,9 @@ describe('fonte: todo import() dinâmico passa pelo dono', () => {
        + 2 no NOTA-RECEITA-DANFE-ANEXO-01: o html2canvas e o jsPDF do DANFE em PDF (`danfePdfDoXml`)
        + 1 no BOLETO-SEPARAR-01: o pdf-lib do `dividirPdf` (separar o boleto do PDF de vários, `useCaixaDeBoletos`)
        + 1 no VISUALIZADOR-PDF-02b: o pdf-lib do `pdfComTitulo` (a cópia com o título para o leitor do navegador, `VisualizadorDeDocumento`)
-       + 3 no REBANHO-ORGAO-01 F3 v3: o xlsx, o jsPDF e o jspdf-autotable do relatório de sugestão (`relatorioDaDeclaracao`) */
-    expect(tratados).toBe(32);
+       + 3 no REBANHO-ORGAO-01 F3 v3: o xlsx, o jsPDF e o jspdf-autotable do relatório de sugestão (`relatorioDaDeclaracao`)
+       + 5 no IMPORTAR-ABATE-LOTES-01: o tesseract.js e os 4 arquivos locais do OCR da NPR em foto (motor, núcleo, núcleo SIMD, idioma; `nprOcr`) */
+    expect(tratados).toBe(37);
   });
   it('quem usa o dono o importa ESTATICAMENTE', () => {
     for (const p of arquivos(resolve(process.cwd(), 'src'))) {

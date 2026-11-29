@@ -17,6 +17,8 @@ import {
 } from './CriarLancamentoDaLinha';
 
 interface PropsCapturadas {
+  ocultarParcelamento?: boolean;
+  parceladoDoExtrato?: { valorCent: number; data: string; gravar: (f: LancamentoV2Form, p: { valorTotal: number; parcelas: { numero: number; data_vencimento: string; valor: number }[] }) => Promise<{ financiamentoId: string } | string> };
   lockedFields?: string[];
   tiposOperacaoPermitidos?: readonly string[];
   onSave: (f: LancamentoV2Form) => Promise<boolean>;
@@ -192,3 +194,37 @@ describe('com o modal aberto, a releitura não muda o prefill', () => {
   });
 });
 
+
+/* PARCELAR-DO-EXTRATO-01 (Gabriel 28/11 09:53, proposta BRK sintética: 2.798,00 = 1.678,80 pago pela linha + 1.119,20 em 28/12) — a SAÍDA tem o
+   parcelar do Novo (a parcela 1 = este pagamento) e grava pela `fn_criar_parcelado_de_extrato` (lote 114550); a entrada e o "pela diferença" não. */
+describe('PARCELAR-DO-EXTRATO-01 — o Criar pela linha com o parcelar', () => {
+  const PARC = [{ numero: 1, data_vencimento: '2026-09-10', valor: 1678.8 }, { numero: 2, data_vencimento: '2026-10-10', valor: 1119.2 }];
+  /* o form do modal (só os campos que o gravador lê) — sem cast: o objeto vazio do `Object.assign` recebe os campos */
+  const formDe = (o: Record<string, unknown>): LancamentoV2Form => Object.assign(Object.create(null), o);
+  it('saída: o parcelar aparece; a parcela 1 é o movimento (valor e data); a entrada e o semVinculo seguem à vista', () => {
+    abrir(-1678.8);
+    expect(M.props?.ocultarParcelamento).toBe(false);
+    expect([M.props?.parceladoDoExtrato?.valorCent, M.props?.parceladoDoExtrato?.data]).toEqual([167880, '2026-09-10']);
+    abrir(1678.8);
+    expect([M.props?.ocultarParcelamento, M.props?.parceladoDoExtrato]).toEqual([true, undefined]);
+    abrir(-1678.8, true);
+    expect([M.props?.ocultarParcelamento, M.props?.parceladoDoExtrato]).toEqual([true, undefined]);
+  });
+  it('gravar: UMA chamada à fn_criar_parcelado_de_extrato com o total, a lista e os mesmos campos do criar da linha; devolve o parcelamento', async () => {
+    M.rpc.mockResolvedValue({ data: { financiamento_id: 'fin-1', lancamento_id: 'lanc-1' }, error: null });
+    abrir(-1678.8);
+    const r = await M.props?.parceladoDoExtrato?.gravar(formDe({ ...formBase, fazenda_id: 'faz-1', subcentro: 'Uniformes' }), { valorTotal: 2798, parcelas: PARC });
+    expect(r).toEqual({ financiamentoId: 'fin-1' });
+    expect(M.rpc).toHaveBeenCalledTimes(1);
+    const [fn, args] = M.rpc.mock.calls[0];
+    expect(fn).toBe('fn_criar_parcelado_de_extrato');
+    expect(args).toMatchObject({ p_extrato_id: 'ext-1', p_fazenda_id: 'faz-1', p_subcentro: 'Uniformes', p_valor_total: 2798, p_parcelas: PARC, p_simular: false });
+  });
+  it('a recusa do banco volta em FRASE (o modal a escreve ao lado do botão; nada foi gravado)', async () => {
+    M.rpc.mockResolvedValue({ data: null, error: { message: 'O lançamento já está pago com R$ 1.678,80 e a parcela 1 seria R$ 1.500,00' } });
+    abrir(-1678.8);
+    const r = await M.props?.parceladoDoExtrato?.gravar(formDe({ ...formBase }), { valorTotal: 2798, parcelas: PARC });
+    expect(typeof r).toBe('string');
+    expect(String(r)).toContain('1.678,80');
+  });
+});

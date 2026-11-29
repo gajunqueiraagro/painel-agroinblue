@@ -34,6 +34,8 @@ export interface DeclaracaoApi {
   subirPdf: (caminho: string, arquivo: File) => Promise<Resultado<true>>;
   /** F3 v3: o endereço assinado (5 min) para abrir o comprovante guardado */
   urlDoArquivo: (caminho: string) => Promise<Resultado<string>>;
+  /** o mapa (P1) do mês está fechado? A autoridade é `get_status_pilares_fechamento` (oficial = fechado). */
+  mapaFechado: (fazendaId: string, anoMes: string) => Promise<Resultado<boolean>>;
 }
 
 const ehObj = (v: unknown): v is Record<string, unknown> => typeof v === 'object' && v !== null && !Array.isArray(v);
@@ -60,16 +62,25 @@ export function declaracaoDaLinha(r: unknown): DeclaracaoGravada | null {
 
 export const declaracaoApiDoBanco: DeclaracaoApi = {
   async fazendas(clienteId) {
-    const { data, error } = await (supabase as any).from('fazendas').select('id, nome, tem_pecuaria, eh_administrativa, fazenda_cadastros(estado)')
-      .eq('cliente_id', clienteId);
-    if (error) return { ok: false, erro: fraseDoErroDoOrgao(error) };
-    const linhas: unknown[] = Array.isArray(data) ? data : [];
+    /* ⚠ DUAS leituras, juntas pelo fazenda_id: NÃO há chave estrangeira entre `fazenda_cadastros` e `fazendas`, e o embutido
+       `fazenda_cadastros(estado)` falha no PostgREST para TODO cliente (28/11, NJ + Global: "Não consegui falar com o banco"). */
+    const [fz, cad] = await Promise.all([
+      (supabase as any).from('fazendas').select('id, nome, tem_pecuaria, eh_administrativa').eq('cliente_id', clienteId),
+      (supabase as any).from('fazenda_cadastros').select('fazenda_id, estado').eq('cliente_id', clienteId),
+    ]);
+    if (fz.error) return { ok: false, erro: fraseDoErroDoOrgao(fz.error) };
+    if (cad.error) return { ok: false, erro: fraseDoErroDoOrgao(cad.error) };
+    const ufPorFazenda = new Map<string, string>();
+    for (const c of Array.isArray(cad.data) ? cad.data : []) {
+      const fid = ehObj(c) ? txt(c.fazenda_id) : null;
+      const uf = ehObj(c) && typeof c.estado === 'string' ? txt(c.estado.trim().toUpperCase()) : null;
+      if (fid && uf) ufPorFazenda.set(fid, uf);
+    }
+    const linhas: unknown[] = Array.isArray(fz.data) ? fz.data : [];
     return { ok: true, dados: linhas.flatMap((r) => {
       if (!ehObj(r) || r.eh_administrativa === true) return [];
       const id = txt(r.id); const nome = txt(r.nome);
-      const cad = Array.isArray(r.fazenda_cadastros) ? r.fazenda_cadastros[0] : r.fazenda_cadastros;
-      const uf = ehObj(cad) ? txt(typeof cad.estado === 'string' ? cad.estado.trim().toUpperCase() : null) : null;
-      return id && nome ? [{ id, nome, uf, temPecuaria: r.tem_pecuaria === true }] : [];
+      return id && nome ? [{ id, nome, uf: ufPorFazenda.get(id) ?? null, temPecuaria: r.tem_pecuaria === true }] : [];
     }).sort((a, b) => a.nome.localeCompare(b.nome)) };
   },
   async etapas() {
@@ -129,5 +140,11 @@ export const declaracaoApiDoBanco: DeclaracaoApi = {
     const { data, error } = await supabase.storage.from(BUCKET_DO_ORGAO).createSignedUrl(caminho, 300);
     if (error || !data?.signedUrl) { console.error('[declaração ao órgão] url', error); return { ok: false, erro: 'Não consegui abrir o comprovante.' }; }
     return { ok: true, dados: data.signedUrl };
+  },
+  async mapaFechado(fazendaId, anoMes) {
+    const { data, error } = await (supabase as any).rpc('get_status_pilares_fechamento', { _fazenda_id: fazendaId, _ano_mes: anoMes });
+    if (error) return { ok: false, erro: fraseDoErroDoOrgao(error) };
+    const p1 = ehObj(data) && ehObj(data.p1_mapa_pastos) ? data.p1_mapa_pastos : null;
+    return { ok: true, dados: !!p1 && p1.status === 'oficial' };
   },
 };

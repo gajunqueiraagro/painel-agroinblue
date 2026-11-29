@@ -12,7 +12,9 @@
  *    têm faixa certa → ficam de fora com aviso (o Gabriel escolhe). O que o extrato já mostra declarado (DB-MORTE/DB-CONSUMO depois da
  *    última declaração) sai da coluna; sem extrato, "não sei se já foi declarado".
  * R5 o sistema hoje por faixa: mamote → 0-12; desmama → 0-12 até os nascidos registrados de 0-12 (pela R2), o resto 13-24; touro → 37+;
- *    novilha, vaca, garrote e boi não têm mês de nascimento → as faixas 13-24…37+ viram UM BLOCO (a Dif. sai no bloco).
+ *    novilha, vaca, garrote e boi não têm mês de nascimento. A COMPARAÇÃO é em 3 faixas por sexo (Gabriel 28/11: 36 meses é a fronteira
+ *    que importa — Precoce MS/PROAPE): 0-12 · 13-36 (desmama >12m + novilhas / garrotes) · 37+ (vacas / bois + touros; a vaca primípara
+ *    com menos de 36 meses é a exceção conhecida, dita no title). A DECLARAÇÃO continua nas 4 faixas do órgão (o formulário da IAGRO).
  * R7 as explicações da Dif. que o sistema conhece: (b) ajuste de contagem lançado; (c) movimento sem eGTA; (d) troca de sexo depois de
  *    declarado; (a) morte/consumo não declarado. O resto: "sem explicação no sistema".
  * Uma faixa NUNCA fica negativa: o editado que passa mais do que há vira a frase de recusa.
@@ -48,7 +50,8 @@ export interface EntradaDaProposta {
   mortesConsumo: MorteOuConsumo[];
   ajustes: AjusteLancado[];
   /** o que o usuário editou (fica amarelo com ↺); a conta usa o editado no lugar do sugerido */
-  editados?: Record<string, Partial<Record<Sexo, { nascimentos?: number; mortesConsumo?: Partial<Record<Faixa, number>>; passa?: Partial<Record<0 | 1 | 2, number>> }>>>;
+  editados?: Record<string, Partial<Record<Sexo, { nascimentos?: number; mortes?: Partial<Record<Faixa, number>>; consumo?: Partial<Record<Faixa, number>>;
+    /** legado (antes de 28/11: mortes e consumo juntos) */ mortesConsumo?: Partial<Record<Faixa, number>>; passa?: Partial<Record<0 | 1 | 2, number>> }>>>;
 }
 
 export interface LinhaDaProposta {
@@ -56,13 +59,17 @@ export interface LinhaDaProposta {
   iagro: number | null;
   /** só na 0-12 */
   nascimentos: number | null;
+  /** mortes + consumo (a conta do Sugerido usa a soma) */
   mortesConsumo: number;
+  /** Gabriel 28/11: CONSUMO separado de MORTES (como a planilha dele); null = declaração congelada antes da separação ("—") */
+  mortes: number | null;
+  consumo: number | null;
   /** o que passa para a próxima faixa (não existe na 37+); null = o sistema não sabe (célula em branco) */
   passa: number | null;
   entra: number;
   proposto: number | null;
   /** os valores que a conta sugeriu (para o ↺) */
-  sugerido: { nascimentos: number | null; mortesConsumo: number; passa: number | null };
+  sugerido: { nascimentos: number | null; mortesConsumo: number; mortes: number; consumo: number; passa: number | null };
 }
 export interface GrupoDoSistema { de: Faixa; ate: Faixa; cab: number; proposto: number | null; dif: number | null }
 export interface PropostaDaFazenda {
@@ -154,6 +161,9 @@ export function propostaDaDeclaracao(e: EntradaDaProposta): { fazendas: Proposta
 
   /* R4: mortes/consumo por fazenda × sexo × faixa; novilha/boi ficam de fora com aviso */
   const mc: Record<string, PorSexo<PorFaixa>> = Object.fromEntries(ids.map((id) => [id, { F: zeros(), M: zeros() }]));
+  /* as duas partes (a soma é o `mc`): morte e consumo, cada uma com o já declarado do seu lado */
+  const mcMorte: Record<string, PorSexo<PorFaixa>> = Object.fromEntries(ids.map((id) => [id, { F: zeros(), M: zeros() }]));
+  const mcConsumo: Record<string, PorSexo<PorFaixa>> = Object.fromEntries(ids.map((id) => [id, { F: zeros(), M: zeros() }]));
   const mcNovos: Record<string, PorSexo<number>> = Object.fromEntries(ids.map((id) => [id, { F: 0, M: 0 }]));
   const avisos: Record<string, string[]> = Object.fromEntries(ids.map((id) => [id, []]));
   for (const m of e.mortesConsumo) {
@@ -161,14 +171,17 @@ export function propostaDaDeclaracao(e: EntradaDaProposta): { fazendas: Proposta
     if (!mc[m.fazendaId]) continue;
     if (!s || f === null) { avisos[m.fazendaId].push(`${m.tipo === 'morte' ? 'Morte' : 'Consumo'} de ${m.cab} ${m.categoria} em ${m.data}: o sistema não sabe a faixa — escolha na tabela.`); continue; }
     mc[m.fazendaId][s][f] += m.cab;
+    (m.tipo === 'consumo' ? mcConsumo : mcMorte)[m.fazendaId][s][f] += m.cab;
     /* o mamote que morreu depois de nascer na etapa sai dos nascimentos da etapa, não da faixa antiga */
     if (ehMamote(m.categoria) && novos.some((n) => n.fazendaId === m.fazendaId && n.sexo === s && n.data <= m.data)) mcNovos[m.fazendaId][s] += m.cab;
   }
   for (const f of e.fazendas) {
     if (!f.jaDeclarado) { if (e.mortesConsumo.some((m) => m.fazendaId === f.id)) avisos[f.id].push('Sem o extrato do órgão: não sei se alguma destas mortes/consumos já foi declarada.'); continue; }
     for (const s of ['F', 'M'] as const) for (const k of FAIXAS) {
-      const ja = f.jaDeclarado.morte[s][k] + f.jaDeclarado.consumo[s][k];
-      if (ja > 0) { const tira = Math.min(ja, mc[f.id][s][k]); mc[f.id][s][k] -= tira; if (tira) avisos[f.id].push(`${NOME[s]} ${ROT[k]}: ${tira} morte(s)/consumo(s) já declarado(s) no extrato — fora da coluna.`); }
+      const tiraM = Math.min(f.jaDeclarado.morte[s][k], mcMorte[f.id][s][k]);
+      const tiraC = Math.min(f.jaDeclarado.consumo[s][k], mcConsumo[f.id][s][k]);
+      mcMorte[f.id][s][k] -= tiraM; mcConsumo[f.id][s][k] -= tiraC; mc[f.id][s][k] -= tiraM + tiraC;
+      if (tiraM + tiraC) avisos[f.id].push(`${NOME[s]} ${ROT[k]}: ${tiraM + tiraC} morte(s)/consumo(s) já declarado(s) no extrato — fora da coluna.`);
     }
   }
 
@@ -219,28 +232,40 @@ export function propostaDaDeclaracao(e: EntradaDaProposta): { fazendas: Proposta
       for (const k of FAIXAS) {
         const nascimentos = k === 0 ? (ed?.nascimentos ?? nascSug) : null;
         const mcSug = mc[f.id][s][k];
-        const mortesConsumo = ed?.mortesConsumo?.[k] ?? mcSug;
+        const mSug = mcMorte[f.id][s][k]; const cSug = mcConsumo[f.id][s][k];
+        /* o editado legado (mortes e consumo juntos) se reparte: o consumo sugerido primeiro, o resto é morte */
+        const legado = ed?.mortes?.[k] === undefined && ed?.consumo?.[k] === undefined ? ed?.mortesConsumo?.[k] : undefined;
+        const consumo = ed?.consumo?.[k] ?? (legado !== undefined ? Math.min(legado, cSug) : cSug);
+        const mortes = ed?.mortes?.[k] ?? (legado !== undefined ? legado - Math.min(legado, cSug) : mSug);
+        const mortesConsumo = mortes + consumo;
         const sugPassa = k < 3 ? passaSug[f.id][k] : null;
         const passa = k < 3 ? (ed?.passa?.[k as 0 | 1 | 2] ?? sugPassa) : null;
         const iagro = f.iagro ? f.iagro[s][k] : null;
         const disponivel = iagro === null ? null : iagro + (nascimentos ?? 0) - mortesConsumo + entra;
         const proposto = disponivel === null ? null : disponivel - (passa ?? 0);
+        /* NENHUMA FAIXA FICA NEGATIVA (Gabriel 28/11): mortes, consumo e o que passa não podem passar do que há na faixa (órgão + nasc. + entra) */
         if (disponivel !== null && proposto !== null && proposto < 0) {
-          out.recusas.push(`${NOME[s]} ${ROT[k]}: passa ${passa ?? 0}, mas só há ${disponivel}.`);
+          const ha = iagro === null ? 0 : iagro + (nascimentos ?? 0) + entra;
+          out.recusas.push(disponivel < 0
+            ? `${NOME[s]} ${ROT[k]}: mortes e consumo (${mortesConsumo}) passam do que há — só há ${ha} na faixa.`
+            : `${NOME[s]} ${ROT[k]}: passa ${passa ?? 0}, mas só há ${disponivel} na faixa.`);
         }
-        linhas.push({ faixa: k, iagro, nascimentos, mortesConsumo, passa, entra, proposto,
-          sugerido: { nascimentos: k === 0 ? nascSug : null, mortesConsumo: mcSug, passa: sugPassa } });
+        linhas.push({ faixa: k, iagro, nascimentos, mortesConsumo, mortes, consumo, passa, entra, proposto,
+          sugerido: { nascimentos: k === 0 ? nascSug : null, mortesConsumo: mcSug, mortes: mSug, consumo: cSug, passa: sugPassa } });
         entra = passa ?? 0;
       }
       out.linhas[s] = linhas;
       /* o sistema hoje por grupo */
       const zero = Math.max(cat(f, mam), Math.min(capJovem[f.id], jovensFicam[f.id]));
       const desmamaVelha = capJovem[f.id] - zero;
-      const semFaixa = s === 'F' ? cat(f, 'novilhas') + cat(f, 'vacas') : cat(f, 'garrotes') + cat(f, 'bois');
-      const touros = s === 'M' ? cat(f, 'touros') : 0;
-      const grupos: { de: Faixa; ate: Faixa; cab: number }[] = [{ de: 0, ate: 0, cab: zero }];
-      if (semFaixa > 0) grupos.push({ de: 1, ate: 3, cab: desmamaVelha + semFaixa + touros });
-      else grupos.push({ de: 1, ate: 1, cab: desmamaVelha }, { de: 2, ate: 2, cab: 0 }, { de: 3, ate: 3, cab: touros });
+      const ate36 = s === 'F' ? cat(f, 'novilhas') : cat(f, 'garrotes');
+      const acima36 = s === 'F' ? cat(f, 'vacas') : cat(f, 'bois') + cat(f, 'touros');
+      /* a fazenda que NÃO separa novilhas de vacas no mapa (fêmeas: novilhas = 0 e há vacas): a separação em 13-36 × 37+ seria inventada
+         (os ± se anulam — BG 28/11: 0 × 203 e 554 × 362); as fêmeas 13+ ficam UM bloco, uma diferença só */
+      const naoSepara = s === 'F' && ate36 === 0 && acima36 > 0;
+      const grupos: { de: Faixa; ate: Faixa; cab: number }[] = naoSepara
+        ? [{ de: 0, ate: 0, cab: zero }, { de: 1, ate: 3, cab: desmamaVelha + acima36 }]
+        : [{ de: 0, ate: 0, cab: zero }, { de: 1, ate: 2, cab: desmamaVelha + ate36 }, { de: 3, ate: 3, cab: acima36 }];
       out.sistema[s] = grupos.map((g) => {
         const props = linhas.filter((l) => l.faixa >= g.de && l.faixa <= g.ate).map((l) => l.proposto);
         const proposto = props.some((p) => p === null) ? null : props.reduce<number>((a, p) => a + (p ?? 0), 0);

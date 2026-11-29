@@ -23,6 +23,9 @@ import type { LinhaDaCaixa } from './caixaPorEmail';
 import type { QuemPaga } from '@/lib/folha/lerGuiasDaFolha';
 
 /** O acordo de rateio ativo do cliente, do lado do terceiro (quem recebe a guia e o reembolso). */
+/** A frase do PDF-imagem da caixa (`FRASE_PDF_IMAGEM` do lerDaCaixa; o teste prende as duas juntas) */
+export const ehEscaneado = (frase: string | null | undefined): boolean => /^O PDF é uma imagem \(escaneado\)/.test(frase ?? '');
+
 export interface TerceiroDoRateio {
   acordoId: string;
   acordo: string;
@@ -170,7 +173,7 @@ export function comRateio(linhas: readonly LinhaDaCaixa[], ctx: ContextoDoRateio
     const c = comps.get(x.t.acordoId);
     return c && c.size === 1 ? [...c][0] : null;
   };
-  /* 3. o arquivo sem leitura entra no pacote, se houver UM pacote no conjunto (o resumo do contador → o reembolso) */
+  /* 3. o arquivo ESCANEADO sem leitura entra no pacote, se houver UM pacote no conjunto (o resumo do contador → o reembolso) */
   const pacotes = new Map<string, { t: TerceiroDoRateio; comp: string }>();
   for (const x of lidas) { const c = x ? compDe(x) : null; if (x && c) pacotes.set(`${x.t.acordoId}:${c}`, { t: x.t, comp: c }); }
   const unico = pacotes.size === 1 ? [...pacotes.values()][0] : null;
@@ -178,7 +181,9 @@ export function comRateio(linhas: readonly LinhaDaCaixa[], ctx: ContextoDoRateio
     const x = lidas[i];
     const c = x ? compDe(x) : null;
     if (x && c) return { t: x.t, comp: c, natureza: x.natureza, pessoas: x.pessoas };
-    if (unico && l.tipo === 'nada' && !l.feito) return { t: unico.t, comp: unico.comp, natureza: 'reembolso' as const, pessoas: null };
+    /* FOLHA-FONTE-UNICA-01 (achado 28/11, Vera): SÓ o PDF ESCANEADO (o resumo à mão do contador) vira o reembolso; outro sem leitura
+       (a previsão de férias, que foi parar no reembolso) fica fora do pacote, como era */
+    if (unico && l.tipo === 'nada' && !l.feito && ehEscaneado(l.noSistema.texto)) return { t: unico.t, comp: unico.comp, natureza: 'reembolso' as const, pessoas: null };
     return null;
   });
   const porPacote = new Map<string, number>();

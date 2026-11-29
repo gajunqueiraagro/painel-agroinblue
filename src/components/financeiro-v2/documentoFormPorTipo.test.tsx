@@ -82,7 +82,8 @@ describe('cada tipo tem os SEUS campos, com os seus rótulos', () => {
   it('o controle de tipo é o primeiro campo, com os cinco do vocabulário (quatro com `semBoleto`), o ativo em navy', () => {
     monta();
     const segmentos = ESPECIES_LANC_DOC.map(e => tipo(e.label));
-    expect(segmentos.map(b => b.textContent)).toEqual(['Nota fiscal', 'Boleto', 'Recibo', 'Comprovante', 'Outro']);
+    /* FIN-PRONTO-PAGAR-02: a "Guia" (DARF, GPS, FGTS…) entrou no vocabulário do anexo (o CHECK e o gravador a aceitam desde o lote 119010) */
+    expect(segmentos.map(b => b.textContent)).toEqual(['Nota fiscal', 'Boleto', 'Recibo', 'Guia', 'Comprovante', 'Outro']);
     expect(tipo('Nota fiscal').className).toContain('bg-primary');
     expect(tipo('Boleto').className).not.toContain('bg-primary ');
     /* a tabela cobre o vocabulário inteiro — tipo novo sem linha aqui seria erro de compilação, e este é o lembrete */

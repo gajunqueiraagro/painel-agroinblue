@@ -61,7 +61,9 @@ export type FaltaNoImport = 'acerto' | 'acerto_sem_faixas';
 export interface Respostas { fazendaId: string | null; contraparteId: string | null; contraparteNome: string | null; categoria: string | null; pesoVivoMedioKg: number | null;
   categoriasPorLote?: Record<number, string | null>;
   /** 117539: o peso vivo de um lote (pela ordem); sem ele, o geral */
-  pesosPorLote?: Record<number, number | null> }
+  pesosPorLote?: Record<number, number | null>;
+  /** IMPORTAR-ABATE-LOTES-01 D1(a): a categoria escolhida para uma faixa (chave "lote:faixa", 1 e 1 = a 1ª); sem ela, a do documento */
+  categoriasPorFaixa?: Record<string, string | null> }
 
 const camposDe = (d: DocumentoDoImport): CamposLidos | null => (d.leitura.tipo === 'lido' ? d.leitura.campos : null);
 const centKg = (n: number | undefined) => (n == null ? null : Math.round(n * 100));
@@ -92,7 +94,7 @@ export function entradaDoImport(docs: DocumentoDoImport[], r: Respostas, cnpjFri
     entrada: {
       nf: camposNf, acerto: acerto.leitura.campos, detalhes, romaneio: rom ? detalhesDoRomaneioMinerva(rom.linhas) : null, documentos,
       fazendaId: r.fazendaId, contraparteId: r.contraparteId, categoria: r.categoria, pesoVivoMedioKg: r.pesoVivoMedioKg,
-      categoriasPorLote: r.categoriasPorLote, pesosPorLote: r.pesosPorLote,
+      categoriasPorLote: r.categoriasPorLote, pesosPorLote: r.pesosPorLote, categoriasPorFaixa: r.categoriasPorFaixa,
     },
     falta: null,
   };
@@ -137,7 +139,7 @@ function entradaDeVariosAcertos(docs: DocumentoDoImport[], acertos: DocumentoDoI
     entrada: {
       ...g0, documentos, acertoDoDocumento, maisAcertos: resto,
       fazendaId: r.fazendaId, contraparteId: r.contraparteId, categoria: r.categoria, pesoVivoMedioKg: r.pesoVivoMedioKg,
-      categoriasPorLote: r.categoriasPorLote, pesosPorLote: r.pesosPorLote,
+      categoriasPorLote: r.categoriasPorLote, pesosPorLote: r.pesosPorLote, categoriasPorFaixa: r.categoriasPorFaixa,
     },
     falta: null,
   };

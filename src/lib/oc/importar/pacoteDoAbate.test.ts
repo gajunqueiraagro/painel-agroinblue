@@ -1,7 +1,7 @@
 /**
- * IMPORTAR-ABATE-01 — o pacote da `oc_importar_abate` montado do caso real SM-LT06 (Minerva José Bonifácio, OC 77562): 3 lotes pelas
- * faixas (o de mais cabeças primeiro), SENAR 239,54 rateado pelo total de cada faixa, Funrural pela folha = 0, recebimento = o líquido do
- * acerto; as diferenças entre os documentos LISTADAS (nunca ajustadas).
+ * IMPORTAR-ABATE-01 — o pacote da `oc_importar_abate` montado do caso real SM-LT06 (Minerva José Bonifácio, OC 77562): desde a D1(a) do
+ * IMPORTAR-ABATE-LOTES-01 (Gabriel 28/11) UM lote (o do frigorífico) com as 3 faixas dentro (a de mais cabeças primeiro), o SENAR 239,54
+ * inteiro no lote, Funrural pela folha = 0, recebimento = o líquido do acerto; as diferenças entre os documentos LISTADAS (nunca ajustadas).
  */
 import { describe, it, expect } from 'vitest';
 import { lerPdfDoAbate, type CamposLidos } from '@/lib/oc/leitura/layoutsAbate';
@@ -34,12 +34,13 @@ describe('rateio de centavos', () => {
 });
 
 describe('SM-LT06 → pacote', () => {
-  it('3 lotes, o de 10 cab primeiro; SENAR rateado soma 239,54; Funrural pela folha = 0; recebimento = líquido do acerto', () => {
+  it('1 lote com as 3 faixas dentro (a de 10 cab primeiro); R$/@ = bruto ÷ @; SENAR 239,54 no lote; Funrural pela folha = 0; recebimento = líquido', () => {
     const m = montarPacoteDoAbate(ENTRADA);
     expect(m.recusa).toBeNull();
     expect(m.duvidas).toEqual([]);
     const lotes = m.pacote?.lotes ?? [];
-    expect(lotes.map(l => [l.ordem, l.cab, l.peso_carcaca_kg, l.preco_arroba])).toEqual([[1, 10, 2748, 380], [2, 6, 1718, 385], [3, 1, 368, 247]]);
+    expect(lotes.map(l => [l.ordem, l.cab, l.peso_carcaca_kg, l.preco_arroba, l.bruto, l.valor_liquido])).toEqual([[1, 17, 4834, 371.652027, 119771.06, 119531.52]]);
+    expect(lotes[0].faixas?.map(f => [f.cab, f.peso_carcaca_kg, f.preco_arroba, f.total])).toEqual([[10, 2748, 380, 69616], [6, 1718, 385, 44095.33], [1, 368, 247, 6059.73]]);
     expect(soma(lotes.map(l => l.senar))).toBe(239.54);
     expect(lotes.every(l => l.funrural === 0)).toBe(true);
     expect(m.pacote?.recebimento).toMatchObject({ valor: 119531.53, vencimento: '2026-11-12', documento: 'NF 45854' });
@@ -61,9 +62,13 @@ describe('SM-LT06 → pacote', () => {
     expect(m.pacote?.diferenca_acerto?.valor).toBe(0.01);
     expect(m.pacote?.diferenca_acerto?.texto).toContain('119.771,07');
     const acerto = m.pacote?.documentos.find(d => d.especie === 'acerto');
+    /* depois do centavo, as 3 faixas como componentes INFORMATIVOS (não somam) */
     expect(acerto?.componentes).toEqual([
       { tipo: 'valor_bruto', natureza: 'acrescimo', valor: 119771.07, ordem: 1 },
       expect.objectContaining({ tipo: 'diferenca_acerto', natureza: 'acrescimo', valor: 0.01, ordem: 2 }),
+      expect.objectContaining({ tipo: 'faixa', natureza: 'informativo', valor: 69616, ordem: 3 }),
+      expect.objectContaining({ tipo: 'faixa', natureza: 'informativo', valor: 44095.33, ordem: 4 }),
+      expect.objectContaining({ tipo: 'faixa', natureza: 'informativo', valor: 6059.73, ordem: 5 }),
     ]);
     expect(soma([...(m.pacote?.lotes.map(l => l.valor_liquido) ?? []), m.pacote?.diferenca_acerto?.valor ?? 0])).toBe(m.pacote?.recebimento.valor);
     /* a NF não ganha componente: só o acerto */
@@ -88,10 +93,10 @@ describe('117535 — a categoria por lote', () => {
   it('sem escolha por lote: nenhum lote leva categoria (vale a do pacote, como antes)', () => {
     expect(montarPacoteDoAbate(ENTRADA).pacote?.lotes.every(l => !('categoria' in l))).toBe(true);
   });
-  it('o lote 3 (R$ 247/@) como vacas: só ele leva a categoria; a igual à do pacote não vai', () => {
-    const m = montarPacoteDoAbate({ ...ENTRADA, categoriasPorLote: { 2: 'boi', 3: 'vacas' } });
-    expect(m.pacote?.lotes.map(l => l.categoria ?? null)).toEqual([null, null, 'vacas']);
-    expect(m.lotes.length).toBe(3);
+  it('a escolha do lote 1 diferente da do pacote vai no lote; a igual não vai (um lote só: o SM-LT06 tem 1 acerto)', () => {
+    expect(montarPacoteDoAbate({ ...ENTRADA, categoriasPorLote: { 1: 'vacas' } }).pacote?.lotes.map(l => l.categoria ?? null)).toEqual(['vacas']);
+    expect(montarPacoteDoAbate({ ...ENTRADA, categoriasPorLote: { 1: 'boi' } }).pacote?.lotes.map(l => l.categoria ?? null)).toEqual([null]);
+    expect(montarPacoteDoAbate(ENTRADA).lotes.length).toBe(1);
   });
 });
 
@@ -101,10 +106,10 @@ describe('anexar à OC existente — documentos × OC (nada ajustado)', () => {
     recebimento: { valor: 119531.53, vencimento: '2026-11-12' } };
   const pacote = montarPacoteDoAbate(ENTRADA).pacote;
   if (!pacote) throw new Error('sem pacote');
-  it('lado a lado: cab, carcaça e a receber iguais; lotes, SENAR e Funrural diferentes', () => {
+  it('lado a lado: cab, carcaça, lotes e a receber iguais (D1 a: 1 lote, como a OC manual); R$/@, SENAR e Funrural diferentes', () => {
     const l = docsXOc(pacote, MANUAL);
-    expect(l.filter(x => x.difere).map(x => x.campo)).toEqual(['Lotes (cab)', 'R$/@', 'SENAR', 'Funrural']);
-    expect(l.find(x => x.campo === 'Lotes (cab)')).toMatchObject({ documentos: '10 · 6 · 1', oc: '17' });
+    expect(l.filter(x => x.difere).map(x => x.campo)).toEqual(['R$/@', 'SENAR', 'Funrural']);
+    expect(l.find(x => x.campo === 'Lotes (cab)')).toMatchObject({ documentos: '17', oc: '17' });
     expect(l.find(x => x.campo === 'A receber (líquido)')).toMatchObject({ documentos: '119.531,53', oc: '119.531,53' });
   });
   it('o centavo já está no líquido da OC manual: a diferença do acerto NÃO entra (contaria 2×); com os lotes como as faixas, entra', () => {

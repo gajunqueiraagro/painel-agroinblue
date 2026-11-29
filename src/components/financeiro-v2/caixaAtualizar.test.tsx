@@ -91,6 +91,19 @@ describe('CAIXA-ATUALIZAR-01 — atualizar a Caixa', () => {
     expect(screen.getByTestId('caixa-de-boletos')).toBeTruthy();                                  // nada fechou
   });
 
+  it('CAIXA-ATUALIZAR-02 (Gabriel 29/11: "não acontece nada"): sem nada novo o clique RESPONDE — o ↻ gira enquanto lê e depois "atualizado às hh:mm · nada novo"; erro aparece', async () => {
+    todas = [email('x', { arquivo_nome: 'chave.xml', tipo: 'xml', leitura: gravada(NOTA) })];
+    montar();
+    await waitFor(() => expect(screen.getByTestId('chegada-da-caixa').textContent).toMatch(/^última chegada/));
+    fireEvent.click(screen.getByTestId('atualizar-caixa'));
+    expect(screen.getByTestId('atualizar-caixa-icone').className).toMatch(/animate-spin/);
+    await waitFor(() => expect(screen.getByTestId('chegada-da-caixa').textContent).toMatch(/^atualizado às \d\d:\d\d · nada novo$/));
+    expect(screen.getByTestId('atualizar-caixa-icone').className).not.toMatch(/animate-spin/);
+    entrada.todas.mockImplementation(async () => ({ ok: false, erro: 'Não consegui ler o que chegou por e-mail.' }));
+    fireEvent.click(screen.getByTestId('atualizar-caixa'));
+    await waitFor(() => expect(screen.getByTestId('chegada-da-caixa').textContent).toBe('Não consegui ler o que chegou por e-mail.'));
+  });
+
   it('a automática: pergunta "quando chegou o último?" e só relê quando muda', async () => {
     todas = [email('x', { arquivo_nome: 'chave.xml', tipo: 'xml', leitura: gravada(NOTA) })];
     let ultima: string | null = '2026-11-17T19:27:02Z';

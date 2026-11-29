@@ -16,16 +16,27 @@ const textoDe = (o: unknown, k: string): string | null => {
   return typeof v === 'string' && v.trim() ? v.trim() : null;
 };
 
-/** `supabase.functions.invoke` → o corpo da função; erro HTTP = a FRASE da função (nunca o erro cru); sem frase = a frase padrão. */
-export async function lerRespostaDaBorda(res: { data: unknown; error: unknown }, frasePadrao: string): Promise<RespostaDaBorda> {
+/** OF-TRAZER-DO-BANCO-01 — a recusa da borda COM o status HTTP (o 429 do "1 por hora") e a marca `reconectar` (o banco pede o titular). */
+export type RespostaDaBordaDetalhada = { ok: true; corpo: Record<string, unknown> } | { ok: false; frase: string; status: number | null; reconectar: boolean };
+
+/** `supabase.functions.invoke` → o corpo da função; erro HTTP = a FRASE da função (nunca o erro cru), o status e o `reconectar`. */
+export async function lerRespostaDaBordaDetalhada(res: { data: unknown; error: unknown }, frasePadrao: string): Promise<RespostaDaBordaDetalhada> {
   let corpo: unknown = res.data;
+  let status: number | null = null;
   if (res.error != null) {
     const contexto: unknown = typeof res.error === 'object' ? Reflect.get(res.error, 'context') : null;
     corpo = null;
-    if (contexto instanceof Response) { try { corpo = await contexto.clone().json(); } catch { corpo = null; } }
+    if (contexto instanceof Response) { status = contexto.status; try { corpo = await contexto.clone().json(); } catch { corpo = null; } }
   }
   if (res.error == null && ehObjeto(corpo) && corpo.ok === true) return { ok: true, corpo };
-  return { ok: false, frase: textoDe(corpo, 'frase') ?? frasePadrao };
+  return { ok: false, frase: textoDe(corpo, 'frase') ?? frasePadrao, status, reconectar: ehObjeto(corpo) && corpo.reconectar === true };
+}
+
+/** `supabase.functions.invoke` → o corpo da função; erro HTTP = a FRASE da função (nunca o erro cru); sem frase = a frase padrão. */
+export async function lerRespostaDaBorda(res: { data: unknown; error: unknown }, frasePadrao: string): Promise<RespostaDaBorda> {
+  const r = await lerRespostaDaBordaDetalhada(res, frasePadrao);
+  if (r.ok === false) return { ok: false, frase: r.frase };
+  return r;
 }
 
 export const FRASE_REGISTRO_FALHOU = 'Não consegui registrar o webhook agora. Nada foi criado; tente de novo.';

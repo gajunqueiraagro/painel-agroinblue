@@ -15,7 +15,7 @@
  *   arquivo com o nome de origem (a linha com XML + PDF pergunta qual, no menu da casa). Os guardados na caixa baixam o PDF deles.
  * ⚠ MODAL DE TAMANHO FIXO, UM SCROLLPORT (a tabela); a faixa, a área de soltar e o rodapé no MESMO lugar em todas as abas.
  */
-import { useEffect, useMemo, useState, type ReactNode } from 'react';
+import { useEffect, useMemo, useRef, useState, type ReactNode } from 'react';
 import { Download, Eye } from 'lucide-react';
 import { EnderecoDeBoletosDialog } from './EnderecoDeBoletosDialog';
 import { VisualizadorDeDocumento } from './VisualizadorDeDocumento';
@@ -44,7 +44,7 @@ import type { Divisao } from '@/lib/pdf/dividirPdf';
 import type { CaixaApi, ItemDaCaixa } from '@/lib/financeiro/boleto/caixaApi';
 import type { ParcelaApi } from '@/lib/financeiro/boleto/boletoDaParcela';
 import { dataBR, valorBR, type Selo, type Tom } from '@/lib/financeiro/boleto/caixaDeBoletos';
-import { textoDaChegada } from '@/lib/financeiro/boleto/chegadasDaCaixa';
+import { textoDaChegada, textoDoAtualizar } from '@/lib/financeiro/boleto/chegadasDaCaixa';
 import { fraseDaSugestao, virouDoVinculado } from '@/lib/financeiro/boleto/vincularDaCaixa';
 import { lancamentosParaVincular, lancamentosPerto } from '@/lib/financeiro/boleto/vincularApi';
 import { useSugestoesDeVinculo, lidoDaLinha, type SugestaoDaLinha } from '@/hooks/useSugestoesDeVinculo';
@@ -457,7 +457,7 @@ function LinhaIgnorada({ tipo, arquivo, de, chegou, motivo, em, ocupado, selecio
 const motivoSugerido = (ls: readonly LinhaDaCaixa[]): MotivoDeIgnorar | null =>
   ls.every((l) => l.antigo) ? 'antigo' : ls.every((l) => l.tipo === 'nada' || l.tipo === 'sem_anexo' || l.tipo === 'gmail') ? 'nao_e_documento' : null;
 
-export function CaixaDeBoletosDialog({ clienteId, clienteNome, aoFechar, api, parcela, ler, entrada, hoje, aoLancarNota, folha, intervaloMs, vincular, aoAbrirLancamento }: {
+export function CaixaDeBoletosDialog({ clienteId, clienteNome, aoFechar, api, parcela, ler, entrada, hoje, aoLancarNota, folha, intervaloMs, vincular, aoAbrirLancamento, arquivosIniciais }: {
   clienteId: string; clienteNome?: string | null; aoFechar: () => void;
   /** a bancada sintética injeta a API e o leitor; a tela de verdade usa os do banco e do pdfjs */
   api?: CaixaApi; parcela?: ParcelaApi; ler?: LerArquivoDaCaixa; entrada?: EntradaEmailApi; hoje?: string;
@@ -471,8 +471,16 @@ export function CaixaDeBoletosDialog({ clienteId, clienteNome, aoFechar, api, pa
   vincular?: { perto?: typeof lancamentosPerto; lista?: typeof lancamentosParaVincular; vinculo?: VinculoApi; alvos?: typeof lerAlvos };
   /** CAIXA-VINCULAR-01 (Gabriel 09:04): o "No sistema" abre o lançamento (a tela de Lançamentos passa quem abre) */
   aoAbrirLancamento?: (id: string) => void;
+  /** FOLHA-FONTE-UNICA-01: o "Arrastar" da Folha do mês abre a Caixa com os arquivos — o MESMO caminho (entrada arrastada, leitor, pacote) */
+  arquivosIniciais?: readonly File[];
 }) {
   const caixa = useCaixaDeBoletos(clienteId, { api, parcela, ler, entrada, hoje, podeLancar: !!aoLancarNota, intervaloMs, vinculo: vincular?.vinculo });
+  const recebeuIniciais = useRef(false);
+  useEffect(() => {
+    if (recebeuIniciais.current || !arquivosIniciais || arquivosIniciais.length === 0) return;
+    recebeuIniciais.current = true;
+    caixa.receber(arquivosIniciais);
+  }, [arquivosIniciais, caixa]);
   const largura = useLarguraDaJanela();
   const aoLado = largura >= LARGURA_DO_PAINEL_AO_LADO;
   const [aba, setAba] = useState<AbaDaCaixaV2>('a_resolver');
@@ -614,10 +622,16 @@ export function CaixaDeBoletosDialog({ clienteId, clienteNome, aoFechar, api, pa
               }))} />
             <span className="min-w-0 flex-1 truncate text-[9.5px] text-muted-foreground" title={dica}>{dica}</span>
             {/* CAIXA-ATUALIZAR-01: a chegada num lugar FIXO (largura reservada: o aviso de novo e a última chegada não empurram nada) */}
-            <TextoReservado texto={textoDaChegada(caixa.avisoDeNovo, Date.now(), caixa.ultimaChegada, caixa.ultimoArrastado)} reserva="nenhum e-mail recebido ainda"
-              className={cn('flex-none text-[9.5px]', caixa.avisoDeNovo ? 'font-semibold text-amber-700' : 'text-muted-foreground')} testid="chegada-da-caixa" />
-            <Button variant="outline" size="sm" className="h-[22px] flex-none px-2 text-[10px]" onClick={() => void caixa.atualizar()} disabled={caixa.atualizando}
-              title="relê o que chegou (a aba e a seleção ficam)" data-testid="atualizar-caixa">↻ Atualizar</Button>
+            {/* CAIXA-ATUALIZAR-02: depois do clique, o resultado dele no MESMO lugar fixo ("atualizado às hh:mm · N novos / nada novo", ou o erro);
+                a chegada volta quando chega e-mail novo */}
+            <TextoReservado texto={caixa.doAtualizar && !(caixa.avisoDeNovo && Date.now() - caixa.avisoDeNovo.em < 60_000) ? textoDoAtualizar(caixa.doAtualizar)
+              : textoDaChegada(caixa.avisoDeNovo, Date.now(), caixa.ultimaChegada, caixa.ultimoArrastado)} reserva="atualizado às 00:00 · nada novo"
+              className={cn('flex-none text-[9.5px]', caixa.doAtualizar && 'erro' in caixa.doAtualizar ? 'font-semibold text-red-700'
+                : caixa.avisoDeNovo ? 'font-semibold text-amber-700' : 'text-muted-foreground')} testid="chegada-da-caixa" />
+            <Button variant="outline" size="sm" className="h-[22px] flex-none gap-1 px-2 text-[10px]" onClick={() => void caixa.atualizar()} disabled={caixa.atualizando}
+              title="relê o que chegou (a aba e a seleção ficam)" data-testid="atualizar-caixa" aria-busy={caixa.atualizando || undefined}>
+              <span className={cn('inline-block w-[10px] text-center', caixa.atualizando && 'animate-spin')} data-testid="atualizar-caixa-icone" aria-hidden>↻</span>Atualizar
+            </Button>
             <Button variant="outline" size="sm" className="h-[22px] flex-none px-2 text-[10px]" onClick={() => setEnderecoAberto(true)} data-testid="abrir-endereco-de-boletos">
               E-mail de entrada
             </Button>

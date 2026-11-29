@@ -50,6 +50,7 @@ import { lerForaDaVigencia } from '@/hooks/useRecorrencias';
 import { ConciliacaoBancariaTab } from '@/pages/ConciliacaoBancariaTab';
 import { PalcoDoMes } from '@/components/conciliacao/PalcoDoMes';
 import { ImportarBancoInline } from '@/components/conciliacao/ImportarBancoInline';
+import { TrazerDoBanco } from '@/components/conciliacao/TrazerDoBanco';
 import { EscolherContasDoBanco } from '@/components/financeiro-v2/EscolherContasDoBanco';
 import { ExtratoDoSistemaDialog } from '@/components/conciliacao/ExtratoDoSistemaDialog';
 import * as FAT from './dados/fatura';
@@ -80,6 +81,7 @@ import { ModalNegociarLote } from '@/components/abate/ModalNegociarLote';
 import { linhaVazia, type LoteAbate } from '@/components/abate/calculoDoLote';
 import type { LinhaAbate } from '@/hooks/useOperacaoAbate';
 import { CompraModalShell } from '@/components/compra/CompraModalShell';
+import { MorteModalShell } from '@/components/morte/MorteModalShell';
 import { AvisoPendenciasCliente } from '@/components/consultor/AvisoPendenciasCliente';
 import { NovaPendenciaDialog } from '@/components/consultor/NovaPendenciaDialog';
 import { ResumoClientesPainel } from '@/components/consultor/ResumoClientesPainel';
@@ -301,16 +303,22 @@ function paginaDaBancada(base0: any[], a: any) {
     : k === 1 ? { ...l, valor_parte: Math.abs(Number(l.valor)), partes_total: 2, partes_casadas: 2 } : l));
   /* FIN-PRONTO-PAGAR-01 — o código da regra (o banco o calcula; aqui SINTÉTICO, um por linha) nas saídas ainda a pagar; a contagem é do
      recorte sem o filtro de pagamento e o filtro `pronto_pagar` corta a página (a regra do banco: "falta%" = faltando) */
-  const CODIGOS = [['falta_forma', null], ['pronto_boleto', 'Boleto'], ['falta_chave', 'PIX'], ['nada_a_fazer', 'Débito Automático'],
-    ['pronto_chave_cadastro', 'PIX'], ['falta_dados_bancarios', 'Transferência']];
+  /* FIN-PRONTO-PAGAR-02 — + o composto (o meio e o documento), o só documento e o PREVISTO (cinza), e a COR de cada um (o banco a manda
+     em `pronto_cor`; aqui SINTÉTICA: o composto vermelho = vence em até 2 dias) */
+  const CODIGOS: [string | null, string | null, string | null][] = [['falta_forma', null, 'ambar'], ['pronto_boleto', 'Boleto', 'verde'],
+    ['falta_chave', 'PIX', 'ambar'], ['nada_a_fazer', 'Débito Automático', 'verde'], ['pronto_chave_cadastro', 'PIX', 'verde'],
+    ['falta_dados_bancarios', 'Transferência', 'ambar'], ['falta_boleto+falta_nota', 'Boleto', 'vermelho'], ['previsao', 'PIX', 'cinza'],
+    ['falta_nota', 'Débito', 'ambar']];
   const comCodigo = base.map((l, k) => {
     const aPagar = l.tipo_operacao === '2-Saídas' && l.status_transacao !== 'realizado' && l.sem_movimentacao_caixa !== true;
-    const [codigo, forma] = aPagar ? CODIGOS[k % CODIGOS.length] : [null, null];
-    return { ...l, pronto_pagar: codigo, forma_efetiva: forma };
+    const [codigo, forma, cor] = aPagar ? CODIGOS[k % CODIGOS.length] : [null, null, null];
+    return { ...l, pronto_pagar: codigo, forma_efetiva: forma, pronto_cor: cor };
   });
+  const ehFalta = (l: any) => String(l.pronto_pagar).startsWith('falta');
+  const ehProntoB = (l: any) => !!l.pronto_pagar && !ehFalta(l) && l.pronto_pagar !== 'previsao';
   const todosCaixa = comCodigo.filter((l) => l.sem_movimentacao_caixa !== true).slice(0, corte === null ? undefined : Number(corte));
   const pp = a?.p_filtros?.pronto_pagar;
-  const caixa = !pp || pp === 'todos' ? todosCaixa : todosCaixa.filter((l) => l.pronto_pagar && (String(l.pronto_pagar).startsWith('falta') === (pp === 'faltando')));
+  const caixa = !pp || pp === 'todos' ? todosCaixa : todosCaixa.filter((l) => (pp === 'faltando' ? ehFalta(l) : ehProntoB(l)));
   const comPonto = todosCaixa.filter((l) => l.pronto_pagar);
   const falta = comPonto.filter((l) => String(l.pronto_pagar).startsWith('falta'));
   const soma = (xs: any[]) => Math.round(xs.reduce((t, l) => t + Math.abs(Number(l.valor)), 0) * 100) / 100;
@@ -329,8 +337,9 @@ function paginaDaBancada(base0: any[], a: any) {
     };
   }
   return {
-    pronto_pagar: { prontos: comPonto.length - falta.length, prontos_valor: soma(comPonto.filter((l) => !String(l.pronto_pagar).startsWith('falta'))),
-      faltando: falta.length, faltando_valor: soma(falta) },
+    pronto_pagar: { prontos: comPonto.filter(ehProntoB).length, prontos_valor: soma(comPonto.filter(ehProntoB)),
+      faltando: falta.length, faltando_valor: soma(falta),
+      previsao: comPonto.filter((l) => l.pronto_pagar === 'previsao').length, previsao_valor: soma(comPonto.filter((l) => l.pronto_pagar === 'previsao')) },
     versao: 'bancada', pagina: pag, por_pagina: por, total_linhas: caixa.length,
     linhas: caixa.slice(pag * por, (pag + 1) * por).map((l) => ({ ...l, conciliado: false })),
     totais: (({ entradas, saidas, transferencias, entradasSemCaixa, saidasSemCaixa }) => ({ entradas, saidas, transferencias,
@@ -584,6 +593,28 @@ if (tela === 'mesclar') {
   montar(<FornecedorFormDialog open onClose={() => {}} editing={linha as any} allFornecedores={[]} fazendas={[{ id: 'f1', nome: 'Faz. Exemplo' }] as any} clienteId="cli" onSaved={() => {}}
     lerCadastro={async () => []} lerLinha={async () => linha}
     lerUso={async () => ({ cadastradoEm: '2026-01-05T10:00:00Z', lancamentos: 6, comprasParceladas: 1, documentos: 4, ultimoLancamento: '2026-09-30' } as any)} />);
+} else if (tela === 'morte') {
+  /* UI-SELETOR-PADRAO-01 (mock aprovado 28/11 09:40) — o modal Morte na régua (sem o bloco grande de cima): `v=` '' o formulário,
+     `outro` o "Outro" com o motivo digitado (o campo aparece embaixo). Categorias e fazenda SINTÉTICAS, nome de fazenda longo. */
+  g.__bancoBancada = { from: () => [], rpc: (fn: string) => fn === 'get_status_pilares_fechamento' ? { p1_mapa_pastos: { status: 'aberto' } } : null };
+  const mascara = (t: string) => ({ displayValue: t, onChange: () => {}, onBlur: () => {}, onFocus: () => {} });
+  const Morte = () => {
+    const [motivo, setMotivo] = React.useState(v === 'outro' ? '__custom__' : '');
+    const [outro, setOutro] = React.useState(v === 'outro' ? 'Não mamou depois do parto, encontrado no pasto da beira do rio' : '');
+    const [base, setBase] = React.useState('');
+    return (
+      <Dialog open><DialogContent className="max-w-5xl max-h-none p-0 gap-0 overflow-hidden [&>button.absolute]:hidden">
+        <MorteModalShell modo="criacao" data="2026-11-01" setData={() => {}} qtdInput={mascara('1')} pesoInput={mascara('450,00')}
+          categoria="vacas" setCategoria={() => {}} categoriasDisponiveis={[{ value: 'vacas', label: 'Vacas' }, { value: 'novilhas', label: 'Novilhas' }, { value: 'bezerros', label: 'Bezerros machos' }, { value: 'touros', label: 'Touros' }]}
+          observacao={base} setObservacao={setBase} morteFazendaId="f" setMorteFazendaId={() => {}} fazendasOC={[{ id: 'f', nome: 'Fazenda Sintética da Baía Grande do Exemplo' }]}
+          morteFazendaNome="Fazenda Sintética da Baía Grande do Exemplo" morteFazendaFalta={false}
+          motivoMorte={motivo} setMotivoMorte={setMotivo} motivoMorteCustom={outro} setMotivoMorteCustom={setOutro}
+          motivosDisponiveis={['Raio', 'Picada de cobra', 'Doença respiratória', 'Tristeza parasitária', 'Clostridiose', 'Intoxicação por planta', 'Acidente', 'Desidratação', 'Parto distócico', 'Ataque de animal', 'Causa desconhecida']}
+          valorMorte={null} setValorMorte={() => {}} morteQtd={1} mortePeso={450} submitting={false} handleRequestRegister={() => {}} fecharModalOCComAutosave={() => {}} />
+      </DialogContent></Dialog>
+    );
+  };
+  montar(<Morte />);
 } else if (tela === 'vinculo-contrato') {
   /* FINANC-VINCULO-OBRIGATORIO-01 FASE 1 (mock aprovado com ajuste) — `v=lista`: "Vincular a um contrato" (nenhum escolhido; o de parcela de valor
      igual com o selo), `v=escolhido`: um escolhido (a frase do encargo), `v=pendencias`: a lista de todas, com o ano. Pior caso SINTÉTICO: nº de
@@ -2061,10 +2092,14 @@ if (tela === 'mesclar') {
     ...Array.from({ length: 5 }, (_, i) => ({ id: `w${i}`, accountId: 'acc', description: NOME_LONGO(100 + i), amount: -(6000 + i), date: '2031-10-04T15:00:00.000Z', status: 'POSTED', type: 'DEBIT', providerId: `pw${i}`, currencyCode: 'BRL' })),
     ...Array.from({ length: 5 }, (_, i) => ({ id: `b${i}`, accountId: 'acc', description: NOME_LONGO(300 + i), amount: i === 0 ? 99999999.99 : -(7.5 + i), date: '2031-10-09T15:00:00.000Z', status: 'POSTED', type: i === 0 ? 'CREDIT' : 'DEBIT', providerId: `pb${i}`, currencyCode: 'BRL' })),
   ];
+  /* OF-TRAZER-DO-BANCO-01: a linha mostra a situação (o 'situacao' da borda: atualizado agora) e o "Trazer do banco"; o "Conferir um
+     período" e os "Bancos conectados" moram no ⋯ (o gate abre o menu e clica) */
   g.__bancoBancada = {
-    from: (t: string) => t === 'openfinance_contas_permitidas' ? (v === 'sem' ? [] : [{ id: 'perm-1' }])
+    from: (t: string) => t === 'openfinance_contas_permitidas' ? (v === 'sem' ? [] : [{ id: 'perm-1', item_id: 'item-sintetico' }])
       : t === 'extrato_bancario_v2' ? (v === 'conferir' ? SISTEMA : [{ data_movimento: '2031-10-13' }]) : [],
-    funcao: (nome: string) => nome !== 'openfinance-extrato' ? { data: null, error: { message: 'sem função na bancada' } }
+    funcao: (nome: string, op: any) => nome !== 'openfinance-extrato' ? { data: null, error: { message: 'sem função na bancada' } }
+      : op?.body?.acao === 'situacao'
+        ? { data: { ok: true, acao: 'situacao', item: { status: 'UPDATED', lastUpdatedAt: new Date().toISOString(), nextAutoSyncAt: null } }, error: null }
       : v === 'conferir'
         ? { data: { ok: true, acao: 'conferir', de: '2031-10-01', ate: '2031-10-13', hoje: '2031-10-16', corte: '2031-10-14', ultimoDia: '2031-10-13',
             conta: { id: 'acc', type: 'BANK', subtype: 'CHECKING_ACCOUNT', number: null, balance: null, currencyCode: 'BRL', saldoEm: null }, transacoes: TX, saldoGravado: null }, error: null }
@@ -2073,6 +2108,39 @@ if (tela === 'mesclar') {
   montar(<div className="p-3" data-testid="importar-banco-cena">
     <ImportarBancoInline contas={[{ id: 'itau', label: 'Itaú Personalite 7225', tipo_conta: 'cc' }]}
       contaId="itau" onContaChange={() => {}} />
+  </div>);
+} else if (tela === 'trazer-do-banco') {
+  /* OF-TRAZER-DO-BANCO-01 (mock aprovado 26/11) — o modal do "Trazer do banco" no PIOR CASO: 40 linhas da prévia (nomes compridos, valores no
+     teto, as três situações: nova · já no sistema · diferente com o nome comprido de lá), o saldo do banco no teto. `&v=nada`: o banco não tem
+     nada novo (sem prévia; "Nada a gravar"). `&v=reconectar`: o banco pede o titular (passo 1 para, com o Reconectar). SINTÉTICO; o gate
+     clica "Trazer do banco". */
+  const NOME = (i: number) => `PIX RECEBIDO DE FAVORECIDO SINTÉTICO COM O NOME BEM COMPRIDO PARA O PIOR CASO NÚMERO ${i}`;
+  const hojeISO = new Date().toISOString();
+  const hoje = new Intl.DateTimeFormat('en-CA', { timeZone: 'America/Sao_Paulo' }).format(new Date());
+  const MOVS = Array.from({ length: 40 }, (_, i) => ({
+    data: hoje, valor: i === 0 ? -99999999.99 : i === 1 ? 99999999.99 : (i % 2 ? 1 : -1) * (1000 + i * 37.11), descricao: NOME(i),
+    existeNoDB: i % 5 === 2, dupClassificacao: i % 5 === 3 ? 'GEMEA' : null, dupImportar: i % 5 === 3 ? false : true,
+    dupExistenteDescricao: i % 5 === 3 ? `PIX ENVIADO COM O NOME DE LÁ TAMBÉM BEM COMPRIDO NÚMERO ${i}` : null, dupOutraData: i % 10 === 3 ? hoje : null,
+  }));
+  const previa = v === 'nada' || v === 'reconectar' ? null : { movimentos: MOVS, novosParaSalvar: MOVS.filter((m) => !m.existeNoDB && m.dupImportar !== false).length };
+  g.__bancoBancada = {
+    from: (t: string) => t === 'extrato_bancario_v2' ? [{ data_movimento: hoje, valor: 10 }]
+      : t === 'financeiro_saldos_bancarios_v2' ? [{ saldo_inicial: 1000 }] : [],
+    funcao: (nome: string, op: any) => {
+      if (nome !== 'openfinance-extrato') return { data: null, error: { message: 'sem função na bancada' } };
+      const acao = op?.body?.acao;
+      if (acao === 'situacao') return { data: { ok: true, acao, item: { status: 'UPDATED', lastUpdatedAt: v === 'reconectar' ? '2025-01-01T10:00:00.000Z' : hojeISO, nextAutoSyncAt: null } }, error: null };
+      if (acao === 'atualizar') return { data: { ok: false, frase: 'O banco pede o titular de novo (confirmação ou consentimento vencido): Contas bancárias › Bancos conectados › Reconectar. Nada foi lido.', reconectar: true }, error: null };
+      return { data: { ok: true, acao: 'buscar', de: hoje, ate: hoje, hoje, corte: hoje, ultimoDia: hoje,
+        conta: { id: 'acc', type: 'BANK', subtype: 'CHECKING_ACCOUNT', number: null, balance: 99999999.99, currencyCode: 'BRL', saldoEm: hojeISO },
+        transacoes: v === 'nada' ? [] : [{ id: 't1', accountId: 'acc', description: NOME(1), amount: -10, date: hojeISO, status: 'POSTED', type: 'DEBIT', providerId: 'p1', currencyCode: 'BRL' }],
+        saldoGravado: true, item: { status: 'UPDATED', lastUpdatedAt: hojeISO, nextAutoSyncAt: null } }, error: null };
+    },
+  };
+  montar(<div className="flex justify-end p-3" data-testid="trazer-do-banco-cena">
+    <TrazerDoBanco contaId="itau" contaNome="Itaú Personalite Conta Corrente com Nome Comprido 7225" itemId="item-sintetico" desabilitado={false}
+      previa={previa} gravando={false} erroDaGravacao={null} aoFonte={async () => null} aoGravar={async () => false} aoCancelar={() => {}}
+      aoFrase={() => {}} aoReconectar={() => {}} />
   </div>);
 } else if (tela === 'palco-do-mes') {
   /* P124 (CONC-LOTE-SUGESTOES-01) — a Conciliação do mês com o lote: 30 movimentos SINTÉTICOS no pior caso (descrições longas, valores
@@ -3896,19 +3964,28 @@ if (v === 'xml') {
 /* NOTA-ITENS-SUGESTAO (Gabriel 27/11, mock aprovado 10:47) — a sugestão da escada única na proposta da nota (os 6 itens sintéticos do XML):
    `xmlsug1` = todos na mesma conta (a faixa "pelos itens (6): …"); `xmlsug3` = 3 contas + o arame que PERGUNTA obra × manutenção (o aviso
    pequeno "· ver por item"; a aba Itens › Contas com a pergunta, a origem e o total por conta). As contas a mais só nestas cenas. */
-if (v === 'xmlsug1' || v === 'xmlsug3') {
+/* NF 7.611 (Gabriel 28/11 08:18) — `xmlsug37`: 37 itens (material de construção/elétrico, sintéticos), 17 com conta em 4 contas e 20 SEM conta: o
+   "Total por conta" reservava 24 linhas e espremia a lista dos itens a zero. */
+if (v === 'xmlsug1' || v === 'xmlsug3' || v === 'xmlsug37') {
   CLASSIF.push(
     { id: 'pl-vac', subcentro: 'Vacinas e Vermífugos', centro_custo: 'Sanidade', grupo_custo: 'Sanidade', macro_custo: 'Custeio Produtivo', tipo_operacao: '2-Saídas', escopo_negocio: 'pecuaria' },
     { id: 'pl-bri', subcentro: 'Brincos de Identificação', centro_custo: 'Sanidade', grupo_custo: 'Sanidade', macro_custo: 'Custeio Produtivo', tipo_operacao: '2-Saídas', escopo_negocio: 'pecuaria' },
     { id: 'pl-mcer', subcentro: 'Manutenção de Cercas Pecuária', centro_custo: 'Manutenção Fazenda', grupo_custo: 'Manutenção', macro_custo: 'Custeio Produtivo', tipo_operacao: '2-Saídas', escopo_negocio: 'pecuaria' },
     { id: 'pl-icer', subcentro: 'Investimento em Cercas Pecuária', centro_custo: 'Infraestrutura', grupo_custo: 'Investimento na Fazenda', macro_custo: 'Investimento na Fazenda', tipo_operacao: '2-Saídas', escopo_negocio: 'pecuaria' });
-  const bytes = utf8(montarNFe({ duplicatas: [['001', '2026-10-30', '8119.00'], ['002', '2026-11-29', '8119.00']] }));
+  const MATERIAIS = ['CIMENTO CP II 50KG', 'TINTA ACRILICA FOSCA BRANCO 18L', 'CABO FLEXIVEL 2,5MM 100M AZUL', 'DISJUNTOR BIPOLAR 32A CURVA C',
+    'LIXA FERRO GRAO 100', 'PREGO 17X27 COM CABECA KG', 'ARAME RECOZIDO 18 KG', 'PARAFUSO SEXTAVADO ZINCADO 1/4 X 2 COM PORCA E ARRUELA'];
+  const itens37: [string, string, string, string][] = Array.from({ length: 37 }, (_x, k) => [`${MATERIAIS[k % MATERIAIS.length]} ${k + 1}`, '2.0000', 'UN', (40 + k * 3.1).toFixed(2)]);
+  const bytes = utf8(montarNFe(v === 'xmlsug37' ? { itens: itens37, duplicatas: [['001', '2026-10-30', '2828.40']] } : { duplicatas: [['001', '2026-10-30', '8119.00'], ['002', '2026-11-29', '8119.00']] }));
   const lido: any = lerNFe(bytes);
   const resolucao = resolverEmitente(lido.nota.emitente, [AGRO], null);
   const lidos: any = itensDoXml(bytes);
   const conta = (n: number, plano: string, sub: string, fonte: string, origem: string) =>
     ({ itemId: null, nItem: n, planoContaId: plano, subcentro: sub, fonte, confianca: 'alta', porque: `${origem} (sintético)`, origem, pergunta: null });
-  const itens = v === 'xmlsug1'
+  const CONTAS37: [string, string][] = [['pl-nut', 'Nutrição Engorda'], ['pl-vac', 'Vacinas e Vermífugos'], ['pl-bri', 'Brincos de Identificação'], ['pl-mcer', 'Manutenção de Cercas Pecuária']];
+  const itens = v === 'xmlsug37'
+    ? Array.from({ length: 37 }, (_x, k) => (k < 17 ? conta(k + 1, CONTAS37[k % 4][0], CONTAS37[k % 4][1], 'familia', 'família (sintético)')
+      : { itemId: null, nItem: k + 1, planoContaId: null, subcentro: null, fonte: null, confianca: null, porque: 'sem regra (sintético)', origem: null, pergunta: null }))
+    : v === 'xmlsug1'
     ? [conta(1, 'pl-nut', 'Nutrição Engorda', 'mesmo_produto', 'mesmo produto em 14/08'), conta(2, 'pl-nut', 'Nutrição Engorda', 'ncm_cliente', 'NCM 2309 · 8× no cliente'),
       conta(3, 'pl-nut', 'Nutrição Engorda', 'fornecedor', 'último deste fornecedor'), conta(4, 'pl-nut', 'Nutrição Engorda', 'regra', 'regra sua'),
       conta(5, 'pl-nut', 'Nutrição Engorda', 'regra', 'regra sua'), conta(6, 'pl-nut', 'Nutrição Engorda', 'regra', 'regra sua')]
@@ -3937,6 +4014,17 @@ if (v === 'extrato' || v === 'planilha') {
     : { origem: 'planilha', fornecedor_texto: 'Fornecedor Exemplo da Planilha', fazenda_texto: 'Faz. Exemplo', plano_texto: 'Receitas Financeiras',
         produto_texto: hist, observacao: 'Observação da planilha de referência', valor: 1.09, data_referencia: '2025-09-05' };
   if (v === 'extrato') props.ocultarParcelamento = true;
+}
+/* PARCELAR-DO-EXTRATO-01 (Gabriel 28/11) — `extratoparc`: o Criar pela linha de uma SAÍDA (proposta BRK sintética: o Pix de 1.678,80 em 26/11)
+   com o parcelar do Novo; a cena abre Pagamento › Parcelada (a parcela 1 = o movimento, paga e travada). Valores sintéticos. */
+if (v === 'extratoparc') {
+  props.prefill = { fazenda_id: 'f-pur', conta_bancaria_id: 'bb', data_pagamento: '2026-11-26', data_competencia: '2026-11-26', data_vencimento: '2026-11-26',
+    valor: 1678.8, tipo_operacao: '2-Saídas', status_transacao: 'realizado', descricao: 'Uniformes da equipe de campo', forma_pagamento: 'PIX' };
+  props.lockedFields = ['valor', 'data_pagamento', 'conta_bancaria_id'];
+  props.tiposOperacaoPermitidos = ['2-Saídas', '3-Transferências'];
+  props.referenciaOperacionalInfo = { origem: 'extrato', conta_nome: 'Banco Alfa', produto_texto: 'PIX ENVIADO UNIFORMES EXEMPLO', valor: -1678.8,
+    data_referencia: '2026-11-26', observacao: 'Movimento do extrato bancário' };
+  props.parceladoDoExtrato = { valorCent: 167880, data: '2026-11-26', gravar: async () => ({ financiamentoId: 'fin-bancada' }) };
 }
 if (v === 'semvenc' && m === 'editar') props.lancamento = { ...MILHO, data_vencimento: null };
 /* P138 — `&safra=sem`: o lançamento gravado SEM safra (o campo mostra "Sem safra" e embaixo "sugestão: <safra> · Usar", pela competência) */

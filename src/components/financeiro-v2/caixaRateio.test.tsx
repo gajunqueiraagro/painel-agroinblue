@@ -109,4 +109,21 @@ describe('o pacote do rateio na Caixa', () => {
     await waitFor(() => expect(screen.getAllByTestId('acao-guardar')).toHaveLength(1));
     expect(screen.queryAllByTestId('acao-anexar_rateio')).toHaveLength(0);
   });
+  it('FOLHA-FONTE-UNICA-01: os arquivos arrastados na Folha do mês abrem a MESMA Caixa (o mesmo leitor e a mesma gravação; recebidos uma vez só)', async () => {
+    todas = [];
+    entrada.registrarArrastado = vi.fn<NonNullable<EntradaEmailApi['registrarArrastado']>>(async () => ({ ok: true, dados: { id: 'e1', storagePath: 'cli/entrada/e1.pdf', jaExistia: true, estado: 'a_ler' } }));
+    const arquivo = new File(['gfd'], 'gfd nov.pdf', { type: 'application/pdf' });
+    const { rerender } = render(<CaixaDeBoletosDialog clienteId="cli" api={api} parcela={parcela} ler={ler} entrada={entrada} hoje="2026-11-27"
+      aoFechar={() => {}} arquivosIniciais={[arquivo]} />);
+    await waitFor(() => expect(entrada.registrarArrastado).toHaveBeenCalledTimes(1));
+    expect(ler.mock.calls.some((c) => c[3] === 'gfd nov.pdf')).toBe(true);
+    rerender(<CaixaDeBoletosDialog clienteId="cli" api={api} parcela={parcela} ler={ler} entrada={entrada} hoje="2026-11-27"
+      aoFechar={() => {}} arquivosIniciais={[arquivo]} />);
+    await new Promise((ok) => setTimeout(ok, 30));
+    /* re-render com a mesma lista: não recebe de novo */
+    expect(entrada.registrarArrastado).toHaveBeenCalledTimes(1);
+    /* e entra na Caixa como ARRASTADO (a mesma gravação de quem arrasta na Caixa) */
+    expect(entrada.registrarArrastado).toHaveBeenCalledWith('cli', expect.objectContaining({ nome: 'gfd nov.pdf', tipo: 'pdf' }));
+  });
 });
+
