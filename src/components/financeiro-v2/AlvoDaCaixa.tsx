@@ -14,6 +14,8 @@ import { cn } from '@/lib/utils';
 import type { Consulta } from '@/lib/financeiro/nfeConsultas';
 import { lerAlvos, type AlvoDoVinculo } from '@/lib/financeiro/boleto/vincularApi';
 import { dataBR, diferencasDoAlvo, type LidoParaVincular } from '@/lib/financeiro/boleto/vincularDaCaixa';
+import { Segmentado } from '@/components/ui/segmentado';
+import { ROTULO_DA_ESPECIE, mudancasDoDocumento, type DocumentoLido, type EspecieDoDocumento } from '@/lib/financeiro/boleto/documentoLido';
 
 export type LidoDaLinha = LidoParaVincular & { arquivo: string };
 const valorBR = (v: number | null | undefined) => (v == null ? '—' : Math.abs(v).toLocaleString('pt-BR', { minimumFractionDigits: 2, maximumFractionDigits: 2 }));
@@ -74,12 +76,17 @@ export function MinicardDoAlvo({ clienteId, ids, lido, children, carregar = lerA
   );
 }
 
-export interface PedidoDeConfirmacao { rotulo: string; ids: string[]; lido: LidoDaLinha }
+export interface PedidoDeConfirmacao {
+  rotulo: string; ids: string[]; lido: LidoDaLinha;
+  /** Chat 10:33 · o documento manda: o que foi lido (a tabela "o que muda") ou, sem leitura, o que faltou (o operador escolhe o tipo) */
+  documento?: DocumentoLido | null; faltou?: string[];
+}
+export interface OpcoesDoConfirmar { especie?: EspecieDoDocumento; fornecedorSemCnpj?: string | null }
 
 /** a confirmação lado a lado: o lido do arquivo × o alvo; nada grava antes do Confirmar */
 export function ConfirmarAlvoDialog({ clienteId, pedido, aoConfirmar, aoEscolherOutro, aoFechar, carregar = lerAlvos, rotuloConfirmar = 'Confirmar', titulos }: {
   clienteId: string; pedido: PedidoDeConfirmacao;
-  aoConfirmar: () => Promise<string | null> | void; aoEscolherOutro?: () => void; aoFechar: () => void; carregar?: typeof lerAlvos;
+  aoConfirmar: (opcoes: OpcoesDoConfirmar) => Promise<string | null> | void; aoEscolherOutro?: () => void; aoFechar: () => void; carregar?: typeof lerAlvos;
   /** a troca (113670): o botão "Trocar para este" e um título por alvo (o ligado hoje × o escolhido) */
   rotuloConfirmar?: string; titulos?: string[];
 }) {
@@ -90,9 +97,13 @@ export function ConfirmarAlvoDialog({ clienteId, pedido, aoConfirmar, aoEscolher
   const alvos = r?.ok === true ? r.valor : [];
   const pronto = semAlvo || (r?.ok === true && alvos.length === pedido.ids.length);
   const l = pedido.lido;
+  const [especie, setEspecie] = useState<EspecieDoDocumento>('outro');
+  const semDocumento = !!pedido.faltou?.length;
   const confirmar = async () => {
     setGravando(true); setErro(null);
-    const f = await aoConfirmar();
+    const a = alvos[0];
+    const f = await aoConfirmar({ especie: semDocumento ? especie : undefined,
+      fornecedorSemCnpj: a && !(a.documento ?? '').replace(/\D/g, '') ? a.fornecedorId ?? null : null });
     setGravando(false);
     if (f) setErro(f); else aoFechar();
   };
@@ -138,6 +149,27 @@ export function ConfirmarAlvoDialog({ clienteId, pedido, aoConfirmar, aoEscolher
           )}
         </div>
         {semAlvo && <div className="px-3 pb-2 text-[10.5px] text-muted-foreground">O arquivo fica guardado na Caixa, sem lançamento (desfaz em Resolvidos).</div>}
+        {/* Chat 10:33 · O DOCUMENTO MANDA: o que muda no lançamento, lado a lado (hoje × com o documento) */}
+        {pedido.documento && alvos.length === 1 && (
+          <div className="px-3 pb-2" data-testid="o-que-muda">
+            <div className="mb-1 text-[10px] font-semibold text-primary">O que muda no lançamento (o documento manda)</div>
+            <table className="w-full table-fixed border-collapse text-[10px] leading-[16px]">
+              <colgroup><col style={{ width: 90 }} /><col /><col /></colgroup>
+              <thead><tr className="text-muted-foreground"><th className="text-left font-medium">Campo</th><th className="text-left font-medium">Hoje</th><th className="text-left font-medium">Com o documento</th></tr></thead>
+              <tbody>{mudancasDoDocumento(pedido.documento, alvos[0]).map((m) => (
+                <tr key={m.campo} data-testid="mudanca"><td className="text-muted-foreground">{m.campo}</td><td className="break-words">{m.hoje}</td>
+                  <td className={cn('break-words', m.muda && 'font-semibold text-amber-700')}>{m.depois}</td></tr>
+              ))}</tbody>
+            </table>
+          </div>
+        )}
+        {semDocumento && (
+          <div className="flex items-center gap-2 px-3 pb-2" data-testid="nao-lido-escolha">
+            <span className="min-w-0 flex-1 text-[10px] font-semibold text-amber-700">Não consegui ler: falta {pedido.faltou?.join(', ')}. Escolha o tipo:</span>
+            <Segmentado valor={especie} onEscolher={setEspecie} altura={22} fonte={10}
+              opcoes={(['nf', 'boleto', 'guia', 'comprovante', 'recibo', 'outro'] as const).map((v) => ({ valor: v, rotulo: ROTULO_DA_ESPECIE[v] }))} />
+          </div>
+        )}
         <div className="flex items-center gap-1.5 border-t border-border px-3 py-2">
           <span className={cn('min-w-0 flex-1 truncate text-[10px]', erro ? 'text-red-700' : 'text-muted-foreground')} title={erro ?? undefined}>
             {erro ?? 'Nada é gravado antes do Confirmar.'}

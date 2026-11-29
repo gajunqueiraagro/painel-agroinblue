@@ -26,6 +26,11 @@ const ler = vi.fn<LerArquivoDaCaixa>(async (bytes) => {
     return { k: 'boletos', boletos: [{ ok: true, codigo_barras: COD, linha: LINHA, tipo: 'bancario', banco: '748', valor: 550, vencimento: '2025-01-06' }],
       beneficiario: { nome: 'ST Repro', documento: CNPJ, confira: false }, pagador: { nome: null, documento: null, confira: false } };
   }
+  if (nome === 'fatura.pdf') {
+    return { k: 'fatura', fatura: { tipo: 'energia', chave: '50261115413826000150660020202965201051064877', concessionaria: { nome: 'ENERGISA MS', cnpj: '15.413.826/0001-50' },
+      numero: '296520', serie: '002', referencia: '2026-11', vencimento: '2026-12-16', valor: 61.29, uc: null, medidor: null, titular: null, endereco: null,
+      consumoKwh: null, leitura: null, debitoAutomatico: null, linhaDigitavel: '83600000000-0 61290000000-1' } };
+  }
   return { k: 'nada', frase: 'Sem linha digitável nem chave de nota.' };
 });
 const lanc = (o: Partial<LancamentoParaVincular>): LancamentoParaVincular => ({
@@ -44,7 +49,7 @@ const emailFolha = () => entradaDaLinha({ id: 'e2', mensagem_id: '<m2@x>', remet
 let api: { [K in keyof CaixaApi]: Mock<CaixaApi[K]> };
 let parcela: { [K in keyof ParcelaApi]-?: Mock<NonNullable<ParcelaApi[K]>> };
 let entrada: { [K in keyof EntradaEmailApi]: Mock<EntradaEmailApi[K]> };
-let vinculo: { [K in keyof VinculoApi]: Mock<VinculoApi[K]> };
+let vinculo: { [K in keyof VinculoApi]-?: Mock<NonNullable<VinculoApi[K]>> };
 let lista: Mock<(c: string, f: unknown) => Promise<{ ok: true; valor: LancamentoParaVincular[] }>>;
 beforeEach(() => {
   estadoDaFolha = 'a_ler';
@@ -80,6 +85,9 @@ beforeEach(() => {
   vinculo = {
     documentoDoArquivo: vi.fn<VinculoApi['documentoDoArquivo']>(async () => ({ ok: true, valor: 'd1' })),
     cancelarDocumento: vi.fn<VinculoApi['cancelarDocumento']>(async () => ({ ok: true, valor: true })),
+    aplicarDocumento: vi.fn<NonNullable<VinculoApi['aplicarDocumento']>>(async () => ({ ok: true, valor: { ok: true, jaEstava: false, frase: null } })),
+    desfazerDocumento: vi.fn<NonNullable<VinculoApi['desfazerDocumento']>>(async () => ({ ok: true, valor: true })),
+    preencherCnpj: vi.fn<NonNullable<VinculoApi['preencherCnpj']>>(async () => ({ ok: true, valor: true })),
   };
   lista = vi.fn(async () => ({ ok: true as const, valor: [lanc({}), lanc({ id: 'lX', descricao: 'Folha nov/26', fornecedor: 'Funcionários', documento: null, valor: 3200, vencimento: '2026-12-05', pagamento: null, status: 'previsto' })] }));
   if (!Blob.prototype.arrayBuffer) {
@@ -141,6 +149,7 @@ describe('CAIXA-VINCULAR-01 — a linha diz para onde vai; nada escolhido sozinh
     expect(within(m).getByTestId('vincular-anexar').hasAttribute('disabled')).toBe(true);
     fireEvent.click(within(m).getAllByTestId('vincular-candidato').find((c) => c.getAttribute('data-id') === 'lX') ?? m);
     fireEvent.click(within(m).getByTestId('vincular-anexar'));
+    await confirmarNaCaixa();
     await waitFor(() => expect(entrada.resolver).toHaveBeenCalledWith('e2', 'vinculado', null, 'lX'));
     expect(api.registrarDocumento).toHaveBeenCalledWith('cli', 'lX', expect.objectContaining({ url: 'cli/entrada/e2', especie: 'outro' }));
     expect(api.registrarDocumento.mock.invocationCallOrder[0]).toBeLessThan(entrada.resolver.mock.invocationCallOrder[0]);
@@ -183,6 +192,7 @@ describe('CAIXA-VINCULAR-01 — a linha diz para onde vai; nada escolhido sozinh
     const m = await screen.findByTestId('vincular-a-lancamento');
     fireEvent.click(await within(m).findByTestId('vincular-candidato', {}, { timeout: 4000 }));
     fireEvent.click(within(m).getByTestId('vincular-anexar'));
+    await confirmarNaCaixa();
     const c = await screen.findByTestId('confirmar-valor-do-documento', {}, { timeout: 4000 });
     expect(within(c).getByTestId('valor-do-documento').textContent).toBe('550,00');
     expect(parcela.programar).not.toHaveBeenCalledWith('g9', 'l1', expect.anything(), false);
@@ -265,6 +275,31 @@ describe('CAIXA-VINCULAR-01 — a linha diz para onde vai; nada escolhido sozinh
     await confirmarNaCaixa();
     await waitFor(() => expect(parcela.trocar).toHaveBeenCalledWith('g9', ['l1'], false));
     expect(parcela.ligar).not.toHaveBeenCalled();
+  });
+
+  it('F1 (Chat 10:33, Energisa) a fatura lida: a confirmação mostra o que muda (100,00 → 61,29, Previsto → Programado) e grava a NF com chave/nº/série + o documento manda', async () => {
+    const fatura = entradaDaLinha({ id: 'e3', mensagem_id: '<m3@x>', remetente: 'Energisa <f@x.com>', assunto: 'Fatura', recebido_em: '2026-11-27T15:00:00Z',
+      tipo: 'pdf', tamanho_bytes: 10, storage_path: 'cli/entrada/e3', arquivo_nome: 'fatura.pdf', estado: 'a_ler' });
+    entrada.todas.mockImplementation(async () => ({ ok: true, dados: [emailBoleto(), emailFolha(), fatura] }));
+    entrada.baixar.mockImplementation(async (c) => ({ ok: true, dados: new Blob([c.endsWith('e1') ? 'boleto-antigo.pdf' : c.endsWith('e3') ? 'fatura.pdf' : 'folha.pdf']) }));
+    lista.mockImplementation(async () => ({ ok: true as const, valor: [lanc({ id: 'lE', descricao: 'Conta energia - BTG', fornecedor: 'Energisa', documento: null, valor: 100,
+      vencimento: '2026-12-16', pagamento: null, status: 'previsto' })] }));
+    montar();
+    await pronto();
+    const lf = await waitFor(() => { const x = linhaCom(/fatura\.pdf/); expect(x).toBeTruthy(); return x ?? document.body; }, { timeout: 4000 });
+    fireEvent.click(within(lf).getByTestId('acao-vincular-a-lancamento'));
+    const m = await screen.findByTestId('vincular-a-lancamento');
+    fireEvent.click(await within(m).findByTestId('vincular-candidato', {}, { timeout: 4000 }));
+    fireEvent.click(within(m).getByTestId('vincular-anexar'));
+    const c = await screen.findByTestId('confirmar-alvo');
+    const muda = await within(c).findAllByTestId('mudanca');
+    expect(muda.map((x) => x.textContent)).toEqual(expect.arrayContaining(['Valor100,0061,29', 'StatusPrevistoProgramado']));
+    expect(api.registrarDocumento).not.toHaveBeenCalled();
+    await confirmarNaCaixa();
+    await waitFor(() => expect(vinculo.aplicarDocumento).toHaveBeenCalledWith('lE', expect.objectContaining({ valor: 61.29, vencimento: '2026-12-16', forma: 'Boleto' }), true, false));
+    expect(api.registrarDocumento).toHaveBeenCalledWith('cli', 'lE', expect.objectContaining({ especie: 'nf', numero: '296520', serie: '002',
+      chaveAcesso: '50261115413826000150660020202965201051064877', emitenteDocumento: '15413826000150', valorDocumento: 61.29 }));
+    expect(api.registrarDocumento.mock.invocationCallOrder[0]).toBeLessThan(vinculo.aplicarDocumento.mock.invocationCallOrder[0]);
   });
 });
 

@@ -36,6 +36,8 @@ export interface LancamentoParaVincular {
   conta: string | null;
   /** o nº do documento do lançamento ("000.019.954") */
   numeroDocumento?: string | null;
+  /** o fornecedor (o "ganha o CNPJ" do documento manda) */
+  fornecedorId?: string | null;
 }
 export type Beneficiario = 'cnpj' | 'raiz' | 'nome' | null;
 export interface Candidato extends LancamentoParaVincular {

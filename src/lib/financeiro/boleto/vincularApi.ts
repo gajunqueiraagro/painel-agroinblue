@@ -13,7 +13,7 @@ import { FOLGA_DE_VALOR, JANELA_DIAS, type LancamentoParaVincular, type LidoPara
 // eslint-disable-next-line @typescript-eslint/no-explicit-any -- tabelas fora dos tipos gerados (e o join nomeado)
 const db = () => supabase as any;
 const LIMITE = 300;
-const COLUNAS = 'id, descricao, valor, data_vencimento, data_pagamento, status_transacao, conta_bancaria_id, numero_documento, '
+const COLUNAS = 'id, descricao, valor, data_vencimento, data_pagamento, status_transacao, conta_bancaria_id, numero_documento, favorecido_id, '
   + 'favorecido:financeiro_fornecedores!fk_flv2_favorecido_tenant(nome, cpf_cnpj)';
 const DIA = 86_400_000;
 const somaDias = (iso: string, n: number) => new Date(Date.parse(`${iso.slice(0, 10)}T12:00:00Z`) + n * DIA).toISOString().slice(0, 10);
@@ -40,7 +40,7 @@ function paraLancamento(x: unknown, contas: Map<string, string>): LancamentoPara
   const conta = txt(x, 'conta_bancaria_id');
   return {
     id, descricao: txt(x, 'descricao'), fornecedor: txt(f, 'nome'), documento: txt(f, 'cpf_cnpj'), valor,
-    vencimento: txt(x, 'data_vencimento'), pagamento: txt(x, 'data_pagamento'), status: txt(x, 'status_transacao') ?? '', numeroDocumento: txt(x, 'numero_documento'),
+    vencimento: txt(x, 'data_vencimento'), pagamento: txt(x, 'data_pagamento'), status: txt(x, 'status_transacao') ?? '', numeroDocumento: txt(x, 'numero_documento'), fornecedorId: txt(x, 'favorecido_id'),
     conta: conta ? contas.get(conta) || null : null,
   };
 }
@@ -165,5 +165,34 @@ export async function lerAlvos(clienteId: string, ids: readonly string[]): Promi
       return { ...l, fazenda: f ? nomeFaz.get(f) || null : null, documentos: docsPor.get(l.id) ?? [] };
     }).filter((x: AlvoDoVinculo | null): x is AlvoDoVinculo => !!x);
     return { ok: true, valor: unicos.map((id) => alvos.find((a: AlvoDoVinculo) => a.id === id)).filter((a): a is AlvoDoVinculo => !!a) };
+  } catch (e) { return { ok: false, motivo: motivoDoErro(e) }; }
+}
+
+/** CAIXA-VINCULAR-01 · O DOCUMENTO MANDA (113680): o lançamento fica com o valor, o vencimento, a forma e o código do documento
+ *  (aceitarValor = o operador viu a diferença na confirmação lado a lado). */
+export async function aplicarDocumento(lancamentoId: string, d: { valor: number | null; vencimento: string | null; origemVencimento: 'nota' | 'boleto'; forma: string | null; dados: string | null },
+  aceitarValor: boolean, simular: boolean): Promise<Consulta<{ ok: boolean; jaEstava: boolean; frase: string | null }>> {
+  try {
+    const r = await db().rpc('fn_lancamento_documento_manda', { p_lancamento: lancamentoId, p_valor: d.valor, p_vencimento: d.vencimento,
+      p_origem_vencimento: d.origemVencimento, p_forma: d.forma, p_dados: d.dados, p_aceitar_valor: aceitarValor, p_motivo: 'documento vinculado na Caixa', p_simular: simular });
+    if (r.error) return { ok: false, motivo: motivoDoErro(r.error) };
+    const o = r.data && typeof r.data === 'object' ? r.data : {};
+    const recusa = Reflect.get(o, 'recusa');
+    return { ok: true, valor: { ok: Reflect.get(o, 'ok') === true, jaEstava: Reflect.get(o, 'ja_estava') === true, frase: txt(recusa, 'frase') } };
+  } catch (e) { return { ok: false, motivo: motivoDoErro(e) }; }
+}
+export async function desfazerDocumento(lancamentoId: string): Promise<Consulta<true>> {
+  try {
+    const r = await db().rpc('fn_lancamento_documento_manda_desfazer', { p_lancamento: lancamentoId, p_simular: false });
+    if (r.error) return { ok: false, motivo: motivoDoErro(r.error) };
+    return { ok: true, valor: true };
+  } catch (e) { return { ok: false, motivo: motivoDoErro(e) }; }
+}
+/** o fornecedor SEM CPF/CNPJ ganha o do documento (o vazio preenche; P31) — pela RPC de sempre do cadastro, com trilha e desfazer */
+export async function preencherCnpjDoFornecedor(fornecedorId: string, cnpj: string, referencia: string): Promise<Consulta<true>> {
+  try {
+    const r = await db().rpc('fn_fornecedor_atualizar_campos', { p_fornecedor: fornecedorId, p_campos: { cpf_cnpj: cnpj }, p_origem: 'caixa', p_referencia: referencia, p_simular: false });
+    if (r.error) return { ok: false, motivo: motivoDoErro(r.error) };
+    return { ok: true, valor: true };
   } catch (e) { return { ok: false, motivo: motivoDoErro(e) }; }
 }

@@ -189,11 +189,11 @@ export function VincularALancamentoDialog({ clienteId, lido, aoFechar, aoEscolhe
         </div>
         <div className="flex items-center gap-2 border-t border-border px-3">
           <span className={cn('min-w-0 flex-1 truncate text-[10px]', erro ? 'text-red-700' : 'text-muted-foreground')} title={erro ?? undefined} data-testid="vincular-frase">
-            {erro ?? 'O lançamento não muda (valor, datas, status): só ganha o arquivo.'}
+            {erro ?? 'Escolha o lançamento: a seguir você vê lado a lado o que muda nele (o documento manda) e confirma.'}
           </span>
           <Button type="button" variant="outline" className="h-[26px] px-3 text-[11px]" onClick={aoFechar} disabled={gravando}>Cancelar</Button>
           <Button type="button" className="h-[26px] px-3 text-[11px]" disabled={!escolhidoVisivel || gravando} onClick={() => void anexar()}
-            data-testid="vincular-anexar">{gravando ? 'Anexando…' : 'Anexar e mover para Resolvidos'}</Button>
+            data-testid="vincular-anexar">{gravando ? 'Abrindo…' : 'Continuar'}</Button>
         </div>
       </DialogContent>
     </Dialog>
