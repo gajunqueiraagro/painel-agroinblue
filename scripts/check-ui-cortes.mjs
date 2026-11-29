@@ -2744,6 +2744,14 @@ const CENARIOS = [
       await lapis.waitFor(); await lapis.click(); await p.locator('[data-testid="painel-da-conta"]').waitFor();
       await p.locator('[data-testid="painel-arquivo"][data-origem="importacao"] [data-testid="painel-arquivo-ver"]').click();
       await p.locator('[data-testid="painel-ver-movimentos"]').waitFor(); await p.waitForTimeout(400); } },
+  /* UI-TABELA-ROLA-01 (Gabriel 26/11) — o Ver o arquivo que ROLA (40 movimentos): nenhuma linha acima do cabeçalho, o pé ("Saldo final em
+     30/09/2031" ou, sem o saldo do banco, "Total do arquivo") preso e opaco no meio da rolagem; 1126 e 1280 e o estreito */
+  ...[['', 'rola'], ['-sem-saldo', 'rola-sem-saldo']].map(([s, v]) => ({ nome: `conciliacao-painel-conta-ver-rola${s}`, url: `tela=conciliacao&admin=1&v=${v}`,
+    tamanhos: [[1000, 600], [1126, 579], [1280, 720], [1920, 1080]],
+    antes: async (p) => { const lapis = p.locator('[data-testid="linha-saldo-conta"][data-conta="cc1"] [data-testid="botao-lapis"]');
+      await lapis.waitFor(); await lapis.click(); await p.locator('[data-testid="painel-da-conta"]').waitFor();
+      await p.locator('[data-testid="painel-arquivo"][data-origem="importacao"] [data-testid="painel-arquivo-ver"]').click();
+      await p.locator('[data-testid="painel-ver-movimentos-rodape"]').waitFor(); await p.waitForTimeout(400); } })),
   { nome: 'conciliacao-saldos-sem-arquivos', url: 'tela=conciliacao&v=sem', tamanhos: TAMANHOS_DA_CONCILIACAO,
     antes: async (p) => { await p.locator('[data-testid="linha-saldo-conta"]').first().waitFor(); await p.waitForTimeout(500); } },
   { nome: 'conciliacao-conta-escolhida', url: 'tela=conciliacao', tamanhos: TAMANHOS_DA_CONCILIACAO,
@@ -3907,6 +3915,21 @@ function medirCabecalho(regiao) {
       const sp = scrollport(x); if (!sp || sp === c || !c.contains(sp) || sp.scrollHeight > sp.clientHeight + 4) continue;
       achados.push({ regra: 'cabecalho', texto: `cabeçalho não fica preso (o container dele não rola; quem rola é o de fora) "${(x.textContent ?? '').replace(/\s+/g, ' ').trim().slice(0, 40)}"` });
     }
+    /* UI-TABELA-ROLA-01 — RODAPÉ DE TOTAL QUE NÃO FICA PRESO: o que se declara preso no pé (`position: sticky; bottom: 0`, o tfoot do
+       "Saldo final"/"Total") tem de encostar no pé do quadro no meio da rolagem e ser opaco (a linha que passa por baixo não aparece) */
+    const presosNoPe = [...c.querySelectorAll('*')].filter((x) => { const cx = getComputedStyle(x); return cx.position === 'sticky' && cx.bottom !== 'auto'
+      && parseFloat(cx.bottom) < 1 && scrollport(x) === c && getComputedStyle(x.parentElement ?? x).position !== 'sticky'; });
+    for (const f of presosNoPe) {
+      if (f.getBoundingClientRect().height === 0) continue;
+      c.scrollTop = Math.round((c.scrollHeight - c.clientHeight) / 2);
+      const pe = c.getBoundingClientRect().top + c.clientTop + c.clientHeight;
+      const rf = f.getBoundingClientRect();
+      const nomeF = (f.textContent ?? '').replace(/\s+/g, ' ').trim().slice(0, 40);
+      if (Math.abs(pe - rf.bottom) > 0.5) achados.push({ regra: 'cabecalho', texto: `rodapé de total não fica preso (${(pe - rf.bottom).toFixed(1)}px do pé) "${nomeF}"` });
+      const opacoF = (x) => { const m = getComputedStyle(x).backgroundColor.match(/rgba?\(([^)]+)\)/); if (!m) return false; const v = m[1].split(',').map(Number); return v.length < 4 || v[3] >= 0.99; };
+      const celulas = [...f.querySelectorAll('td, th')];
+      if (!(opacoF(f) || (celulas.length && celulas.every(opacoF)))) achados.push({ regra: 'cabecalho', texto: `rodapé transparente "${nomeF}"` });
+    }
     if (!presos.length) continue;
     const rc = c.getBoundingClientRect(); const topo = rc.top + c.clientTop;
     for (const h of presos) {
@@ -3925,6 +3948,14 @@ function medirCabecalho(regiao) {
       const rh = h.getBoundingClientRect();
       const nome = (h.textContent ?? '').replace(/\s+/g, ' ').trim().slice(0, 40);
       if (rh.top - topo > 0.5) achados.push({ regra: 'cabecalho', texto: `vão de ${(rh.top - topo).toFixed(1)}px acima de "${nome}"` });
+      /* UI-TABELA-ROLA-01 (Gabriel 26/11) — LINHA VISÍVEL ACIMA DO CABEÇALHO: na faixa entre a borda do quadro e o topo do cabeçalho preso,
+         o que aparece é uma linha da tabela (o print do Ver o arquivo: o quadro com `py-2`, "05/11 RECEBIMENTO PIX" acima de Data · Histórico) */
+      if (rh.top - topo > 0.5) {
+        const y = topo + (rh.top - topo) / 2;
+        const passa = [rh.left + 8, (rh.left + rh.right) / 2, rh.right - 8].some((x) => document.elementsFromPoint(x, y)
+          .some((e) => c.contains(e) && !h.contains(e) && e.closest('tbody, tfoot') && caixa.contains(e)));
+        if (passa) achados.push({ regra: 'cabecalho', texto: `linha visível acima do cabeçalho "${nome}"` });
+      }
       /* fundo opaco: o cabeçalho (ou as células dele) tapa a linha que passa por baixo */
       const opaco = (x) => { const m = getComputedStyle(x).backgroundColor.match(/rgba?\(([^)]+)\)/); if (!m) return false; const v = m[1].split(',').map(Number); return v.length < 4 || v[3] >= 0.99; };
       if (![h, ...h.querySelectorAll('th')].some(opaco)) achados.push({ regra: 'cabecalho', texto: `cabeçalho transparente "${nome}"` });
@@ -4052,6 +4083,23 @@ try {
   const daAlinha0 = await p0.evaluate(medirAlinhamento, '#al');
   if (daInteiro0.length !== 1 || !daInteiro0[0].texto.includes('PIX_DEB') || daAlinha0.length !== 1 || !daAlinha0[0].texto.includes('9,99')) {
     console.error(`check-ui-cortes: AUTO-TESTE DO INTEIRO/ALINHAMENTO FALHOU (${JSON.stringify([daInteiro0, daAlinha0])})`); process.exit(2);
+  }
+  /* UI-TABELA-ROLA-01 — auto-teste das regras novas do `medirCabecalho`: o quadro com padding em cima (a linha aparece acima do cabeçalho
+     opaco), o rodapé "preso" num quadro com padding embaixo (não encosta no pé) e transparente TÊM de ser achados; o quadro certo (sem
+     padding, cabeçalho e rodapé opacos) não tem nenhum dos dois */
+  {
+    const linhas = Array.from({ length: 30 }, (_, i) => `<tr><td>0${i % 9 + 1}/11/2026</td><td>LINHA ${i + 1}</td></tr>`).join('');
+    const quadro = (estilo, cab, pe, id) => `<div id="${id}" style="height:120px;overflow:auto;${estilo}"><table style="width:100%;border-collapse:separate;border-spacing:0">
+      <thead style="position:sticky;top:0"><tr><th style="background:${cab}">Data</th><th style="background:${cab}">Histórico ${id}</th></tr></thead>
+      <tbody>${linhas}</tbody><tfoot style="position:sticky;bottom:0"><tr><td style="background:${pe}">Total ${id}</td><td style="background:${pe}">1,00</td></tr></tfoot></table></div>`;
+    const pR = await navegador.newPage({ viewport: { width: 800, height: 600 } });
+    await pR.setContent(`${quadro('padding-top:8px', '#162931', '#162931', 'acima')}${quadro('padding-bottom:8px', '#162931', 'rgba(22,41,49,.4)', 'solto')}${quadro('', '#162931', '#162931', 'certo')}`);
+    const achR = await pR.evaluate(medirCabecalho);
+    await pR.close();
+    const tem = (prefixo, id) => achR.some((x) => x.texto.startsWith(prefixo) && x.texto.includes(id));
+    const okR = tem('linha visível acima do cabeçalho', 'acima') && tem('rodapé de total não fica preso', 'solto') && tem('rodapé transparente', 'solto')
+      && !achR.some((x) => x.texto.includes('certo'));
+    if (!okR) { console.error(`check-ui-cortes: AUTO-TESTE DA TABELA QUE ROLA FALHOU (${achR.map((x) => x.texto).join(' | ') || 'nada'})`); process.exit(2); }
   }
   /* MAPA-DICAS-01 — auto-teste da `medirDicaAberta`: uma dica CORTADA (overflow hidden, 100 px, texto longo sem quebra) e uma que sai da janela e
      cruza a barra TÊM de gerar achado; uma dica inteira, embaixo da barra, não */

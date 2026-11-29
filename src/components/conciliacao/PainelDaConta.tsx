@@ -18,6 +18,7 @@ import { Sheet, SheetContent, SheetDescription, SheetTitle } from '@/components/
 import { AreaDeArquivo } from '@/components/ui/area-de-arquivo';
 import { supabase } from '@/integrations/supabase/client';
 import { cn } from '@/lib/utils';
+import { TabelaRolaInterna, type ColunaRolaInterna, type RodapeRolaInterna } from '@/components/ui/tabela-rola-interna';
 import type { LinhaResumo } from '@/lib/conciliacao/resumoDoDono';
 import { saldosDaLinha } from '@/lib/conciliacao/resumoDoDono';
 import {
@@ -676,6 +677,22 @@ function CasarComLancamento({ id, clienteId, contaId, data, aoFechar }: { id: st
   );
 }
 
+/** UI-TABELA-ROLA-01 — as colunas do Ver da importação (larguras fixas; o histórico corta com "…" e o inteiro no title). */
+const COLUNAS_DO_ARQUIVO: readonly ColunaRolaInterna<MovimentoDoArquivo>[] = [
+  { chave: 'data', titulo: 'Data', largura: 76, tipo: 'data', valor: (m) => ddmmaaaa(m.data) },
+  { chave: 'historico', titulo: 'Histórico', tipo: 'texto', valor: (m) => m.descricao, dica: (m) => m.descricao },
+  { chave: 'valor', titulo: 'Valor', largura: 104, tipo: 'numero', valor: (m) => moeda(m.valor), classe: (m) => (m.valor < 0 ? 'text-[#c0392b]' : undefined) },
+];
+
+/** O pé do Ver: o saldo que o banco declarou no arquivo ("Saldo final em dd/mm/aaaa"); sem ele (CSV, importações antigas), a soma dos
+ *  movimentos com o rótulo "Total do arquivo" — nunca um saldo inventado. */
+export function rodapeDoArquivo(a: Pick<ArquivoDoMes, 'saldoFinal' | 'saldoData'>, movs: readonly MovimentoDoArquivo[]): RodapeRolaInterna {
+  if (a.saldoFinal !== null) {
+    return { rotulo: a.saldoData ? `Saldo final em ${ddmmaaaa(a.saldoData)}` : 'Saldo final', valores: { valor: moeda(a.saldoFinal) } };
+  }
+  return { rotulo: 'Total do arquivo', valores: { valor: moeda(movs.reduce((s, m) => s + m.valor, 0)) } };
+}
+
 /** "Ver" DENTRO do painel: o PDF no visualizador embutido, a foto, ou os movimentos que a importação trouxe. */
 function VerArquivo({ a, clienteId, aoVoltar, aoDesfazer }: { a: ArquivoDoMes; clienteId: string; aoVoltar: () => void; aoDesfazer: () => void }) {
   const [bytes, setBytes] = useState<ArrayBuffer | null>(null);
@@ -701,19 +718,12 @@ function VerArquivo({ a, clienteId, aoVoltar, aoDesfazer }: { a: ArquivoDoMes; c
         {falhou ? <p className="p-4 text-[11px] text-muted-foreground">Não consegui abrir o arquivo aqui.</p>
           : a.origem === 'importacao'
             ? (movs === null ? <p className="p-4 text-[11px] text-muted-foreground">Lendo…</p> : (
-              <div className="h-full overflow-y-auto px-4 py-2">
-                <p className="mb-1.5 text-[10px] text-[#6b7a8f]" data-testid="painel-ver-original">Os {movs.length} movimentos que este arquivo trouxe. {a.caminho ? 'O original está guardado: "Baixar" abaixo.' : 'O arquivo original não foi guardado.'}</p>
-                <table className="w-full table-fixed border-collapse tabular-nums" data-testid="painel-ver-movimentos">
-                  <colgroup><col style={{ width: 76 }} /><col /><col style={{ width: 104 }} /></colgroup>
-                  <thead className="sticky top-0"><tr className="text-white" style={{ background: FUNDO_ESCURO }}>
-                    <th className={TH}>Data</th><th className={TH}>Histórico</th><th className={cn(TH, 'text-right')}>Valor</th></tr></thead>
-                  <tbody>{movs.map((m) => (
-                    <tr key={m.id} className="border-t border-border">
-                      <td className={TD}>{ddmmaaaa(m.data)}</td><td className={TD} title={m.descricao}>{m.descricao}</td>
-                      <td className={cn(TD, 'text-right', m.valor < 0 && 'text-[#c0392b]')}>{moeda(m.valor)}</td>
-                    </tr>
-                  ))}</tbody>
-                </table>
+              /* UI-TABELA-ROLA-01 — a frase fica FORA do quadro que rola; o quadro rola sem padding (o `py-2` dele deixava as linhas
+                 aparecerem acima do cabeçalho preso) e o pé é o saldo do banco ou, sem ele, o total do arquivo */
+              <div className="flex h-full min-h-0 flex-col px-4 py-2">
+                <p className="mb-1.5 shrink-0 text-[10px] text-[#6b7a8f]" data-testid="painel-ver-original">Os {movs.length} movimentos que este arquivo trouxe. {a.caminho ? 'O original está guardado: "Baixar" abaixo.' : 'O arquivo original não foi guardado.'}</p>
+                <TabelaRolaInterna testid="painel-ver-movimentos" fundo={FUNDO_ESCURO} colunas={COLUNAS_DO_ARQUIVO} linhas={movs} chaveDaLinha={(m) => m.id}
+                  rodape={rodapeDoArquivo(a, movs)} vazio="Nenhum movimento vivo neste arquivo." />
               </div>
             ))
             : a.formato === 'PDF'

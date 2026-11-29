@@ -149,3 +149,13 @@ export function candidatosNj10(extratoId: string) {
     vencimento: '2031-09-06', valor: 410220, saldo: 410220, ambiguo: true }), c({ id: 'l-boi2', descricao: 'Venda de bois · parcela 2/2', valor: 410220, saldo: 410220, score: 90 })];
   return [];
 }
+
+/** UI-TABELA-ROLA-01 (Gabriel 26/11) — o Ver o arquivo que ROLA (`&v=rola`): 40 movimentos SINTÉTICOS, o histórico longo e o valor de
+ *  9 dígitos espalhados (o quadro rola a 1126 e a 1280; o gate mede no meio da rolagem). `&v=rola-sem-saldo`: o arquivo sem o saldo
+ *  do banco (CSV, importações antigas) — o pé é o "Total do arquivo". */
+export const MOVIMENTOS_DO_ARQUIVO_LONGO = Array.from({ length: 40 }, (_, i) => ({
+  id: `ext-l${i + 1}`, data_movimento: `2031-09-${DD(1 + Math.floor((i * 29) / 40))}`,
+  descricao: i % 7 === 3 ? 'PAGAMENTO DE BOLETO · FORNECEDOR SINTÉTICO COM O NOME LONGO DE EXEMPLO' : `RECEBIMENTO PIX · PAGADOR SINTÉTICO ${i + 1}`,
+  valor: i % 10 === 5 ? -99999999.99 : Math.round((i + 1) * 12345.67) / 100,
+}));
+export const IMPORTACOES_SEM_SALDO = IMPORTACOES.map((i) => (i.id === 'imp-cc1' ? { ...i, saldo_declarado: null, saldo_declarado_data: null } : i));

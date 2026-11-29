@@ -2187,7 +2187,8 @@ if (tela === 'mesclar') {
       : t === 'extrato_bancario_v2' && v === 'nj10' && e?.sel?.startsWith('id, data_movimento, descricao, documento') ? (e?.eq?.conta_bancaria_id === 'cc1' ? CONC.MOVS_NJ10 : [])
       : t === 'conciliacao_bancaria_itens' && v === 'nj10' ? CONC.ITENS_NJ10.filter((i) => !e?.in?.extrato_id || e.in.extrato_id.includes(i.extrato_id))
       : t === 'extrato_bancario_v2' && e?.sel?.startsWith('id, importacao_id') ? (semArquivos ? [] : (v === 'nj10' ? CONC.LIGACOES_NJ10 : CONC.LIGACOES).filter((l) => !e?.eq?.conta_bancaria_id || e.eq.conta_bancaria_id === 'cc1'))
-      : t === 'extrato_bancario_v2' && e?.eq?.importacao_id ? CONC.MOVIMENTOS_DO_ARQUIVO
+      /* UI-TABELA-ROLA-01 — `&v=rola` / `&v=rola-sem-saldo`: o Ver com 40 movimentos (o quadro rola) */
+      : t === 'extrato_bancario_v2' && e?.eq?.importacao_id ? (v.startsWith('rola') ? CONC.MOVIMENTOS_DO_ARQUIVO_LONGO : CONC.MOVIMENTOS_DO_ARQUIVO)
       /* CARTAO-FATURA-IMPORT-01 — `&v=fatura`: a prévia da fatura no painel do cartão (o que já está no sistema + o histórico; o plano) */
       : t === 'financeiro_lancamentos_v2' && v.startsWith('fatura') && e?.sel?.startsWith('id, conta_bancaria_id, data_vencimento') ? FAT.LANCAMENTOS_DA_FATURA
       : t === 'financeiro_plano_contas' && v.startsWith('fatura') ? FAT.PLANO_DA_FATURA
@@ -2197,7 +2198,7 @@ if (tela === 'mesclar') {
       : t === 'conciliacao_bancaria_itens' ? []
       /* BAIXA-DESCONTO-BANCO-01 — a parte paga com desconto da NF do dia 03 (`&v=desconto-depois`) */
       : t === 'financeiro_lancamentos_v2' && e?.eq?.origem_tipo === 'conc:desconto_parte' ? (v === 'desconto-depois' ? ESP.PARTES_DO_DESCONTO : [])
-      : t === 'financeiro_importacoes_v2' ? (semArquivos ? [] : (v === 'nj10' ? CONC.IMPORTACOES_NJ10 : CONC.IMPORTACOES).filter((i) => !e?.in?.id || e.in.id.includes(i.id)))
+      : t === 'financeiro_importacoes_v2' ? (semArquivos ? [] : (v === 'nj10' ? CONC.IMPORTACOES_NJ10 : v === 'rola-sem-saldo' ? CONC.IMPORTACOES_SEM_SALDO : CONC.IMPORTACOES).filter((i) => !e?.in?.id || e.in.id.includes(i.id)))
       : t === 'financeiro_saldo_documentos' ? (semArquivos ? [] : v === 'sr' ? CONC.DOCUMENTOS_SR : CONC.DOCUMENTOS) : [],
     rpc: (fn: string, a: any) => fn === 'fn_conciliacao_resumo_mes'
       ? (v === 'carregando' ? new Promise(() => {}) : CONC.resumoDoMes(a.p_conta_ids ?? null, v))
