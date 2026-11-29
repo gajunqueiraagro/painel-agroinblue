@@ -107,7 +107,7 @@ import { format, parseISO } from 'date-fns';
 import { supabase } from '@/integrations/supabase/client';
 import { rotulosDosFornecedores } from '@/lib/fornecedores/fornecedorTexto';
 import { filiaisDoFornecedor } from '@/lib/fornecedores/filiaisDoFornecedor';
-import { normalizarAtividade, casaTipoOperacao } from '@/lib/financeiro/filtrosListaV2';
+import { normalizarAtividade, casaTipoOperacao, textoDeFiltroDoOperador } from '@/lib/financeiro/filtrosListaV2';
 import { temFiltroLimitante, FRASE_SEM_FILTRO, SEM_SAFRA, SEM_CULTURA } from '@/lib/financeiro/filtroLimitante';
 import { CULTURAS_LANCAMENTO } from '@/lib/agri/rateioLancamento';
 /* ⚠ A LISTA DE ATIVIDADES É A DO CARD DO MODAL — adendo do PR-FIN-SAFRA-ADM-01. Duplicá-la
@@ -577,8 +577,9 @@ export function FinanceiroV2Tab({ onBack, filtroAnoInicial, filtroMesInicial, on
     if (f.grupoFiltro !== undefined) setGrupoFiltro(f.grupoFiltro);
     if (f.centroFiltro !== undefined) setCentroFiltro(f.centroFiltro);
     if (f.subcentroFiltro !== undefined) setSubcentroFiltro(f.subcentroFiltro);
-    if (f.produtoFiltro !== undefined) setProdutoFiltro(f.produtoFiltro);
-    if (f.documentoFiltro !== undefined) setDocumentoFiltro(f.documentoFiltro);
+    /* Chat 11:09: o e-mail que o autopreencher do navegador pôs num filtro de texto e a memória guardou não volta */
+    if (f.produtoFiltro !== undefined) setProdutoFiltro(textoDeFiltroDoOperador(f.produtoFiltro));
+    if (f.documentoFiltro !== undefined) setDocumentoFiltro(textoDeFiltroDoOperador(f.documentoFiltro));
     if (f.fornecedorFiltro !== undefined) setFornecedorFiltro(f.fornecedorFiltro);
     if (f.atividadeFiltro !== undefined) setAtividadeFiltro(f.atividadeFiltro);
     if (f.safraFiltro !== undefined) setSafraFiltro(f.safraFiltro);

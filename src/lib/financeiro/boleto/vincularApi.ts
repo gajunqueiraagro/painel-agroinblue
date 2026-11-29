@@ -136,13 +136,17 @@ export async function cancelarDocumento(clienteId: string, documentoId: string, 
 
 /** CAIXA-VINCULAR-01 (Gabriel 09:04: "e se for errado?") — o ALVO inteiro de um botão de ligar: o lançamento como está hoje, a fazenda e
  *  os documentos que ele já tem (nº/tipo). Só lê. */
-export interface AlvoDoVinculo extends LancamentoParaVincular { fazenda: string | null; documentos: string[] }
+export interface AlvoDoVinculo extends LancamentoParaVincular {
+  fazenda: string | null; documentos: string[];
+  /** Chat 11:03 (2): a parcela de um parcelamento (o mesmo `financiamento_id`): k/N, a soma das N e as N (a NF manda em TODAS) */
+  parcelamento?: { k: number; n: number; soma: number; ids: string[] } | null;
+}
 export async function lerAlvos(clienteId: string, ids: readonly string[]): Promise<Consulta<AlvoDoVinculo[]>> {
   const unicos = [...new Set(ids.filter(Boolean))];
   if (!unicos.length) return { ok: true, valor: [] };
   try {
     const [r, contas, docs] = await Promise.all([
-      db().from('financeiro_lancamentos_v2').select(`${COLUNAS}, fazenda_id`).eq('cliente_id', clienteId).in('id', unicos),
+      db().from('financeiro_lancamentos_v2').select(`${COLUNAS}, fazenda_id, financiamento_id`).eq('cliente_id', clienteId).in('id', unicos),
       nomesDasContas(clienteId),
       db().from('financeiro_lancamento_documentos').select('lancamento_id, especie, numero').eq('cliente_id', clienteId).in('lancamento_id', unicos).eq('cancelado', false),
     ]);
@@ -151,18 +155,37 @@ export async function lerAlvos(clienteId: string, ids: readonly string[]): Promi
     const fazIds = [...new Set(linhas.map((x: unknown) => txt(x, 'fazenda_id')).filter((x: string | null): x is string => !!x))];
     const faz = fazIds.length ? await db().from('fazendas').select('id, nome').in('id', fazIds) : { data: [] };
     const nomeFaz = new Map<string, string>((Array.isArray(faz.data) ? faz.data : []).map((f: unknown) => [txt(f, 'id') ?? '', txt(f, 'nome') ?? '']));
-    const docsPor = new Map<string, string[]>();
+    /* Chat 11:03 (4): o XML e o PDF da MESMA nota são UM documento com 2 arquivos ("NF 000.763.360 · 2 arquivos"), nunca dois */
+    const arquivosPor = new Map<string, Map<string, number>>();
     for (const d of Array.isArray(docs.data) ? docs.data : []) {
       const id = txt(d, 'lancamento_id');
       if (!id) continue;
       const rotulo = [txt(d, 'especie') === 'nf' ? 'NF' : txt(d, 'especie') ?? 'doc', txt(d, 'numero')].filter(Boolean).join(' ');
-      docsPor.set(id, [...(docsPor.get(id) ?? []), rotulo]);
+      const m = arquivosPor.get(id) ?? new Map<string, number>();
+      m.set(rotulo, (m.get(rotulo) ?? 0) + 1);
+      arquivosPor.set(id, m);
     }
+    const docsPor = new Map<string, string[]>([...arquivosPor].map(([id, m]) => [id, rotulosDosDocumentos(m)]));
+    /* as irmãs do parcelamento (as vivas, pelo vencimento) */
+    const fins = [...new Set(linhas.map((x: unknown) => txt(x, 'financiamento_id')).filter((x: string | null): x is string => !!x))];
+    const irmas = fins.length ? await db().from('financeiro_lancamentos_v2').select('id, financiamento_id, valor, data_vencimento')
+      .eq('cliente_id', clienteId).in('financiamento_id', fins).eq('cancelado', false) : { data: [] };
+    const porFin = new Map<string, { id: string; valor: number; venc: string }[]>();
+    for (const x of Array.isArray(irmas.data) ? irmas.data : []) {
+      const f = txt(x, 'financiamento_id'); const id = txt(x, 'id');
+      if (!f || !id) continue;
+      porFin.set(f, [...(porFin.get(f) ?? []), { id, valor: Math.abs(Number(Reflect.get(x, 'valor')) || 0), venc: txt(x, 'data_vencimento') ?? '' }]);
+    }
+    const parcelamentoDe = (id: string, fin: string | null): AlvoDoVinculo['parcelamento'] => {
+      const ps = fin ? [...(porFin.get(fin) ?? [])].sort((a, b) => a.venc.localeCompare(b.venc) || a.id.localeCompare(b.id)) : [];
+      if (ps.length < 2) return null;
+      return { k: ps.findIndex((p) => p.id === id) + 1, n: ps.length, soma: Math.round(ps.reduce((s, p) => s + p.valor, 0) * 100) / 100, ids: ps.map((p) => p.id) };
+    };
     const alvos = linhas.map((x: unknown): AlvoDoVinculo | null => {
       const l = paraLancamento(x, contas);
       if (!l) return null;
       const f = txt(x, 'fazenda_id');
-      return { ...l, fazenda: f ? nomeFaz.get(f) || null : null, documentos: docsPor.get(l.id) ?? [] };
+      return { ...l, fazenda: f ? nomeFaz.get(f) || null : null, documentos: docsPor.get(l.id) ?? [], parcelamento: parcelamentoDe(l.id, txt(x, 'financiamento_id')) };
     }).filter((x: AlvoDoVinculo | null): x is AlvoDoVinculo => !!x);
     return { ok: true, valor: unicos.map((id) => alvos.find((a: AlvoDoVinculo) => a.id === id)).filter((a): a is AlvoDoVinculo => !!a) };
   } catch (e) { return { ok: false, motivo: motivoDoErro(e) }; }
@@ -195,4 +218,9 @@ export async function preencherCnpjDoFornecedor(fornecedorId: string, cnpj: stri
     if (r.error) return { ok: false, motivo: motivoDoErro(r.error) };
     return { ok: true, valor: true };
   } catch (e) { return { ok: false, motivo: motivoDoErro(e) }; }
+}
+
+/** um rótulo por documento; o mesmo documento em mais de um arquivo (XML + PDF) diz quantos (o tipo sem nº repete: são documentos diferentes) */
+export function rotulosDosDocumentos(m: ReadonlyMap<string, number>): string[] {
+  return [...m].flatMap(([rotulo, n]) => (/\d/.test(rotulo) ? [n > 1 ? `${rotulo} · ${n} arquivos` : rotulo] : Array.from({ length: n }, () => rotulo)));
 }

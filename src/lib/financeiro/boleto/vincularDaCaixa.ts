@@ -91,7 +91,7 @@ export function mesmoBeneficiario(lido: LidoParaVincular, l: LancamentoParaVincu
 
 const ROTULO_DO_BENEFICIARIO: Record<Exclude<Beneficiario, null>, string> = { cnpj: 'mesmo CNPJ', raiz: 'mesma raiz do CNPJ', nome: 'mesmo nome' };
 
-export function avaliar(lido: LidoParaVincular, l: LancamentoParaVincular): Candidato {
+export function avaliar(lido: LidoParaVincular, l: LancamentoParaVincular, termo?: string | null): Candidato {
   const beneficiario = mesmoBeneficiario(lido, l);
   const difValor = lido.valor == null ? null : Math.round((Math.abs(l.valor) - lido.valor) * 100) / 100;
   const difDias = lido.vencimento && l.vencimento ? dias(l.vencimento, lido.vencimento) : null;
@@ -101,10 +101,16 @@ export function avaliar(lido: LidoParaVincular, l: LancamentoParaVincular): Cand
   const exato = !!beneficiario && valorExato && naJanela;
   /* o nº do documento do arquivo = o nº do documento do lançamento (sem zeros e pontos): provável mesmo sem a leitura do valor */
   const porDocumento = mesmoNumero(lido.numeroDoc, l.numeroDocumento);
-  const provavel = (!!beneficiario && valorPerto && naJanela) || porDocumento;
+  /* Chat 11:16 (2): VALOR EXATO + o fornecedor/descrição que bate com o que o operador digitou (a guia da Vivo sem CNPJ lido) também é provável */
+  const casaTermo = !!termo && normalizarParaBusca(termo).split(' ').filter((p) => p.length >= 3)
+    .some((p) => normalizarParaBusca(`${l.fornecedor ?? ''} ${l.descricao ?? ''}`).includes(p));
+  const provavel = (!!beneficiario && valorPerto && naJanela) || porDocumento || (valorExato && casaTermo);
   const partes: string[] = [];
   if (porDocumento) partes.push(`nº do documento ${soDigitos(lido.numeroDoc).replace(/^0+/, '')} = ${l.numeroDocumento}`);
-  partes.push(beneficiario ? ROTULO_DO_BENEFICIARIO[beneficiario] : soDigitos(lido.documento) && soDigitos(l.documento) ? 'outro CNPJ' : 'outro fornecedor');
+  /* Chat 11:16 (3): sem o CNPJ lido NÃO é "outro fornecedor" — é "fornecedor não lido no documento"; "outro" só com o CNPJ lido diferente */
+  partes.push(beneficiario ? ROTULO_DO_BENEFICIARIO[beneficiario]
+    : !soDigitos(lido.documento) ? 'fornecedor não lido no documento' : soDigitos(l.documento) ? 'outro CNPJ' : 'outro fornecedor');
+  if (casaTermo && !beneficiario) partes.push('fornecedor da busca');
   if (valorExato) partes.push('valor exato');
   else if (valorPerto && difValor != null) partes.push(`valor ${difValor > 0 ? '+' : '−'}${valorBR(Math.abs(difValor))}`);
   if (difDias != null) partes.push(naJanela ? (difDias === 0 ? 'mesmo dia' : `${difDias > 0 ? '+' : '−'}${Math.abs(difDias)} d`) : `fora dos ±${JANELA_DIAS} dias`);
@@ -116,9 +122,28 @@ const ordem = (a: Candidato, b: Candidato) =>
   || Math.abs(a.difValor ?? 1e12) - Math.abs(b.difValor ?? 1e12) || Math.abs(a.difDias ?? 1e6) - Math.abs(b.difDias ?? 1e6) || a.id.localeCompare(b.id);
 
 /** os candidatos do modal: "Mais prováveis" no topo (nenhum escolhido), os outros do filtro depois */
-export function ordenarCandidatos(lido: LidoParaVincular, ls: readonly LancamentoParaVincular[]): { maisProvaveis: Candidato[]; outros: Candidato[] } {
-  const todos = ls.map((l) => avaliar(lido, l)).sort(ordem);
-  return { maisProvaveis: todos.filter((c) => c.provavel), outros: todos.filter((c) => !c.provavel) };
+export function ordenarCandidatos(lido: LidoParaVincular, ls: readonly LancamentoParaVincular[], termo?: string | null, hoje?: string): { maisProvaveis: Candidato[]; outros: Candidato[] } {
+  const todos = ls.map((l) => avaliar(lido, l, termo)).sort(ordem);
+  /* Chat 11:16 (1): "os outros" SEMPRE em ordem CRONOLÓGICA do vencimento (crescente); a proximidade só decide os Mais prováveis (o mais perto
+     primeiro) e onde a lista abre (`maisPertoDe`) */
+  const ref = (lido.vencimento ?? hoje ?? '').slice(0, 10);
+  const dist = (c: Candidato) => (c.vencimento && ref ? Math.abs(dias(c.vencimento, ref)) : 1e6);
+  const provaveis = todos.filter((c) => c.provavel);
+  const maisProvaveis = provaveis.some((c) => c.exato) ? provaveis : [...provaveis].sort((a, b) => dist(a) - dist(b) || ordem(a, b));
+  return { maisProvaveis, outros: cronologica(todos.filter((c) => !c.provavel)) };
+}
+/** vencimento crescente (sem vencimento no fim), desempate pelo id */
+export const cronologica = <T extends { vencimento: string | null; id: string }>(cs: readonly T[]): T[] =>
+  [...cs].sort((a, b) => (a.vencimento ?? '9999').localeCompare(b.vencimento ?? '9999') || a.id.localeCompare(b.id));
+/** o id da linha de vencimento mais perto da data (o documento ou hoje): onde a lista abre, destacada */
+export function maisPertoDe(cs: readonly { vencimento: string | null; id: string }[], data: string): string | null {
+  let melhor: { id: string; d: number } | null = null;
+  for (const c of cs) {
+    if (!c.vencimento) continue;
+    const d = Math.abs(dias(c.vencimento, data.slice(0, 10)));
+    if (!melhor || d < melhor.d) melhor = { id: c.id, d };
+  }
+  return melhor?.id ?? null;
 }
 
 /** o "Anexar" num clique: SÓ quando há UM candidato exato (mesmo beneficiário, valor exato, até 10 dias). Dois = nenhum. */
@@ -215,3 +240,25 @@ export function pelaProximidade(cs: readonly Candidato[], lido: LidoParaVincular
 }
 /** o arquivo não deu nada para casar (PDF escaneado, sem linha digitável): o modal diz isso e foca a busca */
 export const semLeitura = (l: LidoParaVincular) => l.valor == null && !l.vencimento && !(l.documento && l.documento.replace(/\D/g, ''));
+
+/** PADRÃO-UI §3 (11:20): o "Por quê" do candidato em MOTIVOS (os ícones da casa; a frase inteira de cada um no title) */
+export interface MotivoDoCandidato { chave: 'valor' | 'numero' | 'fornecedor' | 'vencimento' | 'outro_fornecedor' | 'nao_lido' | 'parcela'; tom: 'bate' | 'difere' | 'neutro'; frase: string }
+export function motivosDoCandidato(c: Candidato, lido: LidoParaVincular): MotivoDoCandidato[] {
+  const out: MotivoDoCandidato[] = [];
+  if (c.porDocumento) out.push({ chave: 'numero', tom: 'bate', frase: `nº do documento ${soDigitos(lido.numeroDoc).replace(/^0+/, '')} = ${c.numeroDocumento ?? ''}` });
+  if (c.beneficiario) out.push({ chave: 'fornecedor', tom: 'bate', frase: ROTULO_DO_BENEFICIARIO[c.beneficiario] });
+  else if (!soDigitos(lido.documento)) {
+    out.push({ chave: 'nao_lido', tom: 'neutro', frase: 'fornecedor não lido no documento' });
+    if (c.porque.includes('fornecedor da busca')) out.push({ chave: 'fornecedor', tom: 'bate', frase: 'fornecedor da busca' });
+  } else out.push({ chave: 'outro_fornecedor', tom: 'difere', frase: soDigitos(c.documento) ? 'outro CNPJ' : 'outro fornecedor' });
+  if (c.difValor != null) {
+    const exato = Math.abs(c.difValor) <= MEIO_CENTAVO;
+    out.push({ chave: 'valor', tom: exato ? 'bate' : 'difere', frase: exato ? 'valor exato' : `valor ${c.difValor > 0 ? '+' : '−'}${valorBR(Math.abs(c.difValor))}` });
+  } else out.push({ chave: 'nao_lido', tom: 'neutro', frase: 'valor não lido no documento' });
+  if (c.difDias != null) {
+    const perto = Math.abs(c.difDias) <= JANELA_DIAS;
+    out.push({ chave: 'vencimento', tom: perto ? 'bate' : 'difere',
+      frase: perto ? (c.difDias === 0 ? 'mesmo vencimento' : `vencimento ${c.difDias > 0 ? '+' : '−'}${Math.abs(c.difDias)} d`) : `vencimento fora dos ±${JANELA_DIAS} dias` });
+  }
+  return out;
+}
