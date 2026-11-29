@@ -860,6 +860,12 @@ const CENARIOS = [
   { nome: 'chuvas-lancar', url: 'tela=chuvas-lancar', cabecalhoInteiro: true },
   { nome: 'chuvas-lancar-global', url: 'tela=chuvas-lancar&global=1' },
   /* CHUVAS-ANALISE-01 F1 — a análise: Todas as fazendas (Global), Uma fazenda com histórico e a sem histórico (1º ano) */
+  /* LIVRO-CAIXA-ONDA2 · I3 — a conferência do LCDPR (arquivo e livro SINTÉTICOS): cada grupo aberto e o arquivo de outro CPF */
+  ...['divergente', 'coincidencia', 'arquivo', 'sistema', 'bate'].map((g) => ({ nome: `lcdpr-conferencia-${g}`, url: `tela=lcdpr-conferencia&grupo=${g}`,
+    tamanhos: [[1000, 600], [1126, 579], [1366, 768], [1440, 800]],
+    antes: async (p) => { const rot = { divergente: 'Com diferença', coincidencia: 'Coincidência', arquivo: 'Só no arquivo', sistema: 'Só aqui', bate: 'Batem' }[g];
+      await p.getByRole('button', { name: new RegExp('^' + rot) }).first().click(); await p.waitForTimeout(200); } })),
+  { nome: 'lcdpr-conferencia-outro-cpf', url: 'tela=lcdpr-conferencia&outro=1', tamanhos: [[1126, 579], [1366, 768]] },
   /* CHUVAS-ANALISE-01 F1: os três oficiais + 1366×768 (o Chat confere a 1126 e a 1366) */
   { nome: 'chuvas-analise-todas', url: 'tela=chuvas-analise&global=1', tamanhos: TAMANHOS_DAS_CHUVAS },
   { nome: 'chuvas-analise-uma', url: 'tela=chuvas-analise&faz=f1', tamanhos: TAMANHOS_DAS_CHUVAS },
@@ -2961,6 +2967,27 @@ const CENARIOS = [
         alturaFixa: '[data-testid="resumo-da-lista"]' },
     ];
   })(),
+  /* LIVRO CAIXA F1 (L1 = (a), Gabriel 25/11) — a coluna "LC" (22px logo depois do Valor) com os seis casos SINTÉTICOS (✓ ○ ? ✓◆ ± e vazio):
+     nada corta e a soma das colunas não muda (Produto −8, Fornecedor −7, Classificação −7); o seletor "Livro caixa" na faixa (botões dentro)
+     e em Pendente; e no Ampliado, com e sem as contas */
+  { nome: 'financeiro-livro-caixa', url: 'tela=financeiro&livro=1', regiao: '[data-testid="quadro-lancamentos"]',
+    tamanhos: [[1240, 700], [1024, 600], [1920, 1080], ...TAMANHOS_DO_CONTRATO],
+    antes: async (p) => { await p.locator('[data-testid="celula-livro-caixa"][data-lado="misto"]').first().waitFor({ timeout: 8000 }); } },
+  /* sobre o LANC-FILTROS-02a (D6): o seletor "Livro caixa" mora no "Exibir ▾" do desktop, junto do Pagamento (a faixa de totais ficou só no celular) */
+  { nome: 'financeiro-livro-caixa-exibir', url: 'tela=financeiro&livro=1', regiao: '[data-testid="painel-exibir"]', tamanhos: TAMANHOS_DO_CONTRATO.filter(([w]) => w >= 768),
+    botoesDentro: '[data-testid="painel-exibir"]',
+    antes: async (p) => { await p.locator('[data-testid="celula-livro-caixa"]').first().waitFor({ timeout: 8000 });
+      await p.locator('[data-testid="btn-exibir"]').click(); await p.locator('[data-testid="filtro-livro-caixa"]').waitFor({ timeout: 8000 }); } },
+  { nome: 'financeiro-livro-caixa-pendente', url: 'tela=financeiro&livro=1', regiao: '[data-testid="quadro-lancamentos"]', tamanhos: TAMANHOS_DO_CONTRATO,
+    antes: async (p) => { await p.locator('[data-testid="celula-livro-caixa"]').first().waitFor({ timeout: 8000 });
+      await naExibir(async (q) => { await q.locator('[data-testid="filtro-livro-caixa"]').getByRole('button', { name: /^Pendente$/ }).click(); })(p);
+      await p.waitForTimeout(600); await p.locator('[data-testid="celula-livro-caixa"][data-lado="confirmar"]').first().waitFor({ timeout: 8000 }); } },
+  ...[false, true].map((semContas) => ({
+    nome: `financeiro-livro-caixa-ampliado${semContas ? '-sem-contas' : ''}`, url: 'tela=financeiro&livro=1&barra=32', regiao: '[data-testid="quadro-lancamentos"]',
+    tamanhos: TAMANHOS_DO_CONTRATO,
+    antes: async (p) => { await p.locator('[data-testid="celula-livro-caixa"]').first().waitFor({ timeout: 8000 });
+      await p.getByRole('button', { name: /^Ampliar$/ }).first().click(); await p.waitForTimeout(700);
+      if (semContas) { await p.locator('[data-testid="chip-contas"]').click(); await p.waitForTimeout(500); } } })),
 ];
 /* UI-TEXTO-LONGO-01 — o que tem de ter a mesma altura com texto curto e longo (o que não existe na tela é pulado nos dois lados) */
 const ALTURAS_DO_MODAL = ['[role="dialog"]', '[role="dialog"] aside', '[data-testid="grade-de-parcelas"]'];

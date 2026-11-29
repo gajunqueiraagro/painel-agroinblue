@@ -138,6 +138,13 @@ const CENARIOS = [
          (Anterior/Próxima, "Por pág.") fica no mesmo lugar */
       ...[6, 1, 0].map((n) => [`filtro com ${n} lancamento(s)`, { url: `tela=financeiro&v=volume&n=450&linhas=${n}` }]),
     ] },
+  /* LIVRO CAIXA F1 (L1 = (a), Gabriel 25/11) — o seletor "Livro caixa" (Entra · Fora · Pendente · Todos) não move nada: a coluna LC tem
+     22px fixos e as larguras não dependem do que o filtro acha */
+  { nome: 'financeiro-livro-caixa', url: 'tela=financeiro&v=volume&n=450&livro=1', antes: async (p) => {
+      await p.locator('[data-testid="celula-livro-caixa"]').first().waitFor(); await p.locator('[data-testid="rodape-lancamentos"]').waitFor(); await espera(p, 900); },
+    /* sobre o LANC-FILTROS-02a (D6): no desktop o seletor mora no "Exibir ▾" (abre, clica, fecha) */
+    estados: ['Entra', 'Fora', 'Pendente', 'Todos'].map((rot) => [`Livro caixa ${rot}`, noTopo(naExibir(async (p) => {
+      await p.locator('[data-testid="filtro-livro-caixa"]').getByRole('button', { name: new RegExp(`^${rot}$`) }).click(); await espera(p, 700); }))]) },
   /* P94 — os avisos da conferência e os chips do que veio da OC têm LUGAR RESERVADO na faixa dos totais: fechar um aviso, tirar um chip e
      a tela sem aviso nenhum (o mesmo recorte) não movem a barra, os totais nem a tabela */
   { nome: 'financeiro-fantasma', url: 'tela=financeiro&fantasma=1', antes: async (p) => { await p.locator('[data-testid="aviso-do-filtro"]').first().waitFor(); await espera(p, 600); },

@@ -311,16 +311,25 @@ function paginaDaBancada(base0: any[], a: any) {
     ['falta_chave', 'PIX', 'ambar'], ['nada_a_fazer', 'Débito Automático', 'verde'], ['pronto_chave_cadastro', 'PIX', 'verde'],
     ['falta_dados_bancarios', 'Transferência', 'ambar'], ['falta_boleto+falta_nota', 'Boleto', 'vermelho'], ['previsao', 'PIX', 'cinza'],
     ['falta_nota', 'Débito', 'ambar']];
+  /* LIVRO CAIXA F1 — `&livro=1`: o `livro` de cada linha (o banco junta as partes; aqui SINTÉTICO, um por linha: entra, fora, confirmar,
+     entra por exceção, partes em lados diferentes, sem marca) e o filtro `livro` corta a página (pendente = "confirmar") */
+  const LADOS_DO_LIVRO = [{ lado: 'entra', origem: 'regra', motivo: 'custeio da atividade' }, { lado: 'fora', origem: 'regra', motivo: 'transferência entre contas' },
+    { lado: 'confirmar', origem: 'sem_classificacao', motivo: 'lançamento sem classificação' },
+    { lado: 'entra', origem: 'excecao', motivo: 'venda da safra 25/26, conferida com o contador (sintético)' },
+    { lado: 'misto', origem: 'misto', motivo: 'custeio da atividade · arrendamento' }, null];
+  const comLivro = new URLSearchParams(location.search).get('livro') === '1';
   const comCodigo = base.map((l, k) => {
     const aPagar = l.tipo_operacao === '2-Saídas' && l.status_transacao !== 'realizado' && l.sem_movimentacao_caixa !== true;
     const [codigo, forma, cor] = aPagar ? CODIGOS[k % CODIGOS.length] : [null, null, null];
-    return { ...l, pronto_pagar: codigo, forma_efetiva: forma, pronto_cor: cor };
+    return { ...l, pronto_pagar: codigo, forma_efetiva: forma, pronto_cor: cor, livro: comLivro ? LADOS_DO_LIVRO[k % LADOS_DO_LIVRO.length] : null };
   });
   const ehFalta = (l: any) => String(l.pronto_pagar).startsWith('falta');
   const ehProntoB = (l: any) => !!l.pronto_pagar && !ehFalta(l) && l.pronto_pagar !== 'previsao';
   const todosCaixa = comCodigo.filter((l) => l.sem_movimentacao_caixa !== true).slice(0, corte === null ? undefined : Number(corte));
   const pp = a?.p_filtros?.pronto_pagar;
-  const caixa = !pp || pp === 'todos' ? todosCaixa : todosCaixa.filter((l) => (pp === 'faltando' ? ehFalta(l) : ehProntoB(l)));
+  const lv = a?.p_filtros?.livro;
+  const caixa = (!pp || pp === 'todos' ? todosCaixa : todosCaixa.filter((l) => (pp === 'faltando' ? ehFalta(l) : ehProntoB(l))))
+    .filter((l) => !lv || lv === 'todos' || (l.livro && (lv === 'pendente' ? l.livro.lado === 'confirmar' : l.livro.lado === lv || l.livro.lado === 'misto')));
   const comPonto = todosCaixa.filter((l) => l.pronto_pagar);
   const falta = comPonto.filter((l) => String(l.pronto_pagar).startsWith('falta'));
   const soma = (xs: any[]) => Math.round(xs.reduce((t, l) => t + Math.abs(Number(l.valor)), 0) * 100) / 100;
@@ -557,7 +566,9 @@ if (tela === 'mesclar') {
         { id: 's-lav', nome: 'Mandioca 25/26', codigo: '25/26-MAND', escopo_negocio: 'agricultura', ativa: true }]
       : t === 'financeiro_contas_bancarias' ? [{ id: 'bb', nome_conta: 'Banco Alfa', banco: 'BB', fazenda_id: 'f1', ativo: true, ordem_exibicao: 1 }]
       /* BPO-GUIA-01 P2 — `&bpo=1`: o BPO ligado no cliente (a barra dos marcados ganha "Enviar para aprovação") */
-      : t === 'financeiro_bpo_config' && q.get('bpo') ? [{ ativo: true }] : [],
+      : t === 'financeiro_bpo_config' && q.get('bpo') ? [{ ativo: true }]
+      /* LIVRO CAIXA F1 — `&livro=1`: o cliente tem produtor rural cadastrado (a coluna LC e o seletor "Livro caixa" aparecem) */
+      : t === 'fiscal_titulares' && q.get('livro') === '1' ? [{ id: 'titular-sint' }] : [],
     rpc: (fn: string, a: any) => fn === 'get_anos_financeiro_v2' ? [{ ano: '2026' }] : fn === 'fn_parcelas_dos_lancamentos' ? {}
       /* P2 — a prévia do envio: entram as marcadas menos uma, que o banco recusa com o motivo (o pior caso da frase) */
       : fn === 'fn_aprovacao_enviar' ? { ok: true, simulado: a.p_simular, enviados: Math.max(0, (a.p_ids ?? []).length - 1), aprovados_pelo_mesmo: 0,
@@ -2797,6 +2808,17 @@ if (tela === 'mesclar') {
     montar(<ProdutoresApiProvider api={API_PRODUTORES}><ProdutoresTela /></ProdutoresApiProvider>);
   };
   void montarProdutores();
+} else if (tela === 'lcdpr-conferencia') {
+  /* LIVRO-CAIXA-ONDA2 · I3 — a conferência do LCDPR de outro sistema com o nosso livro (arquivo e livro SINTÉTICOS, lcdprSintetico.ts):
+     `&grupo=<divergente|coincidencia|arquivo|sistema|bate>` abre o grupo; `&outro=1` = arquivo de outro CPF (para e não compara) */
+  const montarConferencia = async () => {
+    const { ConferenciaLcdpr } = await import('@/components/fiscal/ConferenciaLcdpr');
+    const { ARQUIVO_SINTETICO, CPF_SINTETICO, SISTEMA_SINTETICO } = await import('@/lib/fiscal/lcdpr/lcdprSintetico');
+    montar(<div className="h-full overflow-auto p-2"><ConferenciaLcdpr sistema={SISTEMA_SINTETICO}
+      cpfDoProdutor={q.get('outro') === '1' ? '22233344405' : CPF_SINTETICO} ano={2026}
+      textoInicial={ARQUIVO_SINTETICO} nomeInicial="LCDPR_2026_produtor_exemplo_exportado_do_outro_sistema.txt" /></div>);
+  };
+  void montarConferencia();
 } else if (tela === 'saldo-inicial') {
   /* REBANHO-INICIAL-EDITAR-01 — Cadastros › Fazendas e pastos › Rebanho inicial: o cartão e o Editar do saldo inicial (dado SINTÉTICO).
      O caso do erro: a lista chega DEPOIS do 1º render (vazia → cheia); partida jan/2024 com preço e os janeiros 2025/2026 do fechamento.
