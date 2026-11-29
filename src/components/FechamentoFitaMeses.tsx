@@ -23,9 +23,11 @@ export interface FechamentoFitaMesesProps {
   /** FECH-TOPO-02 (Gabriel 07/11 17:52) — o Fechamento área: o ano colado à esquerda dos meses e os meses ocupando a largura de quem
    *  hospeda (a da tabela de conferência), sem o espelho. Sem a prop: como sempre (fita centrada, com o espelho). */
   alinhadaAEsquerda?: boolean;
+  /** FECH-AREA-GLOBAL-LAYOUT-01 (D3 a): a legenda dos meses vira ⓘ (o `legendaComoDica` do SeletorPeriodo), com este texto. */
+  legendaComoDica?: string;
 }
 
-export function FechamentoFitaMeses({ anoFiltro, setAnoFiltro, anosDisp, mesFiltro, setMesFiltro, statusPorMes, alinhadaAEsquerda }: FechamentoFitaMesesProps) {
+export function FechamentoFitaMeses({ anoFiltro, setAnoFiltro, anosDisp, mesFiltro, setMesFiltro, statusPorMes, alinhadaAEsquerda, legendaComoDica }: FechamentoFitaMesesProps) {
   /* o estado do mês (revisão do Gabriel 11:28: "o ponto de cada mês"): fechado = ok; rascunho = pend; mês JÁ PASSADO (ou o corrente)
      sem fechamento = pend "Não fechado" — o mesmo "pendente" que o Fechamento mostra; mês futuro fica sem estado (o contorno). */
   const hoje = new Date();
@@ -52,6 +54,7 @@ export function FechamentoFitaMeses({ anoFiltro, setAnoFiltro, anosDisp, mesFilt
         tomPorMes={tomPorMes}
         /* a legenda só onde há largura: ao lado da tabela de 530px do Fechamento área ela empurraria os meses */
         legenda={alinhadaAEsquerda ? undefined : LEGENDA_DO_FECHAMENTO}
+        legendaComoDica={legendaComoDica}
       />
     </div>
   );

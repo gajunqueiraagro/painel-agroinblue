@@ -29,7 +29,7 @@
  * um filtro que não filtra é pior do que filtro nenhum.
  */
 import { useEffect, useMemo, useRef, useState } from 'react';
-import { X } from 'lucide-react';
+import { Info, X } from 'lucide-react';
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@/components/ui/select';
 import {
   MESES_CURTOS, anoInteiro, anoMes, contarMeses, descreverPeriodo,
@@ -74,6 +74,9 @@ export interface SeletorPeriodoProps {
   tomPorMes?: Readonly<Record<number, TomDoMes>>;
   /** A legenda curta à direita (só com `tomPorMes`): o rótulo de cada estado que a tela usa. */
   legenda?: readonly { estado: EstadoDoMes | 'fut'; rotulo: string }[];
+  /** FECH-AREA-GLOBAL-LAYOUT-01 (D3 a, Gabriel 28/11) — a legenda vira um ⓘ de lugar FIXO (30px) no fim da linha, com este texto no
+   *  `title`, em toda largura (a lista some). Sem a prop: a legenda de sempre. */
+  legendaComoDica?: string;
   /** Enquanto carrega os tons, a fita vira esqueleto — não some. */
   carregando?: boolean;
   className?: string;
@@ -142,7 +145,7 @@ function ehFuturo(ano: number, mes: number, hoje: Date): boolean {
 }
 
 export function SeletorPeriodo({
-  modo = 'ano-mes', modoUnico, anos, periodo, onPeriodoChange, tomPorMes, legenda,
+  modo = 'ano-mes', modoUnico, anos, periodo, onPeriodoChange, tomPorMes, legenda, legendaComoDica,
   carregando, className,
 }: SeletorPeriodoProps) {
   const hoje = new Date();
@@ -348,7 +351,13 @@ export function SeletorPeriodo({
         )}
 
         {/* A LEGENDA CURTA À DIREITA (o mock): só com estado nos meses, e só onde cabe (no celular a barra precisa da largura). */}
-        {modo === 'ano-mes' && tomPorMes && legenda && legenda.length > 0 && (
+        {modo === 'ano-mes' && tomPorMes && legendaComoDica && (
+          <span className="flex h-[30px] w-[30px] shrink-0 cursor-help items-center justify-center" style={{ color: '#9FB0C8' }}
+            title={legendaComoDica} aria-label={legendaComoDica} data-testid="seletor-periodo-legenda-dica">
+            <Info style={{ width: 14, height: 14 }} aria-hidden />
+          </span>
+        )}
+        {modo === 'ano-mes' && tomPorMes && !legendaComoDica && legenda && legenda.length > 0 && (
           <div className="hidden shrink-0 items-center gap-3.5 whitespace-nowrap px-1 xl:flex" style={{ fontSize: 11, color: '#9FB0C8' }}
             data-testid="seletor-periodo-legenda">
             {legenda.map((l) => (

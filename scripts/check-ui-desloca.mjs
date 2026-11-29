@@ -483,6 +483,16 @@ const CENARIOS = [
       ['fechar', async (p) => { await p.keyboard.press('Escape'); await espera(p, 600); }]] },
   /* FECH-TOPO-COMPACTO-01 → FECH-TOPO-02 — o topo do Fechamento (`v=topo`, todos os botões): trocar de mês e abrir/fechar o Ajustar não
      movem os meses (com o ano à esquerda), os botões em 2 colunas à direita da tabela, o aviso, o "Fechar Mês" nem a tabela de conferência */
+  /* UI-ATUALIZANDO-01 fatia 1 — carregando (o pedido segurado por `&lendo=`, o véu da marca na área) → carregado: nada se desloca */
+  { nome: 'carregando-lancamentos', url: 'tela=financeiro&lendo=fn_fin_v2_lista_pagina', tamanhos: [[1126, 579], [1366, 768]],
+    antes: async (p) => { await p.locator('[data-testid="veu-lancamentos"]').waitFor(); },
+    estados: [['carregado', { url: 'tela=financeiro' }]] },
+  { nome: 'carregando-dre', url: 'tela=dre&barra=32&f_de=2026-01&f_ate=2026-09&safra=s1&lendo=fn_dre_pecuaria', tamanhos: [[1126, 579], [1366, 768]],
+    antes: async (p) => { await p.locator('[data-testid="veu-dre-pec"]').waitFor(); },
+    estados: [['carregado', { url: 'tela=dre&barra=32&f_de=2026-01&f_ate=2026-09&safra=s1' }]] },
+  { nome: 'carregando-fechamento', url: 'tela=fechamento-grupo&v=topo&barra=32&lendo=fechamento_pastos', tamanhos: [[1240, 700], [1024, 600]],
+    antes: async (p) => { await p.locator('[data-testid="veu-fechamento"]').waitFor(); },
+    estados: [['carregado', { url: 'tela=fechamento-grupo&v=topo&barra=32' }]] },
   { nome: 'fechamento-topo', url: 'tela=fechamento-grupo&v=topo&barra=32', tamanhos: [[1240, 700], [1024, 600], [919, 519]],
     regiao: '.sticky.top-0', antes: async (p) => { await p.locator('[data-testid="botoes-do-topo"]').waitFor(); await espera(p, 900); },
     estados: [['mês Set', botao(/^Set/)], ['mês Out', botao(/^Out/)],
@@ -859,9 +869,21 @@ const CENARIOS = [
   { nome: 'periodo', url: 'tela=periodo&abrir=1&modo=datas&ativ=duas', antes: async (p) => { await p.locator('[data-testid="seletor-de-periodo-popup"]').waitFor(); await espera(p, 300); }, estados: [
     ['clique num dia (início)', clicar('[data-testid="seletor-de-periodo-cal-inicio"] [data-dia="2026-10-10"]')],
     ['mês seguinte no calendário', clicar('[data-testid="seletor-de-periodo-cal-fim"] [aria-label="próximo mês"]')],
-    ['atalho Esta safra · Lavoura', clicar('[data-atalho="esta-safra-agricultura"]')],
+    ['atalho Safra · Lavoura', clicar('[data-atalho="esta-safra-agricultura"]')],
     ['atalho Últimos 12 meses', clicar('[data-atalho="ultimos-12"]')],
-    ['Selecionar o ano', clicar('[data-atalho="selecionar-ano"]')]] },
+    /* PERIODO-MESES-ANOS-01 — trocar de vista não move nada (o corpo tem altura fixa) */
+    ['vista Meses', clicar('[data-vista="meses"]')],
+    ['vista Anos', clicar('[data-vista="anos"]')],
+    ['vista Safras', clicar('[data-vista="safras"]')],
+    ['vista Dias', clicar('[data-vista="dias"]')]] },
+  /* PERIODO-MESES-ANOS-01 — o compacto do Financeiro (420 px, 8 atalhos numa linha, o "Todos"): nada se desloca entre as vistas e os atalhos */
+  { nome: 'periodo-fin', url: 'tela=periodo&abrir=1&modo=datas&ativ=duas&fin=1', antes: async (p) => { await p.locator('[data-testid="seletor-de-periodo-popup"]').waitFor(); await espera(p, 300); }, estados: [
+    ['vista Meses + 2 meses', async (p) => { await clicar('[data-vista="meses"]')(p); await clicar('[data-mes="2026-3"]')(p); await clicar('[data-mes="2026-9"]')(p); }],
+    ['vista Anos', clicar('[data-vista="anos"]')],
+    ['vista Safras + 1 safra', async (p) => { await clicar('[data-vista="safras"]')(p); await clicar('[data-safra="24/25"]')(p); }],
+    ['atalho Todos', clicar('[data-atalho="todos"]')],
+    ['atalho Próximo mês', clicar('[data-atalho="proximo-mes"]')],
+    ['vista Dias', clicar('[data-vista="dias"]')]] },
   { nome: 'visao-geral-02', url: 'tela=visao-geral-02', antes: (p) => espera(p, 2500), estados: [
     /* `noTopo`: as pílulas e o link ficam abaixo da dobra e o clique rola a página até eles; a medida volta ao topo para comparar
        o LUGAR das coisas, não a rolagem (a área dos blocos guarda a altura de "Todas": filtrar não encolhe a página) */

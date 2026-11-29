@@ -79,4 +79,13 @@ describe('a régua de fonte só nos elementos do diff', () => {
     expect(elementoDoDiff('span "Close"', ids)).toBe(false);
     expect(elementoDoDiff('td[nota-outra-nf-numero-x] "1"', ids)).toBe(false);
   });
+  /* 29/11 (Code 3): o curinga do template não reclama o testid ANTIGO escrito por extenso na base (lote-quadro, seletor-periodo-meses) */
+  it('o curinga não reclama o testid antigo literal da base; o literal escrito no diff segue reclamando', () => {
+    const idsT: RegExp[] = testidsDasLinhas(["<div data-testid={`${testid}-quadro`}>", '<span data-testid="lote-quadro">']);
+    const antigos = new Set(['lote-quadro', 'seletor-periodo-meses']);
+    expect(elementoDoDiff('span[lote-quadro] "x"', testidsDasLinhas(["<div data-testid={`${testid}-quadro`}>"]), antigos)).toBe(false);
+    expect(elementoDoDiff('div[painel-ver-movimentos-quadro] "x"', testidsDasLinhas(["<div data-testid={`${testid}-quadro`}>"]), antigos)).toBe(true);
+    expect(elementoDoDiff('span[lote-quadro] "x"', idsT, antigos)).toBe(true);
+    expect(elementoDoDiff('li[nota-confirmar-atualizar] "Atualizar 1"', ids)).toBe(true);
+  });
 });

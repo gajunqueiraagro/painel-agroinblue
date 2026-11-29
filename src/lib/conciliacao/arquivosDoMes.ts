@@ -62,6 +62,8 @@ export interface ArquivoDoMes {
   enviadoEm: string | null;
   movimentos: number | null;
   saldoFinal: number | null;
+  /** UI-TABELA-ROLA-01 (D2) — a data do saldo que o banco declarou (YYYY-MM-DD); o rodapé do "Ver" diz "Saldo final em dd/mm/aaaa" */
+  saldoData: string | null;
 }
 
 const txt = (v: unknown): string | null => (typeof v === 'string' && v !== '' ? v : null);
@@ -122,7 +124,7 @@ export function arquivosDoMes(p: {
         caminho: c.caminho,
         podeVer: !!c.caminho && (formato === 'PDF' || formato === 'IMG'),
         podeBaixar: !!c.caminho,
-        periodoDe: null, periodoAte: null, enviadoEm: c.enviadoEm, movimentos: null, saldoFinal: null,
+        periodoDe: null, periodoAte: null, enviadoEm: c.enviadoEm, movimentos: null, saldoFinal: null, saldoData: null,
       };
     });
   const imps = p.importacoesDoMes
@@ -140,6 +142,7 @@ export function arquivosDoMes(p: {
         podeBaixar: !!i.arquivoCaminho,
         periodoDe: i.periodoDe ?? null, periodoAte: i.periodoAte ?? null, enviadoEm: i.data || null, movimentos: i.importados,
         saldoFinal: typeof i.saldoDeclarado === 'number' ? i.saldoDeclarado : null,
+        saldoData: typeof i.saldoDeclarado === 'number' ? i.saldoDeclaradoData ?? null : null,
       };
     });
   return [...comps, ...imps];

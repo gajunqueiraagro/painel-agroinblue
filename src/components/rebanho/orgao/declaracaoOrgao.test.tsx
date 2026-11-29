@@ -328,8 +328,18 @@ describe('REBANHO-ORGAO-01 F3 v3 — a tela da declaração', () => {
     expect(screen.getByTestId('status-da-fazenda').textContent).toBe('registrada');
     fireEvent.keyDown(screen.getByTestId('enviar'), { key: 'Enter' });
     fireEvent.click(await screen.findByTestId('enviar-contador'));
+    /* CONTADOR-CONTATOS-01: "ao contador" abre o MODAL ÚNICO de envio (o mesmo do Exportar ▾); sem contato cadastrado, digita-se o e-mail */
+    const digitado = await screen.findByTestId('envio-digitado');
+    expect(screen.getByTestId('envio-marcar').hasAttribute('disabled')).toBe(true);          // ninguém no Para: não marca
+    fireEvent.change(digitado, { target: { value: 'contador@escritorio' } }); fireEvent.keyDown(digitado, { key: 'Enter' });
+    expect(screen.getByTestId('envio-erro-digitado').textContent).toMatch(/E-mail inválido/);   // nunca em toast
+    fireEvent.change(digitado, { target: { value: 'contador@escritorio.test' } }); fireEvent.keyDown(digitado, { key: 'Enter' });
+    expect(screen.getAllByTestId('envio-chip').map((c) => c.textContent)).toEqual(['contador@escritorio.test✕']);
+    expect(screen.getByDisplayValue(/^Evolução do rebanho novembro\/2026 — Cliente Teste · \d+ fazendas?$/).getAttribute('data-testid')).toBe('envio-assunto');
+    fireEvent.click(screen.getByTestId('envio-marcar'));
     await waitFor(() => expect(screen.getByTestId('fluxo').getAttribute('data-estado')).toBe('enviada'));
-    expect(JSON.stringify(api.gravar.mock.calls[api.gravar.mock.calls.length - 1][2])).toMatch(/"enviada":\{"em":"[^"]+","destino":"contador"\}/);
+    expect(JSON.stringify(api.gravar.mock.calls[api.gravar.mock.calls.length - 1][2]))
+      .toMatch(/"enviada":\{"em":"[^"]+","destino":"contador","para":\[\{"nome":null,"email":"contador@escritorio.test"\}\],"via":"manual"\}/);
     /* o comprovante da declaração DESTA campanha (fictício): 8 linhas de bovino que fecham */
     lerPdf.mockImplementation(async () => ['Comprovante da Declaração Semestral de Rebanhos',
       'Declaração: | 99990001 | Usuário Registro: | FULANO | Data do Registro: | 28/11/2026 10:00:00',

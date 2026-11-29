@@ -327,6 +327,26 @@ export function useDeclaracaoOrgao(opcoes: { clienteId: string | null; hoje: str
     return null;
   }), [fazer, porFazenda, etapa, encerrada, api, recarregarDeclaracoes]);
 
+  /** CONTADOR-CONTATOS-01 (D3, caminho manual): o PDF vai com AS FAZENDAS juntas — "Marcar como enviada" marca toda fazenda REGISTRADA
+   *  (ou já enviada: reenvio) com para quem e quando. Nenhuma registrada = a frase (registre antes). */
+  const marcarEnviada = useCallback((para: { nome: string | null; email: string }[]) => fazer('env:todas', async () => {
+    if (!etapa || encerrada) return 'Etapa encerrada: só leitura.';
+    if (!para.length) return 'Escolha para quem foi.';
+    const alvos = porFazenda.filter((f) => f.declaracao && (f.fluxo === 'registrada' || f.fluxo === 'enviada'));
+    if (!alvos.length) return 'Registre a evolução antes de marcar como enviada.';
+    const em = new Date().toISOString();
+    for (const f of alvos) {
+      const d = f.declaracao;
+      if (!d) continue;
+      const fl = fluxoDe(d.editados);
+      const g = await api.gravar(f.fazenda.id, etapa.id, { editados: editadosComFluxo(d.editados, {
+        registrada: fl.registrada ? { ...fl.registrada, versao: d.versao + 1 } : undefined, enviada: { em, destino: 'contador', para, via: 'manual' } }) }, d.versao);
+      if (g.ok === false) { await recarregarDeclaracoes(); return `${f.fazenda.nome}: ${g.erro}`; }
+    }
+    await recarregarDeclaracoes();
+    return null;
+  }), [fazer, porFazenda, etapa, encerrada, api, recarregarDeclaracoes]);
+
   /** Soltar o PDF do órgão numa fazenda: lê (comprovante OU extrato), sobe e grava as linhas. Não reconheceu = nada grava. */
   const soltarPdf = useCallback((fazendaId: string, arquivo: File) => fazer(`pdf:${fazendaId}`, async () => {
     if (!clienteId || !etapa) return 'Escolha o cliente e a etapa.';
@@ -468,6 +488,6 @@ export function useDeclaracaoOrgao(opcoes: { clienteId: string | null; hoje: str
   return {
     carregando: !fazendas, erro, uf, etapa, etapaBrucelose, encerrada, desde, porFazenda, foraDaUf, ocupado,
     anos: anosDasEtapas(daUfEtapas), meses: mesesDasEtapas(daUfEtapas), ano, mes, escolherEtapa,
-    soltarPdf, editar, informarUltima, bytesDoPdf, desfazerPdf, anexarLaudo, declarar, registrar, enviar, regras, gravarRegras, desfazer, gravarEgtas, abrirComprovante,
+    soltarPdf, editar, informarUltima, bytesDoPdf, desfazerPdf, anexarLaudo, declarar, registrar, enviar, marcarEnviada, regras, gravarRegras, desfazer, gravarEgtas, abrirComprovante,
   };
 }

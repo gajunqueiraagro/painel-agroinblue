@@ -72,13 +72,25 @@ export function rotuloDaSafra(s: SafraDoCadastro, comAtividade = false): string 
 export const ehMesInteiro = (i: Intervalo) => i.de.slice(8) === '01' && i.ate === fimDoMes(partes(i.de).ano, partes(i.de).mes0);
 export const ehAnoInteiro = (i: Intervalo) => i.de.slice(5) === '01-01' && i.ate.slice(5) === '12-31' && i.de.slice(0, 4) === i.ate.slice(0, 4);
 
-/** O texto do gatilho: o nome do atalho; senão "out/2026", "2026" ou "01/09/2026 – 15/10/2026". */
+/** PERIODO-MESES-ANOS-01 — de 01/01 de um ano a 31/12 de outro ("2024 a 2026") e do dia 1 de um mês ao último de outro ("set/2025 a mar/2026") */
+export const ehAnosInteiros = (i: Intervalo) => i.de.slice(5) === '01-01' && i.ate.slice(5) === '12-31' && i.de.slice(0, 4) < i.ate.slice(0, 4);
+export const ehMesesInteiros = (i: Intervalo) => i.de.slice(8) === '01' && i.ate === fimDoMes(partes(i.ate).ano, partes(i.ate).mes0) && i.de.slice(0, 7) < i.ate.slice(0, 7);
+const mesLongo = (t: string) => `${MESES_CURTOS[partes(t).mes0]}/${t.slice(0, 4)}`;
+
+/** O texto do gatilho: o nome do atalho; senão "out/2026", "2026", "2024 a 2026", "set/2025 a mar/2026" ou "01/09/2026 – 15/10/2026". */
 export function rotuloDoIntervalo(i: Intervalo | null | undefined): string {
   if (!i) return 'Escolher período';
   if (i.nome) return i.nome;
-  if (ehMesInteiro(i)) return `${MESES_CURTOS[partes(i.de).mes0]}/${i.de.slice(0, 4)}`;
+  if (ehMesInteiro(i)) return mesLongo(i.de);
   if (ehAnoInteiro(i)) return i.de.slice(0, 4);
+  if (ehAnosInteiros(i)) return `${i.de.slice(0, 4)} a ${i.ate.slice(0, 4)}`;
+  if (ehMesesInteiros(i)) return `${mesLongo(i.de)} a ${mesLongo(i.ate)}`;
   return `${dataCurta(i.de)} – ${dataCurta(i.ate)}`;
+}
+
+/** "Safras 23/24 a 25/26 · jul/23–jun/26" (uma só: o rótulo de sempre) */
+export function rotuloDasSafras(a: SafraDoCadastro, b: SafraDoCadastro): string {
+  return a.id === b.id ? rotuloDaSafra(a) : `Safras ${codigoCurto(a)} a ${codigoCurto(b)} · ${mesAno(a.de)}–${mesAno(b.ate)}`;
 }
 
 /** A safra que contém o dia (pelas datas do cadastro); a "anterior" é a de início mais recente antes dela. */
@@ -90,10 +102,11 @@ export function safraAnteriorA(safras: readonly SafraDoCadastro[], s: SafraDoCad
 }
 
 /**
- * Os atalhos, na ordem do pedido: Este mês · Mês passado · Este ano · Último ano · Esta safra · Última safra · Últimos 12 meses.
- * ("Selecionar o ano" e "Redefinir" são gestos do popup, não intervalos.) No modo `mes` só os de um mês; no `ano`, os de ano.
- * Com mais de uma atividade, os de safra saem por atividade ("Esta safra · Pecuária", "Esta safra · Lavoura") — salvo quando as datas são
- * as mesmas nas atividades: aí um só ("Esta safra").
+ * Os atalhos, na ordem do pedido (PERIODO-MESES-ANOS-01, Gabriel 27/11): Este mês · Próximo mês · Mês passado · Este ano · Ano passado ·
+ * 12 meses · Safra (o "Todos" é gesto do popup, só nas telas que aceitam "sem período"). A "Última safra" saiu: outra safra se escolhe no
+ * modo Safras. No modo `mes` só os de um mês; no `ano`, os de ano.
+ * Com mais de uma atividade, a safra sai por atividade ("Safra · Pecuária", "Safra · Lavoura") — salvo quando as datas são as mesmas nas
+ * atividades: aí uma só ("Safra").
  */
 export function atalhosDoPeriodo(e: {
   hoje: string; modo: ModoDoPeriodo; safras: readonly SafraDoCadastro[]; atividades: readonly AtividadeDaSafra[];
@@ -102,12 +115,14 @@ export function atalhosDoPeriodo(e: {
   const lista: AtalhoDoPeriodo[] = [];
   if (e.modo !== 'ano') {
     lista.push({ id: 'este-mes', rotulo: 'Este mês', intervalo: intervaloDoMes(ano, mes0) });
+    if (e.modo === 'datas') lista.push({ id: 'proximo-mes', rotulo: 'Próximo mês', intervalo: intervaloDoMes(ano, mes0 + 1) });
     lista.push({ id: 'mes-passado', rotulo: 'Mês passado', intervalo: intervaloDoMes(ano, mes0 - 1) });
   }
   if (e.modo === 'mes') return lista;
   lista.push({ id: 'este-ano', rotulo: 'Este ano', intervalo: intervaloDoAno(ano) });
-  lista.push({ id: 'ultimo-ano', rotulo: 'Último ano', intervalo: intervaloDoAno(ano - 1) });
+  lista.push({ id: 'ultimo-ano', rotulo: 'Ano passado', intervalo: intervaloDoAno(ano - 1) });
   if (e.modo === 'ano') return lista;
+  lista.push({ id: 'ultimos-12', rotulo: 'Últimos 12 meses', intervalo: { de: inicioDoMes(ano, mes0 - 11), ate: fimDoMes(ano, mes0) } });
   /* UI-PERIODO-01b (Gabriel 04/11 18:03): telas com as duas atividades (Painel, CPR) — quando a safra de hoje e a anterior têm as MESMAS datas
      nas duas (hoje todas vão de julho a junho), um atalho só ("Esta safra"), sem o "· Pecuária"/"· Lavoura"; datas diferentes = um por atividade */
   const chave = (at: AtividadeDaSafra) => {
@@ -122,13 +137,9 @@ export function atalhosDoPeriodo(e: {
     const esta = safraQueContem(e.safras, at, e.hoje);
     if (!esta) continue;
     const suf = varias ? ` · ${ROTULO_ATIVIDADE[at]}` : '';
-    lista.push({ id: `esta-safra-${at}`, rotulo: `Esta safra${suf}`, titulo: rotuloDaSafra(esta, varias),
+    lista.push({ id: `esta-safra-${at}`, rotulo: `Safra${suf}`, titulo: rotuloDaSafra(esta, varias),
       intervalo: { de: esta.de, ate: esta.ate, nome: rotuloDaSafra(esta, varias) } });
-    const ant = safraAnteriorA(e.safras, esta);
-    if (ant) lista.push({ id: `ultima-safra-${at}`, rotulo: `Última safra${suf}`, titulo: rotuloDaSafra(ant, varias),
-      intervalo: { de: ant.de, ate: ant.ate, nome: rotuloDaSafra(ant, varias) } });
   }
-  lista.push({ id: 'ultimos-12', rotulo: 'Últimos 12 meses', intervalo: { de: inicioDoMes(ano, mes0 - 11), ate: fimDoMes(ano, mes0) } });
   return lista;
 }
 
@@ -142,14 +153,29 @@ export function gradeDoMes(ano: number, mes0: number): { data: string; doMes: bo
   });
 }
 
-/** O rascunho do popup enquanto se clica: o 1º clique marca o início; o 2º, o fim (antes do início = recomeça por ele). */
-export interface Rascunho { de: string | null; ate: string | null; nome: string | null }
+/**
+ * O rascunho do popup enquanto se clica: o 1º clique marca o início; o 2º, o fim. PERIODO-MESES-ANOS-01: o 2º clique ANTES do início troca
+ * os dois (nunca um período ao contrário) — `fimDoInicio` guarda o fim da peça do 1º clique (o mês, o ano ou a safra inteira).
+ */
+export interface Rascunho { de: string | null; ate: string | null; nome: string | null; fimDoInicio?: string | null; todos?: boolean }
+/** um clique numa PEÇA (um dia, um mês, um ano, uma safra): o 1º marca o início; o 2º fecha, trocando as pontas se veio antes */
+export function cliqueNaPeca(r: Rascunho, peca: Intervalo): Rascunho {
+  if (!r.de || r.ate) return { de: peca.de, ate: null, nome: null, fimDoInicio: peca.ate };
+  if (peca.de < r.de) return { de: peca.de, ate: r.fimDoInicio ?? r.de, nome: null };
+  return { de: r.de, ate: peca.ate, nome: null };
+}
 export function cliqueNoDia(r: Rascunho, dia: string, porMes = false): Rascunho {
   /* `porMes` (telas de dado MENSAL, como a DRE): o clique escolhe o MÊS do dia — o início vai ao dia 1, o fim ao último dia */
   const { ano, mes0 } = partes(dia);
-  const ini = porMes ? inicioDoMes(ano, mes0) : dia;
-  if (!r.de || r.ate || ini < r.de) return { de: ini, ate: null, nome: null };
-  return { de: r.de, ate: porMes ? fimDoMes(ano, mes0) : dia, nome: null };
+  return cliqueNaPeca(r, porMes ? intervaloDoMes(ano, mes0) : { de: dia, ate: dia });
+}
+/** a peça está numa ponta do rascunho ('ponta') ou inteira entre as pontas ('entre') — a pintura das grades de mês, ano e safra */
+export function marcaDaPeca(r: Rascunho, peca: Intervalo): 'ponta' | 'entre' | null {
+  if (r.todos || !r.de) return null;
+  const fim = r.ate ?? r.fimDoInicio ?? r.de;
+  if ((r.de >= peca.de && r.de <= peca.ate) || (r.ate !== null && r.ate >= peca.de && r.ate <= peca.ate)) return 'ponta';
+  if (r.ate !== null && peca.de > r.de && peca.ate < fim) return 'entre';
+  return null;
 }
 
 /** O nome do período quando ele bate com um atalho (o período lido da URL não traz nome: "Safra 25/26 · jul/25–jun/26" volta sozinho). */
@@ -157,7 +183,15 @@ export function nomePeloAtalho(i: Intervalo, atalhos: readonly AtalhoDoPeriodo[]
   return i.nome ?? atalhos.find((a) => a.intervalo.nome && a.intervalo.de === i.de && a.intervalo.ate === i.ate)?.intervalo.nome ?? null;
 }
 
-/** Os anos da grade de "Selecionar o ano": do mais antigo com dado até o ano de hoje + 1 (nunca uma lista fixa no código). */
+/** PERIODO-MESES-ANOS-01 — o período que é uma safra (ou uma faixa de safras) do cadastro ganha o nome dela: a "Última safra" saiu dos atalhos,
+    e o período dela lido da URL continua "Safra 25/26 · jul/25–jun/26" */
+export function nomePelasSafras(i: Intervalo, safras: readonly SafraDoCadastro[]): string | null {
+  const a = safras.find((s) => s.de === i.de);
+  const b = a ? safras.find((s) => s.atividade === a.atividade && s.ate === i.ate) : undefined;
+  return a && b && a.de <= b.de ? rotuloDasSafras(a, b) : null;
+}
+
+/** Os anos da grade (a vista Anos): do mais antigo com dado até o ano de hoje + 1 (nunca uma lista fixa no código). */
 export function anosDaGrade(hoje: string, maisAntigo: number | null): number[] {
   const ate = partes(hoje).ano + 1;
   const de = Math.min(maisAntigo ?? ate - 5, ate - 1);

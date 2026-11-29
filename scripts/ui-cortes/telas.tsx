@@ -100,6 +100,8 @@ import P6_PUREZA from '@/lib/mapa/__fixtures__/p6Pureza.json';
 import PRACA_P06 from '@/lib/mapa/__fixtures__/pracaP06Pureza.json';
 import { areaDoBancoHa } from '@/lib/mapa/criarPiquetes';
 import { mapaGlobal } from './dados/mapaGlobal';
+import { FechamentoGlobalResumo } from '@/components/FechamentoGlobalResumo';
+import { montarResumoGlobal } from '@/lib/pecuaria/fechamentoGlobal';
 import { MapaGeoPastosTab } from '@/pages/MapaGeoPastosTab';
 import { rotuloDoTipo } from '@/lib/mapa/tiposDeArea';
 import * as CONTAS_BANC from './dados/contas';
@@ -1458,6 +1460,26 @@ if (tela === 'mesclar') {
     rpc: () => null,
   };
   montar(<div className="flex h-full min-h-0 flex-col"><MapaGeoPastosTab /></div>);
+} else if (tela === 'fechamento-global') {
+  /* FECH-AREA-GLOBAL-LAYOUT-01 — Produção › Fechamento área em Global (o resumo por fazenda), SINTÉTICO: nov/2026, `n` fazendas (5 =
+     o nome mais longo, uma fechada, abertas com meses diferentes e uma SEM pastos; 1; 0 = o vazio dentro do quadro). */
+  const n = Number(q.get('n') ?? '5');
+  const NOMES = ['Fazenda Santa Clara do Ribeirão das Antas e Anexos', 'Fazenda Boa Vista', 'Fazenda Retiro Novo', 'Fazenda Três Barras', 'Fazenda Eucalipto Sul'];
+  const fz = NOMES.slice(0, n).map((nome, i) => ({ id: `fg${i}`, nome, status_operacional: 'ativa' }));
+  const pastosG = fz.flatMap((f, i) => (i === 4 ? [] : Array.from({ length: 6 + i * 9 }, (_, k) => ({
+    id: `${f.id}-p${k}`, fazenda_id: f.id, ativo: true, tipo_uso: 'cria', area_produtiva_ha: 38.5 + ((k * 7 + i) % 11), data_inicio: null, data_fim: null }))));
+  let nk = 0;
+  const cardsG = pastosG.flatMap((p) => {
+    const i = Number(p.fazenda_id.slice(2)); const k = Number(p.id.split('-p')[1]);
+    const out = [{ id: `kg${++nk}`, fazenda_id: p.fazenda_id, pasto_id: p.id, ano_mes: '2026-10', status: i === 3 ? 'rascunho' : 'fechado' }];
+    if (i === 3) out.push({ id: `kg${++nk}`, fazenda_id: p.fazenda_id, pasto_id: p.id, ano_mes: '2026-09', status: 'fechado' });
+    if (i === 1 || (i === 0 && k % 3 === 0) || (i === 2 && k % 2 === 0)) out.push({ id: `kg${++nk}`, fazenda_id: p.fazenda_id, pasto_id: p.id, ano_mes: '2026-11', status: i === 1 ? 'fechado' : 'rascunho' });
+    return out;
+  });
+  const resumoG = montarResumoGlobal({ fazendas: fz, pastos: pastosG, cards: cardsG, ano: 2026, mes: 11 });
+  const cabG = new Map(resumoG.linhas.filter(l => l.ultimo).map((l, i) => [l.fazendaId, 1240 + i * 2317]));
+  montar(<div className="flex h-full min-h-0 flex-col"><FechamentoGlobalResumo resumo={resumoG} cabecas={cabG} lendo={false} lendoCabecas={false}
+    erro={null} anoFiltro="2026" setAnoFiltro={() => {}} anosDisp={['2026', '2025']} mesFiltro={11} setMesFiltro={() => {}} onAbrirFazenda={() => {}} /></div>);
 } else if (tela === 'chuvas-lancar') {
   /* CHUVAS-LANCAR-01 — Produção › Chuvas › lançar (a planilha do ano de UMA fazenda), banco SINTÉTICO: 2026 (jan → out, dias de chuva
      espalhados; o pior caso de largura, 93,0 mm) e 2024–2025 (as linhas do histórico). `&global=1` = o Global (a escolha da estação). */
@@ -1526,19 +1548,24 @@ if (tela === 'mesclar') {
 } else if (tela === 'periodo') {
   /* UI-PERIODO-01 — o componente único de período (mock ui-validar/periodo.html, aprovado 04/11 09:33) numa barra de tela, com o
      "hoje" fixo (04/11/2026) e as safras SINTÉTICAS do cadastro (pecuária jul–jun, lavoura set–ago: a data vem do cadastro).
-     `&modo=datas|mes|ano`, `&ativ=pec|duas`, `&abrir=1` abre o popup; `&cpr=1` = os 3 botões da CPR + "Escolher datas". */
+     `&modo=datas|mes|ano`, `&ativ=pec|duas`, `&abrir=1` abre o popup; `&cpr=1` = os 3 botões da CPR + "Escolher datas".
+     PERIODO-MESES-ANOS-01: `&fin=1` = o do Financeiro (compacto, com o "Todos"); as safras da pecuária vão de 22/23 a 26/27. */
   const modo = q.get('modo') === 'mes' ? 'mes' : q.get('modo') === 'ano' ? 'ano' : 'datas';
   const atividades: ('pecuaria' | 'agricultura')[] = q.get('ativ') === 'duas' ? ['pecuaria', 'agricultura'] : q.get('ativ') === 'nenhuma' ? [] : ['pecuaria'];
   g.__clienteBancada = { clienteAtual: { id: 'cli', nome: 'Cliente Exemplo' }, clientes: [{ id: 'cli', nome: 'Cliente Exemplo' }], isAdmin: true, loading: false };
   const SAFRAS_SINT = [
     { id: 'p27', codigo: '26/27-Pec', escopo_negocio: 'pecuaria', data_inicio: '2026-07-01', data_fim: '2027-06-30', cliente_id: 'cli', ativa: true },
     { id: 'p26', codigo: '25/26-Pec', escopo_negocio: 'pecuaria', data_inicio: '2025-07-01', data_fim: '2026-06-30', cliente_id: 'cli', ativa: true },
+    { id: 'p25', codigo: '24/25-Pec', escopo_negocio: 'pecuaria', data_inicio: '2024-07-01', data_fim: '2025-06-30', cliente_id: 'cli', ativa: true },
+    { id: 'p24', codigo: '23/24-Pec', escopo_negocio: 'pecuaria', data_inicio: '2023-07-01', data_fim: '2024-06-30', cliente_id: 'cli', ativa: true },
+    { id: 'p23', codigo: '22/23-Pec', escopo_negocio: 'pecuaria', data_inicio: '2022-07-01', data_fim: '2023-06-30', cliente_id: 'cli', ativa: true },
     { id: 'l27', codigo: '26/27-Lav', escopo_negocio: 'agricultura', data_inicio: '2026-09-01', data_fim: '2027-08-31', cliente_id: 'cli', ativa: true },
     { id: 'l26', codigo: '25/26-Lav', escopo_negocio: 'agricultura', data_inicio: '2025-09-01', data_fim: '2026-08-31', cliente_id: 'cli', ativa: true },
   ];
   g.__bancoBancada = { from: (t: string) => (t === 'financeiro_safras' ? SAFRAS_SINT : []), rpc: () => null };
   function BarraComPeriodo() {
     const [valor, setValor] = React.useState<Intervalo | null>(q.get('cpr') === '1' ? null : { de: '2026-10-01', ate: '2026-10-31' });
+    const [semPeriodo, setSemPeriodo] = React.useState(false);
     return (
       <div className="p-3">
         <div className="flex h-[34px] items-center gap-1.5 rounded-md border border-[#D9DEE5] bg-white px-2.5" data-testid="barra-periodo">
@@ -1548,7 +1575,8 @@ if (tela === 'mesclar') {
           <SeletorDePeriodo hoje="2026-11-04" valor={valor} onChange={setValor} modo={modo} atividades={atividades} anoMaisAntigo={2020}
             rotuloVazio="Escolher datas"
             /* DRE-LAYOUT-04 — o calendário compacto do DRE (`&dre=1`): por mês, sem mês solto e sem "Redefinir" (o DRE não passa `padrao`) */
-            {...(q.get('dre') === '1' ? { compacto: true, porMes: true, atalhosOcultos: ['este-mes', 'mes-passado'] }
+            {...(q.get('dre') === '1' ? { compacto: true, porMes: true, atalhosOcultos: ['este-mes', 'proximo-mes', 'mes-passado'] }
+              : q.get('fin') === '1' ? { compacto: true, todos: { ativo: semPeriodo, aoEscolher: () => { setSemPeriodo(true); setValor(null); } } }
               : { padrao: { de: '2026-10-01', ate: '2026-10-31' } })} />
         </div>
       </div>
@@ -2187,7 +2215,8 @@ if (tela === 'mesclar') {
       : t === 'extrato_bancario_v2' && v === 'nj10' && e?.sel?.startsWith('id, data_movimento, descricao, documento') ? (e?.eq?.conta_bancaria_id === 'cc1' ? CONC.MOVS_NJ10 : [])
       : t === 'conciliacao_bancaria_itens' && v === 'nj10' ? CONC.ITENS_NJ10.filter((i) => !e?.in?.extrato_id || e.in.extrato_id.includes(i.extrato_id))
       : t === 'extrato_bancario_v2' && e?.sel?.startsWith('id, importacao_id') ? (semArquivos ? [] : (v === 'nj10' ? CONC.LIGACOES_NJ10 : CONC.LIGACOES).filter((l) => !e?.eq?.conta_bancaria_id || e.eq.conta_bancaria_id === 'cc1'))
-      : t === 'extrato_bancario_v2' && e?.eq?.importacao_id ? CONC.MOVIMENTOS_DO_ARQUIVO
+      /* UI-TABELA-ROLA-01 — `&v=rola` / `&v=rola-sem-saldo`: o Ver com 40 movimentos (o quadro rola) */
+      : t === 'extrato_bancario_v2' && e?.eq?.importacao_id ? (v.startsWith('rola') ? CONC.MOVIMENTOS_DO_ARQUIVO_LONGO : CONC.MOVIMENTOS_DO_ARQUIVO)
       /* CARTAO-FATURA-IMPORT-01 — `&v=fatura`: a prévia da fatura no painel do cartão (o que já está no sistema + o histórico; o plano) */
       : t === 'financeiro_lancamentos_v2' && v.startsWith('fatura') && e?.sel?.startsWith('id, conta_bancaria_id, data_vencimento') ? FAT.LANCAMENTOS_DA_FATURA
       : t === 'financeiro_plano_contas' && v.startsWith('fatura') ? FAT.PLANO_DA_FATURA
@@ -2197,7 +2226,7 @@ if (tela === 'mesclar') {
       : t === 'conciliacao_bancaria_itens' ? []
       /* BAIXA-DESCONTO-BANCO-01 — a parte paga com desconto da NF do dia 03 (`&v=desconto-depois`) */
       : t === 'financeiro_lancamentos_v2' && e?.eq?.origem_tipo === 'conc:desconto_parte' ? (v === 'desconto-depois' ? ESP.PARTES_DO_DESCONTO : [])
-      : t === 'financeiro_importacoes_v2' ? (semArquivos ? [] : (v === 'nj10' ? CONC.IMPORTACOES_NJ10 : CONC.IMPORTACOES).filter((i) => !e?.in?.id || e.in.id.includes(i.id)))
+      : t === 'financeiro_importacoes_v2' ? (semArquivos ? [] : (v === 'nj10' ? CONC.IMPORTACOES_NJ10 : v === 'rola-sem-saldo' ? CONC.IMPORTACOES_SEM_SALDO : CONC.IMPORTACOES).filter((i) => !e?.in?.id || e.in.id.includes(i.id)))
       : t === 'financeiro_saldo_documentos' ? (semArquivos ? [] : v === 'sr' ? CONC.DOCUMENTOS_SR : CONC.DOCUMENTOS) : [],
     rpc: (fn: string, a: any) => fn === 'fn_conciliacao_resumo_mes'
       ? (v === 'carregando' ? new Promise(() => {}) : CONC.resumoDoMes(a.p_conta_ids ?? null, v))

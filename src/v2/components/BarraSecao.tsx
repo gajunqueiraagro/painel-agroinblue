@@ -70,7 +70,7 @@ export function BarraSecao({ area, secao, atalho, aviso, voltar, reservarVoltar 
        a esquerda junto. Não havia lei única de recuo para quebrar — medido, 51 telas usam
        px-3 e 53 usam px-4 —, mas quem for alinhar outra tela alinha com 8, não com 12. */
     <header
-      className="sticky top-0 z-40 flex h-8 shrink-0 items-center justify-between gap-2 px-2 shadow-md"
+      className="sticky top-0 z-40 flex h-8 shrink-0 items-center justify-between gap-2 px-1 shadow-md"
       style={{ background: 'hsl(var(--barra))' }}
     >
       {/* ⚠ 11px NOS TRÊS, e a hierarquia é só de PESO e de opacidade: o grupo se afirma

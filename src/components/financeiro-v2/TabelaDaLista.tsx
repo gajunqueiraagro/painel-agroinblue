@@ -26,14 +26,24 @@ export function fmtDate(d: string | null) {
  *  quadro que não rola (preso num quadro que não rola é vão — a regra do gate, P153); o Financeiro não o passa (preso sempre). */
 /*  CONC-SUGESTOES-FONTE-01 (Gabriel 08/11 10:26): a variante GRANDE de 04/11 (12px, linha de 26px) SAIU — foi erro, o pedido era fonte
     menor. As listas da Conciliação desenham esta tabela no tamanho da lista do Financeiro, sem exceção. */
-export function TabelaDaLista({ larguras, cabecalho, cabecalhoPreso = true, children }: {
-  larguras: readonly (number | null)[]; cabecalho: ReactNode; cabecalhoPreso?: boolean; children: ReactNode;
+/*  UI-ESPACO-01 (E4, Gabriel 28/11 09:37): `flexiveis` = as colunas de TEXTO (Produto, Fornecedor) que ficam com a SOBRA da janela — o
+    `col` delas vai sem largura e a tabela nunca fica menor que a régua inteira (`minWidth` = a soma, a largura mínima de cada uma é a da
+    régua). Antes a sobra se espalhava por TODAS as colunas (fixa a 100%): a 1168, ~7px para cada nome. Sem `flexiveis`, nada muda. */
+export function somaDaRegua(larguras: readonly (number | null)[]): number {
+  return larguras.reduce<number>((t, w) => t + (w ?? 0), 0);
+}
+export function TabelaDaLista({ larguras, cabecalho, cabecalhoPreso = true, flexiveis, children }: {
+  larguras: readonly (number | null)[]; cabecalho: ReactNode; cabecalhoPreso?: boolean;
+  /** UI-ESPACO-01 — os índices das colunas que ficam com a sobra (sem largura no `col`; a mínima é a da régua) */
+  flexiveis?: readonly number[];
+  children: ReactNode;
 }) {
+  const flex = flexiveis && flexiveis.length > 0 ? new Set(flexiveis) : null;
   return (
     <table className="table-financeiro w-full caption-bottom text-sm border-collapse"
-      style={{ tableLayout: 'fixed' }}>
+      style={flex ? { tableLayout: 'fixed', minWidth: somaDaRegua(larguras) } : { tableLayout: 'fixed' }} data-flexiveis={flex ? [...flex].join(',') : undefined}>
       <colgroup>
-        {larguras.map((w, i) => <col key={i} style={w == null ? undefined : { width: w }} />)}
+        {larguras.map((w, i) => <col key={i} style={w == null || flex?.has(i) ? undefined : { width: w }} />)}
       </colgroup>
       <thead className={cabecalhoPreso ? '[&_tr]:border-b sticky top-0 z-20 bg-primary' : '[&_tr]:border-b z-20 bg-primary'}>
         <tr className="border-b !h-auto">

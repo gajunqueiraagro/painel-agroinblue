@@ -4,6 +4,7 @@ import { formatMoeda } from '@/lib/calculos/formatters';
 import { rotuloDaConta } from '@/lib/financeiro/rotuloConta';
 import { dataBR } from '@/lib/datas/dataBR';
 import type { OCDoLancamento } from '@/hooks/useLancamentosComOC';
+import { CarregandoMini } from '@/components/marca/Atualizando';
 
 /* FIN-V2-SEM-CAIXA-01 — o Financeiro V2 mostra SO' DINHEIRO por padrao (mock docs/mocks/fin_v2_sem_caixa_mock_v1.html).
    O que nao movimenta caixa (entrega da conta corrente, barter, consumo) entrou no DRE e nao no banco: fica numa SECAO
@@ -110,7 +111,8 @@ export function SecaoSemCaixa({ linhas, carregando, erro, ocDe, onAbrirOC }: Pro
             <tr>{['Comp.', 'Descrição', 'Cab', 'Conta', 'OC', 'Valor'].map(h => <th key={h} className={TH}>{h}</th>)}</tr>
           </thead>
           <tbody>
-            {carregando && <tr><td colSpan={6} className={`${TD} text-center text-muted-foreground`}>Carregando…</td></tr>}
+            {/* UI-ATUALIZANDO-01 fatia 1 — a peça pequena da marca no lugar do "Carregando…" em texto (a linha tem a mesma altura) */}
+            {carregando && <tr><td colSpan={6} className={`${TD} text-center`}><CarregandoMini testid="sem-caixa-carregando" /></td></tr>}
             {erro && <tr><td colSpan={6} className={`${TD} text-center text-destructive`} role="alert">{erro}</td></tr>}
             {!carregando && !erro && ordenadas.length === 0 && (
               <tr><td colSpan={6} className={`${TD} text-center text-muted-foreground`}>Nenhum lançamento sem caixa neste filtro.</td></tr>

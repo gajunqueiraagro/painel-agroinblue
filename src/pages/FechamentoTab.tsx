@@ -38,6 +38,7 @@ import { pastosDoFechamentoNoMes, useLoteDoMes } from '@/hooks/useLoteDoMes';
 import { useLotesDaFazenda } from '@/hooks/useLotesDaFazenda';
 import { loteDoPopup } from '@/lib/lotes/loteDoPasto';
 import { useFaixaDoFechamento } from '@/hooks/useFaixaDoFechamento';
+import { VeuDoCarregando } from '@/components/marca/Atualizando';
 import { FaixaDoFechamento } from '@/components/fechamento/FaixaDoFechamento';
 import type { EtapaDoFechamento } from '@/lib/fechamento/faixaDoFechamento';
 import { useModalDoPasto } from '@/hooks/useModalDoPasto';
@@ -251,7 +252,8 @@ export function FechamentoTab({ filtroAnoInicial, filtroMesInicial, onBackToConc
   const pastos = useMemo(() => comAreaDoMes(pastosDeHoje, anoMes, areaDoAno), [pastosDeHoje, areaDoAno, anoMes]);
 
   /* FECH-GLOBAL-RESUMO-01 — em Global a tela mostra o resumo por fazenda (só lê quando está em Global). Clicar numa fazenda
-     troca a fazenda do contexto e esta MESMA tela abre nela, no mesmo ano e mês (o estado é deste componente); "← Resumo"
+     troca a fazenda do contexto e esta MESMA tela abre nela, no mesmo ano e mês (o estado é deste componente); "← Global"
+     (FECH-AREA-GLOBAL-LAYOUT-01 D2, era "← Resumo")
      só aparece para quem veio do resumo e volta ao Global sem passar pelo seletor de fazenda. */
   const resumoGlobal = useFechamentoGlobal({ enabled: isGlobal, fazendas, pastos, ano: Number(anoFiltro), mes: mesFiltro });
   const [veioDoResumo, setVeioDoResumo] = useState(false);
@@ -1263,8 +1265,8 @@ export function FechamentoTab({ filtroAnoInicial, filtroMesInicial, onBackToConc
             {veioDoResumo && (
               <button type="button" data-testid="voltar-ao-resumo" onClick={voltarAoResumo}
                 className="h-6 whitespace-nowrap rounded border border-border bg-muted px-2 text-[10px] font-bold text-muted-foreground hover:bg-muted/80"
-                title="Voltar ao resumo de todas as fazendas">
-                ← Resumo
+                title="Voltar ao Global: a lista de todas as fazendas, no mesmo ano e mês">
+                ← Global
               </button>
             )}
             </div>
@@ -1546,7 +1548,8 @@ export function FechamentoTab({ filtroAnoInicial, filtroMesInicial, onBackToConc
       <div className="px-2 pt-2 pb-4">
         {/* FECH-ROLAGEM-02 (2) — releitura (o modal salvou) não troca a grade por "Carregando...": a rolagem fica na mesma altura */}
         {soNaPrimeiraLeitura(loading, fechamentos, anoMes, fazendaAtual?.id) ? (
-          <div className="text-center py-8 text-muted-foreground">Carregando...</div>
+          /* UI-ATUALIZANDO-01 fatia 1 — a 1ª leitura: a peça da marca no lugar do "Carregando..." em texto (a releitura segue sem trocar a grade) */
+          <div className="relative h-[180px]" data-testid="fechamento-primeira-leitura"><VeuDoCarregando ativo atrasoMs={0} testid="veu-fechamento" /></div>
         ) : pastosAtivos.length === 0 ? (
           <div className="text-center py-12 text-muted-foreground">
             <p>Nenhum pasto ativo para conciliação.</p>

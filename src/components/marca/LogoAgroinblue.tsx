@@ -14,13 +14,25 @@ export function LogoAgroinblue({ variante = 'compacto', fundo = 'claro', alturaP
   );
 }
 
-/** A abertura/carregando: o logo + as colunas animadas do kit (a animação respeita `prefers-reduced-motion` dentro do próprio SVG). */
+/**
+ * UI-ATUALIZANDO-01 (Gabriel 27/11, mock aprovado) — A PEÇA ÚNICA da espera: as colunas animadas do kit + a frase (12px semibold, D1).
+ * A MESMA nos dois estados: na ABERTURA (abaixo do logo, a tela inteira) e no ATUALIZANDO (no cartão sobre o véu, `VeuAtualizando`).
+ */
+export function PecaDoCarregando({ frase, fundo = 'claro' }: { frase: string; fundo?: FundoDoLogo }) {
+  return (
+    <div className="flex flex-col items-center gap-2.5 text-center" data-testid="peca-do-carregando">
+      <img src={arquivoDoCarregando(fundo)} alt="" aria-hidden style={{ width: 44, height: 44 }} />
+      <p className="m-0 whitespace-nowrap text-[12px] font-semibold leading-4 text-muted-foreground">{frase}</p>
+    </div>
+  );
+}
+
+/** A abertura/carregando: o logo + a peça (a animação respeita `prefers-reduced-motion` dentro do próprio SVG). */
 export function CarregandoAgroinblue({ frase, fundo = 'claro' }: { frase: string; fundo?: FundoDoLogo }) {
   return (
     <div className="text-center flex flex-col items-center gap-3" data-testid="carregando-agroinblue">
       <LogoAgroinblue variante="compacto" fundo={fundo} alturaPx={32} />
-      <img src={arquivoDoCarregando(fundo)} alt="" aria-hidden style={{ width: 44, height: 44 }} />
-      <p className="text-muted-foreground font-semibold">{frase}</p>
+      <PecaDoCarregando frase={frase} fundo={fundo} />
     </div>
   );
 }

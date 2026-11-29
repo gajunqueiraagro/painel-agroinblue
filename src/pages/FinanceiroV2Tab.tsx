@@ -7,6 +7,7 @@ import { SeletorDePeriodo } from '@/components/ui/seletor-de-periodo';
 import { rotuloDoIntervalo, type AtividadeDaSafra, type Intervalo } from '@/lib/periodo/intervaloDeDatas';
 import { useBpoAtivo } from '@/hooks/useBpoAtivo';
 import { moedaComSinal, ResumoDaListaV2 } from '@/components/financeiro-v2/ResumoDaListaV2';
+import { CarregandoMini, VeuDoCarregando } from '@/components/marca/Atualizando';
 import { chipsDosFiltros, periodoDosAnosEMeses, textoDosAnosEMeses, textoDosAtivos, type FiltroDaCaixa } from '@/lib/financeiro/filtrosAtivosDaLista';
 import type { ErroDeFormato } from '@/lib/financeiro/formatoDoLancamento';
 import { useState, useEffect, useCallback, useMemo, useRef } from 'react';
@@ -139,13 +140,14 @@ const RESERVA_TOTAL = 'R$ 00.000.000,00';
 const LBL = 'mb-px block text-[9.5px] leading-[11px] text-[#5b6577]';
 const campoCls = (ativo: boolean) => cn('h-6 w-full rounded-md border px-[7px] text-[10.5px] font-normal',
   ativo ? 'border-[#9fb3d6] bg-[#eef3fb] text-[#1a2742]' : 'border-[#c5cdd9] bg-[#eef1f6]');
-/* os atalhos do Período nesta tela: Este mês · Mês passado · Este ano · Esta safra · 12 meses · Ano… (os "último/última" ficam de fora) */
-const ATALHOS_FORA_DA_LISTA: readonly string[] = ['ultimo-ano', 'ultima-safra-pecuaria', 'ultima-safra-agricultura'];
 const AS_DUAS_ATIVIDADES: readonly AtividadeDaSafra[] = ['pecuaria', 'agricultura'];
 const ROTULO_DATA_POR: Readonly<Record<string, string>> = { financeira: 'Financeira', competencia: 'Competência', vencimento: 'Vencimento', pagamento: 'Pagamento' };
 const ROTULO_TIPO: Readonly<Record<string, string>> = { '1-Entradas': 'Entradas', '2-Saídas': 'Saídas', '3-Transferências': 'Transferências' };
 /* FIN-PRONTO-PAGAR-01 — a contagem do seletor e dos totais Prontos/Faltando reserva 5 algarismos (o NJ tem ~5.700 linhas no ano) */
 const RESERVA_CONTAGEM_PRONTO = '00.000';
+/* UI-ESPACO-01 (E4, Gabriel 09:37) — Produto (5) e Fornecedor (6) ficam com a SOBRA da janela na lista normal (o Ampliado rola na
+   horizontal e segue com a régua fixa); a mínima de cada uma é a da régua. Medido no mock: a 1168, 110/105 → 147/147 (barra aberta). */
+const COLUNAS_FLEXIVEIS_DA_LISTA: readonly number[] = [5, 6];
 
 /**
  * A memória da busca dos comboboxes desta tela.
@@ -2018,6 +2020,11 @@ export function FinanceiroV2Tab({ onBack, filtroAnoInicial, filtroMesInicial, on
     ? !(anosDoPadrao.length === 1 && periodo.de === `${anosDoPadrao[0]}-01-01` && periodo.ate === `${anosDoPadrao[0]}-12-31`)
     : !(mesesSelecionados.length === 0 && anosSelecionados.length === anosDoPadrao.length && anosSelecionados.every((a, i) => a === anosDoPadrao[i]));
   const anoMaisAntigoDaLista = anos.length > 0 ? Math.min(...anos.map(Number).filter(Number.isFinite)) : null;
+  /* PERIODO-MESES-ANOS-01 — o "Todos" do Período = sem de/ate: todos os anos e meses (o "Todos os anos" de sempre; a RPC não muda) */
+  const todosOsAnos = {
+    ativo: !periodo && anosSelecionados.length === 0 && mesesSelecionados.length === 0,
+    aoEscolher: () => { setAnosSelecionados([]); setMesesSelecionados([]); },
+  };
   const filtrosDaCaixa: FiltroDaCaixa[] = [
     { campo: 'periodo', rotulo: 'Período', texto: valorDoPeriodo ? rotuloDoIntervalo(valorDoPeriodo) : textoDosAnosEMeses(anosSelecionados, mesesSelecionados), ativo: periodoAtivo },
     { campo: 'dataPor', rotulo: 'Data por', texto: ROTULO_DATA_POR[dataPor] ?? dataPor, ativo: dataPor !== 'financeira' },
@@ -2075,7 +2082,8 @@ export function FinanceiroV2Tab({ onBack, filtroAnoInicial, filtroMesInicial, on
        card não tem onde cair. 8px é o menor recuo em que ainda se vê que é um card.
        FIN-V2-DESEMPENHO-01b: o Ampliado desconta a barra do topo (32px) — com 100vh−8 a página rolava 24px e o rodapé da página
        (agora DENTRO do quadro) ficava abaixo da janela. */
-    <div className={cn("relative", isMobile ? "px-2" : "px-2.5", modoIntensivo ? "flex flex-col gap-1 h-[calc(100vh-40px)]" : "space-y-1 pb-20")}>
+    /* UI-ESPACO-01 (E1, Gabriel 09:37): o recuo vai a 4px (px-1), o MESMO da `BarraSecao` — a regra de um recuo só segue */
+    <div className={cn("relative", isMobile ? "px-2" : "px-1", modoIntensivo ? "flex flex-col gap-1 h-[calc(100vh-40px)]" : "space-y-1 pb-20")}>
       {/* UI-MESES-PADRAO-01 (D1; revisão 11:33) — o cabeçalho navy da casa em UMA linha (título + subtítulo curto). Os filtros ficam COMO
           ESTÃO (Gabriel 11:25), no card branco logo abaixo. `-mx-2` encosta a faixa nas bordas. No Ampliado ele não entra (a altura é da tabela). */}
       {!modoIntensivo && (
@@ -2540,7 +2548,7 @@ export function FinanceiroV2Tab({ onBack, filtroAnoInicial, filtroMesInicial, on
                   <label className={LBL}>Período</label>
                   <SeletorDePeriodo testid="lanc-periodo" compacto valor={valorDoPeriodo} onChange={setPeriodo}
                     rotuloVazio={textoDosAnosEMeses(anosSelecionados, mesesSelecionados)} atividades={AS_DUAS_ATIVIDADES}
-                    atalhosOcultos={ATALHOS_FORA_DA_LISTA} anoMaisAntigo={anoMaisAntigoDaLista}
+                    anoMaisAntigo={anoMaisAntigoDaLista} todos={todosOsAnos}
                     className={cn('w-full', periodoAtivo ? 'border-[#9fb3d6] bg-[#eef3fb]' : 'border-[#1a2742] bg-white', 'text-[10.5px] text-[#1a2742]')} />
                 </div>
                 <div className="min-w-0">
@@ -2736,7 +2744,7 @@ export function FinanceiroV2Tab({ onBack, filtroAnoInicial, filtroMesInicial, on
           foram para o cabeçalho da caixa de filtros (D5). O mobile segue com a faixa de antes. */}
       {mode === 'list' && !isMobile && (
         <ResumoDaListaV2 totais={paginaDaLista ? { entradas: totalEntradas, saidas: totalSaidas, transferencias: totalTransferencias } : null}
-          pronto={paginaDaLista?.prontoPagar ?? null} bpoAtivo={bpoAtivo}
+          pronto={paginaDaLista?.prontoPagar ?? null} bpoAtivo={bpoAtivo} carregando={!paginaDaLista && listaV2.carregando && !listaV2.erro}
           peloExtrato={<button type="button" data-testid="atalho-forma-pelo-extrato" disabled={!clienteAtual?.id} onClick={() => setFormaPeloExtrato(true)}
             title="Falta a forma? Sugerir a forma de pagamento de cada fornecedor pelo extrato conciliado"
             className="h-[13px] shrink-0 rounded border border-[#E08A00] px-1 text-[9.5px] leading-[11px] text-[#9a5b00] hover:bg-amber-50">pelo extrato</button>} />
@@ -2906,8 +2914,11 @@ export function FinanceiroV2Tab({ onBack, filtroAnoInicial, filtroMesInicial, on
            {/* TABELA-ALTURA-FIXA-01 (Gabriel, 22/10): o quadro tem ALTURA FIXA até o fim da tela, independente do número de linhas — com 6, 1
                ou 0 lançamentos o espaço vazio fica DENTRO do quadro e a barra da página não sobe. Antes: `maxHeight: calc(100vh − 264px)`
                no scrollport, e o quadro encolhia com a lista. */}
-           <div ref={quadroAteOFim.ref} className={cn("flex min-h-0 flex-col overflow-hidden border bg-card", isMobile ? "border-[hsl(var(--border))]" : "rounded-[10px] border-[#c5cdd9]", modoIntensivo && "flex-1")}
+           <div ref={quadroAteOFim.ref} className={cn("relative flex min-h-0 flex-col overflow-hidden border bg-card", isMobile ? "border-[hsl(var(--border))]" : "rounded-[10px] border-[#c5cdd9]", modoIntensivo && "flex-1")}
              style={modoIntensivo ? undefined : { height: quadroAteOFim.altura ?? 'calc(100vh - 264px)' }} data-testid="quadro-lancamentos">
+           {/* UI-ATUALIZANDO-01 fatia 1 — lendo a página: o véu da marca SOBRE a tabela (a barra da página, 23px, fica de fora), camada
+               por cima (nada se desloca) e por cima das linhas velhas na troca de página/filtro; o "Carregando…" em texto saiu */}
+           <VeuDoCarregando ativo={listaV2.carregando && !listaV2.erro} testid="veu-lancamentos" className="bottom-[23px]" />
            <div ref={scrollContainerRef} className="min-h-0 flex-1 bg-card overflow-auto relative rolagem-fina rolagem-sem-tampar respiro-lista">
               {/*
                 Larguras das colunas:
@@ -3095,7 +3106,7 @@ export function FinanceiroV2Tab({ onBack, filtroAnoInicial, filtroMesInicial, on
                       ficava POR CIMA do status sempre que a lista rolava. É a última coluna, no fim da linha;
                       se a tabela rolar, ele rola junto. */}
                   <ThDaLista recuo="px-1" aria-label="Ações"></ThDaLista>
-              </>}>
+              </>} flexiveis={modoIntensivo ? undefined : COLUNAS_FLEXIVEIS_DA_LISTA}>
                 {/* FIN-MODAL-FAZENDA-TRAVA-01 — as linhas só se redesenham quando a CHAVE muda (dado, filtro, seleção); abrir o
                     modal ou mexer nele não as toca. As ações entram por referência estável (`acoesDaLista`). */}
                 <CorpoDaListaMemo chave={chaveDaLista} total={linhasDaGrade.length} colunas={modoIntensivo && contasAmpliado ? 17 : 15}
@@ -3105,7 +3116,7 @@ export function FinanceiroV2Tab({ onBack, filtroAnoInicial, filtroMesInicial, on
                 {linhasDaGrade.length === 0 ? (
                   <tr className="border-b">
                     <td colSpan={modoIntensivo && contasAmpliado ? 18 : 16} className="text-center text-muted-foreground py-4 text-[10px]">
-                      {paginaDaLista ? 'Nenhum lançamento neste filtro' : (listaV2.erro ?? 'Carregando…')}
+                      {paginaDaLista ? 'Nenhum lançamento neste filtro' : (listaV2.erro ?? ' ')}
                     </td>
                   </tr>
                 ) : (
@@ -3413,7 +3424,7 @@ export function FinanceiroV2Tab({ onBack, filtroAnoInicial, filtroMesInicial, on
                   opcoes={POR_PAGINA_V2.map((v) => ({ valor: textoDoPorPaginaV2(v), rotulo: String(v) }))} />
               </span>
               <span className="min-w-0 flex-1 truncate text-primary-foreground/80" title={listaV2.erro ?? undefined} data-testid="estado-lancamentos">
-                {listaV2.erro ?? (listaV2.carregando ? 'Carregando…' : '')}
+                {listaV2.erro ?? (listaV2.carregando ? <CarregandoMini fundo="escuro" testid="estado-lancamentos-carregando" /> : '')}
               </span>
               {/* LANC-FILTROS-02a — o total do recorte no rodapé (o Resultado do Caixa: Entradas − Saídas do banco), lugar reservado. Abaixo de
                  900px ele sai (a paginação não cabe com ele; o Resultado segue no resumo de cima e, no mobile, na faixa de totais) — gate 750/814 */}
