@@ -55,7 +55,8 @@ function LinhaResumoFazenda({ valor, falta }: { valor: string | null; falta: boo
   return (
     <div className="px-2.5 py-px flex items-baseline justify-between gap-1.5 leading-tight">
       <span className="text-muted-foreground shrink-0">Fazenda</span>
-      <span className={`font-medium text-right truncate ${falta ? 'text-destructive' : ''}`}>{valor || '—'}</span>
+      {/* UI-SELETOR-PADRAO-01 (gate 28/11) — fora de tabela, nada de "…": o nome longo da fazenda QUEBRA a linha (inteiro) */}
+      <span className={`min-w-0 font-medium text-right break-words ${falta ? 'text-destructive' : ''}`}>{valor || '—'}</span>
     </div>
   );
 }
@@ -229,7 +230,7 @@ export function MorteModalShell({
                 <LinhaResumo rotulo="Data" valor={data ? data.split('-').reverse().join('/') : null} />
                 <LinhaResumoFazenda valor={morteFazendaNome} falta={morteFazendaFalta} />
                 <LinhaResumo rotulo="Categoria" valor={categoriasDisponiveis.find(c => c.value === categoria)?.label ?? null} />
-                <LinhaResumo rotulo="Motivo" valor={motivoEfetivo} />
+                <LinhaResumo rotulo="Motivo" valor={motivoEfetivo} quebra />
                 {/* ⚠ SO EM META — ver o mesmo comentario no NascimentoModalShell. */}
                 {isMeta && (
                   <LinhaResumo rotulo="Cenário" valor={META_VISUAL.label} cor={META_VISUAL.texto} />
@@ -303,6 +304,7 @@ export function MorteModalShell({
                     placeholder="Buscar fazenda…"
                     allLabel="Selecione a fazenda"
                     allValue="__all__"
+                    nomeInteiro
                     className={`mt-[3px] [&_button]:h-[28px] [&_button]:px-2 [&_button]:text-[11px] ${morteFazendaFalta ? '[&_button]:border-destructive' : ''}`}
                   />
                 )}
