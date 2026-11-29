@@ -108,7 +108,7 @@ import { format, parseISO } from 'date-fns';
 import { supabase } from '@/integrations/supabase/client';
 import { rotulosDosFornecedores } from '@/lib/fornecedores/fornecedorTexto';
 import { filiaisDoFornecedor } from '@/lib/fornecedores/filiaisDoFornecedor';
-import { normalizarAtividade, casaTipoOperacao } from '@/lib/financeiro/filtrosListaV2';
+import { normalizarAtividade, casaTipoOperacao, textoDeFiltroDoOperador } from '@/lib/financeiro/filtrosListaV2';
 import { temFiltroLimitante, FRASE_SEM_FILTRO, SEM_SAFRA, SEM_CULTURA } from '@/lib/financeiro/filtroLimitante';
 import { CULTURAS_LANCAMENTO } from '@/lib/agri/rateioLancamento';
 /* ⚠ A LISTA DE ATIVIDADES É A DO CARD DO MODAL — adendo do PR-FIN-SAFRA-ADM-01. Duplicá-la
@@ -581,8 +581,9 @@ export function FinanceiroV2Tab({ onBack, filtroAnoInicial, filtroMesInicial, on
     if (f.grupoFiltro !== undefined) setGrupoFiltro(f.grupoFiltro);
     if (f.centroFiltro !== undefined) setCentroFiltro(f.centroFiltro);
     if (f.subcentroFiltro !== undefined) setSubcentroFiltro(f.subcentroFiltro);
-    if (f.produtoFiltro !== undefined) setProdutoFiltro(f.produtoFiltro);
-    if (f.documentoFiltro !== undefined) setDocumentoFiltro(f.documentoFiltro);
+    /* Chat 11:09: o e-mail que o autopreencher do navegador pôs num filtro de texto e a memória guardou não volta */
+    if (f.produtoFiltro !== undefined) setProdutoFiltro(textoDeFiltroDoOperador(f.produtoFiltro));
+    if (f.documentoFiltro !== undefined) setDocumentoFiltro(textoDeFiltroDoOperador(f.documentoFiltro));
     if (f.fornecedorFiltro !== undefined) setFornecedorFiltro(f.fornecedorFiltro);
     if (f.atividadeFiltro !== undefined) setAtividadeFiltro(f.atividadeFiltro);
     if (f.safraFiltro !== undefined) setSafraFiltro(f.safraFiltro);
@@ -2275,6 +2276,7 @@ export function FinanceiroV2Tab({ onBack, filtroAnoInicial, filtroMesInicial, on
                   <Input
                     value={produtoFiltro}
                     onChange={e => setProdutoFiltro(e.target.value)}
+                    name="filtro-produto" autoComplete="off"
                     placeholder="Buscar..."
                     className="h-6 !text-[10px] placeholder:!text-[10px] leading-tight px-1.5 bg-white border-[#C9D4E2]"
                     autoCorrect="off" autoCapitalize="none" spellCheck={false}
@@ -2308,6 +2310,7 @@ export function FinanceiroV2Tab({ onBack, filtroAnoInicial, filtroMesInicial, on
                   <Input
                     value={documentoFiltro}
                     onChange={e => setDocumentoFiltro(e.target.value)}
+                    name="filtro-documento" autoComplete="off"
                     placeholder={PLACEHOLDER_FILTRO_DOCUMENTO}
                     className="h-6 !text-[10px] placeholder:!text-[10px] leading-tight px-1.5 bg-white border-[#C9D4E2]"
                     autoCorrect="off" autoCapitalize="none" spellCheck={false}
@@ -2698,7 +2701,7 @@ export function FinanceiroV2Tab({ onBack, filtroAnoInicial, filtroMesInicial, on
                 </div>
                 <div className="min-w-0">
                   <label className={LBL}>Documento</label>
-                  <Input value={documentoFiltro} onChange={e => setDocumentoFiltro(e.target.value)} placeholder={PLACEHOLDER_FILTRO_DOCUMENTO}
+                  <Input value={documentoFiltro} onChange={e => setDocumentoFiltro(e.target.value)} name="filtro-documento" autoComplete="off" placeholder={PLACEHOLDER_FILTRO_DOCUMENTO}
                     className={cn(campoCls(documentoFiltro.trim() !== ''), '!text-[10.5px] placeholder:!text-[10.5px] leading-tight', documentoFiltro.trim() === '' && 'bg-white')}
                     autoCorrect="off" autoCapitalize="none" spellCheck={false} />
                 </div>
@@ -2729,7 +2732,7 @@ export function FinanceiroV2Tab({ onBack, filtroAnoInicial, filtroMesInicial, on
                 </div>
                 <div className="min-w-0">
                   <label className={LBL}>Produto</label>
-                  <Input value={produtoFiltro} onChange={e => setProdutoFiltro(e.target.value)} placeholder="Buscar..."
+                  <Input value={produtoFiltro} onChange={e => setProdutoFiltro(e.target.value)} name="filtro-produto" autoComplete="off" placeholder="Buscar..."
                     className={cn(campoCls(produtoFiltro.trim() !== ''), '!text-[10.5px] placeholder:!text-[10.5px] leading-tight', produtoFiltro.trim() === '' && 'bg-white')}
                     autoCorrect="off" autoCapitalize="none" spellCheck={false} />
                 </div>
