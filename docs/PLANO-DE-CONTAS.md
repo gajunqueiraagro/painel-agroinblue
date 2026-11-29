@@ -13,6 +13,9 @@
 > ⚠ A **3016 Devolução de Adiantamento a Fornecedores** (OC-CONTA-CORRENTE-TODOS-01a, migration `20261027172200`) foi REMOVIDA
 > pelo OC-CC-CLASSIFICACAO-01 (29/09/2026, migration `20261027173000`) sem nunca ter tido lançamento — conferido: 232 linhas,
 > 224 globais.
+> ⚠ Idem para **1035 Outras Receitas Pecuária** (PLANO-OUTRAS-RECEITAS-PEC-01, 28/11/2026, migration `20261028118970`, id fixo
+> `233f6353-f382-4b02-88ed-1e7e211627ed`): o incentivo de abate (PROAPE etc.), no vão a-z entre Arrendamento e Venda Ativos — conferido
+> no banco: ordem 1035, compõe DRE, bloco receita, fluxo "Receitas operacionais".
 > ⚠ **3015, 5005 e 5006 saem de uso** pelo OC-CC-CLASSIFICACAO-01: o recebimento/pagamento da OC conta corrente fica no subcentro
 > da operação, fora do DRE pela parte da OC (ADR-2026-21, adendo). A migration de dado `20261027173100` devolve os 7 lançamentos
 > delas à conta da operação e as DESATIVA (não apaga, não renumera) — aplicada em 29/09/2026 (registrada `20260929105100`).
@@ -100,6 +103,7 @@ nula no banco, que aqui significa ausência de decisão, não `false`.
 | 1010 | Abates | Abates de Fêmeas | pecuaria | sim | — | venda | Receitas operacionais | sim | global |
 | 1020 | Abates | Abates de Machos | pecuaria | sim | — | venda | Receitas operacionais | sim | global |
 | 1030 | Arrendamento | Receita de Arrendamento de Pasto | pecuaria | sim | — | receita | Receitas operacionais | sim | global |
+| 1035 | Outras Receitas | Outras Receitas Pecuária | pecuaria | sim | — | receita | Receitas operacionais | sim | global |
 | 1040 | Venda Ativos | Venda de Máquinas Pecuária | pecuaria | sim | — | receita | Receitas operacionais | sim | global |
 | 1050 | Venda Geral | Consumo Interno e Doações | pecuaria | sim | não | venda | Receitas operacionais | sim | global |
 | 1055 | Venda Geral | Ganho com Mercado Futuro | pecuaria | sim | não | venda | Receitas operacionais | sim | global |
