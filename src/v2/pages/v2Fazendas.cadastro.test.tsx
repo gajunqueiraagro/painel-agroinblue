@@ -119,18 +119,24 @@ describe('FAZENDA-CADASTRO-01 · lista de fazendas', () => {
 describe('FAZENDA-CADASTRO-01 · cadastro', () => {
   beforeEach(() => { b.global = false; });
   it('Salvar só com mudança; Cancelar volta ao lido; CCIR vai na gravação; contadores nas abas', async () => {
-    render(<V2Fazendas />);
+    render(<V2Fazendas abrirNaLista={false} />);
     const salvar = await screen.findByTestId('cadastro-salvar');
+    /* UI-PADRAO-01 piloto — a ficha abre no Resumo (as 3 medidas); os campos estão na aba Identificação */
+    const medidas = (await screen.findByTestId('cadastro-tres-medidas')).textContent ?? '';
+    await waitFor(() => expect(screen.getByTestId('cadastro-rebanho-no-ano').textContent).toBe('▲ 20 cab. · ▲ 4,2% no ano'));
+    fireEvent.click(screen.getByTestId('cadastro-aba-identificacao'));
     await waitFor(() => expect(screen.getByTestId('cadastro-municipio')).toHaveProperty('value', 'Coxim'));
     expect(salvar).toBeDisabled();
     expect(screen.getByTestId('cadastro-frase-salvar').textContent).toBe('Nada a salvar: o cadastro já está assim.');
-    expect(screen.getByTestId('cadastro-aba-pastos').textContent).toBe('Pastos 2');
-    await waitFor(() => expect(screen.getByTestId('cadastro-aba-rebanho').textContent).toBe('Rebanho inicial 450 cab'));
-    expect(screen.getByTestId('cadastro-pendencias').textContent).toContain('CAR · roteiro');
-    await waitFor(() => expect(screen.getByTestId('cadastro-rebanho-no-ano').textContent).toBe('▲ 20 cab. · ▲ 4,2% no ano'));
+    /* UI-PADRAO-01 (item 3) — o rótulo e a contagem em cinza ao lado (sem pílula); a regra do número no title da aba */
+    expect(screen.getByTestId('cadastro-aba-pastos-conta').textContent).toBe('2');
+    expect(screen.getByTestId('cadastro-aba-pastos').getAttribute('title')).toContain('VIGENTES');
+    await waitFor(() => expect(screen.getByTestId('cadastro-aba-rebanho-conta').textContent).toBe('450 cab'));
+    /* o que falta no cadastro = um contador pequeno no topo (a frase inteira no title), nunca a faixa */
+    expect(screen.getByTestId('cadastro-pendencias').textContent).toBe('2 a completar ›');
+    expect(screen.getByTestId('cadastro-pendencias').getAttribute('title')).toContain('CAR · roteiro');
     /* a soma dos pastos do cadastro: pai 100 + lavoura 200 = 300 (os piquetes 50+50 ficam dentro do pai), diferença 0 com a matrícula */
-    const medidas = screen.getByTestId('cadastro-tres-medidas').textContent ?? '';
-    expect(medidas).toContain('Soma dos pastos (cadastro)300,00 ha');
+    expect(medidas).toContain('Soma dos pastos · oficial300,00 ha');
     expect(medidas).toContain('diferença 0,00 ha');
     expect(medidas).toContain('Pastos desenhados · 1 de 2');
     expect(medidas).toContain('falta 1 pasto no mapa');
@@ -149,7 +155,8 @@ describe('FAZENDA-CADASTRO-01 · cadastro', () => {
   });
 
   it('nome vazio não grava: a frase fica ao lado do Salvar, nunca em toast', async () => {
-    render(<V2Fazendas />);
+    render(<V2Fazendas abrirNaLista={false} />);
+    fireEvent.click(await screen.findByTestId('cadastro-aba-identificacao'));
     await waitFor(() => expect(screen.getByTestId('cadastro-nome')).toHaveProperty('value', 'Santa Clara'));
     fireEvent.change(screen.getByTestId('cadastro-nome'), { target: { value: '  ' } });
     fireEvent.click(screen.getByTestId('cadastro-salvar'));
@@ -179,5 +186,37 @@ describe('FAZ-TEM-PECUARIA-DERIVADA-01 · Nova fazenda pergunta "É administrati
     fireEvent.click(screen.getByRole('button', { name: 'Sim' }));
     fireEvent.click(screen.getByRole('button', { name: /Criar fazenda/ }));
     await waitFor(() => expect(b.criar).toHaveBeenCalledWith('Nova', 'nv', true));
+  });
+});
+
+/* UI-PADRAO-01 piloto (Gabriel 29/11, mock aprovado 10:38) — item 1: a tela abre SEMPRE na lista do cliente (não importa a fazenda da barra
+   lateral); sair sem escolher volta a fazenda de antes; escolher na lista não volta nada. Item 2: as abas da ficha. */
+describe('UI-PADRAO-01 · Fazendas e pastos abre na lista', () => {
+  beforeEach(() => { b.global = false; });
+  it('com uma fazenda na barra lateral: a tela pede o Global (a lista) ao entrar e devolve a fazenda ao sair sem escolher', () => {
+    const { unmount } = render(<V2Fazendas />);
+    expect(setFazendaAtual).toHaveBeenCalledWith(expect.objectContaining({ id: '__global__' }));
+    setFazendaAtual.mockClear();
+    unmount();
+    expect(setFazendaAtual).toHaveBeenCalledWith(FAZ[0]);
+  });
+  it('a volta do Geo (ficha do pasto para abrir) e o abrirNaLista=false NÃO mexem na fazenda', () => {
+    render(<V2Fazendas fichaDoPastoParaAbrir="pai" />);
+    render(<V2Fazendas abrirNaLista={false} />);
+    expect(setFazendaAtual).not.toHaveBeenCalled();
+  });
+  it('a ficha: abas Resumo · Identificação · Áreas e uso · Pastos · Rebanho inicial · Localização, abre no Resumo; a ativa em navy negrito', async () => {
+    render(<V2Fazendas abrirNaLista={false} />);
+    await screen.findByTestId('cadastro-tres-medidas');
+    const abas = ['resumo', 'identificacao', 'areas', 'pastos', 'rebanho', 'localizacao'].map((k) => screen.getByTestId(`cadastro-aba-${k}`));
+    expect(abas.map((a) => a.textContent?.replace(/\d.*$/, ''))).toEqual(['Resumo', 'Identificação', 'Áreas e uso', 'Pastos', 'Rebanho inicial', 'Localização']);
+    expect(abas[0].className).toContain('font-bold');
+    expect(abas[1].className).not.toContain('font-bold');
+    /* o Salvar só existe (visível) nas abas que editam */
+    expect(screen.getByTestId('cadastro-lugar-salvar').className).toContain('invisible');
+    fireEvent.click(abas[1]);
+    expect(screen.getByTestId('cadastro-lugar-salvar').className).not.toContain('invisible');
+    fireEvent.click(abas[2]);
+    expect(screen.getByTestId('cadastro-uso-da-area')).toBeTruthy();
   });
 });
