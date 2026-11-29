@@ -256,7 +256,8 @@ function LinhaAResolver({ l, selecionada, ocupado, sugestoes, arquivos, aoVer, a
     <tr className={cn(LINHA, 'cursor-pointer hover:bg-muted/50', selecionada && 'bg-blue-50', l.antigo && 'text-muted-foreground')} onClick={aoVer}
       data-testid="linha-da-caixa" data-chave={l.chave}>
       <td className={TD_REGUA}><SeloDaCaixa s={guia ? TIPO.guia : TIPO[l.tipo]} /></td>
-      <td className={TD_REGUA_TEXTO} title={l.arquivoTitulo}>{l.arquivo}</td>
+      {/* o title leva o texto INTEIRO da célula ("NF721-3, 4.pdf · 1 de 2") e, se o nome do arquivo é outro, ele também */}
+      <td className={TD_REGUA_TEXTO} title={l.arquivoTitulo && !l.arquivo.includes(l.arquivoTitulo) ? `${l.arquivo} — ${l.arquivoTitulo}` : l.arquivo}>{l.arquivo}</td>
       <td className={TD_REGUA}><VerEBaixar arquivos={arquivos} aoVer={aoVer} aoBaixar={aoBaixar} /></td>
       <td className={TD_REGUA_TEXTO} title={l.emitente ?? undefined}>{l.emitente ?? '—'}</td>
       <td className={cn(TD_REGUA_NUM, 'text-left')}>{dataBR(l.vencimento)}</td>
