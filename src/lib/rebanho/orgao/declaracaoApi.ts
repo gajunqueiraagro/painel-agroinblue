@@ -146,7 +146,7 @@ export const declaracaoApiDoBanco: DeclaracaoApi = {
     return { ok: true, dados: data.signedUrl };
   },
   async regras(uf) {
-    const { data, error } = await (supabase as any).from('orgao_regras').select('uf, orgao, guia_texto, guia_fonte, indice_morte_ate12, indice_morte_adulto, alterado_em').eq('uf', uf).maybeSingle();
+    const { data, error } = await (supabase as any).from('orgao_regras').select('*').eq('uf', uf).maybeSingle();
     return error ? { ok: false, erro: fraseDoErroDoOrgao(error) } : { ok: true, dados: data };
   },
   async gravarRegras(uf, campos, simular) {

@@ -45,11 +45,12 @@ import type { CaixaApi, ItemDaCaixa } from '@/lib/financeiro/boleto/caixaApi';
 import type { ParcelaApi } from '@/lib/financeiro/boleto/boletoDaParcela';
 import { dataBR, valorBR, type Selo, type Tom } from '@/lib/financeiro/boleto/caixaDeBoletos';
 import { textoDaChegada, textoDoAtualizar } from '@/lib/financeiro/boleto/chegadasDaCaixa';
-import { fraseDaSugestao, virouDoVinculado } from '@/lib/financeiro/boleto/vincularDaCaixa';
+import { fraseDaSugestao, numeroDoNomeDoArquivo, virouDoVinculado } from '@/lib/financeiro/boleto/vincularDaCaixa';
 import { lancamentosParaVincular, lancamentosPerto } from '@/lib/financeiro/boleto/vincularApi';
 import { useSugestoesDeVinculo, lidoDaLinha, type SugestaoDaLinha } from '@/hooks/useSugestoesDeVinculo';
 import { VincularALancamentoDialog } from '@/components/financeiro-v2/VincularALancamentoDialog';
-import { ConfirmarAlvoDialog, MinicardDoAlvo, type LidoDaLinha, type PedidoDeConfirmacao } from '@/components/financeiro-v2/AlvoDaCaixa';
+import { ConfirmarAlvoDialog, MinicardDoAlvo, type LidoDaLinha, type OpcoesDoConfirmar, type PedidoDeConfirmacao } from '@/components/financeiro-v2/AlvoDaCaixa';
+import { documentoDaLinha, oQueFaltou } from '@/lib/financeiro/boleto/documentoLido';
 import { lerAlvos } from '@/lib/financeiro/boleto/vincularApi';
 import {
   ABAS_DA_CAIXA_V2, ROTULO_DA_ACAO, boletoJaLigado, contarAResolver, nomeDoRemetente, tituloDaAcao, virouDaEntrada,
@@ -497,10 +498,12 @@ export function CaixaDeBoletosDialog({ clienteId, clienteNome, aoFechar, api, pa
   /* CAIXA-VINCULAR-01: a linha cujo modal "Vincular a um lançamento" está aberto */
   const [vinculando, setVinculando] = useState<LinhaDaCaixa | null>(null);
   /* CAIXA-VINCULAR-01 (Gabriel 09:04): o gesto de ligar ESPERA a confirmação lado a lado (nada grava antes) */
-  const [confirmando, setConfirmando] = useState<{ linha: LinhaDaCaixa; pedido: PedidoDeConfirmacao; executar: () => Promise<string | null> } | null>(null);
+  const [confirmando, setConfirmando] = useState<{ linha: LinhaDaCaixa; pedido: PedidoDeConfirmacao; executar: (o: OpcoesDoConfirmar) => Promise<string | null> } | null>(null);
   const lidoDe = (l: LinhaDaCaixa): LidoDaLinha => ({ arquivo: l.arquivo, ...lidoDaLinha(l, caixa.beneficiarioDaFonte(l.fontes[0] ?? '')) });
-  const pedir = (l: LinhaDaCaixa, rotulo: string, ids: string[], executar: () => Promise<string | null>) =>
-    setConfirmando({ linha: l, pedido: { rotulo, ids, lido: lidoDe(l) }, executar });
+  const pedir = (l: LinhaDaCaixa, rotulo: string, ids: string[], executar: (o: OpcoesDoConfirmar) => Promise<string | null>) =>
+    setConfirmando({ linha: l, pedido: { rotulo, ids, lido: lidoDe(l),
+      /* Chat 10:33: o documento lido (fatura/guia/nota) mostra o que muda; o arquivo não lido diz o que faltou e pede o tipo */
+      documento: l.boleto ? null : documentoDaLinha(l), faltou: ids.length ? oQueFaltou(l) : [] }, executar });
 
   const linhas = useMemo(() => caixa.grupos.flatMap((g) => g.linhas), [caixa.grupos]);
   const vinculos = useSugestoesDeVinculo(clienteId, linhas, caixa.beneficiarioDaFonte, vincular?.perto ?? lancamentosPerto);
@@ -663,7 +666,7 @@ export function CaixaDeBoletosDialog({ clienteId, clienteNome, aoFechar, api, pa
                           aoBaixar={(f) => void baixar(f)} aoAgir={(a, ls) => void agir(l, a, ls)}
                           aoTentarSenha={(s) => caixa.tentarSenha(l.fontes[0], s)}
                           vinculo={vinculos[l.chave]} guia={caixa.ehGuiaDaLinha(l)} aoVincular={() => { setFrase(null); setVinculando(l); }}
-                          aoAnexar={(id) => { setFrase(null); pedir(l, 'anexar o arquivo ao lançamento', [id], () => caixa.vincularALancamento(l, id)); }}
+                          aoAnexar={(id) => { setFrase(null); pedir(l, 'anexar o arquivo ao lançamento', [id], (o) => caixa.vincularALancamento(l, id, o)); }}
                           alvo={{ clienteId, lido: lidoDe(l), carregar: vincular?.alvos }} aoAbrirLancamento={aoAbrirLancamento} />
                       )),
                     ])}
@@ -758,7 +761,7 @@ export function CaixaDeBoletosDialog({ clienteId, clienteNome, aoFechar, api, pa
       )}
       {confirmando && (
         <ConfirmarAlvoDialog clienteId={clienteId} pedido={confirmando.pedido} carregar={vincular?.alvos}
-          aoConfirmar={async () => { const r = await confirmando.executar(); setFrase(r); return null; }}
+          aoConfirmar={async (o) => { const r = await confirmando.executar(o); setFrase(r); return null; }}
           aoEscolherOutro={podeVincularALinha(confirmando.linha) ? () => { const l = confirmando.linha; setConfirmando(null); setVinculando(l); } : undefined}
           aoFechar={() => setConfirmando(null)} />
       )}
@@ -802,11 +805,18 @@ export function CaixaDeBoletosDialog({ clienteId, clienteNome, aoFechar, api, pa
       )}
       {vinculando && (
         <VincularALancamentoDialog clienteId={clienteId} carregar={vincular?.lista}
-          lido={{ arquivo: vinculando.arquivo, ...lidoDaLinha(vinculando, caixa.beneficiarioDaFonte(vinculando.fontes[0] ?? '')) }}
+          lido={{ arquivo: vinculando.arquivo, ...lidoDaLinha(vinculando, caixa.beneficiarioDaFonte(vinculando.fontes[0] ?? '')),
+            motivoSemLeitura: /escanead|imagem/i.test(vinculando.noSistema.texto) ? 'PDF escaneado' : null,
+            numeroDoc: numeroDoNomeDoArquivo(vinculando.arquivoTitulo || vinculando.arquivo) }}
           aoFechar={() => setVinculando(null)}
           /* CAIXA-VINCULAR-01 (Gabriel 09:18): o modal FECHA depois do gesto e a frase vai ao rodapé da Caixa — o aviso que voltava como "erro"
              deixava o modal aberto e o 2º clique batia em "já está ligado" */
-          aoEscolher={async (id) => { const r = await caixa.vincularALancamento(vinculando, id); setFrase(r ?? 'Anexado ao lançamento escolhido; a linha foi para Resolvidos.'); return null; }} />
+          aoEscolher={async (id) => {
+            /* Chat 10:33: a escolha do modal também passa pela confirmação LADO A LADO (o que muda no lançamento) */
+            const l = vinculando; setVinculando(null);
+            pedir(l, 'anexar o arquivo ao lançamento', [id], async (o) => (await caixa.vincularALancamento(l, id, o)) ?? 'Anexado ao lançamento escolhido; a linha foi para Resolvidos.');
+            return null;
+          }} />
       )}
       {aIgnorar && (
         <IgnorarDialog quantos={new Set(aIgnorar.flatMap((l) => l.fontes)).size} sugerido={motivoSugerido(aIgnorar)} aoCancelar={() => setAIgnorar(null)}

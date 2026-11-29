@@ -6,13 +6,15 @@
 import { useEffect, useMemo, useState } from 'react';
 import type { LinhaDaCaixa } from '@/lib/financeiro/boleto/caixaPorEmail';
 import { lancamentosPerto } from '@/lib/financeiro/boleto/vincularApi';
-import { melhorSugestao, sugestaoUnica, type Candidato, type LancamentoParaVincular, type LidoParaVincular } from '@/lib/financeiro/boleto/vincularDaCaixa';
+import { melhorSugestao, numeroDoNomeDoArquivo, sugestaoUnica, type Candidato, type LancamentoParaVincular, type LidoParaVincular } from '@/lib/financeiro/boleto/vincularDaCaixa';
 
 export interface SugestaoDaLinha { lido: LidoParaVincular; melhor: Candidato | null; unica: Candidato | null }
 
 /** o que a linha leu (o beneficiário vem da leitura do arquivo; sem ele, o emitente da linha) */
 export function lidoDaLinha(l: LinhaDaCaixa, beneficiario: { documento: string | null; nome: string | null } | null): LidoParaVincular {
-  return { valor: l.valor, vencimento: l.vencimento, documento: beneficiario?.documento ?? null, nome: beneficiario?.nome ?? l.emitente };
+  return { valor: l.valor, vencimento: l.vencimento, documento: beneficiario?.documento ?? null, nome: beneficiario?.nome ?? l.emitente,
+    /* Chat 10:30 (Berrante): o nº que o nome do arquivo traz casa com o nº do documento do lançamento */
+    numeroDoc: numeroDoNomeDoArquivo(l.arquivoTitulo || l.arquivo) };
 }
 
 export function useSugestoesDeVinculo(clienteId: string | null, linhas: readonly LinhaDaCaixa[],
@@ -20,10 +22,14 @@ export function useSugestoesDeVinculo(clienteId: string | null, linhas: readonly
   carregar: typeof lancamentosPerto = lancamentosPerto): Record<string, SugestaoDaLinha> {
   const lidos = useMemo(() => {
     const m = new Map<string, LidoParaVincular>();
-    for (const l of linhas) if (!l.feito && l.valor != null && l.vencimento) m.set(l.chave, lidoDaLinha(l, beneficiarioDaFonte(l.fontes[0] ?? '')));
+    for (const l of linhas) {
+      if (l.feito) continue;
+      const lido = lidoDaLinha(l, beneficiarioDaFonte(l.fontes[0] ?? ''));
+      if ((l.valor != null && l.vencimento) || lido.numeroDoc) m.set(l.chave, lido);
+    }
     return m;
   }, [linhas, beneficiarioDaFonte]);
-  const chave = useMemo(() => [...lidos.entries()].map(([k, v]) => `${k}|${v.valor}|${v.vencimento}|${v.documento ?? ''}`).sort().join(';'), [lidos]);
+  const chave = useMemo(() => [...lidos.entries()].map(([k, v]) => `${k}|${v.valor}|${v.vencimento}|${v.documento ?? ''}|${v.numeroDoc ?? ''}`).sort().join(';'), [lidos]);
   const [lancs, setLancs] = useState<{ chave: string; dados: LancamentoParaVincular[] } | null>(null);
   useEffect(() => {
     if (!clienteId || !chave) return;

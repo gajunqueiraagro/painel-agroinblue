@@ -13,7 +13,7 @@ import { FOLGA_DE_VALOR, JANELA_DIAS, type LancamentoParaVincular, type LidoPara
 // eslint-disable-next-line @typescript-eslint/no-explicit-any -- tabelas fora dos tipos gerados (e o join nomeado)
 const db = () => supabase as any;
 const LIMITE = 300;
-const COLUNAS = 'id, descricao, valor, data_vencimento, data_pagamento, status_transacao, conta_bancaria_id, '
+const COLUNAS = 'id, descricao, valor, data_vencimento, data_pagamento, status_transacao, conta_bancaria_id, numero_documento, favorecido_id, '
   + 'favorecido:financeiro_fornecedores!fk_flv2_favorecido_tenant(nome, cpf_cnpj)';
 const DIA = 86_400_000;
 const somaDias = (iso: string, n: number) => new Date(Date.parse(`${iso.slice(0, 10)}T12:00:00Z`) + n * DIA).toISOString().slice(0, 10);
@@ -40,7 +40,7 @@ function paraLancamento(x: unknown, contas: Map<string, string>): LancamentoPara
   const conta = txt(x, 'conta_bancaria_id');
   return {
     id, descricao: txt(x, 'descricao'), fornecedor: txt(f, 'nome'), documento: txt(f, 'cpf_cnpj'), valor,
-    vencimento: txt(x, 'data_vencimento'), pagamento: txt(x, 'data_pagamento'), status: txt(x, 'status_transacao') ?? '',
+    vencimento: txt(x, 'data_vencimento'), pagamento: txt(x, 'data_pagamento'), status: txt(x, 'status_transacao') ?? '', numeroDocumento: txt(x, 'numero_documento'), fornecedorId: txt(x, 'favorecido_id'),
     conta: conta ? contas.get(conta) || null : null,
   };
 }
@@ -49,7 +49,13 @@ const base = (clienteId: string) => db().from('financeiro_lancamentos_v2').selec
   .eq('cliente_id', clienteId).eq('tipo_operacao', '2-Saídas').or('cancelado.is.null,cancelado.eq.false');
 
 /** o modal: as saídas vivas no período e na faixa de valor (o texto, o fornecedor e a situação a tela filtra) */
-export async function lancamentosParaVincular(clienteId: string, f: { de: string | null; ate: string | null; valorDe: number | null; valorAte: number | null; contaId: string | null }):
+export async function lancamentosParaVincular(clienteId: string, f: { de: string | null; ate: string | null; valorDe: number | null; valorAte: number | null; contaId: string | null;
+  /** Chat 10:27: a situação vai ao BANCO (antes a tela filtrava os 300 mais antigos — abria em pagos de 2020) */
+  situacao?: 'todos' | 'a_pagar' | 'pago';
+  /** Chat 10:30 (Berrante): o texto digitado procura NO BANCO (descrição, nº do documento e nome do fornecedor), no cliente inteiro */
+  termo?: string | null;
+  /** o nº do documento do arquivo ("19954"): o lançamento com esse nº vem SEMPRE (fora do período/valor), para os "Mais prováveis" */
+  numeroDoc?: string | null }):
   Promise<Consulta<LancamentoParaVincular[]>> {
   try {
     let q = base(clienteId);
@@ -58,10 +64,34 @@ export async function lancamentosParaVincular(clienteId: string, f: { de: string
     if (f.valorDe != null) q = q.gte('valor', f.valorDe);
     if (f.valorAte != null) q = q.lte('valor', f.valorAte);
     if (f.contaId) q = q.eq('conta_bancaria_id', f.contaId);
-    const [r, contas] = await Promise.all([q.order('data_vencimento', { ascending: true }).limit(LIMITE), nomesDasContas(clienteId)]);
+    if (f.situacao === 'a_pagar') q = q.in('status_transacao', ['previsto', 'programado', 'agendado']);
+    if (f.situacao === 'pago') q = q.in('status_transacao', ['realizado', 'conciliado']);
+    const termo = (f.termo ?? '').replace(/[%,()*]/g, ' ').trim();
+    if (termo.length >= 2) {
+      /* o fornecedor pelo nome (sem acento no ilike do banco é o unaccent da coluna de busca; aqui o ilike simples basta para "berran") */
+      const fo = await db().from('financeiro_fornecedores').select('id').eq('cliente_id', clienteId).ilike('nome', `%${termo}%`).limit(200);
+      const ids = (Array.isArray(fo.data) ? fo.data : []).map((x: unknown) => txt(x, 'id')).filter((x: string | null): x is string => !!x);
+      const ors = [`descricao.ilike.%${termo}%`, `numero_documento.ilike.%${termo}%`];
+      if (ids.length) ors.push(`favorecido_id.in.(${ids.join(',')})`);
+      q = q.or(ors.join(','));
+    }
+    /* os mais recentes primeiro (o corte de 300 nunca deixa só o passado distante); a tela reordena pela proximidade */
+    const [r, contas] = await Promise.all([q.order('data_vencimento', { ascending: false }).limit(LIMITE), nomesDasContas(clienteId)]);
     if (r.error) return { ok: false, motivo: motivoDoErro(r.error) };
-    return { ok: true, valor: (Array.isArray(r.data) ? r.data : []).map((x: unknown) => paraLancamento(x, contas)).filter((x: LancamentoParaVincular | null): x is LancamentoParaVincular => !!x) };
+    const achados = (Array.isArray(r.data) ? r.data : []).map((x: unknown) => paraLancamento(x, contas)).filter((x: LancamentoParaVincular | null): x is LancamentoParaVincular => !!x);
+    const porNumero = await porNumeroDoDocumento(clienteId, f.numeroDoc ?? null, contas);
+    return { ok: true, valor: [...porNumero.filter((p) => !achados.some((a: LancamentoParaVincular) => a.id === p.id)), ...achados] };
   } catch (e) { return { ok: false, motivo: motivoDoErro(e) }; }
+}
+
+/** os lançamentos com o MESMO nº de documento ("19954" acha "000.019.954" e "19954"), vivos, do cliente inteiro */
+async function porNumeroDoDocumento(clienteId: string, numero: string | null, contas: Map<string, string>): Promise<LancamentoParaVincular[]> {
+  const d = (numero ?? '').replace(/\D/g, '').replace(/^0+/, '');
+  if (d.length < 3) return [];
+  const comPontos = d.replace(/\B(?=(\d{3})+(?!\d))/g, '.');
+  const r = await base(clienteId).or(`numero_documento.ilike.%${d},numero_documento.ilike.%${comPontos}`).limit(20);
+  return (Array.isArray(r.data) ? r.data : []).map((x: unknown) => paraLancamento(x, contas))
+    .filter((x: LancamentoParaVincular | null): x is LancamentoParaVincular => !!x && (x.numeroDocumento ?? '').replace(/\D/g, '').replace(/^0+/, '') === d);
 }
 
 /** as linhas da Caixa: UMA leitura com a janela de cada linha (±10 dias, valor ±10%) */
@@ -72,11 +102,16 @@ export async function lancamentosPerto(clienteId: string, lidos: readonly LidoPa
     return `and(data_vencimento.gte.${somaDias(venc, -JANELA_DIAS)},data_vencimento.lte.${somaDias(venc, JANELA_DIAS)},`
       + `valor.gte.${(v * (1 - FOLGA_DE_VALOR)).toFixed(2)},valor.lte.${(v * (1 + FOLGA_DE_VALOR)).toFixed(2)})`;
   });
-  if (!janelas.length) return { ok: true, valor: [] };
+  const numeros = [...new Set(lidos.map((l) => l.numeroDoc).filter((n): n is string => !!n))].slice(0, 20);
+  if (!janelas.length && !numeros.length) return { ok: true, valor: [] };
   try {
-    const [r, contas] = await Promise.all([base(clienteId).or([...new Set(janelas)].slice(0, 60).join(',')).limit(LIMITE), nomesDasContas(clienteId)]);
+    const contas = await nomesDasContas(clienteId);
+    const r = janelas.length ? await base(clienteId).or([...new Set(janelas)].slice(0, 60).join(',')).limit(LIMITE) : { data: [], error: null };
     if (r.error) return { ok: false, motivo: motivoDoErro(r.error) };
-    return { ok: true, valor: (Array.isArray(r.data) ? r.data : []).map((x: unknown) => paraLancamento(x, contas)).filter((x: LancamentoParaVincular | null): x is LancamentoParaVincular => !!x) };
+    const achados = (Array.isArray(r.data) ? r.data : []).map((x: unknown) => paraLancamento(x, contas)).filter((x: LancamentoParaVincular | null): x is LancamentoParaVincular => !!x);
+    /* Chat 10:30: o lançamento com o MESMO nº de documento do arquivo (o boleto escaneado não tem valor nem vencimento lidos) */
+    for (const n of numeros) for (const p of await porNumeroDoDocumento(clienteId, n, contas)) if (!achados.some((a: LancamentoParaVincular) => a.id === p.id)) achados.push(p);
+    return { ok: true, valor: achados };
   } catch (e) { return { ok: false, motivo: motivoDoErro(e) }; }
 }
 
@@ -130,5 +165,34 @@ export async function lerAlvos(clienteId: string, ids: readonly string[]): Promi
       return { ...l, fazenda: f ? nomeFaz.get(f) || null : null, documentos: docsPor.get(l.id) ?? [] };
     }).filter((x: AlvoDoVinculo | null): x is AlvoDoVinculo => !!x);
     return { ok: true, valor: unicos.map((id) => alvos.find((a: AlvoDoVinculo) => a.id === id)).filter((a): a is AlvoDoVinculo => !!a) };
+  } catch (e) { return { ok: false, motivo: motivoDoErro(e) }; }
+}
+
+/** CAIXA-VINCULAR-01 · O DOCUMENTO MANDA (113680): o lançamento fica com o valor, o vencimento, a forma e o código do documento
+ *  (aceitarValor = o operador viu a diferença na confirmação lado a lado). */
+export async function aplicarDocumento(lancamentoId: string, d: { valor: number | null; vencimento: string | null; origemVencimento: 'nota' | 'boleto'; forma: string | null; dados: string | null },
+  aceitarValor: boolean, simular: boolean): Promise<Consulta<{ ok: boolean; jaEstava: boolean; frase: string | null }>> {
+  try {
+    const r = await db().rpc('fn_lancamento_documento_manda', { p_lancamento: lancamentoId, p_valor: d.valor, p_vencimento: d.vencimento,
+      p_origem_vencimento: d.origemVencimento, p_forma: d.forma, p_dados: d.dados, p_aceitar_valor: aceitarValor, p_motivo: 'documento vinculado na Caixa', p_simular: simular });
+    if (r.error) return { ok: false, motivo: motivoDoErro(r.error) };
+    const o = r.data && typeof r.data === 'object' ? r.data : {};
+    const recusa = Reflect.get(o, 'recusa');
+    return { ok: true, valor: { ok: Reflect.get(o, 'ok') === true, jaEstava: Reflect.get(o, 'ja_estava') === true, frase: txt(recusa, 'frase') } };
+  } catch (e) { return { ok: false, motivo: motivoDoErro(e) }; }
+}
+export async function desfazerDocumento(lancamentoId: string): Promise<Consulta<true>> {
+  try {
+    const r = await db().rpc('fn_lancamento_documento_manda_desfazer', { p_lancamento: lancamentoId, p_simular: false });
+    if (r.error) return { ok: false, motivo: motivoDoErro(r.error) };
+    return { ok: true, valor: true };
+  } catch (e) { return { ok: false, motivo: motivoDoErro(e) }; }
+}
+/** o fornecedor SEM CPF/CNPJ ganha o do documento (o vazio preenche; P31) — pela RPC de sempre do cadastro, com trilha e desfazer */
+export async function preencherCnpjDoFornecedor(fornecedorId: string, cnpj: string, referencia: string): Promise<Consulta<true>> {
+  try {
+    const r = await db().rpc('fn_fornecedor_atualizar_campos', { p_fornecedor: fornecedorId, p_campos: { cpf_cnpj: cnpj }, p_origem: 'caixa', p_referencia: referencia, p_simular: false });
+    if (r.error) return { ok: false, motivo: motivoDoErro(r.error) };
+    return { ok: true, valor: true };
   } catch (e) { return { ok: false, motivo: motivoDoErro(e) }; }
 }

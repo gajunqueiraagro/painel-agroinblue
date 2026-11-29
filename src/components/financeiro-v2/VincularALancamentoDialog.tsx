@@ -5,7 +5,7 @@
  * O lançamento não muda: só ganha o arquivo (quem grava é o `vincularALancamento` da Caixa). Desfaz pelo Resolvidos.
  * Régua da casa: título 12 px, tabela 10 px / 19 px, cabeçalho 9,5 px / 22 px, botões 11 px / 26 px.
  */
-import { useEffect, useMemo, useState } from 'react';
+import { useEffect, useMemo, useRef, useState } from 'react';
 import { Dialog, DialogContent, DialogDescription, DialogTitle } from '@/components/ui/dialog';
 import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
@@ -18,8 +18,9 @@ import { useContasBancariasLeves } from '@/hooks/useContasBancariasLeves';
 import { cn } from '@/lib/utils';
 import type { Consulta } from '@/lib/financeiro/nfeConsultas';
 import { lancamentosParaVincular } from '@/lib/financeiro/boleto/vincularApi';
+import { hojeLocal } from '@/lib/datas/hojeLocal';
 import {
-  dataBR, filtrarNaTela, filtrosIniciais, ordenarCandidatos, situacaoDe,
+  dataBR, filtrarNaTela, filtrosIniciais, ordenarCandidatos, pelaProximidade, semLeitura, situacaoDe,
   type Candidato, type FiltrosDoVincular, type LancamentoParaVincular, type LidoParaVincular,
 } from '@/lib/financeiro/boleto/vincularDaCaixa';
 
@@ -36,7 +37,9 @@ export function mascararDocumento(doc: string | null): string {
 }
 const ROTULO_STATUS: Record<string, string> = { previsto: 'previsto', programado: 'programado', agendado: 'agendado', realizado: 'pago', conciliado: 'conciliado' };
 
-export interface ArquivoParaVincular extends LidoParaVincular { arquivo: string }
+export interface ArquivoParaVincular extends LidoParaVincular { arquivo: string;
+  /** Chat 10:27: por que o arquivo não foi lido (ex.: "PDF escaneado") — o topo diz e a busca recebe o foco */
+  motivoSemLeitura?: string | null }
 
 export function VincularALancamentoDialog({ clienteId, lido, aoFechar, aoEscolher, carregar = lancamentosParaVincular }: {
   clienteId: string;
@@ -54,20 +57,28 @@ export function VincularALancamentoDialog({ clienteId, lido, aoFechar, aoEscolhe
   const [erro, setErro] = useState<string | null>(null);
   const { contas } = useContasBancariasLeves(clienteId);
 
-  /* o banco filtra período, valor e conta; o resto (texto, fornecedor, situação) a tela */
+  /* Chat 10:30: TUDO vai ao banco (período, valor, conta, situação e o TEXTO — busca e fornecedor), no cliente inteiro; o nº do documento
+     do arquivo traz o lançamento com o mesmo nº sempre */
+  const termo = [f.busca, f.fornecedor].map((x) => x.trim()).filter(Boolean).join(' ').trim();
   useEffect(() => {
     let vivo = true;
     setResposta(null);
     const t = setTimeout(() => {
-      void carregar(clienteId, { de: f.de, ate: f.ate, valorDe: f.valorDe, valorAte: f.valorAte, contaId: f.contaId }).then((r) => { if (vivo) setResposta(r); });
-    }, 250);
+      void carregar(clienteId, { de: f.de, ate: f.ate, valorDe: f.valorDe, valorAte: f.valorAte, contaId: f.contaId, situacao: f.situacao,
+        termo: termo || null, numeroDoc: lido.numeroDoc ?? null }).then((r) => { if (vivo) setResposta(r); });
+    }, 300);
     return () => { vivo = false; clearTimeout(t); };
-  }, [carregar, clienteId, f.de, f.ate, f.valorDe, f.valorAte, f.contaId, tentativa]);
+  }, [carregar, clienteId, f.de, f.ate, f.valorDe, f.valorAte, f.contaId, f.situacao, termo, lido.numeroDoc, tentativa]);
 
   const { maisProvaveis, outros } = useMemo(() => {
     if (!resposta || resposta.ok === false) return { maisProvaveis: [], outros: [] };
-    return ordenarCandidatos(lido, filtrarNaTela(resposta.valor, f));
+    /* o texto já foi ao banco; na tela fica só a situação (o nº do documento casado entra mesmo de outra situação) */
+    const o = ordenarCandidatos(lido, resposta.valor.filter((l) => f.situacao === 'todos' || situacaoDe(l.status) === f.situacao
+      || (lido.numeroDoc && (l.numeroDocumento ?? '').replace(/\D/g, '').replace(/^0+/, '') === lido.numeroDoc)));
+    return { maisProvaveis: o.maisProvaveis, outros: pelaProximidade(o.outros, lido, hojeLocal()) };
   }, [resposta, lido, f]);
+  const naoLido = semLeitura(lido);
+  const buscaRef = useRef<HTMLInputElement>(null);
   const todos = [...maisProvaveis, ...outros];
   const escolhidoVisivel = escolhido && todos.some((c) => c.id === escolhido) ? escolhido : null;
 
@@ -86,16 +97,17 @@ export function VincularALancamentoDialog({ clienteId, lido, aoFechar, aoEscolhe
       <tr key={c.id} className={cn('cursor-pointer hover:bg-muted/50', marcado && 'bg-blue-50')} onClick={() => setEscolhido(c.id)}
         role="radio" aria-checked={marcado} data-testid="vincular-candidato" data-id={c.id}>
         <td className={TD}><span className={cn('inline-block h-[10px] w-[10px] rounded-full border align-middle', marcado ? 'border-[3px] border-primary' : 'border-muted-foreground')} /></td>
-        <td className={TD} title={c.fornecedor ?? undefined}>{c.fornecedor ?? '—'}</td>
-        <td className={TD} title={c.descricao ?? undefined}>{c.descricao ?? '—'}</td>
+        {/* PADRAO-UI seção 3 (Gabriel 10:25): Venc. · Pgto. · Descrição · Fornecedor · Conta · Valor · Situação · Δ · Por quê */}
         <td className={cn(TD, 'tabular-nums')}>{dataBR(c.vencimento)}</td>
         <td className={cn(TD, 'tabular-nums')}>{pago ? dataBR(c.pagamento) : '—'}</td>
+        <td className={TD} title={c.descricao ?? undefined}>{c.descricao ?? '—'}</td>
+        <td className={TD} title={c.fornecedor ?? undefined}>{c.fornecedor ?? '—'}</td>
+        <td className={TD} title={c.conta ?? undefined}>{c.conta ?? '—'}</td>
         <td className={cn(TD, NUM)}>{valorBR(Math.abs(c.valor))}</td>
+        <td className={TD}>{ROTULO_STATUS[c.status] ?? c.status}</td>
         <td className={cn(TD, NUM, c.difValor && Math.abs(c.difValor) > 0.005 ? 'text-amber-700' : '')}>
           {c.difValor == null ? '—' : `${c.difValor > 0.005 ? '+' : ''}${valorBR(c.difValor)}`}
         </td>
-        <td className={TD}>{ROTULO_STATUS[c.status] ?? c.status}</td>
-        <td className={TD} title={c.conta ?? undefined}>{c.conta ?? '—'}</td>
         <td className={cn(TD, c.provavel ? 'text-emerald-700' : 'text-muted-foreground')} title={c.porque}>{c.porque}</td>
       </tr>
     );
@@ -103,7 +115,8 @@ export function VincularALancamentoDialog({ clienteId, lido, aoFechar, aoEscolhe
 
   return (
     <Dialog open onOpenChange={(v) => { if (!v && !gravando) aoFechar(); }}>
-      <DialogContent className="grid h-[min(520px,calc(100vh-16px))] w-[min(1040px,calc(100vw-16px))] max-w-none grid-rows-[30px_44px_56px_1fr_40px] gap-0 overflow-hidden p-0 [&>button:last-child]:hidden"
+      <DialogContent onOpenAutoFocus={(e) => { if (naoLido) { e.preventDefault(); buscaRef.current?.focus(); } }}
+        className="grid h-[min(520px,calc(100vh-16px))] w-[min(1040px,calc(100vw-16px))] max-w-none grid-rows-[30px_44px_56px_1fr_40px] gap-0 overflow-hidden p-0 [&>button:last-child]:hidden"
         data-testid="vincular-a-lancamento">
         <div className="flex items-center justify-between gap-2 bg-primary px-3 text-primary-foreground">
           <DialogTitle className="truncate text-[12px] font-semibold leading-none">Vincular a um lançamento</DialogTitle>
@@ -115,7 +128,13 @@ export function VincularALancamentoDialog({ clienteId, lido, aoFechar, aoEscolhe
         <DialogDescription className="sr-only">O arquivo lido e os lançamentos para onde ele pode ir.</DialogDescription>
         <div className="grid grid-cols-[minmax(0,1fr)_170px_96px_96px] items-center gap-2 border-b border-border px-3" data-testid="vincular-lido">
           <div className="min-w-0"><div className="text-[9.5px] leading-[12px] text-muted-foreground">Arquivo</div>
-            <div className="truncate text-[11px] font-semibold leading-[16px]" title={`${lido.arquivo} · ${lido.nome ?? ''}`}>{lido.arquivo}{lido.nome ? ` · ${lido.nome}` : ''}</div></div>
+            <div className="truncate text-[11px] font-semibold leading-[16px]" title={`${lido.arquivo} · ${lido.nome ?? ''}`}>{lido.arquivo}{lido.nome ? ` · ${lido.nome}` : ''}</div>
+            {naoLido && (
+              <div className="truncate text-[10px] font-semibold leading-[13px] text-amber-700" data-testid="vincular-nao-lido"
+                title={lido.motivoSemLeitura ?? undefined}>
+                Não consegui ler este boleto{lido.motivoSemLeitura ? ` (${lido.motivoSemLeitura})` : ''}: digite o valor ou o fornecedor.
+              </div>
+            )}</div>
           <div><div className="text-[9.5px] leading-[12px] text-muted-foreground">CNPJ do beneficiário</div>
             <div className="text-[10px] font-semibold leading-[16px] tabular-nums">{mascararDocumento(lido.documento)}</div></div>
           <div><div className="text-[9.5px] leading-[12px] text-muted-foreground">Vencimento</div>
@@ -125,7 +144,7 @@ export function VincularALancamentoDialog({ clienteId, lido, aoFechar, aoEscolhe
         </div>
         <div className="grid grid-cols-[minmax(0,1fr)_minmax(0,1fr)_120px_120px] grid-rows-[22px_22px] content-center items-center gap-x-1 gap-y-1 border-b border-border px-3" data-testid="vincular-filtros">
           <Input value={f.busca} onChange={(e) => setF((x) => ({ ...x, busca: e.target.value }))} placeholder="Buscar fornecedor, descrição"
-            className="h-[22px] px-1.5 text-[10.5px]" data-testid="vincular-busca" />
+            ref={buscaRef} className="h-[22px] px-1.5 text-[10.5px]" data-testid="vincular-busca" />
           <Input value={f.fornecedor} onChange={(e) => setF((x) => ({ ...x, fornecedor: e.target.value }))} placeholder="Fornecedor"
             className="h-[22px] px-1.5 text-[10.5px]" data-testid="vincular-fornecedor" />
           <CampoMoeda valor={f.valorDe} onChange={(v) => setF((x) => ({ ...x, valorDe: v }))} placeholder="valor de" className="h-[22px] text-[10.5px]" title="valor de" />
@@ -141,11 +160,11 @@ export function VincularALancamentoDialog({ clienteId, lido, aoFechar, aoEscolhe
         </div>
         <div className="min-h-0 overflow-auto px-3 pb-1.5" data-testid="vincular-corpo">
           <table className="w-full table-fixed border-collapse">
-            <colgroup><col style={{ width: 22 }} /><col style={{ width: 120 }} /><col /><col style={{ width: 70 }} /><col style={{ width: 70 }} />
-              <col style={{ width: 90 }} /><col style={{ width: 86 }} /><col style={{ width: 72 }} /><col style={{ width: 100 }} /><col style={{ width: 156 }} /></colgroup>
+            <colgroup><col style={{ width: 22 }} /><col style={{ width: 70 }} /><col style={{ width: 70 }} /><col /><col style={{ width: 120 }} />
+              <col style={{ width: 100 }} /><col style={{ width: 90 }} /><col style={{ width: 72 }} /><col style={{ width: 86 }} /><col style={{ width: 156 }} /></colgroup>
             <thead><tr>
-              <th className={TH} /><th className={TH}>Fornecedor</th><th className={TH}>Descrição</th><th className={TH}>Venc.</th><th className={TH}>Pago em</th>
-              <th className={cn(TH, NUM)}>Valor</th><th className={cn(TH, NUM)}>Δ valor</th><th className={TH}>Situação</th><th className={TH}>Conta</th><th className={TH}>Por quê</th>
+              <th className={TH} /><th className={TH}>Venc.</th><th className={TH}>Pgto.</th><th className={TH}>Descrição</th><th className={TH}>Fornecedor</th>
+              <th className={TH}>Conta</th><th className={cn(TH, NUM)}>Valor</th><th className={TH}>Situação</th><th className={cn(TH, NUM)}>Δ valor</th><th className={TH}>Por quê</th>
             </tr></thead>
             <tbody>
               {!resposta && <tr><td colSpan={10} className={cn(TD, 'text-center text-muted-foreground')}>Procurando…</td></tr>}
@@ -170,11 +189,11 @@ export function VincularALancamentoDialog({ clienteId, lido, aoFechar, aoEscolhe
         </div>
         <div className="flex items-center gap-2 border-t border-border px-3">
           <span className={cn('min-w-0 flex-1 truncate text-[10px]', erro ? 'text-red-700' : 'text-muted-foreground')} title={erro ?? undefined} data-testid="vincular-frase">
-            {erro ?? 'O lançamento não muda (valor, datas, status): só ganha o arquivo.'}
+            {erro ?? 'Escolha o lançamento: a seguir você vê lado a lado o que muda nele (o documento manda) e confirma.'}
           </span>
           <Button type="button" variant="outline" className="h-[26px] px-3 text-[11px]" onClick={aoFechar} disabled={gravando}>Cancelar</Button>
           <Button type="button" className="h-[26px] px-3 text-[11px]" disabled={!escolhidoVisivel || gravando} onClick={() => void anexar()}
-            data-testid="vincular-anexar">{gravando ? 'Anexando…' : 'Anexar e mover para Resolvidos'}</Button>
+            data-testid="vincular-anexar">{gravando ? 'Abrindo…' : 'Continuar'}</Button>
         </div>
       </DialogContent>
     </Dialog>

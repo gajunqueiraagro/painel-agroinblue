@@ -203,7 +203,7 @@ export function useDeclaracaoOrgao(opcoes: { clienteId: string | null; hoje: str
     const naData = fatosNaData(fatos, dataDoMapa);
     const soEsta = { ...naData, fazendas: naData.fazendas.filter((f) => f.id === fz.id) };
     const conta = soEsta.fazendas.length
-      ? propostaDaDeclaracao(entradaDaProposta(soEsta, { [fz.id]: { iagro, extrato: l.extrato } }, { [fz.id]: editados }, etapa.fim, desde.data))
+      ? propostaDaDeclaracao({ ...entradaDaProposta(soEsta, { [fz.id]: { iagro, extrato: l.extrato } }, { [fz.id]: editados }, etapa.fim, desde.data), evolucaoPorSemestre: regras?.evolucaoPct })
       : null;
     const casamento = l.extrato ? casarEgta(egtasDoExtrato(l.extrato.operacoes), movimentosParaCasar(fatos, fz.id)) : null;
     return {
@@ -214,7 +214,7 @@ export function useDeclaracaoOrgao(opcoes: { clienteId: string | null; hoje: str
         ...(casamento ? explicacoesDeGta(fz.id, casamento.movimentoSemEgta, casamento.egtaSemMovimento) : [])],
       brucelose: etapaBrucelose ? bruceloseDaFazenda(fatos, fz.id, prazoDaEtapa(etapaBrucelose), l.extrato, l.comprovante?.vacinaBrucelose ?? null) : null,
     };
-  }), [daUf, declaracoes, lidos, fatos, etapa, etapaBrucelose, desde.data, encerrada, dataPadrao, dataDoMapa, mesDoMapa, mapaFechado]);
+  }), [daUf, declaracoes, lidos, fatos, etapa, etapaBrucelose, desde.data, encerrada, dataPadrao, dataDoMapa, mesDoMapa, mapaFechado, regras]);
 
   /** As faixas negativas da fazenda com estes editados (a MESMA conta da tela) — o gesto de editar confere antes de gravar. */
   const recusasCom = useCallback((fazendaId: string, editados: EditadosDaFazenda): string[] => {
@@ -225,9 +225,9 @@ export function useDeclaracaoOrgao(opcoes: { clienteId: string | null; hoje: str
     const naData = fatosNaData(fatos, dataDoMapa);
     const soEsta = { ...naData, fazendas: naData.fazendas.filter((f) => f.id === fz.id) };
     if (!soEsta.fazendas.length) return [];
-    const conta = propostaDaDeclaracao(entradaDaProposta(soEsta, { [fz.id]: { iagro, extrato: l.extrato } }, { [fz.id]: editados }, etapa.fim, desde.data));
+    const conta = propostaDaDeclaracao({ ...entradaDaProposta(soEsta, { [fz.id]: { iagro, extrato: l.extrato } }, { [fz.id]: editados }, etapa.fim, desde.data), evolucaoPorSemestre: regras?.evolucaoPct });
     return conta.fazendas.find((p) => p.fazendaId === fz.id)?.recusas ?? [];
-  }, [daUf, fatos, etapa, desde.data, lidos, dataDoMapa]);
+  }, [daUf, fatos, etapa, desde.data, lidos, dataDoMapa, regras]);
 
   /* ── os gestos ── */
   const fazer = useCallback(async (chave: string, f: () => Promise<string | null>): Promise<string | null> => {

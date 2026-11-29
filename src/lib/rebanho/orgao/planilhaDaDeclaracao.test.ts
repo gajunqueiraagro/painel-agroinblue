@@ -25,7 +25,9 @@ describe('a planilha da declaração', () => {
     const f012 = linhas[5]; const f37 = linhas[8];
     expect([f012[3], f012[4], f012[5], f012[6]]).toEqual([15, 6, null, null]);   // Saldo anterior · Nascimentos · Consumo (0) · Mortes (0)
     expect([f37[5], f37[6]]).toEqual([null, 2]);        // a morte da vaca na coluna Mortes; Consumo separado (Gabriel 28/11)
-    expect(f012[7]).toBe('?');                          // a troca de faixa sem nascimento registrado: a preencher (nunca zero)
+    /* R8 (Gabriel 29/11): a troca sem nascimento registrado não fica mais "?" — é ESTIMADA (a faixa fecha com o mapa) e marcada */
+    expect(conta.linhas.F[0].estimado).toBe('mapa');
+    expect(f012[7]).toBe(conta.linhas.F[0].passa ? -(conta.linhas.F[0].passa ?? 0) : null);
     expect(f37[7]).toBeNull();                          // 37-acima não tem Transf. Era (cinza)
     expect(tipos[8][7]).toBe('cinza');
     expect(tipos[6][4]).toBe('cinza');                  // Nascimentos só na 00-12

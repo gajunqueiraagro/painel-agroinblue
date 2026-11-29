@@ -5,7 +5,9 @@
  */
 import type { Faixa } from './tipos';
 
-export interface RegrasDoOrgao { uf: string; orgao: string; guiaTexto: string; guiaFonte: string | null; indiceAte12: number; indiceAdulto: number }
+export interface RegrasDoOrgao { uf: string; orgao: string; guiaTexto: string; guiaFonte: string | null; indiceAte12: number; indiceAdulto: number;
+  /** R8 (Gabriel 29/11 10:48): % do saldo anterior de cada faixa que passa para a seguinte por semestre onde o mapa junta faixas (119310; sem a coluna = 50) */
+  evolucaoPct: number }
 
 const ehObj = (x: unknown): x is Record<string, unknown> => typeof x === 'object' && x !== null && !Array.isArray(x);
 const num = (x: unknown): number | null => {
@@ -18,7 +20,8 @@ export function regrasDoBanco(r: unknown): RegrasDoOrgao | null {
   if (!ehObj(r) || typeof r.uf !== 'string' || typeof r.orgao !== 'string' || typeof r.guia_texto !== 'string') return null;
   const ate12 = num(r.indice_morte_ate12); const adulto = num(r.indice_morte_adulto);
   if (ate12 === null || adulto === null) return null;
-  return { uf: r.uf, orgao: r.orgao, guiaTexto: r.guia_texto, guiaFonte: typeof r.guia_fonte === 'string' ? r.guia_fonte : null, indiceAte12: ate12, indiceAdulto: adulto };
+  return { uf: r.uf, orgao: r.orgao, guiaTexto: r.guia_texto, guiaFonte: typeof r.guia_fonte === 'string' ? r.guia_fonte : null, indiceAte12: ate12, indiceAdulto: adulto,
+    evolucaoPct: num(r.evolucao_pct_semestre) ?? 50 };
 }
 
 /** Mortes + consumo da faixa acima do índice do órgão no semestre? A base é o que a faixa teve (saldo do órgão + nascimentos).
