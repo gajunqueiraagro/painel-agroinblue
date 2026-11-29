@@ -57,6 +57,9 @@ export function apiDaDeclaracao(vazia: boolean): DeclaracaoApi {
     subirPdf: async () => ({ ok: true, dados: true }),
     urlDoArquivo: async () => ({ ok: true, dados: 'about:blank' }),
     mapaFechado: async () => ({ ok: true, dados: false }),
+    regras: async () => ({ ok: true, dados: { uf: 'MS', orgao: 'IAGRO', guia_texto: '1. Quando: duas vezes por ano.\n2. Onde: no sistema do órgão.\n3. O que se informa: estoque por sexo e faixa.\n4. Evolução de era: só para a faixa seguinte.',
+      guia_fonte: 'Norma fictícia da bancada', indice_morte_ate12: 5, indice_morte_adulto: 3 } }),
+    gravarRegras: async () => ({ ok: true, dados: true }),
   };
 }
 export const LER_PDF_DA_BANCADA: LerLinhasDoPdf = async () => [...COMPROVANTE_FICTICIO];

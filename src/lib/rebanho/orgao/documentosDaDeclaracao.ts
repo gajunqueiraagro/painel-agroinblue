@@ -6,8 +6,9 @@
  */
 import type { DeclaracaoGravada } from './declaracaoApi';
 import { editadosComUltima, ultimaInformadaDe } from './ultimaDeclaracao';
+import { editadosComLaudos, laudosDe } from './fluxoDaDeclaracao';
 
-export type QualDocumento = 'saldo' | 'extrato' | 'declaracao_anterior' | 'comprovante';
+export type QualDocumento = 'saldo' | 'extrato' | 'declaracao_anterior' | 'comprovante' | 'laudo';
 export interface DocumentoDaDeclaracao {
   qual: QualDocumento;
   tipo: string;
@@ -37,13 +38,17 @@ export function documentosDaDeclaracao(d: DeclaracaoGravada | null, lidos: { com
   const u = ultimaInformadaDe(d.editados);
   if (u?.arquivo) out.push({ qual: 'declaracao_anterior', tipo: 'Comprovante da Declaração anterior', caminho: u.arquivo, nome: nomeDe(u.arquivo),
     quando: dia(u.lidoEm), lido: true, semDesfazer: travada });
+  for (const l of laudosDe(d.editados)) {
+    out.push({ qual: 'laudo', tipo: 'Laudo do veterinário', caminho: l.arquivo, nome: l.nome, quando: dia(l.em), lido: true, semDesfazer: travada });
+  }
   if (d.comprovanteArquivo) out.push({ qual: 'comprovante', tipo: 'Comprovante desta declaração', caminho: d.comprovanteArquivo,
     nome: nomeDe(d.comprovanteArquivo), quando: dia(d.declaradaEm), lido: true, semDesfazer: 'é o comprovante do declarado: desfaça o declarado' });
   return out;
 }
 
 /** Os campos que a RPC grava para tirar um documento da declaração (o arquivo fica no bucket). */
-export function camposParaDesfazer(qual: Exclude<QualDocumento, 'comprovante'>, editados: unknown): Record<string, unknown> {
+export function camposParaDesfazer(qual: Exclude<QualDocumento, 'comprovante'>, editados: unknown, caminho?: string): Record<string, unknown> {
+  if (qual === 'laudo') return { editados: editadosComLaudos(editados, laudosDe(editados).filter((l) => l.arquivo !== caminho)) };
   if (qual === 'saldo') return { saldo: null, saldo_arquivo: null };
   if (qual === 'extrato') return { extrato: null, extrato_arquivo: null };
   /* o comprovante da declaração anterior trouxe a DATA: desfazer tira o arquivo e a data juntos (a tela volta a pedir a data) */

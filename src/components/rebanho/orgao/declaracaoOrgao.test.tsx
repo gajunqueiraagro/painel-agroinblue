@@ -70,6 +70,9 @@ beforeEach(() => {
     subirPdf: vi.fn<DeclaracaoApi['subirPdf']>(async () => ({ ok: true, dados: true })),
     urlDoArquivo: vi.fn<DeclaracaoApi['urlDoArquivo']>(async () => ({ ok: true, dados: 'https://exemplo.test/x.pdf' })),
     mapaFechado: vi.fn<DeclaracaoApi['mapaFechado']>(async () => ({ ok: true, dados: false })),
+    regras: vi.fn<DeclaracaoApi['regras']>(async () => ({ ok: true, dados: { uf: 'MS', orgao: 'IAGRO', guia_texto: '1. Quando: maio e novembro.\n4. Evolução de era: só para a faixa seguinte.',
+      guia_fonte: 'Portaria fictícia 1/2025', indice_morte_ate12: 5, indice_morte_adulto: 3 } })),
+    gravarRegras: vi.fn<DeclaracaoApi['gravarRegras']>(async () => ({ ok: true, dados: true })),
   };
 });
 
@@ -93,7 +96,8 @@ describe('REBANHO-ORGAO-01 F3 v3 — a tela da declaração', () => {
     expect(screen.getByTestId('status-da-fazenda').textContent).toBe('a declarar');
     await waitFor(() => expect(celulas(linha('F', 0))[2]).toBe('—'));   // a conta do sistema aparece; o órgão é "—" (nunca 0)
     expect(screen.getByTestId('chip-divergencias').textContent).toBe('sem comprovante lido');
-    expect(screen.getByTestId('marcar-declarado')).toBeDisabled();
+    expect(screen.getByTestId('registrar-evolucao')).toBeDisabled();   // sem comprovante não se registra
+    expect(screen.queryByTestId('marcar-declarado')).toBeNull();          // Gabriel 29/11: saiu o "Marcar como declarado"
     expect(screen.getByText('1 fora da UF')).toBeTruthy();
   });
 
@@ -123,7 +127,9 @@ describe('REBANHO-ORGAO-01 F3 v3 — a tela da declaração', () => {
     expect(screen.getByTestId('declarar-F').textContent).toBe(subF[7]);   // o card (tabelinha Fêmeas · Machos · Total) = o Sugerido das fêmeas
     /* Gabriel 29/11: o Órgão em cinza; Diferenças e Brucelose ABAIXO da tabela; a coluna da direita só com o "A declarar" */
     expect(screen.getByTestId('orgao-F-0').className).toMatch(/bg-slate-200/);
-    const baixo = screen.getByTestId('faixa-de-baixo');
+    const baixo = screen.getByTestId('coluna-direita');                  // 09:35: Brucelose e Diferenças à direita, a tabela sem rolagem
+    expect(screen.getByTestId('tabela-sem-rolagem').className).not.toMatch(/overflow/);
+    expect(screen.getByTestId('subtotal-F').className).toMatch(/bg-\[#eef1f6\]/);   // regra 09:53: subtotal com cor própria
     expect(within(baixo).getByTestId('diferencas')).toBeTruthy();
     expect(within(baixo).getByTestId('brucelose')).toBeTruthy();
   });
@@ -183,7 +189,8 @@ describe('REBANHO-ORGAO-01 F3 v3 — a tela da declaração', () => {
 
   it('o clipe dos PDFs (Gabriel 28/11): conta o que está guardado; a lista diz tipo · data · lido; Desfazer tira o PDF da declaração (o arquivo fica)', async () => {
     montar();
-    expect((await screen.findByTestId('clipe-declaracao')).hasAttribute('disabled')).toBe(true);   // nada guardado ainda
+    expect((await screen.findByTestId('clipe-declaracao')).hasAttribute('disabled')).toBe(false);  // abre para anexar o laudo
+    expect(screen.getByTestId('clipe-declaracao-numero').textContent).toBe('');                      // nada guardado ainda
     await soltar();
     await waitFor(() => expect(screen.getByTestId('clipe-declaracao-numero').textContent).toBe('1'));
     fireEvent.click(screen.getByTestId('clipe-declaracao'));
@@ -243,6 +250,34 @@ describe('REBANHO-ORGAO-01 F3 v3 — a tela da declaração', () => {
     expect(Number(screen.getByTestId('sugerido-F-3').textContent)).toBeGreaterThanOrEqual(0);
   });
 
+  it('ⓘ Como fazer: o guia vem da TABELA do órgão (não do código); só o admin edita (prévia e depois grava)', async () => {
+    const { unmount } = montar();
+    fireEvent.click(await screen.findByTestId('como-fazer'));
+    expect((await screen.findByTestId('guia-texto')).textContent).toMatch(/Evolução de era: só para a faixa seguinte/);
+    expect(screen.queryByTestId('editar-regras')).toBeNull();               // não é admin
+    unmount();
+    render(<DeclaracaoOrgao clienteId="cli" clienteNome="Cliente Teste" api={api} lerPdf={lerPdf} hoje="2026-11-24" admin />);
+    fireEvent.click(await screen.findByTestId('como-fazer'));
+    fireEvent.click(await screen.findByTestId('editar-regras'));
+    fireEvent.change(screen.getByTestId('regras-texto'), { target: { value: 'texto novo' } });
+    fireEvent.click(screen.getByTestId('salvar-regras'));
+    await waitFor(() => expect(api.gravarRegras).toHaveBeenCalledTimes(2));
+    expect(api.gravarRegras.mock.calls.map((c) => c[2])).toEqual([true, false]);   // a prévia antes de gravar
+    expect(api.gravarRegras.mock.calls[1][1]).toMatchObject({ guia_texto: 'texto novo', indice_morte_ate12: 5, indice_morte_adulto: 3 });
+  });
+
+  it('mortes + consumo acima do índice do órgão: ⚠ na faixa (só aviso, nada bloqueia) e o laudo entra pelo 📎', async () => {
+    await comSaldo();
+    expect(screen.queryByTestId('acima-do-indice-F-3')).toBeNull();
+    const mortes = within(screen.getByTestId('mc-F-3')).getByRole('textbox');
+    fireEvent.change(mortes, { target: { value: '3' } }); fireEvent.blur(mortes);    // 3 de 40 = 7,5% > 3%
+    const alerta = await screen.findByTestId('acima-do-indice-F-3');
+    expect(alerta.getAttribute('title')).toMatch(/7,5% da faixa no semestre — acima do índice de 3%.*Não bloqueia: anexe o laudo/);
+    fireEvent.click(screen.getByTestId('clipe-declaracao'));
+    fireEvent.change(await screen.findByTestId('input-anexar-laudo'), { target: { files: [new File(['%PDF'], 'laudo.pdf', { type: 'application/pdf' })] } });
+    await waitFor(() => expect(JSON.stringify(api.gravar.mock.calls[api.gravar.mock.calls.length - 1][2])).toMatch(/"laudos":\[\{"arquivo":"cli\/orgao\/et-nov\/A\/laudo_\d+\.pdf","nome":"laudo\.pdf"/));
+  });
+
   it('o PDF que não é do órgão: a frase e NADA grava (nem sobe)', async () => {
     lerPdf.mockResolvedValue([...PDF_QUALQUER]);
     montar();
@@ -276,25 +311,54 @@ describe('REBANHO-ORGAO-01 F3 v3 — a tela da declaração', () => {
     expect(m.textContent).toMatch(/não sugere morte/);
   });
 
-  it('marcar como declarado (o modal; comprovante opcional) congela a proposta NA DATA DO SALDO → só leitura; desfazer pede o motivo', async () => {
+  it('o FLUXO (Gabriel 29/11): Registrar evolução → Enviar ao contador → Importar a declaração aprovada (desta campanha) ENCERRA com o declarado; desfazer pede motivo', async () => {
+    const abrir = vi.spyOn(window, 'open').mockImplementation(() => null);
     await comSaldo();
-    fireEvent.click(screen.getByTestId('marcar-declarado'));
-    fireEvent.click(await screen.findByTestId('confirmar-declarado'));
+    expect(screen.getByTestId('fluxo').getAttribute('data-estado')).toBe('a_declarar');
+    fireEvent.click(screen.getByTestId('registrar-evolucao'));
+    await waitFor(() => expect(screen.getByTestId('fluxo').getAttribute('data-estado')).toBe('registrada'));
+    expect(JSON.stringify(api.gravar.mock.calls[api.gravar.mock.calls.length - 1][2])).toMatch(/"fluxo":\{"registrada":\{"em":"[^"]+","versao":\d+\}\}/);
+    expect(screen.getByTestId('status-da-fazenda').textContent).toBe('registrada');
+    fireEvent.keyDown(screen.getByTestId('enviar'), { key: 'Enter' });
+    fireEvent.click(await screen.findByTestId('enviar-contador'));
+    await waitFor(() => expect(screen.getByTestId('fluxo').getAttribute('data-estado')).toBe('enviada'));
+    expect(JSON.stringify(api.gravar.mock.calls[api.gravar.mock.calls.length - 1][2])).toMatch(/"enviada":\{"em":"[^"]+","destino":"contador"\}/);
+    /* o comprovante da declaração DESTA campanha (fictício): 8 linhas de bovino que fecham */
+    lerPdf.mockImplementation(async () => ['Comprovante da Declaração Semestral de Rebanhos',
+      'Declaração: | 99990001 | Usuário Registro: | FULANO | Data do Registro: | 28/11/2026 10:00:00',
+      'Produtor: | 00000000000 - FULANO | Campanha: | DECLARAÇÃO DE REBANHO NOVEMBRO/2026 - EXEMPLO', 'ESPÉCIE: | BOVINO | TRANSF. DE ERA',
+      '0 A 12 MESES | 15 | 6 | 0 | 0 | 0 | 0 | 21', '13 A 24 MESES | 20 | 0 | 0 | 0 | 0 | 0 | 20', '25 A 36 MESES | 30 | 0 | 0 | 0 | 0 | 0 | 30',
+      'ACIMA DE 36 MESES | 40 | 0 | 2 | 0 | 0 | 0 | 38', '0 A 12 MESES | 11 | 5 | 0 | 0 | 0 | 0 | 16', '13 A 24 MESES | 2 | 0 | 0 | 0 | 0 | 0 | 2',
+      '25 A 36 MESES | 3 | 0 | 0 | 0 | 0 | 0 | 3', 'ACIMA DE 36 MESES | 4 | 0 | 0 | 0 | 0 | 0 | 4', 'TOTAL | 125 | 11 | 2 | 0 | 0 | 0 | 134']);
+    fireEvent.change(screen.getByTestId('input-importar-aprovada'), { target: { files: [new File(['%PDF'], 'declaracao.pdf', { type: 'application/pdf' })] } });
     await waitFor(() => expect(api.declarar).toHaveBeenCalledTimes(1));
-    const [id, proposta, comprovante, versao] = api.declarar.mock.calls[0];
-    expect([id, comprovante, versao]).toEqual(['d-A', null, 1]);
-    expect(proposta).toMatchObject({ referencia: '2026-11-23', desde: '2026-05-04' });
-    expect(Object.keys(proposta)).toEqual(['referencia', 'desde', 'linhas', 'sistema']);
-    expect((await screen.findByTestId('faixa-so-leitura')).getAttribute('title')).toMatch(/declarada em 24\/11\/2026/);
-    expect(screen.getByTestId('status-da-fazenda').textContent).toBe('declarada');
-    expect(screen.queryByTestId('input-pdf-orgao')).toBeNull();
-    expect(within(screen.getByTestId('nasc-F')).queryByRole('textbox')).toBeNull();   // os números congelados, sem campo
+    const [id, proposta, comprovante] = api.declarar.mock.calls[0];
+    expect([id, comprovante]).toEqual(['d-A', 'cli/orgao/et-nov/A/declaracao_aprovada.pdf']);
+    expect(proposta).toMatchObject({ declarado_no_orgao: { numero: '99990001', data: '2026-11-28' } });
+    expect(proposta).toMatchObject({ linhas: { F: [{ proposto: 21 }, { proposto: 20 }, { proposto: 30 }, { proposto: 38 }] } });   // vale o DECLARADO no órgão
+    await waitFor(() => expect(screen.getByTestId('fluxo').getAttribute('data-estado')).toBe('declarada'));
+    expect(screen.getByTestId('frase-da-declaracao').textContent).toMatch(/^Declarada \(nº 99990001\)/);
+    expect(screen.getByTestId('status-da-fazenda').textContent).toBe('declarada ✓');
     fireEvent.click(screen.getByTestId('desfazer-declarado'));
-    const confirmar = screen.getByRole('button', { name: 'Confirmar cancelamento' });
-    expect(confirmar).toBeDisabled();
     fireEvent.change(screen.getByPlaceholderText('Motivo do cancelamento (obrigatório)'), { target: { value: 'errei a faixa' } });
-    fireEvent.click(confirmar);
+    fireEvent.click(screen.getByRole('button', { name: 'Confirmar cancelamento' }));
     await waitFor(() => expect(api.desfazer).toHaveBeenCalledWith('d-A', 'errei a faixa'));
+    abrir.mockRestore();
+  });
+
+  it('o comprovante de OUTRA campanha (a anterior) NÃO encerra: só dá a data da última declaração', async () => {
+    await comSaldo();
+    lerPdf.mockImplementation(async () => ['Comprovante da Declaração Semestral de Rebanhos',
+      'Declaração: | 11112222 | Usuário Registro: | FULANO | Data do Registro: | 04/05/2026 10:04:06',
+      'Produtor: | 00000000000 - FULANO | Campanha: | DECLARAÇÃO DE REBANHO MAIO/2026 - EXEMPLO', 'ESPÉCIE: | BOVINO | TRANSF. DE ERA',
+      '0 A 12 MESES | 15 | 6 | 0 | 0 | 0 | 0 | 21', '13 A 24 MESES | 20 | 0 | 0 | 0 | 0 | 0 | 20', '25 A 36 MESES | 30 | 0 | 0 | 0 | 0 | 0 | 30',
+      'ACIMA DE 36 MESES | 40 | 0 | 2 | 0 | 0 | 0 | 38', '0 A 12 MESES | 11 | 5 | 0 | 0 | 0 | 0 | 16', '13 A 24 MESES | 2 | 0 | 0 | 0 | 0 | 0 | 2',
+      '25 A 36 MESES | 3 | 0 | 0 | 0 | 0 | 0 | 3', 'ACIMA DE 36 MESES | 4 | 0 | 0 | 0 | 0 | 0 | 4', 'TOTAL | 125 | 11 | 2 | 0 | 0 | 0 | 134']);
+    const antes = api.gravar.mock.calls.length;
+    await soltar();
+    await waitFor(() => expect(api.gravar.mock.calls.length).toBe(antes + 1));
+    expect(api.declarar).not.toHaveBeenCalled();                          // maio/2026 ≠ a etapa de novembro: não encerra
+    expect(JSON.stringify(api.gravar.mock.calls[antes][2])).toMatch(/"ultima_declaracao":\{"data":"2026-05-04"/);
   });
 
   it('a etapa encerrada (maio) abre só leitura, sem pedir fatos dela; a fazenda sem rebanho mostra o vazio DENTRO do quadro e os cards ficam', async () => {
