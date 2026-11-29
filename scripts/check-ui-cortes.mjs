@@ -1522,9 +1522,19 @@ const CENARIOS = [
         await pronto(p); await p.locator('[data-testid="registrar-evolucao"]').click();
         await p.locator('[data-testid="fluxo"][data-estado="registrada"]').waitFor({ timeout: 10000 });
         await p.locator('[data-testid="enviar"]').press('Enter'); await p.locator('[data-testid="enviar-contador"]').click();
+        /* CONTADOR-CONTATOS-01: o modal único de envio — digita o e-mail (fictício) e marca como enviada */
+        await p.locator('[data-testid="envio-digitado"]').fill('contador@escritorio.test'); await p.locator('[data-testid="envio-digitado"]').press('Enter');
+        await p.locator('[data-testid="envio-marcar"]').click();
         await p.locator('[data-testid="fluxo"][data-estado="enviada"]').waitFor({ timeout: 10000 });
         await p.locator('[data-testid="input-importar-aprovada"]').setInputFiles([{ name: 'aprovada.pdf', mimeType: 'application/pdf', buffer: Buffer.from('%PDF aprovada') }]);
         await p.locator('[data-testid="faixa-so-leitura"]').waitFor({ timeout: 10000 }); await p.waitForTimeout(600);
+      } },
+      /* CONTADOR-CONTATOS-01 — o modal único de envio (Exportar ▾ › Enviar para…) com dois destinatários e o anexo de nome longo */
+      { nome: 'declaracao-orgao-envio', url: 'tela=declaracao-orgao', tamanhos: TD, regiao: '[data-testid="modal-envio"]', antes: async (p) => {
+        await pronto(p); await p.locator('[data-testid="exportar"]').press('Enter'); await p.locator('[data-testid="exportar-enviar-outro"]').click();
+        const d = p.locator('[data-testid="envio-digitado"]');
+        await d.fill('fulano.de.tal@escritorio-de-contabilidade.test'); await d.press('Enter');
+        await d.fill('beltrano@escritorio.test'); await d.press('Enter'); await p.waitForTimeout(300);
       } },
       { nome: 'declaracao-orgao-causa', url: 'tela=declaracao-orgao', tamanhos: TD, regiao: '[data-testid="modal-causa"]', antes: async (p) => {
         await pronto(p); await p.locator('[data-testid^="causa-"]').first().click(); await p.locator('[data-testid="modal-causa"]').waitFor({ timeout: 10000 });

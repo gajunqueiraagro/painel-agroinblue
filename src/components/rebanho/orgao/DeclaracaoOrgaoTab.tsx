@@ -28,7 +28,7 @@ import { useSoltarArquivo } from '@/lib/arquivo/useSoltarArquivo';
 import { CampoNumeroComConta } from '@/components/ui/campo-numero-com-conta';
 import { ConfirmarComMotivo } from '@/components/ui/confirmar-com-motivo';
 import { Dialog, DialogContent, DialogTitle } from '@/components/ui/dialog';
-import { DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuTrigger } from '@/components/ui/dropdown-menu';
+import { DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuSeparator, DropdownMenuTrigger } from '@/components/ui/dropdown-menu';
 import { TD_REGUA, TD_REGUA_NUM, TH_REGUA } from '@/components/ui/regua-tabela';
 import { cn } from '@/lib/utils';
 import { hojeLocal } from '@/lib/datas/hojeLocal';
@@ -41,6 +41,8 @@ import type { Explicacao, GrupoDoSistema, LinhaDaProposta } from '@/lib/rebanho/
 import { diasAte, prazoDaEtapa, type CelulaEditavel } from '@/lib/rebanho/orgao/montarDeclaracao';
 import { ROTULO_DO_STATUS, type StatusDaFazenda } from '@/lib/rebanho/orgao/etapaDaTela';
 import { abrirRelatorioPdf, baixarRelatorioExcel, baixarRelatorioPdf, type Relatorio } from '@/lib/rebanho/orgao/relatorioDaDeclaracao';
+import { EnviarArquivoDialog } from '@/components/envio/EnviarArquivoDialog';
+import { AREA_DA_TELA, type Destinatario } from '@/lib/envio/envioDeArquivo';
 import { ROTULO_DO_FLUXO, type EstadoDoFluxo } from '@/lib/rebanho/orgao/fluxoDaDeclaracao';
 import { acimaDoIndice, type RegrasDoOrgao } from '@/lib/rebanho/orgao/regrasDoOrgao';
 
@@ -92,6 +94,8 @@ export function DeclaracaoOrgao(props: { clienteId: string | null; clienteNome: 
   const d = useDeclaracaoOrgao({ clienteId, hoje, api: props.api, lerPdf: props.lerPdf ?? lerPdfDoApp });
   const [escolhida, setEscolhida] = useState<string | null>(null);
   const [frase, setFrase] = useState<string | null>(null);
+  /* CONTADOR-CONTATOS-01: o modal único de envio (Exportar ▾ › Enviar ao contador / Enviar para…; o "ao contador" do passo 4 é o mesmo) */
+  const [envio, setEnvio] = useState<'contador' | 'outro' | null>(null);
   const [causa, setCausa] = useState<{ s: Sexo; g: GrupoDoSistema } | null>(null);
   const atual = d.porFazenda.find((f) => f.fazenda.id === escolhida) ?? d.porFazenda.find((f) => f.status === 'a_declarar') ?? d.porFazenda[0] ?? null;
   /* arrastar o PDF sobre o corpo da tela (antes de qualquer retorno: é hook) */
@@ -128,6 +132,16 @@ export function DeclaracaoOrgao(props: { clienteId: string | null; clienteNome: 
       await abrirRelatorioPdf(`${nomeDoArquivo}.pdf`, relatorioDe())
         .catch((e: unknown) => { console.error('[declaração ao órgão] pdf', e); setFrase('Registrada. Não consegui abrir o PDF: use Exportar ▾ PDF.'); });
     });
+  };
+  /* o texto padrão do envio (editável no modal): a etapa, o cliente, as fazendas do PDF e o prazo */
+  const comProposta = d.porFazenda.filter((f) => f.proposta);
+  const nFazendas = comProposta.length;
+  const textoDoEnvio = (para: readonly Destinatario[]) => {
+    const nomes = para.map((x) => x.nome?.trim()).filter((x): x is string => !!x);
+    return [`Olá${nomes.length ? `, ${nomes.join(' e ')}` : ''}.`, '',
+      `Segue a evolução do rebanho da etapa de ${rotuloEtapa} (${orgao}) de ${clienteNome} — ${comProposta.map((f) => f.fazenda.nome).join(', ') || '—'}${prazo ? ` — para a declaração até ${dataBR(prazo)}` : ''}.`,
+      'As trocas de faixa em itálico foram estimadas pelo tempo (o mapa não separa aquelas faixas).', '',
+      'Qualquer dúvida, é só responder este e-mail.'].join('\n');
   };
   const exportar = (tipo: 'excel' | 'pdf') => {
     const r = relatorioDe();
@@ -185,8 +199,22 @@ export function DeclaracaoOrgao(props: { clienteId: string | null; clienteNome: 
             <DropdownMenuItem onSelect={() => exportar('pdf')} data-testid="exportar-pdf">
               <span className="flex flex-col"><span>Relatório de sugestão · PDF</span><span className="opacity-75">para o contador ou o declarante</span></span>
             </DropdownMenuItem>
+            <DropdownMenuSeparator />
+            <DropdownMenuItem onSelect={() => setEnvio('contador')} data-testid="exportar-enviar-contador">
+              <span className="flex flex-col"><span>Enviar ao contador…</span><span className="opacity-75">o PDF, para o contato de Rebanho do escritório</span></span>
+            </DropdownMenuItem>
+            <DropdownMenuItem onSelect={() => setEnvio('outro')} data-testid="exportar-enviar-outro">
+              <span className="flex flex-col"><span>Enviar para…</span><span className="opacity-75">outro contato ou um e-mail digitado</span></span>
+            </DropdownMenuItem>
           </DropdownMenuContent>
         </DropdownMenu>
+        <EnviarArquivoDialog aberto={envio !== null} aoFechar={() => setEnvio(null)} modo={envio ?? 'contador'} area={AREA_DA_TELA['declaracao-orgao']}
+          contatos={[]} escritorio={null}
+          assunto={`Evolução do rebanho ${rotuloEtapa} — ${clienteNome} · ${nFazendas} ${nFazendas === 1 ? 'fazenda' : 'fazendas'}`}
+          texto={(para: readonly Destinatario[]) => textoDoEnvio(para)}
+          arquivo={{ nome: `${nomeDoArquivo}.pdf`, descricao: `Evolução do rebanho ${rotuloEtapa}`, baixar: () => baixarRelatorioPdf(`${nomeDoArquivo}.pdf`, relatorioDe()) }}
+          aoMarcarEnviada={(para) => d.marcarEnviada(para)}
+          motivoSemMarcar={d.encerrada ? 'etapa encerrada' : d.porFazenda.some((f) => f.fluxo === 'registrada' || f.fluxo === 'enviada') ? null : 'registre a evolução antes'} />
       </div>
 
       {!etapa || !atual ? <Vazio texto={!etapa ? `Sem etapa de ${rotuloEtapa} no calendário de ${d.uf}.` : `Nenhuma fazenda em ${d.uf}.`} /> : (
@@ -196,7 +224,7 @@ export function DeclaracaoOrgao(props: { clienteId: string | null; clienteNome: 
           <div className="flex h-[28px] shrink-0 items-center gap-2">
             <Passos f={atual} encerrada={d.encerrada} semDesde={!d.desde.data}
               fluxo={<FluxoDaEtapa f={atual} ocupado={!!d.ocupado} aoRegistrar={() => registrarEAbrir(atual.fazenda.id)}
-                aoEnviar={(destino) => agir(d.enviar(atual.fazenda.id, destino))}
+                aoEnviar={(destino) => { if (destino === 'contador') setEnvio('contador'); else agir(d.enviar(atual.fazenda.id, destino)); }}
                 aoImportar={(arq) => agir(d.soltarPdf(atual.fazenda.id, arq))} />} />
             {/* a data da última declaração (o "desde"): sozinha pela ordem da regra, ou digitada; vazia = âmbar "informe a data" */}
             <div className="flex h-[28px] shrink-0 items-center gap-1.5" data-testid="ultima-declaracao"
