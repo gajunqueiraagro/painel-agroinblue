@@ -19,6 +19,8 @@ export interface FazendaDoRelatorio {
   explicacoes: Explicacao[];
 }
 export interface Relatorio { cliente: string; etapa: string; orgao: string; emitidoEm: string; fazendas: FazendaDoRelatorio[];
+  /** o cabeçalho do PDF v4: desde (dd/mm/aaaa), prazo (dd/mm/aaaa) e quem emitiu (opcionais) */
+  desde?: string | null; prazo?: string | null; emitidoPor?: string | null;
   /** 'nov/26' — o "Data" da planilha do Gabriel e o mês do mapa (Saldo Real) */
   mesCurto: string }
 
@@ -95,74 +97,199 @@ export async function baixarRelatorioExcel(nomeDoArquivo: string, r: Relatorio):
   XLSX.writeFile(wb, nomeDoArquivo);
 }
 
-type CelulaDoPdf = { content: string; rowSpan?: number; styles?: Record<string, unknown> };
-const CINZA_FUNDO: [number, number, number] = [217, 217, 217];
-/** A grade (sem a 1ª coluna vazia) em células do autoTable, com as mesclas em rowSpan e o estilo de cada tipo (as cores do Excel dele). */
-export function corpoDoPdf(linhas: readonly Celula[][], tipos: readonly TipoDaCelula[][], mesclas: readonly { linha: number; coluna: number; linhas: number }[],
-  de: number, ate: number): CelulaDoPdf[][] {
-  const coberta = new Set<string>();
-  for (const m of mesclas) for (let i = 1; i < m.linhas; i++) coberta.add(`${m.linha + i}:${m.coluna}`);
-  const estilo = (t: TipoDaCelula): Record<string, unknown> => {
-    switch (t) {
-      case 'cabecalho': return { fillColor: [242, 242, 242], halign: 'center', valign: 'middle', fontStyle: 'normal' };
-      case 'sexo': return { fillColor: [242, 242, 242], halign: 'center', valign: 'middle', fontStyle: 'bold', fontSize: 14 };
-      case 'faixa': return { fillColor: [242, 242, 242], halign: 'left' };
-      case 'cinza': return { fillColor: [208, 208, 208] };
-      case 'orgao': return { fillColor: [230, 230, 230], halign: 'center' };   // o Saldo Anterior = o órgão, em cinza (Gabriel 29/11)
-      case 'real': return { fillColor: [251, 227, 214], halign: 'center' };
-      case 'dif': return { fillColor: [231, 231, 231], halign: 'center' };
-      case 'total': return { fillColor: CINZA_FUNDO, fontStyle: 'bold', lineWidth: 0, halign: 'center' };
-      case 'vazio': return { fillColor: CINZA_FUNDO, lineWidth: 0 };
-      default: return { fillColor: [255, 255, 255], halign: 'center' };
-    }
-  };
+/* ═══ O PDF — mock v4 (Gabriel 29/11 09:37: "logo, fundo branco, o modelo da Folha que já aprovei, melhorar bordas") ═══
+   A4 paisagem, fundo branco, logo + título + emitido; 5 cards; AS FAZENDAS numa página; a grade da planilha (Sexo mesclado · Faixa · Saldo
+   anterior/órgão cinza · Nascim. hachurado fora de 0-12 · Consumo · Mortes · Mudança de faixa · Saldo atual/a declarar azul · Vacinados |
+   Contado/mapa bege, mesclado quando o mapa junta faixas · Dif. verde/vermelha); subtotais e total com cor própria (regra 09:53); legenda,
+   3 assinaturas e o rodapé com a página. */
+export type TipoDoPdf = 'sexo' | 'faixa' | 'og' | 'num' | 'zero' | 'x' | 'dec' | 'vac' | 'gap' | 'rl' | 'ok' | 'bad';
+export type LinhaDoPdf = 'dado' | 'primeira' | 'sub' | 'tot';
+export interface CelulaDoPdf { content: string; rowSpan?: number; tipo: TipoDoPdf; linha: LinhaDoPdf }
+
+const n0 = (v: number | null) => (v === null ? '—' : v.toLocaleString('pt-BR'));
+/* "-" comum: a fonte do PDF (helvetica) não tem o "−" (sai como aspas) */
+const sinal = (v: number) => (v > 0 ? `+${v.toLocaleString('pt-BR')}` : v < 0 ? `-${(-v).toLocaleString('pt-BR')}` : '0');
+const somaN = (xs: readonly (number | null)[]): number | null => (xs.some((x) => x === null) ? null : xs.reduce<number>((a, x) => a + (x ?? 0), 0));
+
+/** A grade de UMA fazenda no PDF v4 (pura: testada). Zero em nascimento/consumo/mortes/mudança = "—" claro; troca sem número = "?". */
+export function linhasDoPdf(p: PropostaDaFazenda): CelulaDoPdf[][] {
   const out: CelulaDoPdf[][] = [];
-  for (let r = de; r <= ate; r++) {
-    const linha: CelulaDoPdf[] = [];
-    for (let c = 1; c < (linhas[r]?.length ?? 0); c++) {
-      if (coberta.has(`${r}:${c}`)) continue;
-      const v = linhas[r][c];
-      const m = mesclas.find((x) => x.linha === r && x.coluna === c);
-      const content = v === null ? '' : typeof v === 'number' ? v.toLocaleString('pt-BR') : v;
-      const t = tipos[r]?.[c] ?? 'numero';
-      /* a LINHA GROSSA entre fêmeas e machos (a 1ª linha do M), como na planilha dele */
-      const grossa = linhas[r]?.[1] === 'M' && t !== 'vazio' ? { lineWidth: { top: 0.9, right: 0.2, bottom: 0.2, left: 0.2 } } : {};
-      linha.push({ content, ...(m ? { rowSpan: m.linhas } : {}), styles: { ...estilo(t), ...grossa } });
-    }
-    out.push(linha);
+  const conta = (v: number | null, linha: LinhaDoPdf): CelulaDoPdf => (v === 0 ? { content: '—', tipo: 'zero', linha } : { content: n0(v), tipo: 'num', linha });
+  const mudanca = (l: PropostaDaFazenda['linhas']['F'][number]): number | null => (l.faixa < 3 && l.passa === null ? null : l.entra - (l.faixa < 3 ? l.passa ?? 0 : 0));
+  const tot: Record<'og' | 'na' | 'co' | 'mo' | 'de' | 'rl' | 'di', (number | null)[]> = { og: [], na: [], co: [], mo: [], de: [], rl: [], di: [] };
+  for (const s of ['F', 'M'] as const) {
+    const ls = p.linhas[s];
+    const sub = { og: ls.map((l) => l.iagro), na: [ls[0].nascimentos], co: ls.map((l) => l.consumo), mo: ls.map((l) => l.mortes), de: ls.map((l) => l.proposto),
+      rl: p.sistema[s].map((g) => g.cab), di: p.sistema[s].map((g) => g.dif) };
+    FAIXAS.forEach((k) => {
+      const l = ls[k];
+      const linha: LinhaDoPdf = k === 0 ? 'primeira' : 'dado';
+      const g = p.sistema[s].find((x) => k >= x.de && k <= x.ate);
+      const primeira = !!g && g.de === k;
+      const alt = g ? g.ate - g.de + 1 : 1;
+      const m = mudanca(l);
+      const cel: CelulaDoPdf[] = [];
+      if (k === 0) cel.push({ content: s === 'F' ? 'Fêmeas' : 'Machos', rowSpan: 4, tipo: 'sexo', linha });
+      cel.push({ content: ROTULO_DA_FAIXA[k], tipo: 'faixa', linha }, { content: n0(l.iagro), tipo: 'og', linha },
+        k === 0 ? conta(l.nascimentos, linha) : { content: '', tipo: 'x', linha }, conta(l.consumo, linha), conta(l.mortes, linha),
+        m === null ? { content: '?', tipo: 'num', linha } : m === 0 ? { content: '—', tipo: 'zero', linha } : { content: sinal(m), tipo: 'num', linha },
+        { content: n0(l.proposto), tipo: 'dec', linha }, { content: '—', tipo: 'zero', linha }, { content: '', tipo: 'gap', linha });
+      if (!g || primeira) {
+        cel.push({ content: g ? `${n0(g.cab)}${alt > 1 ? `\n${alt} faixas juntas no mapa` : ''}` : '—', rowSpan: alt, tipo: 'rl', linha },
+          { content: !g || g.dif === null ? '—' : sinal(g.dif), rowSpan: alt, tipo: !g || g.dif === null || g.dif === 0 ? 'ok' : 'bad', linha });
+      }
+      out.push(cel);
+    });
+    const ds = somaN(sub.di);
+    out.push([{ content: '', tipo: 'num', linha: 'sub' }, { content: `Total ${s === 'F' ? 'fêmeas' : 'machos'}`, tipo: 'faixa', linha: 'sub' },
+      { content: n0(somaN(sub.og)), tipo: 'og', linha: 'sub' }, { content: n0(somaN(sub.na)), tipo: 'num', linha: 'sub' }, { content: n0(somaN(sub.co)), tipo: 'num', linha: 'sub' },
+      { content: n0(somaN(sub.mo)), tipo: 'num', linha: 'sub' }, { content: '', tipo: 'num', linha: 'sub' }, { content: n0(somaN(sub.de)), tipo: 'dec', linha: 'sub' },
+      { content: '', tipo: 'num', linha: 'sub' }, { content: '', tipo: 'gap', linha: 'sub' }, { content: n0(somaN(sub.rl)), tipo: 'rl', linha: 'sub' },
+      { content: ds === null ? '—' : sinal(ds), tipo: ds === 0 ? 'ok' : ds === null ? 'num' : 'bad', linha: 'sub' }]);
+    for (const k2 of ['og', 'na', 'co', 'mo', 'de', 'rl', 'di'] as const) tot[k2].push(...sub[k2]);
   }
+  const dt = somaN(tot.di);
+  out.push([{ content: '', tipo: 'num', linha: 'tot' }, { content: 'Total bovinos', tipo: 'faixa', linha: 'tot' },
+    { content: n0(somaN(tot.og)), tipo: 'og', linha: 'tot' }, { content: n0(somaN(tot.na)), tipo: 'num', linha: 'tot' }, { content: n0(somaN(tot.co)), tipo: 'num', linha: 'tot' },
+    { content: n0(somaN(tot.mo)), tipo: 'num', linha: 'tot' }, { content: '', tipo: 'num', linha: 'tot' }, { content: n0(somaN(tot.de)), tipo: 'dec', linha: 'tot' },
+    { content: '', tipo: 'num', linha: 'tot' }, { content: '', tipo: 'gap', linha: 'tot' }, { content: n0(somaN(tot.rl)), tipo: 'rl', linha: 'tot' },
+    { content: dt === null ? '—' : sinal(dt), tipo: dt === 0 ? 'ok' : dt === null ? 'num' : 'bad', linha: 'tot' }]);
   return out;
+}
+
+/** Os 5 cards do topo (as fazendas somadas). */
+export function cardsDoPdf(r: Relatorio): { rotulo: string; valor: string; tom: 'destaque' | 'ok' | 'aviso' | 'normal' }[] {
+  const ps = r.fazendas.flatMap((f) => (f.proposta ? [f.proposta] : []));
+  const de = (sel: (l: PropostaDaFazenda['linhas']['F'][number]) => number | null) => somaN(ps.flatMap((p) => [...p.linhas.F, ...p.linhas.M].map(sel)));
+  const decl = de((l) => l.proposto);
+  const contado = somaN(ps.flatMap((p) => [...p.sistema.F, ...p.sistema.M].map((g) => g.cab)));
+  const dif = decl === null || contado === null ? null : contado - decl;
+  return [
+    { rotulo: `A declarar · ${ps.length} ${ps.length === 1 ? 'fazenda' : 'fazendas'}`, valor: `${n0(decl)} cab`, tom: 'destaque' },
+    { rotulo: 'Saldo anterior (órgão)', valor: n0(de((l) => l.iagro)), tom: 'normal' },
+    { rotulo: 'Nascimentos', valor: n0(de((l) => (l.faixa === 0 ? l.nascimentos : 0))), tom: 'normal' },
+    { rotulo: 'Mortes + consumo', valor: n0(de((l) => l.mortesConsumo)), tom: 'normal' },
+    { rotulo: 'Contado × a declarar', valor: dif === null ? '—' : dif === 0 ? '0 de diferença' : `${sinal(dif)} de diferença`, tom: dif === 0 ? 'ok' : 'aviso' },
+  ];
 }
 
 export async function baixarRelatorioPdf(nomeDoArquivo: string, r: Relatorio): Promise<void> {
   (await montarRelatorioPdf(r)).save(nomeDoArquivo);
 }
 
-/** O PDF montado (o baixar só salva) — separado para a prova visual. */
+/** ABRIR o PDF (Registrar evolução: ver sem baixar) — numa aba nova; o navegador bloqueou a aba = baixa. */
+export async function abrirRelatorioPdf(nomeDoArquivo: string, r: Relatorio): Promise<void> {
+  const doc = await montarRelatorioPdf(r);
+  const url = typeof URL.createObjectURL === 'function' ? URL.createObjectURL(doc.output('blob')) : null;
+  const aba = url ? window.open(url, '_blank') : null;   // sem 'noopener': com ele o window.open devolve null sempre
+  if (!aba) doc.save(nomeDoArquivo);
+  if (url) setTimeout(() => URL.revokeObjectURL(url), 60_000);
+}
+
+type Rgb = [number, number, number];
+const NAVY: Rgb = [26, 39, 66];
+const AZUL: Rgb = [31, 86, 184];
+const CINZA_TXT: Rgb = [91, 101, 119];
+const FUNDO: Record<TipoDoPdf, Rgb | null> = {
+  sexo: [247, 249, 252], faixa: null, og: [236, 239, 243], num: null, zero: null, x: [244, 246, 249], dec: [242, 246, 253], vac: null, gap: null,
+  rl: [251, 243, 234], ok: null, bad: [253, 243, 242],
+};
+const FUNDO_SUB: Partial<Record<TipoDoPdf, Rgb>> = { og: [227, 231, 237], dec: [230, 238, 251], rl: [246, 233, 218] };
+const FUNDO_TOT: Partial<Record<TipoDoPdf, Rgb>> = { og: [217, 222, 230], dec: [216, 228, 248], rl: [240, 223, 202] };
+
+/** O PDF montado (o baixar só salva; o abrir mostra) — separado para a prova visual. */
 export async function montarRelatorioPdf(r: Relatorio) {
   const [{ jsPDF }, { default: autoTable }] = await Promise.all([importarDoApp(() => import('jspdf')), importarDoApp(() => import('jspdf-autotable'))]);
   const doc = new jsPDF({ orientation: 'landscape', unit: 'mm', format: 'a4' });
-  const com = r.fazendas.filter((f) => f.proposta);
-  com.forEach((f, i) => {
-    if (!f.proposta) return;
-    if (i > 0) doc.addPage();
-    doc.setFillColor(...CINZA_FUNDO); doc.rect(0, 0, 297, 210, 'F');
-    doc.setTextColor(0, 0, 0);
-    doc.setFont('helvetica', 'bold'); doc.setFontSize(12); doc.text(`Evolução do rebanho · ${r.cliente} · ${r.orgao}`, 12, 14);
-    doc.setFont('helvetica', 'normal'); doc.setFontSize(11);
-    doc.text('Fazenda:', 12, 24); doc.setFont('helvetica', 'bold'); doc.text(f.nome, 40, 24);
-    doc.setFont('helvetica', 'normal'); doc.text('Data', 12, 31); doc.setFont('helvetica', 'bold'); doc.text(r.mesCurto, 40, 31);
-    const { linhas, mesclas, tipos } = linhasDaPlanilha(f.nome, r.mesCurto, f.proposta);
-    const cab = corpoDoPdf(linhas, tipos, mesclas, 4, 4)[0];
-    const corpo = corpoDoPdf(linhas, tipos, mesclas, 5, linhas.length - 1);
-    autoTable(doc, {
-      startY: 37, head: [cab], body: corpo, theme: 'grid', margin: { left: 12, right: 12 },
-      styles: { font: 'helvetica', fontSize: 10, textColor: [0, 0, 0], lineColor: [0, 0, 0], lineWidth: 0.2, cellPadding: 1.2, minCellHeight: 6.5, valign: 'middle' },
-      headStyles: { textColor: [0, 0, 0], minCellHeight: 13 },
-      columnStyles: { 0: { cellWidth: 20 }, 1: { cellWidth: 24 }, 9: { cellWidth: 8 } },
-    });
-    doc.setFont('helvetica', 'normal'); doc.setFontSize(8); doc.setTextColor(60, 60, 60);
-    doc.text(rodapeDoRelatorio(f, r), 12, 201);
+  const L = 12; const W = 297 - 2 * L;
+  /* o logo (as barras da marca) + AGROinBLUE */
+  const barras: [number, number, number, Rgb][] = [[0, 4.2, 2.6, [176, 138, 58]], [3.3, 7.1, 2.6, [176, 138, 58]], [6.6, 10.5, 2.6, [176, 138, 58]], [9.9, 14.2, 2.6, AZUL]];
+  for (const [dx, h, w, c] of barras) { doc.setFillColor(...c); doc.rect(L + dx, 21 - h, w, h, 'F'); }
+  doc.setFillColor(176, 138, 58); doc.rect(L, 21.6, 12.5, 0.7, 'F');
+  doc.setFont('helvetica', 'bold'); doc.setFontSize(12); doc.setTextColor(15, 31, 58); doc.text('AGRO', L + 15, 20.5);
+  doc.setFont('helvetica', 'normal'); doc.setFontSize(9); doc.text('in', L + 28.6, 20.5);
+  doc.setTextColor(...AZUL); doc.setFontSize(12); doc.text('BLUE', L + 31.6, 20.5);
+  doc.setTextColor(27, 36, 51); doc.setFont('helvetica', 'bold'); doc.setFontSize(13); doc.text(`Evolução do rebanho · ${r.etapa}`, L + 50, 15.5);
+  doc.setFont('helvetica', 'normal'); doc.setFontSize(8); doc.setTextColor(...CINZA_TXT);
+  doc.text([r.cliente, r.orgao, r.desde ? `desde a última declaração (${r.desde})` : null, r.prazo ? `prazo ${r.prazo}` : null].filter(Boolean).join(' · '), L + 50, 20.5);
+  doc.setFontSize(7); doc.text([`Emitido em ${r.emitidoEm}`, r.emitidoPor ? `por ${r.emitidoPor}` : ''], 297 - L, 15, { align: 'right' });
+  doc.setDrawColor(...NAVY); doc.setLineWidth(0.5); doc.line(L, 24.5, 297 - L, 24.5);
+  /* os 5 cards */
+  const cards = cardsDoPdf(r); const cw = (W - 4 * 2.5) / 5;
+  cards.forEach((c, i) => {
+    const x = L + i * (cw + 2.5);
+    if (c.tom === 'destaque') { doc.setFillColor(242, 246, 253); doc.setDrawColor(...AZUL); } else { doc.setFillColor(255, 255, 255); doc.setDrawColor(221, 227, 236); }
+    doc.setLineWidth(0.25); doc.roundedRect(x, 27.5, cw, 11, 1, 1, 'FD');
+    doc.setFont('helvetica', 'normal'); doc.setFontSize(6.8); doc.setTextColor(...CINZA_TXT); doc.text(c.rotulo, x + 2.5, 31.3);
+    doc.setFont('helvetica', 'bold'); doc.setFontSize(10);
+    if (c.tom === 'ok') doc.setTextColor(46, 125, 79); else if (c.tom === 'aviso') doc.setTextColor(168, 106, 0); else doc.setTextColor(27, 36, 51);
+    doc.text(c.valor, x + 2.5, 36.5);
   });
+  /* as fazendas */
+  let y = 43;
+  const cab = ['Sexo', 'Faixa etária', 'Saldo anterior\nórgão', 'Nascim.', 'Consumo', 'Mortes', 'Mudança\nde faixa', 'Saldo atual\na declarar', 'Vacinados', '', 'Contado\nmapa', 'Dif.'];
+  const corDoCab: Record<number, Rgb> = { 2: [60, 71, 90], 7: AZUL, 10: [138, 90, 30] };
+  for (const f of r.fazendas) {
+    if (!f.proposta) continue;
+    doc.setFont('helvetica', 'bold'); doc.setFontSize(9.5); doc.setTextColor(...NAVY); doc.text(f.nome, L, y + 3);
+    doc.setFont('helvetica', 'normal'); doc.setFontSize(7); doc.setTextColor(...CINZA_TXT);
+    doc.text(`mapa de ${r.mesCurto}${f.dataDoSaldo ? ` · órgão em ${f.dataDoSaldo}` : ''}`, L + doc.getTextWidth(f.nome) * (9.5 / 7) + 3, y + 3);
+    const corpo = linhasDoPdf(f.proposta);
+    let fimDaTabela = y + 70;
+    autoTable(doc, {
+      startY: y + 4.5, margin: { left: L, right: L }, theme: 'plain',
+      head: [cab.map((t, i) => ({ content: t, styles: { fillColor: corDoCab[i] ?? (i === 9 ? [255, 255, 255] : NAVY), halign: i <= 1 ? 'left' : 'center' } }))],
+      body: corpo.map((linha) => linha.map((c) => ({ content: c.content, rowSpan: c.rowSpan }))),
+      styles: { font: 'helvetica', fontSize: 7.5, textColor: [27, 36, 51], cellPadding: { top: 0.9, bottom: 0.9, left: 1.6, right: 1.6 }, valign: 'middle', halign: 'center', lineColor: [238, 241, 245], lineWidth: { bottom: 0.2 } },
+      headStyles: { textColor: [255, 255, 255], fontStyle: 'bold', fontSize: 6.8, lineWidth: 0 },
+      columnStyles: { 0: { cellWidth: 17 }, 1: { cellWidth: 30, halign: 'left' }, 9: { cellWidth: 4 } },
+      tableLineColor: [197, 205, 217], tableLineWidth: 0.25,
+      didDrawPage: (dd) => { fimDaTabela = dd.cursor?.y ?? fimDaTabela; },
+      didParseCell: (h) => {
+        if (h.section !== 'body') return;
+        const linhaDoCorpo = corpo[h.row.index];
+        /* o tipo pela POSIÇÃO: nas linhas 13-24…37+ a coluna do Sexo vem do rowSpan de cima (a 1ª célula da linha é a coluna 1) */
+        const lin = linhaDoCorpo?.[0]?.linha ?? 'dado';
+        const tipo = linhaDoCorpo?.[h.column.index - (lin === 'dado' ? 1 : 0)]?.tipo ?? 'num';
+        const fundo = lin === 'sub' ? (FUNDO_SUB[tipo] ?? [244, 246, 249]) : lin === 'tot' ? (FUNDO_TOT[tipo] ?? [226, 231, 239]) : FUNDO[tipo];
+        if (tipo === 'gap') { h.cell.styles.fillColor = [255, 255, 255]; h.cell.styles.lineWidth = 0; return; }
+        if (fundo) h.cell.styles.fillColor = fundo;
+        if (tipo === 'faixa') h.cell.styles.halign = 'left';
+        if (tipo === 'sexo') { h.cell.styles.fontStyle = 'bold'; h.cell.styles.textColor = NAVY; }
+        if (tipo === 'dec') { h.cell.styles.fontStyle = 'bold'; h.cell.styles.textColor = [15, 31, 58]; }
+        if (tipo === 'rl') h.cell.styles.fontStyle = 'bold';
+        if (tipo === 'zero') h.cell.styles.textColor = [192, 199, 210];
+        if (tipo === 'ok') { h.cell.styles.textColor = [46, 125, 79]; h.cell.styles.fontStyle = 'bold'; }
+        if (tipo === 'bad') { h.cell.styles.textColor = [180, 35, 24]; h.cell.styles.fontStyle = 'bold'; }
+        if (lin === 'sub') { h.cell.styles.fontStyle = 'bold'; h.cell.styles.lineWidth = { top: 0.3, bottom: 0.2 }; h.cell.styles.lineColor = [197, 205, 217]; }
+        if (lin === 'tot') { h.cell.styles.fontStyle = 'bold'; h.cell.styles.lineWidth = { top: 0.5 }; h.cell.styles.lineColor = NAVY; }
+        if (lin === 'primeira') { h.cell.styles.lineWidth = { top: 0.5 }; h.cell.styles.lineColor = NAVY; }   // a linha grossa entre F e M (só em cima)
+      },
+    });
+    y = fimDaTabela + 5;
+  }
+  /* a legenda */
+  const legenda: [Rgb, string][] = [[[236, 239, 243], 'Saldo anterior = órgão (comprovante de saldo, não se edita)'], [[242, 246, 253], 'Saldo atual = o que vai para o formulário do órgão'],
+    [[251, 243, 234], `Contado = mapa do rebanho de ${r.mesCurto}`], [[253, 243, 242], 'Dif. diferente de 0 = conferir antes de declarar']];
+  let lx = L;
+  doc.setFontSize(6.8); doc.setFont('helvetica', 'normal');
+  for (const [c, t] of legenda) {
+    doc.setFillColor(...c); doc.setDrawColor(197, 205, 217); doc.setLineWidth(0.2); doc.rect(lx, y - 2.3, 2.6, 2.6, 'FD');
+    doc.setTextColor(...CINZA_TXT); doc.text(t, lx + 3.6, y); lx += doc.getTextWidth(t) + 9;
+  }
+  /* as assinaturas e o rodapé */
+  const ys = 193; const sw = (W - 2 * 10) / 3;
+  ['Conferido por (consultor)', 'Declarado por (contador / produtor)', 'Data da declaração · nº no e-Saniagro'].forEach((t, i) => {
+    const x = L + i * (sw + 10);
+    doc.setDrawColor(154, 163, 176); doc.setLineWidth(0.25); doc.line(x, ys, x + sw, ys);
+    doc.setFontSize(7); doc.setTextColor(...CINZA_TXT); doc.text(t, x, ys + 3.5);
+  });
+  const paginas = doc.getNumberOfPages();
+  for (let i = 1; i <= paginas; i++) {
+    doc.setPage(i);
+    doc.setDrawColor(221, 227, 236); doc.setLineWidth(0.2); doc.line(L, 201, 297 - L, 201);
+    doc.setFontSize(6.8); doc.setTextColor(139, 150, 170);
+    doc.text('AGROinBLUE — Gestão rural inteligente', L, 204.5); doc.text(`Página ${i} de ${paginas}`, 297 - L, 204.5, { align: 'right' });
+  }
   return doc;
 }

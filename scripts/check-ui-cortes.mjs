@@ -1518,7 +1518,12 @@ const CENARIOS = [
         await pronto(p); await p.locator('[data-testid="declaracao-orgao"] button', { hasText: /^maio$/ }).first().click(); await p.waitForTimeout(700);
       } },
       { nome: 'declaracao-orgao-declarada', url: 'tela=declaracao-orgao', tamanhos: TD, regiao: R, antes: async (p) => {
-        await pronto(p); await p.locator('[data-testid="marcar-declarado"]').click(); await p.locator('[data-testid="confirmar-declarado"]').click();
+        /* Gabriel 29/11: o fluxo — Registrar evolução → Enviar ao contador → Importar a declaração aprovada (desta campanha) */
+        await pronto(p); await p.locator('[data-testid="registrar-evolucao"]').click();
+        await p.locator('[data-testid="fluxo"][data-estado="registrada"]').waitFor({ timeout: 10000 });
+        await p.locator('[data-testid="enviar"]').press('Enter'); await p.locator('[data-testid="enviar-contador"]').click();
+        await p.locator('[data-testid="fluxo"][data-estado="enviada"]').waitFor({ timeout: 10000 });
+        await p.locator('[data-testid="input-importar-aprovada"]').setInputFiles([{ name: 'aprovada.pdf', mimeType: 'application/pdf', buffer: Buffer.from('%PDF aprovada') }]);
         await p.locator('[data-testid="faixa-so-leitura"]').waitFor({ timeout: 10000 }); await p.waitForTimeout(600);
       } },
       { nome: 'declaracao-orgao-causa', url: 'tela=declaracao-orgao', tamanhos: TD, regiao: '[data-testid="modal-causa"]', antes: async (p) => {

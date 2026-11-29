@@ -34,6 +34,10 @@ export interface DeclaracaoApi {
   subirPdf: (caminho: string, arquivo: File) => Promise<Resultado<true>>;
   /** F3 v3: o endereço assinado (5 min) para abrir o comprovante guardado */
   urlDoArquivo: (caminho: string) => Promise<Resultado<string>>;
+  /** REBANHO-ORGAO-01 (119240): as regras do órgão da UF (o guia "Como fazer" e os índices de mortes + consumo) — null = sem regra cadastrada */
+  regras: (uf: string) => Promise<Resultado<unknown>>;
+  /** só o admin: grava (com prévia) as regras da UF — a trilha fica no banco */
+  gravarRegras: (uf: string, campos: Record<string, unknown>, simular: boolean) => Promise<Resultado<true>>;
   /** o mapa (P1) do mês está fechado? A autoridade é `get_status_pilares_fechamento` (oficial = fechado). */
   mapaFechado: (fazendaId: string, anoMes: string) => Promise<Resultado<boolean>>;
 }
@@ -140,6 +144,14 @@ export const declaracaoApiDoBanco: DeclaracaoApi = {
     const { data, error } = await supabase.storage.from(BUCKET_DO_ORGAO).createSignedUrl(caminho, 300);
     if (error || !data?.signedUrl) { console.error('[declaração ao órgão] url', error); return { ok: false, erro: 'Não consegui abrir o comprovante.' }; }
     return { ok: true, dados: data.signedUrl };
+  },
+  async regras(uf) {
+    const { data, error } = await (supabase as any).from('orgao_regras').select('uf, orgao, guia_texto, guia_fonte, indice_morte_ate12, indice_morte_adulto, alterado_em').eq('uf', uf).maybeSingle();
+    return error ? { ok: false, erro: fraseDoErroDoOrgao(error) } : { ok: true, dados: data };
+  },
+  async gravarRegras(uf, campos, simular) {
+    const { error } = await (supabase as any).rpc('fn_orgao_regras_gravar', { p_uf: uf, p_campos: campos, p_simular: simular });
+    return error ? { ok: false, erro: fraseDoErroDoOrgao(error) } : { ok: true, dados: true };
   },
   async mapaFechado(fazendaId, anoMes) {
     const { data, error } = await (supabase as any).rpc('get_status_pilares_fechamento', { _fazenda_id: fazendaId, _ano_mes: anoMes });

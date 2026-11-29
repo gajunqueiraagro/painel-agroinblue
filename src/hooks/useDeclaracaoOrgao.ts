@@ -22,6 +22,11 @@ import {
 } from '@/lib/rebanho/orgao/montarDeclaracao';
 import { fatosNaData, fimDoMes, rebanhoNaData } from '@/lib/rebanho/orgao/sistemaNaData';
 import { camposParaDesfazer } from '@/lib/rebanho/orgao/documentosDaDeclaracao';
+import { comMetaDe, editadosComFluxo, editadosComLaudos, laudosDe, ehDaEtapa, estadoDoFluxo, fluxoDe, lerDeclaracaoAprovada, mudancasDoAprovado, type DeclaracaoAprovada,
+  type DestinoDoEnvio, type EstadoDoFluxo, type Fluxo } from '@/lib/rebanho/orgao/fluxoDaDeclaracao';
+import { FAIXAS as FAIXAS_DA_TELA } from '@/lib/rebanho/orgao/tipos';
+import { regrasDoBanco, type RegrasDoOrgao } from '@/lib/rebanho/orgao/regrasDoOrgao';
+import type { LinhaDaProposta } from '@/lib/rebanho/orgao/propostaDaDeclaracao';
 import { desdeComInformada, editadosComUltima, lerComprovanteDaDeclaracao, ultimaInformadaDaEtapa, ultimaInformadaDe } from '@/lib/rebanho/orgao/ultimaDeclaracao';
 import {
   anoDaEtapa, anosDasEtapas, etapaDe, etapaEncerrada, etapasDeDeclaracao, mesDaEtapa, mesesDasEtapas, propostaCongelada, statusDaFazenda,
@@ -51,6 +56,9 @@ export interface DaFazenda {
   mesDoMapa: string;
   /** o mapa desse mês está aberto? (null = não sei) — aberto usa o mapa atual, com aviso */
   mapaAberto: boolean | null;
+  /** Gabriel 29/11: o fluxo — a declarar → registrada → enviada → declarada ✓ */
+  fluxo: EstadoDoFluxo;
+  fluxoInfo: Fluxo;
   /** lançamentos da declaração DEPOIS da data do saldo (não estão no saldo do órgão: baixe o comprovante de hoje) */
   depois: { lancamentos: number; cab: number };
 }
@@ -145,13 +153,23 @@ export function useDeclaracaoOrgao(opcoes: { clienteId: string | null; hoje: str
   }, [api, clienteId, etapa, encerrada, desde.data, ateDosFatos]);
   useEffect(() => { void recarregarFatos(); }, [recarregarFatos]);
 
+  /* as regras do órgão da UF (119240): o guia "Como fazer" e os índices de mortes + consumo (sem a tabela/linha = null: sem guia e sem aviso) */
+  const [regras, setRegras] = useState<RegrasDoOrgao | null>(null);
+  const recarregarRegras = useCallback(async () => {
+    if (!uf) { setRegras(null); return; }
+    const r = await api.regras(uf);
+    if (vivo.current) setRegras(r.ok ? regrasDoBanco(r.dados) : null);
+  }, [api, uf]);
+  useEffect(() => { void recarregarRegras(); }, [recarregarRegras]);
   /* o mapa do mês está fechado? (por fazenda; a autoridade do fechamento) — só o aviso; a conta usa o mapa como está */
   useEffect(() => {
     if (!etapa || !daUf.length) return;
     let vale = true;
-    void Promise.all(daUf.map(async (fz) => [fz.id, await api.mapaFechado(fz.id, mesDoMapa)] as const)).then((rs) => {
+    void Promise.all(daUf.map(async (fz) => ({ id: fz.id, r: await api.mapaFechado(fz.id, mesDoMapa) }))).then((rs) => {
       if (!vale || !vivo.current) return;
-      setMapaFechado(Object.fromEntries(rs.flatMap(([id, r]) => (r.ok ? [[id, r.dados]] : []))));
+      const fechado: Record<string, boolean> = {};
+      for (const { id, r } of rs) if (r.ok) fechado[id] = r.dados;
+      setMapaFechado(fechado);
     });
     return () => { vale = false; };
   }, [api, etapa, daUf, mesDoMapa]);
@@ -171,6 +189,7 @@ export function useDeclaracaoOrgao(opcoes: { clienteId: string | null; hoje: str
       status: statusDaFazenda({ declarada, bovinosNoComprovante: noComprovante, bovinosNoSistema: noSistema }),
       soLeitura: encerrada || declarada, dataDosNumeros, mesDoMapa,
       mapaAberto: fz.id in mapaFechado ? !mapaFechado[fz.id] : null,
+      fluxo: estadoDoFluxo(d?.status ?? null, d?.versao ?? null, fluxoDe(d?.editados)), fluxoInfo: fluxoDe(d?.editados),
       /* Gabriel 28/11: sem a linha "depois de <data do saldo>" — o sistema é o mapa do mês inteiro */
       depois: { lancamentos: 0, cab: 0 },
     };
@@ -227,11 +246,94 @@ export function useDeclaracaoOrgao(opcoes: { clienteId: string | null; hoje: str
     setEscolha({ ano: novoAno, mes: novoMes }); setFatos(null);
   }, [ano, mes]);
 
+  /** só o admin: a prévia e depois a gravação (o banco recusa quem não é admin) */
+  const gravarRegras = useCallback((campos: Record<string, unknown>) => fazer('regras', async () => {
+    if (!uf) return 'Sem UF.';
+    const p = await api.gravarRegras(uf, campos, true);
+    if (p.ok === false) return p.erro;
+    const g = await api.gravarRegras(uf, campos, false);
+    if (g.ok === false) return g.erro;
+    await recarregarRegras();
+    return null;
+  }), [fazer, api, uf, recarregarRegras]);
+
+  /** ANEXAR o LAUDO do veterinário (mortes + consumo acima do índice): o PDF na pasta do cliente + a lista em editados.laudos (trilha da RPC). */
+  const anexarLaudo = useCallback((fazendaId: string, arquivo: File) => fazer(`laudo:${fazendaId}`, async () => {
+    if (!clienteId || !etapa || encerrada) return 'Etapa encerrada: só leitura.';
+    const d = declaracoes.find((y) => y.fazendaId === fazendaId);
+    if (!d) return 'Solte o Comprovante de Saldo antes de anexar o laudo.';
+    const caminho = `${clienteId}/orgao/${etapa.id}/${fazendaId}/laudo_${Date.now()}.pdf`;
+    const s = await api.subirPdf(caminho, arquivo);
+    if (s.ok === false) return s.erro;
+    const g = await api.gravar(fazendaId, etapa.id, { editados: editadosComLaudos(d.editados, [...laudosDe(d.editados), { arquivo: caminho, nome: arquivo.name, em: new Date().toISOString() }]) }, d.versao);
+    if (g.ok === false) return g.erro;
+    await recarregarDeclaracoes();
+    return null;
+  }), [fazer, clienteId, etapa, encerrada, declaracoes, api, recarregarDeclaracoes]);
+
+  /** ENCERRAR com a declaração APROVADA (o comprovante desta campanha): grava o DECLARADO no órgão (a próxima etapa parte dele) e diz as
+   *  faixas em que ele difere do registrado. O banco recusa faixa negativa (119220). */
+  const encerrar = useCallback(async (fazendaId: string, a: DeclaracaoAprovada, arquivo: File): Promise<string | null> => {
+    const f = porFazenda.find((x) => x.fazenda.id === fazendaId);
+    if (!clienteId || !etapa || !f?.declaracao || !desde.data) return 'Solte o Comprovante de Saldo e registre a evolução antes de importar a declaração aprovada.';
+    if (f.declaracao.status === 'declarada') return 'Esta etapa já está declarada. Nada foi gravado.';
+    const caminho = `${clienteId}/orgao/${etapa.id}/${fazendaId}/declaracao_aprovada.pdf`;
+    const s = await api.subirPdf(caminho, arquivo);
+    if (s.ok === false) return s.erro;
+    const linha = (k: 0 | 1 | 2 | 3, x: DeclaracaoAprovada['linhas']['F'][number]): LinhaDaProposta => ({
+      faixa: k, iagro: x.anterior, nascimentos: k === 0 ? x.nascimentos : null, mortesConsumo: x.mortes + x.consumo, mortes: x.mortes, consumo: x.consumo,
+      passa: k < 3 ? x.saida : null, entra: x.entrada, proposto: x.atual,
+      sugerido: { nascimentos: k === 0 ? x.nascimentos : null, mortesConsumo: x.mortes + x.consumo, mortes: x.mortes, consumo: x.consumo, passa: k < 3 ? x.saida : null },
+    });
+    const linhas = { F: FAIXAS_DA_TELA.map((k) => linha(k, a.linhas.F[k])), M: FAIXAS_DA_TELA.map((k) => linha(k, a.linhas.M[k])) };
+    const mud = f.proposta ? mudancasDoAprovado(f.proposta.linhas, a) : [];
+    /* a comparação com o mapa passa a ser contra o DECLARADO (o bloco do mapa soma as faixas declaradas dele) */
+    const sistemaContraDeclarado = (sx: 'F' | 'M') => (f.proposta?.sistema[sx] ?? []).map((g) => {
+      const proposto = linhas[sx].filter((l) => l.faixa >= g.de && l.faixa <= g.ate).reduce((acc, l) => acc + (l.proposto ?? 0), 0);
+      return { ...g, proposto, dif: g.cab - proposto };
+    });
+    const r = await api.declarar(f.declaracao.id, { referencia: f.dataDosNumeros, desde: desde.data, linhas, sistema: { F: sistemaContraDeclarado('F'), M: sistemaContraDeclarado('M') },
+      declarado_no_orgao: { numero: a.numero, data: a.data, registrado: f.proposta?.linhas ?? null } }, caminho, f.declaracao.versao);
+    if (r.ok === false) return r.erro;
+    await recarregarDeclaracoes();
+    /* curta (a linha da frase não corta): o detalhe por faixa fica gravado com a declaração (declarado_no_orgao.registrado) */
+    return mud.length
+      ? `Declarada (nº ${a.numero}): o órgão difere do registrado em ${mud.length} ${mud.length === 1 ? 'faixa' : 'faixas'} — vale o declarado.`
+      : `Declarada (nº ${a.numero}): igual ao registrado.`;
+  }, [porFazenda, clienteId, etapa, desde.data, api, recarregarDeclaracoes]);
+
+  /** REGISTRAR a evolução: grava esta versão (a trilha da RPC guarda autor e hora) — a tela abre o PDF em seguida. */
+  const registrar = useCallback((fazendaId: string) => fazer(`reg:${fazendaId}`, async () => {
+    const f = porFazenda.find((x) => x.fazenda.id === fazendaId);
+    if (!etapa || encerrada || !f?.declaracao || !f.proposta) return 'Solte o Comprovante de Saldo antes de registrar.';
+    if (f.proposta.recusas.length) return `${f.proposta.recusas[0]} Corrija antes de registrar.`;
+    const d = f.declaracao;
+    const g = await api.gravar(fazendaId, etapa.id, { editados: editadosComFluxo(d.editados, { registrada: { em: new Date().toISOString(), versao: d.versao + 1 } }) }, d.versao);
+    if (g.ok === false) return g.erro;
+    await recarregarDeclaracoes();
+    return null;
+  }), [fazer, porFazenda, etapa, encerrada, api, recarregarDeclaracoes]);
+
+  /** ENVIAR: só registra para quem e quando (o envio é manual: o e-mail/WhatsApp com o PDF). */
+  const enviar = useCallback((fazendaId: string, destino: DestinoDoEnvio) => fazer(`env:${fazendaId}`, async () => {
+    const f = porFazenda.find((x) => x.fazenda.id === fazendaId);
+    if (!etapa || encerrada || !f?.declaracao || f.fluxo !== 'registrada' && f.fluxo !== 'enviada') return 'Registre a evolução antes de enviar.';
+    const d = f.declaracao;
+    const fl = fluxoDe(d.editados);
+    const g = await api.gravar(fazendaId, etapa.id, { editados: editadosComFluxo(d.editados, {
+      registrada: fl.registrada ? { ...fl.registrada, versao: d.versao + 1 } : undefined, enviada: { em: new Date().toISOString(), destino } }) }, d.versao);
+    if (g.ok === false) return g.erro;
+    await recarregarDeclaracoes();
+    return null;
+  }), [fazer, porFazenda, etapa, encerrada, api, recarregarDeclaracoes]);
+
   /** Soltar o PDF do órgão numa fazenda: lê (comprovante OU extrato), sobe e grava as linhas. Não reconheceu = nada grava. */
   const soltarPdf = useCallback((fazendaId: string, arquivo: File) => fazer(`pdf:${fazendaId}`, async () => {
     if (!clienteId || !etapa) return 'Escolha o cliente e a etapa.';
     if (encerrada) return 'Etapa encerrada: só leitura.';
     const linhas = await lerPdf(arquivo);
+    const aprovada = lerDeclaracaoAprovada(linhas);
+    if (aprovada.ok && ehDaEtapa(aprovada.aprovada, etapa.fim)) return encerrar(fazendaId, aprovada.aprovada, arquivo);
     const daDeclaracao = lerComprovanteDaDeclaracao(linhas);
     if (daDeclaracao) {
       /* o Comprovante da Declaração Semestral: serve à DATA da última declaração (guardada com a fonte; o arquivo vai junto) */
@@ -260,7 +362,7 @@ export function useDeclaracaoOrgao(opcoes: { clienteId: string | null; hoje: str
     if (g.ok === false) return g.erro;
     await recarregarDeclaracoes();
     return null;
-  }), [fazer, clienteId, etapa, encerrada, lerPdf, api, declaracoes, recarregarDeclaracoes]);
+  }), [fazer, clienteId, etapa, encerrada, lerPdf, api, declaracoes, recarregarDeclaracoes, encerrar]);
 
   /** Uma célula editada (null = volta ao sugerido, o ↺). */
   const editar = useCallback((fazendaId: string, celula: CelulaEditavel, valor: number | null) => fazer(`ed:${fazendaId}`, async () => {
@@ -272,7 +374,7 @@ export function useDeclaracaoOrgao(opcoes: { clienteId: string | null; hoje: str
     const antes = recusasCom(fazendaId, editadosDoBanco(d?.editados));
     const piora = nova.find((x) => !antes.includes(x));
     if (piora) return `${piora} Nada foi gravado.`;
-    const novo = editadosComUltima(ed, ultimaInformadaDe(d?.editados));
+    const novo = comMetaDe(ed, d?.editados);
     const g = await api.gravar(fazendaId, etapa.id, { editados: novo }, d?.versao ?? null);
     if (g.ok === false) return g.erro;
     await recarregarDeclaracoes();
@@ -353,11 +455,11 @@ export function useDeclaracaoOrgao(opcoes: { clienteId: string | null; hoje: str
     try { const res = await fetch(r.dados); return res.ok ? await res.arrayBuffer() : null; } catch (e) { console.error('[declaração ao órgão] pdf', e); return null; }
   }, [api]);
   /** Tirar um PDF da declaração (com trilha); o arquivo fica no bucket. */
-  const desfazerPdf = useCallback((fazendaId: string, qual: 'saldo' | 'extrato' | 'declaracao_anterior') => fazer(`despdf:${fazendaId}`, async () => {
+  const desfazerPdf = useCallback((fazendaId: string, qual: 'saldo' | 'extrato' | 'declaracao_anterior' | 'laudo', caminho?: string) => fazer(`despdf:${fazendaId}`, async () => {
     if (!etapa || encerrada) return 'Etapa encerrada: só leitura.';
     const d = declaracoes.find((y) => y.fazendaId === fazendaId);
     if (!d) return 'Nada guardado nesta fazenda.';
-    const g = await api.gravar(fazendaId, etapa.id, camposParaDesfazer(qual, d.editados), d.versao);
+    const g = await api.gravar(fazendaId, etapa.id, camposParaDesfazer(qual, d.editados, caminho), d.versao);
     if (g.ok === false) return g.erro;
     await recarregarDeclaracoes();
     return null;
@@ -366,6 +468,6 @@ export function useDeclaracaoOrgao(opcoes: { clienteId: string | null; hoje: str
   return {
     carregando: !fazendas, erro, uf, etapa, etapaBrucelose, encerrada, desde, porFazenda, foraDaUf, ocupado,
     anos: anosDasEtapas(daUfEtapas), meses: mesesDasEtapas(daUfEtapas), ano, mes, escolherEtapa,
-    soltarPdf, editar, informarUltima, bytesDoPdf, desfazerPdf, declarar, desfazer, gravarEgtas, abrirComprovante,
+    soltarPdf, editar, informarUltima, bytesDoPdf, desfazerPdf, anexarLaudo, declarar, registrar, enviar, regras, gravarRegras, desfazer, gravarEgtas, abrirComprovante,
   };
 }
