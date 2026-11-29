@@ -2,7 +2,8 @@
  * REBANHO-ORGAO-01 F3 v3 — o relatório de sugestão (as linhas puras do Excel/PDF). Dados SINTÉTICOS.
  */
 import { describe, it, expect } from 'vitest';
-import { AVISO_DO_RELATORIO, linhasDaTabela, linhasDasDiferencas, type Relatorio } from './relatorioDaDeclaracao';
+import { AVISO_DO_RELATORIO, corpoDoPdf, linhasDaTabela, linhasDasDiferencas, rodapeDoRelatorio, type Relatorio } from './relatorioDaDeclaracao';
+import { linhasDaPlanilha } from './planilhaDaDeclaracao';
 import type { LinhaDaProposta, PropostaDaFazenda } from './propostaDaDeclaracao';
 
 const L = (faixa: 0 | 1 | 2 | 3, iagro: number, proposto: number | null, extra: Partial<LinhaDaProposta> = {}): LinhaDaProposta => ({
@@ -16,7 +17,7 @@ const P: PropostaDaFazenda = {
     M: [{ de: 0, ate: 0, cab: 10, proposto: 10, dif: 0 }, { de: 1, ate: 1, cab: 0, proposto: 0, dif: 0 }, { de: 2, ate: 2, cab: 0, proposto: 0, dif: 0 },
       { de: 3, ate: 3, cab: 14, proposto: 15, dif: -1 }] },
 };
-const R: Relatorio = { cliente: 'Cliente Sintético', etapa: 'novembro/2026', orgao: 'IAGRO (MS)', emitidoEm: '27/11/2026', fazendas: [
+const R: Relatorio = { cliente: 'Cliente Sintético', etapa: 'novembro/2026', orgao: 'IAGRO (MS)', emitidoEm: '27/11/2026', mesCurto: 'nov/26', fazendas: [
   { nome: 'Fazenda Sintética', dataDoSaldo: '23/11/2026', proposta: P, explicacoes: [
     { classe: 'e', fazendaId: 'fz', sexo: null, cab: -2, texto: 'Saída de 20 cab × eGTA de 18.' },
     { classe: 'd', fazendaId: 'fz', sexo: 'M', cab: 1, texto: 'Touro declarado como fêmea.' },
@@ -47,4 +48,28 @@ describe('o relatório de sugestão', () => {
   it('o aviso: o sistema sugere, quem declara é o produtor ou o contador', () => {
     expect(AVISO_DO_RELATORIO).toMatch(/quem declara ao órgão é o produtor ou o contador/);
   });
+
+describe('o PDF no modelo da planilha do Gabriel (mock v3)', () => {
+  const { linhas, mesclas, tipos } = linhasDaPlanilha('Fazenda Sintética', 'nov/26', P);
+  const corpo = corpoDoPdf(linhas, tipos, mesclas, 5, linhas.length - 1);
+  it('F e M mesclados nas 4 faixas; o bloco do Saldo Real que o sistema não separa vai mesclado (as linhas cobertas não repetem a célula)', () => {
+    expect(corpo[0][0]).toMatchObject({ content: 'F', rowSpan: 4 });
+    expect(corpo[1][0].content).toBe('13-24');                          // a linha 2 não repete o Sexo
+    const real = corpo[1].find((c) => c.rowSpan === 3);                 // F 13+ (o bloco do teste): 554 mesclado em 3
+    expect(real?.content).toBe('554');
+    expect(corpo[2].length).toBe(corpo[1].length - 2);                  // a 25-36: sem o Saldo Real e a Dif. (cobertas pelo bloco)
+  });
+  it('as cores do Excel dele: Saldo Real salmão, Dif. cinza, Nascimentos fora da 00-12 e Transf. Era da 37-acima cinza; total sem grade', () => {
+    const cor = (c: { styles?: Record<string, unknown> }) => JSON.stringify(c.styles?.fillColor);
+    expect(cor(corpo[0].find((c) => c.content === '11') ?? { styles: {} })).toBe(JSON.stringify([251, 227, 214]));   // Saldo Real F 00-12
+    expect(cor(corpo[1][2])).toBe(JSON.stringify([208, 208, 208]));     // Nascimentos da 13-24 (sem a célula do Sexo)
+    const total = corpo[corpo.length - 1];
+    expect(total.every((c) => c.styles?.lineWidth === 0)).toBe(true);
+  });
+  it('uma linha de rodapé, sem causa; diz de onde vem cada coluna', () => {
+    const r = rodapeDoRelatorio({ nome: 'X', dataDoSaldo: '23/11/2026', proposta: P, explicacoes: [] }, { ...R, mesCurto: 'nov/26' });
+    expect(r).toMatch(/^Saldo Anterior = órgão \(comprovante de 23\/11\/2026\) · Saldo Real = mapa de nov\/26 · Dif\. Cab ≠ 0 → conferir antes de declarar/);
+    expect(r).not.toMatch(/causa|sem registro|GTA/);
+  });
+});
 });

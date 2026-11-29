@@ -1508,22 +1508,24 @@ const CENARIOS = [
       await p.getByText(re).last().click(); await p.waitForTimeout(600);
     };
     const R = '[data-testid="declaracao-orgao"]';
+    /* Gabriel 28/11: o notebook dele (1168×640) — a tela não rola */
+    const TD = [...T, [1168, 640]];
     return [
-      { nome: 'declaracao-orgao', url: 'tela=declaracao-orgao', tamanhos: T, regiao: R, antes: pronto },
-      { nome: 'declaracao-orgao-outra-fazenda', url: 'tela=declaracao-orgao', tamanhos: T, regiao: R, antes: fazenda(/^Fazenda Sintética Dois/) },
-      { nome: 'declaracao-orgao-sem-rebanho', url: 'tela=declaracao-orgao', tamanhos: T, regiao: R, antes: fazenda(/^Fazenda Sem Gado$/) },
-      { nome: 'declaracao-orgao-encerrada', url: 'tela=declaracao-orgao', tamanhos: T, regiao: R, antes: async (p) => {
+      { nome: 'declaracao-orgao', url: 'tela=declaracao-orgao', tamanhos: TD, regiao: R, antes: pronto },
+      { nome: 'declaracao-orgao-outra-fazenda', url: 'tela=declaracao-orgao', tamanhos: TD, regiao: R, antes: fazenda(/^Fazenda Sintética Dois/) },
+      { nome: 'declaracao-orgao-sem-rebanho', url: 'tela=declaracao-orgao', tamanhos: TD, regiao: R, antes: fazenda(/^Fazenda Sem Gado$/) },
+      { nome: 'declaracao-orgao-encerrada', url: 'tela=declaracao-orgao', tamanhos: TD, regiao: R, antes: async (p) => {
         await pronto(p); await p.locator('[data-testid="declaracao-orgao"] button', { hasText: /^maio$/ }).first().click(); await p.waitForTimeout(700);
       } },
-      { nome: 'declaracao-orgao-declarada', url: 'tela=declaracao-orgao', tamanhos: T, regiao: R, antes: async (p) => {
+      { nome: 'declaracao-orgao-declarada', url: 'tela=declaracao-orgao', tamanhos: TD, regiao: R, antes: async (p) => {
         await pronto(p); await p.locator('[data-testid="marcar-declarado"]').click(); await p.locator('[data-testid="confirmar-declarado"]').click();
         await p.locator('[data-testid="faixa-so-leitura"]').waitFor({ timeout: 10000 }); await p.waitForTimeout(600);
       } },
-      { nome: 'declaracao-orgao-causa', url: 'tela=declaracao-orgao', tamanhos: T, regiao: '[data-testid="modal-causa"]', antes: async (p) => {
+      { nome: 'declaracao-orgao-causa', url: 'tela=declaracao-orgao', tamanhos: TD, regiao: '[data-testid="modal-causa"]', antes: async (p) => {
         await pronto(p); await p.locator('[data-testid^="causa-"]').first().click(); await p.locator('[data-testid="modal-causa"]').waitFor({ timeout: 10000 });
         await p.waitForTimeout(500);
       } },
-      { nome: 'declaracao-orgao-vazia', url: 'tela=declaracao-orgao&v=vazia', tamanhos: T, regiao: R, antes: pronto },
+      { nome: 'declaracao-orgao-vazia', url: 'tela=declaracao-orgao&v=vazia', tamanhos: TD, regiao: R, antes: pronto },
     ];
   })(),
   ...(() => {

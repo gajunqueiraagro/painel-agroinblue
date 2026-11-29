@@ -105,9 +105,12 @@ export function DeclaracaoOrgao(props: { clienteId: string | null; clienteNome: 
   const agir = (p: Promise<string | null>) => { setFrase(null); void p.then(setFrase); };
   const declarada = atual?.declaracao?.status === 'declarada';
   const exportar = (tipo: 'excel' | 'pdf') => {
-    const r: Relatorio = { cliente: clienteNome, etapa: rotuloEtapa, orgao, emitidoEm: dataBR(hoje), fazendas: d.porFazenda
+    const mm = (d.etapa?.fim ?? hoje).slice(0, 7);
+    const mesCurto = `${['jan', 'fev', 'mar', 'abr', 'mai', 'jun', 'jul', 'ago', 'set', 'out', 'nov', 'dez'][Number(mm.slice(5, 7)) - 1] ?? '—'}/${mm.slice(2, 4)}`;
+    const r: Relatorio = { cliente: clienteNome, etapa: rotuloEtapa, orgao, emitidoEm: dataBR(hoje), mesCurto, fazendas: d.porFazenda
       .filter((f) => f.proposta).map((f) => ({ nome: f.fazenda.nome, dataDoSaldo: f.comprovante ? dataBR(f.dataDosNumeros) : null, proposta: f.proposta, explicacoes: f.explicacoes })) };
-    const nome = `Sugestao_declaracao_${d.ano}-${d.mes}_${clienteNome.replace(/[^\p{L}\p{N}]+/gu, '_')}`;
+    /* Gabriel 28/11: sem "Sugestão" no nome */
+    const nome = `Evolucao_rebanho_${mm}_${clienteNome.replace(/[^\p{L}\p{N}]+/gu, '_')}`;
     agir((tipo === 'excel' ? baixarRelatorioExcel(`${nome}.xlsx`, r) : baixarRelatorioPdf(`${nome}.pdf`, r))
       .then(() => null, (e: unknown) => { console.error('[declaração ao órgão] relatório', e); return 'Não consegui gerar o relatório. Tente de novo.'; }));
   };
@@ -402,6 +405,10 @@ function Quadro({ f, encerrada, semDesde, ocupado, aoEditar, aoCausa }: {
     <div className="flex min-h-0 min-w-0 flex-col overflow-hidden rounded-lg border bg-card" data-testid="tabela-evolucao">
       <div className="flex h-[30px] shrink-0 items-center gap-2 px-2.5">
         <span className="shrink-0 whitespace-nowrap text-[12px] font-semibold">Sugestão de evolução por sexo e faixa · bovinos</span>
+        {/* a legenda vira ⓘ (Gabriel 28/11: a tela não rola) */}
+        <span className="inline-flex h-[13px] w-[13px] shrink-0 cursor-help items-center justify-center rounded-full border border-current text-[8.5px] font-bold text-muted-foreground"
+          data-testid="legenda-da-tabela"
+          title={'Sugerido = órgão + nascimentos − mortes − consumo + o que entra da faixa anterior − o que passa para a próxima. Vendas, abates e transferências com eGTA já estão no órgão. Faixa em laranja: o sistema não sabe, preencha. Valor editado fica amarelo com ↺. Diferença = sistema − sugerido: ⓘ abre a causa.'}>i</span>
         <span className="min-w-0 flex-1" />
         <span className="shrink-0 whitespace-nowrap text-right text-[10px] text-muted-foreground" data-testid="datas-da-comparacao"
           title="o órgão na data do comprovante; o sistema é o MAPA do mês da etapa (o fechamento é mensal), sem cortar por data">
@@ -464,7 +471,9 @@ function Quadro({ f, encerrada, semDesde, ocupado, aoEditar, aoCausa }: {
                           <CelulaEditada valor={l.passa} sugerido={l.sugerido.passa} editavel={editavel} testid={`passa-${s}-${k}`}
                             aoMudar={(v) => aoEditar({ sexo: s, campo: 'passa', faixa: k === 0 ? 0 : k === 1 ? 1 : 2 }, v)} />)}</td>
                         <td className={cn(TD_REGUA_NUM, 'border-b border-border/40', fundo)}>{k === 0 ? '—' : n0(l.entra)}</td>
-                        <td className={cn(TD_REGUA_NUM, 'border-b border-border/40 font-semibold', naoFecha ? 'bg-red-100/70' : 'bg-blue-50')}>{n0(l.proposto)}</td>
+                        <td className={cn(TD_REGUA_NUM, 'border-b border-border/40 font-semibold', naoFecha ? 'bg-red-100/70' : 'bg-blue-50',
+                          l.proposto !== null && l.proposto < 0 && 'bg-red-200 text-red-800')} data-testid={`sugerido-${s}-${k}`}
+                          title={l.proposto !== null && l.proposto < 0 ? 'nenhuma faixa pode ficar negativa: corrija mortes, consumo ou o que passa' : undefined}>{n0(l.proposto)}</td>
                         {(!g || primeira) && (
                           <td rowSpan={g ? alt : 1} className={cn(TD_REGUA_NUM, 'border-b border-border/40', fundo, alt > 1 && 'border-l bg-slate-50')}
                             title={g ? composicaoDoBloco(s, g) : undefined}
@@ -517,11 +526,6 @@ function Quadro({ f, encerrada, semDesde, ocupado, aoEditar, aoCausa }: {
           </table>
         )}
       </div>
-      <p className="shrink-0 border-t px-2.5 py-1.5 text-[9.5px] leading-snug text-muted-foreground">
-        <b>Sugerido</b> = órgão + nascimentos − mortes/consumo + o que entra da faixa anterior − o que passa para a próxima. Vendas, abates e
-        transferências com eGTA já estão no órgão. Faixa em laranja: o sistema não sabe, preencha. Valor editado fica amarelo com ↺.
-        <b> Diferença</b> = sistema − sugerido: ⓘ abre a causa.
-      </p>
     </div>
   );
 }
@@ -575,7 +579,7 @@ function Sugestao({ f, ocupado, aoDeclarar, aoDesfazer, aoEditar }: { f: DaFazen
   const por = !f.comprovante ? 'leia o comprovante do órgão' : p?.recusas.length ? 'há faixa negativa: corrija' : null;
   const todas = p ? (['F', 'M'] as const).flatMap((s) => p.linhas[s].map((l) => ({ s, l }))) : [];
   const doSexo = (s: Sexo) => (p ? total(p.linhas[s].map((l) => l.proposto)) : null);
-  /* Mortes e Consumo em BLOCOS separados, cada um com as faixas embaixo (3 lugares fixos; mais = "e mais N na tabela") */
+  /* Mortes e Consumo em BLOCOS separados, cada um com as faixas embaixo (2 lugares fixos; mais = "e mais N na tabela") */
   const bloco = (campo: 'mortes' | 'consumo', rotulo: string) => {
     const comValor = todas.filter(({ l }) => (l[campo] ?? 0) > 0 || l[campo] !== l.sugerido[campo]);
     const tot = p ? total(todas.map(({ l }) => l[campo])) : null;
@@ -583,9 +587,9 @@ function Sugestao({ f, ocupado, aoDeclarar, aoDesfazer, aoEditar }: { f: DaFazen
     return (
       <>
         <LinhaDeclarar rotulo={rotulo} valor={tot} sistema={p ? totSist : undefined} testid={`declarar-${campo}`} />
-        {[0, 1, 2].map((i) => {
+        {[0, 1].map((i) => {
           const x = comValor[i];
-          if (i === 2 && comValor.length > 3) return <div key={`mais${i}`} className="flex h-[20px] items-center pl-3 text-[10px] text-muted-foreground">e mais {comValor.length - 2} faixas (na tabela)</div>;
+          if (i === 1 && comValor.length > 2) return <div key={`mais${i}`} className="flex h-[20px] items-center pl-3 text-[10px] text-muted-foreground">e mais {comValor.length - 1} faixas (na tabela)</div>;
           return x ? <LinhaDeclarar key={`${x.s}${x.l.faixa}`} recuo rotulo={`${NOME[x.s].toLowerCase()} ${ROTULO_DA_FAIXA[x.l.faixa]}`}
             valor={x.l[campo]} sistema={x.l.sugerido[campo]} testid={`declarar-${campo}-${x.s}-${x.l.faixa}`}
             aoVoltar={editavel ? () => aoEditar({ sexo: x.s, campo, faixa: x.l.faixa }, null) : undefined} />
@@ -601,10 +605,6 @@ function Sugestao({ f, ocupado, aoDeclarar, aoDesfazer, aoEditar }: { f: DaFazen
       <LinhaDeclarar rotulo="Machos" valor={doSexo('M')} testid="declarar-machos" />
       <LinhaDeclarar rotulo="Total bovinos" valor={p ? total([doSexo('F'), doSexo('M')]) : null} testid="declarar-total" />
       <LinhaDeclarar rotulo="Nascimentos" valor={p ? total([nasc('F'), nasc('M')]) : null} sistema={p ? total([nascSist('F'), nascSist('M')]) : undefined} />
-      <LinhaDeclarar rotulo="fêmeas" valor={nasc('F')} sistema={p ? nascSist('F') : undefined} recuo
-        aoVoltar={editavel ? () => aoEditar({ sexo: 'F', campo: 'nascimentos' }, null) : undefined} />
-      <LinhaDeclarar rotulo="machos" valor={nasc('M')} sistema={p ? nascSist('M') : undefined} recuo
-        aoVoltar={editavel ? () => aoEditar({ sexo: 'M', campo: 'nascimentos' }, null) : undefined} />
       {bloco('mortes', 'Mortes')}
       {bloco('consumo', 'Consumo')}
       {declarada ? <Linha rotulo="Troca de faixa" valor={n0(troca)} /> : <Linha rotulo="Troca de faixa a preencher" valor={n0(aPreencher)} />}
@@ -669,7 +669,7 @@ function Diferencas({ f, aoCausa }: { f: DaFazenda; aoCausa: (s: Sexo, g: GrupoD
           );
         })}
       </div>
-      {f.proposta && <p className="mt-1 text-[9.5px] leading-snug text-muted-foreground">Nada é declarado pelo sistema: o relatório leva a sugestão, o que você editou e cada diferença com a causa.</p>}
+
     </Card>
   );
 }

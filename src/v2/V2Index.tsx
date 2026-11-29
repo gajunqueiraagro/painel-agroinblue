@@ -1854,6 +1854,9 @@ export default function V2Index() {
     'produtores',
     /* BPO-NOMES-LARGURA-01 — Aprovar pagamentos usa a área inteira, como Lançamentos: a altura vem do pai e a lista vai até o fim */
     'aprovar-pagamentos',
+    /* REBANHO-ORGAO-01 F3 (Gabriel 28/11 12:31: "a tela ainda rola") — a Declaração tem a linha dos passos, a tabela que rola por dentro
+       (cabeçalho e Total presos) e a coluna de cards: a altura vem do pai, a página não cresce */
+    'declaracao-orgao',
     'fornecedores']);
   const appShell = modoResumo || SECOES_APP_SHELL.has(section);
 
