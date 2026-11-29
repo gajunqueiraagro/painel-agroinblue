@@ -13,6 +13,7 @@ import { cn } from '@/lib/utils';
 import { formatMoeda } from '@/lib/calculos/formatters';
 import type { TotaisDaListaV2 } from '@/lib/financeiro/totaisDaListaV2';
 import type { ResumoPronto } from '@/lib/financeiro/prontoParaPagar';
+import { CarregandoMini } from '@/components/marca/Atualizando';
 
 /** O bloco Caixa a partir dos totais do banco (`saidas` vem positiva, pelo `abs`). Nulo = sem resposta. */
 export function caixaDoResumo(t: Pick<TotaisDaListaV2, 'entradas' | 'saidas' | 'transferencias'> | null):
@@ -53,16 +54,19 @@ function Bloco({ rotulo, colunas, testid, children }: { rotulo: string; colunas:
   );
 }
 
-export function ResumoDaListaV2({ totais, pronto, bpoAtivo, peloExtrato }: {
+export function ResumoDaListaV2({ totais, pronto, bpoAtivo, peloExtrato, carregando = false }: {
   totais: Pick<TotaisDaListaV2, 'entradas' | 'saidas' | 'transferencias'> | null;
   pronto: ResumoPronto | null;
   bpoAtivo: boolean;
   /** o atalho "pelo extrato" do Faltando (FORN-FORMA-PELO-EXTRATO-01), sempre desenhado */
   peloExtrato: ReactNode;
+  /** UI-ATUALIZANDO-01 fatia 1 — a 1ª leitura da página está em voo: no lugar do "—" (que é dado AUSENTE) vai a peça pequena da marca */
+  carregando?: boolean;
 }) {
   const c = caixaDoResumo(totais);
   const p = aPagarDoResumo(pronto);
-  const v = (n: number | undefined) => (n === undefined ? '—' : moedaComSinal(n));
+  const semValor: ReactNode = carregando ? <CarregandoMini /> : '—';
+  const v = (n: number | undefined) => (n === undefined ? semValor : moedaComSinal(n));
   return (
     /* de 1100px para cima, os dois blocos numa linha (o mock, a 1126/1280/1366); abaixo, um sobre o outro — 9 dígitos não cabem em
        4 colunas de 1024 (gate: −R$ 301.361.003,58 passava 7,6px). A largura decide, nunca o dado. */
@@ -75,7 +79,7 @@ export function ResumoDaListaV2({ totais, pronto, bpoAtivo, peloExtrato }: {
         <Card rotulo="Resultado" valor={v(c?.resultado)} cor={c ? corDoValor(c.resultado) : undefined} title="Entradas − Saídas" testid="resumo-resultado" />
       </Bloco>
       <Bloco rotulo="A pagar" colunas="18px minmax(0, 1fr) minmax(0, 1fr) minmax(0, 0.75fr)" testid="resumo-a-pagar">
-        <Card rotulo="Documentos prontos" valor={p ? `${p.prontos.toLocaleString('pt-BR')} de ${p.total.toLocaleString('pt-BR')}` : '—'} testid="resumo-prontos"
+        <Card rotulo="Documentos prontos" valor={p ? `${p.prontos.toLocaleString('pt-BR')} de ${p.total.toLocaleString('pt-BR')}` : semValor} testid="resumo-prontos"
           title="Saídas ainda a pagar neste recorte com o que a forma de pagamento precisa (boleto ligado, chave PIX, dados bancários).">
           <span className="mt-[2px] flex h-[5px] w-full max-w-[120px] overflow-hidden rounded-[3px] bg-[#eef1f5]" aria-hidden>
             {p && p.total > 0 && <>
@@ -86,7 +90,7 @@ export function ResumoDaListaV2({ totais, pronto, bpoAtivo, peloExtrato }: {
         </Card>
         {/* o "pelo extrato" na 3ª linha, como a barra dos prontos (na linha do rótulo ele passava da caixa: gate 1126/1280) */}
         <Card rotulo={`Faltando · ${p ? p.faltando.toLocaleString('pt-BR') : '—'} lanç.`}
-          valor={p ? moedaComSinal(p.faltandoValor) : '—'} cor={p && p.faltando > 0 ? 'text-[#a86a00]' : 'text-[#8b96aa]'} testid="resumo-faltando"
+          valor={p ? moedaComSinal(p.faltandoValor) : semValor} cor={p && p.faltando > 0 ? 'text-[#a86a00]' : 'text-[#8b96aa]'} testid="resumo-faltando"
           title="Saídas a pagar em que falta algo: a forma, o boleto, a chave PIX ou os dados bancários.">
           <span className="block h-[13px] text-[10px] leading-[13px]">{peloExtrato}</span>
         </Card>

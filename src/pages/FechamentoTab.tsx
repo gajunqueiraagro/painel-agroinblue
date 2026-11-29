@@ -38,6 +38,7 @@ import { pastosDoFechamentoNoMes, useLoteDoMes } from '@/hooks/useLoteDoMes';
 import { useLotesDaFazenda } from '@/hooks/useLotesDaFazenda';
 import { loteDoPopup } from '@/lib/lotes/loteDoPasto';
 import { useFaixaDoFechamento } from '@/hooks/useFaixaDoFechamento';
+import { VeuDoCarregando } from '@/components/marca/Atualizando';
 import { FaixaDoFechamento } from '@/components/fechamento/FaixaDoFechamento';
 import type { EtapaDoFechamento } from '@/lib/fechamento/faixaDoFechamento';
 import { useModalDoPasto } from '@/hooks/useModalDoPasto';
@@ -1547,7 +1548,8 @@ export function FechamentoTab({ filtroAnoInicial, filtroMesInicial, onBackToConc
       <div className="px-2 pt-2 pb-4">
         {/* FECH-ROLAGEM-02 (2) — releitura (o modal salvou) não troca a grade por "Carregando...": a rolagem fica na mesma altura */}
         {soNaPrimeiraLeitura(loading, fechamentos, anoMes, fazendaAtual?.id) ? (
-          <div className="text-center py-8 text-muted-foreground">Carregando...</div>
+          /* UI-ATUALIZANDO-01 fatia 1 — a 1ª leitura: a peça da marca no lugar do "Carregando..." em texto (a releitura segue sem trocar a grade) */
+          <div className="relative h-[180px]" data-testid="fechamento-primeira-leitura"><VeuDoCarregando ativo atrasoMs={0} testid="veu-fechamento" /></div>
         ) : pastosAtivos.length === 0 ? (
           <div className="text-center py-12 text-muted-foreground">
             <p>Nenhum pasto ativo para conciliação.</p>

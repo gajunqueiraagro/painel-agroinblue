@@ -22,7 +22,8 @@
 import { CabecalhoDaTela } from '@/components/ui/cabecalho-da-tela';
 import { Fragment, useMemo, useState, useEffect, useLayoutEffect, useRef, useCallback } from 'react';
 import { useSearchParams } from 'react-router-dom';
-import { Maximize2, Minimize2, AlertTriangle, Loader2, ChevronLeft } from 'lucide-react';
+import { Maximize2, Minimize2, AlertTriangle, ChevronLeft } from 'lucide-react';
+import { VeuDoCarregando } from '@/components/marca/Atualizando';
 import { Label } from '@/components/ui/label';
 import { Checkbox } from '@/components/ui/checkbox';
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@/components/ui/select';
@@ -1492,9 +1493,7 @@ export function AgriDreLavouraTab({ onCorrigirPrecos, onIrParaConciliacao, onIrP
             Não foi possível carregar o DRE da pecuária — o dado continua no banco.
           </div>
         ) : carregandoPec || !drePec ? (
-          <div className="rounded-lg border border-border/60 bg-card px-3 py-8 text-center text-[11px] text-muted-foreground">
-            <Loader2 className="mr-1 inline h-3.5 w-3.5 animate-spin align-[-2px]" /> Carregando…
-          </div>
+          <div className="relative h-[140px] rounded-lg border border-border/60 bg-card" data-testid="dre-pec-carregando"><VeuDoCarregando ativo atrasoMs={0} testid="veu-dre-pec" /></div>
         ) : (
           <>
           {/* ⚠ O GRÁFICO É UM MODAL POR CIMA DA GRADE — DRE-CASCATA-MODAL-01. A grade continua montada atrás
@@ -1641,9 +1640,7 @@ export function AgriDreLavouraTab({ onCorrigirPrecos, onIrParaConciliacao, onIrP
             Não foi possível carregar o DRE — o dado continua no banco.
           </div>
         ) : carregando || !dre ? (
-          <div className="px-3 py-8 text-center text-[11px] text-muted-foreground">
-            <Loader2 className="mr-1 inline h-3.5 w-3.5 animate-spin align-[-2px]" /> Carregando…
-          </div>
+          <div className="relative h-[140px]" data-testid="dre-carregando"><VeuDoCarregando ativo atrasoMs={0} testid="veu-dre" /></div>
         ) : (
           /* ⚠ A MESMA `Grade`, com a lista de culturas reduzida a uma e sem a coluna Total: o
              drill não é outra tabela, é a mesma olhando para uma cultura só. Duas tabelas com a
@@ -2609,9 +2606,7 @@ function HistoricoCultura({ safras, carregando, cultura, safraAtual, onEscolher 
     <div className="overflow-auto rounded-lg border border-border/60 bg-card"
       style={{ maxHeight: 'calc(100vh - 212px)' }}>
       {carregando ? (
-        <div className="px-3 py-8 text-center text-[11px] text-muted-foreground">
-          <Loader2 className="mr-1 inline h-3.5 w-3.5 animate-spin align-[-2px]" /> Carregando…
-        </div>
+        <div className="relative h-[140px]" data-testid="dre-safras-carregando"><VeuDoCarregando ativo atrasoMs={0} testid="veu-dre-safras" /></div>
       ) : safras.length === 0 ? (
         <div className="px-3 py-8 text-center text-[11px] text-muted-foreground">
           Nenhuma safra com esta cultura plantada.

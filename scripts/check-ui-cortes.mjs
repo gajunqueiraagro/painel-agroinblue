@@ -192,6 +192,23 @@ const CENARIOS = [
   /* FORN-BUSCA-UNICA-01 — SO' OS FILTROS do Financeiro V2 (decisao do Gabriel, 19/10): a TABELA tem 60 achados (reticencias em Produto,
      Fornecedor e Centro; datas dd/mm/aa; cabecalho) e e' a frente FIN-V2-SEM-CORTE-01. Tirar a `regiao` mede a tela inteira. */
   { nome: 'financeiro-filtros', url: 'tela=financeiro', regiao: '[data-testid="filtros-da-lista"]' },
+  /* UI-ATUALIZANDO-01 fatia 1 — o "carregando" segurado (`&lendo=`, o pedido nunca responde): o véu da marca na área que carrega, sem corte
+     (a peça e a frase inteiras) — Lançamentos (a tabela + os cards com a peça pequena), DRE e Fechamento (a 1ª leitura) */
+  /* a TABELA de Lançamentos inteira tem os achados conhecidos da FIN-V2-SEM-CORTE-01 (cabeçalho, reticências — decisão de 19/10, por isso
+     toda cena `financeiro-*` mede uma região): aqui mede-se SÓ o que esta frente desenha — o véu sobre a tabela e os cards com a peça
+     pequena (o preparo da noite de 29/11 achou o "cabeçalho não fica preso" da tabela velha porque a cena media a tela inteira) */
+  { nome: 'carregando-lancamentos', url: 'tela=financeiro&lendo=fn_fin_v2_lista_pagina', tamanhos: [[1126, 579], [1280, 720], [1366, 768]],
+    regiao: '[data-testid="veu-lancamentos"]',
+    antes: async (p) => { await p.locator('[data-testid="veu-lancamentos"]').waitFor(); } },
+  { nome: 'carregando-lancamentos-resumo', url: 'tela=financeiro&lendo=fn_fin_v2_lista_pagina', tamanhos: [[1126, 579], [1280, 720], [1366, 768]],
+    regiao: '[data-testid="resumo-da-lista"]',
+    antes: async (p) => { await p.locator('[data-testid="veu-lancamentos"]').waitFor(); } },
+  /* a DRE abre na PECUÁRIA (`segmento` = 'pecuaria'): o véu dessa abertura é o `veu-dre-pec` — a cena segurava a lavoura e esperava o véu dela,
+     que só aparece no segmento Lavoura (preparo da noite 29/11: TimeoutError) */
+  { nome: 'carregando-dre', url: 'tela=dre&barra=32&f_de=2026-01&f_ate=2026-09&safra=s1&lendo=fn_dre_pecuaria', tamanhos: [[1126, 579], [1366, 768]],
+    antes: async (p) => { await p.locator('[data-testid="veu-dre-pec"]').waitFor(); } },
+  { nome: 'carregando-fechamento', url: 'tela=fechamento-grupo&v=topo&barra=32&lendo=fechamento_pastos', tamanhos: [[1240, 700], [1024, 600]],
+    antes: async (p) => { await p.locator('[data-testid="veu-fechamento"]').waitFor(); } },
   /* BOLETO-DDA-API-01 D1c — o "+ Novo ▾" (Gabriel 15/11): o bloco de ações (a célula do antigo "Da nota" reservada) e o menu aberto nas 3
      larguras do mock (918/1126/1366): as 3 entradas com a linha curta, o menu dentro da tela */
   { nome: 'financeiro-bloco-acoes', url: 'tela=financeiro', regiao: '[data-testid="bloco-acoes"]', tamanhos: [[918, 600], [1126, 579], [1366, 768]] },

@@ -7,6 +7,7 @@ import { SeletorDePeriodo } from '@/components/ui/seletor-de-periodo';
 import { rotuloDoIntervalo, type AtividadeDaSafra, type Intervalo } from '@/lib/periodo/intervaloDeDatas';
 import { useBpoAtivo } from '@/hooks/useBpoAtivo';
 import { moedaComSinal, ResumoDaListaV2 } from '@/components/financeiro-v2/ResumoDaListaV2';
+import { CarregandoMini, VeuDoCarregando } from '@/components/marca/Atualizando';
 import { chipsDosFiltros, periodoDosAnosEMeses, textoDosAnosEMeses, textoDosAtivos, type FiltroDaCaixa } from '@/lib/financeiro/filtrosAtivosDaLista';
 import type { ErroDeFormato } from '@/lib/financeiro/formatoDoLancamento';
 import { useState, useEffect, useCallback, useMemo, useRef } from 'react';
@@ -2736,7 +2737,7 @@ export function FinanceiroV2Tab({ onBack, filtroAnoInicial, filtroMesInicial, on
           foram para o cabeçalho da caixa de filtros (D5). O mobile segue com a faixa de antes. */}
       {mode === 'list' && !isMobile && (
         <ResumoDaListaV2 totais={paginaDaLista ? { entradas: totalEntradas, saidas: totalSaidas, transferencias: totalTransferencias } : null}
-          pronto={paginaDaLista?.prontoPagar ?? null} bpoAtivo={bpoAtivo}
+          pronto={paginaDaLista?.prontoPagar ?? null} bpoAtivo={bpoAtivo} carregando={!paginaDaLista && listaV2.carregando && !listaV2.erro}
           peloExtrato={<button type="button" data-testid="atalho-forma-pelo-extrato" disabled={!clienteAtual?.id} onClick={() => setFormaPeloExtrato(true)}
             title="Falta a forma? Sugerir a forma de pagamento de cada fornecedor pelo extrato conciliado"
             className="h-[13px] shrink-0 rounded border border-[#E08A00] px-1 text-[9.5px] leading-[11px] text-[#9a5b00] hover:bg-amber-50">pelo extrato</button>} />
@@ -2906,8 +2907,11 @@ export function FinanceiroV2Tab({ onBack, filtroAnoInicial, filtroMesInicial, on
            {/* TABELA-ALTURA-FIXA-01 (Gabriel, 22/10): o quadro tem ALTURA FIXA até o fim da tela, independente do número de linhas — com 6, 1
                ou 0 lançamentos o espaço vazio fica DENTRO do quadro e a barra da página não sobe. Antes: `maxHeight: calc(100vh − 264px)`
                no scrollport, e o quadro encolhia com a lista. */}
-           <div ref={quadroAteOFim.ref} className={cn("flex min-h-0 flex-col overflow-hidden border bg-card", isMobile ? "border-[hsl(var(--border))]" : "rounded-[10px] border-[#c5cdd9]", modoIntensivo && "flex-1")}
+           <div ref={quadroAteOFim.ref} className={cn("relative flex min-h-0 flex-col overflow-hidden border bg-card", isMobile ? "border-[hsl(var(--border))]" : "rounded-[10px] border-[#c5cdd9]", modoIntensivo && "flex-1")}
              style={modoIntensivo ? undefined : { height: quadroAteOFim.altura ?? 'calc(100vh - 264px)' }} data-testid="quadro-lancamentos">
+           {/* UI-ATUALIZANDO-01 fatia 1 — lendo a página: o véu da marca SOBRE a tabela (a barra da página, 23px, fica de fora), camada
+               por cima (nada se desloca) e por cima das linhas velhas na troca de página/filtro; o "Carregando…" em texto saiu */}
+           <VeuDoCarregando ativo={listaV2.carregando && !listaV2.erro} testid="veu-lancamentos" className="bottom-[23px]" />
            <div ref={scrollContainerRef} className="min-h-0 flex-1 bg-card overflow-auto relative rolagem-fina rolagem-sem-tampar respiro-lista">
               {/*
                 Larguras das colunas:
@@ -3105,7 +3109,7 @@ export function FinanceiroV2Tab({ onBack, filtroAnoInicial, filtroMesInicial, on
                 {linhasDaGrade.length === 0 ? (
                   <tr className="border-b">
                     <td colSpan={modoIntensivo && contasAmpliado ? 18 : 16} className="text-center text-muted-foreground py-4 text-[10px]">
-                      {paginaDaLista ? 'Nenhum lançamento neste filtro' : (listaV2.erro ?? 'Carregando…')}
+                      {paginaDaLista ? 'Nenhum lançamento neste filtro' : (listaV2.erro ?? ' ')}
                     </td>
                   </tr>
                 ) : (
@@ -3413,7 +3417,7 @@ export function FinanceiroV2Tab({ onBack, filtroAnoInicial, filtroMesInicial, on
                   opcoes={POR_PAGINA_V2.map((v) => ({ valor: textoDoPorPaginaV2(v), rotulo: String(v) }))} />
               </span>
               <span className="min-w-0 flex-1 truncate text-primary-foreground/80" title={listaV2.erro ?? undefined} data-testid="estado-lancamentos">
-                {listaV2.erro ?? (listaV2.carregando ? 'Carregando…' : '')}
+                {listaV2.erro ?? (listaV2.carregando ? <CarregandoMini fundo="escuro" testid="estado-lancamentos-carregando" /> : '')}
               </span>
               {/* LANC-FILTROS-02a — o total do recorte no rodapé (o Resultado do Caixa: Entradas − Saídas do banco), lugar reservado. Abaixo de
                  900px ele sai (a paginação não cabe com ele; o Resultado segue no resumo de cima e, no mobile, na faixa de totais) — gate 750/814 */}

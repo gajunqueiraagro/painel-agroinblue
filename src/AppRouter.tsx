@@ -1,4 +1,4 @@
-import { useEffect, type ReactNode } from 'react';
+import { useEffect, useRef, type ReactNode } from 'react';
 import { Navigate, Route, Routes, useLocation, useNavigate } from 'react-router-dom';
 import { useAuth } from '@/contexts/AuthContext';
 import { useCliente } from '@/contexts/ClienteContext';
@@ -16,6 +16,7 @@ import V2NaoEncontrada from '@/v2/pages/V2NaoEncontrada';
 import V3Index from '@/v3/V3Index';
 import LayoutLab from '@/pages/LayoutLab';
 import { CarregandoAgroinblue } from '@/components/marca/LogoAgroinblue';
+import { AtualizandoContext, estadoDaAbertura } from '@/components/marca/Atualizando';
 
 /**
  * ROTA FORA DO V2 SO' PARA O ADMIN DO AGROinBLUE — ACESSOS-02b.
@@ -51,6 +52,13 @@ export default function AppRouter() {
     if (ehEnderecoV2(location.pathname)) navigate({ pathname: '/', search: location.search, hash: location.hash }, { replace: true });
   }, [location.pathname, location.search, location.hash, navigate]);
 
+  /* UI-ATUALIZANDO-01 — depois que o sistema abriu, reler clientes/fazendas NÃO troca a tela pela abertura: a tela fica sob o véu
+     (`estadoDaAbertura`). O `jaAbriu` marca o primeiro desenho das rotas; a troca de cliente zera a fazenda e volta à abertura. */
+  const jaAbriu = useRef(false);
+  const estado = estadoDaAbertura({ carregando: loadingCliente || fazendaLoading, jaAbriu: jaAbriu.current, temFazenda: !!fazendaAtual });
+  const desenhaAsRotas = !authLoading && !!user && location.pathname !== CAMINHO_DEFINIR_SENHA && estado !== 'abrindo' && !!fazendaAtual;
+  useEffect(() => { if (desenhaAsRotas) jaAbriu.current = true; }, [desenhaAsRotas]);
+
   if (authLoading) {
     return (
       <div className="min-h-screen bg-background flex items-center justify-center">
@@ -65,7 +73,7 @@ export default function AppRouter() {
 
   if (!user) return <AuthPage />;
 
-  if (loadingCliente || fazendaLoading) {
+  if (estado === 'abrindo') {
     return (
       <div className="min-h-screen bg-background flex items-center justify-center">
         <CarregandoAgroinblue frase="Carregando fazendas..." />
@@ -76,6 +84,7 @@ export default function AppRouter() {
   if (!fazendaAtual) return <FazendaSetup />;
 
   return (
+    <AtualizandoContext.Provider value={estado === 'atualizando'}>
     <Routes>
       {/* ACESSOS-02b — as quatro rotas fora do V2 so' para o admin (`SoAdmin`, acima). */}
       <Route path="/caderno-importacao" element={<SoAdmin><CadernoImportTab /></SoAdmin>} />
@@ -98,5 +107,6 @@ export default function AppRouter() {
           antiga — o oposto de dizer que o endereço não existe. */}
       <Route path="*" element={<V2NaoEncontrada />} />
     </Routes>
+    </AtualizandoContext.Provider>
   );
 }
