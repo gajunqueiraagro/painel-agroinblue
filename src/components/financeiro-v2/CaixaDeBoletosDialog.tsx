@@ -44,7 +44,7 @@ import type { Divisao } from '@/lib/pdf/dividirPdf';
 import type { CaixaApi, ItemDaCaixa } from '@/lib/financeiro/boleto/caixaApi';
 import type { ParcelaApi } from '@/lib/financeiro/boleto/boletoDaParcela';
 import { dataBR, valorBR, type Selo, type Tom } from '@/lib/financeiro/boleto/caixaDeBoletos';
-import { textoDaChegada } from '@/lib/financeiro/boleto/chegadasDaCaixa';
+import { textoDaChegada, textoDoAtualizar } from '@/lib/financeiro/boleto/chegadasDaCaixa';
 import { fraseDaSugestao, virouDoVinculado } from '@/lib/financeiro/boleto/vincularDaCaixa';
 import { lancamentosParaVincular, lancamentosPerto } from '@/lib/financeiro/boleto/vincularApi';
 import { useSugestoesDeVinculo, lidoDaLinha, type SugestaoDaLinha } from '@/hooks/useSugestoesDeVinculo';
@@ -587,10 +587,16 @@ export function CaixaDeBoletosDialog({ clienteId, clienteNome, aoFechar, api, pa
               }))} />
             <span className="min-w-0 flex-1 truncate text-[9.5px] text-muted-foreground" title={dica}>{dica}</span>
             {/* CAIXA-ATUALIZAR-01: a chegada num lugar FIXO (largura reservada: o aviso de novo e a última chegada não empurram nada) */}
-            <TextoReservado texto={textoDaChegada(caixa.avisoDeNovo, Date.now(), caixa.ultimaChegada, caixa.ultimoArrastado)} reserva="nenhum e-mail recebido ainda"
-              className={cn('flex-none text-[9.5px]', caixa.avisoDeNovo ? 'font-semibold text-amber-700' : 'text-muted-foreground')} testid="chegada-da-caixa" />
-            <Button variant="outline" size="sm" className="h-[22px] flex-none px-2 text-[10px]" onClick={() => void caixa.atualizar()} disabled={caixa.atualizando}
-              title="relê o que chegou (a aba e a seleção ficam)" data-testid="atualizar-caixa">↻ Atualizar</Button>
+            {/* CAIXA-ATUALIZAR-02: depois do clique, o resultado dele no MESMO lugar fixo ("atualizado às hh:mm · N novos / nada novo", ou o erro);
+                a chegada volta quando chega e-mail novo */}
+            <TextoReservado texto={caixa.doAtualizar && !(caixa.avisoDeNovo && Date.now() - caixa.avisoDeNovo.em < 60_000) ? textoDoAtualizar(caixa.doAtualizar)
+              : textoDaChegada(caixa.avisoDeNovo, Date.now(), caixa.ultimaChegada, caixa.ultimoArrastado)} reserva="atualizado às 00:00 · nada novo"
+              className={cn('flex-none text-[9.5px]', caixa.doAtualizar && 'erro' in caixa.doAtualizar ? 'font-semibold text-red-700'
+                : caixa.avisoDeNovo ? 'font-semibold text-amber-700' : 'text-muted-foreground')} testid="chegada-da-caixa" />
+            <Button variant="outline" size="sm" className="h-[22px] flex-none gap-1 px-2 text-[10px]" onClick={() => void caixa.atualizar()} disabled={caixa.atualizando}
+              title="relê o que chegou (a aba e a seleção ficam)" data-testid="atualizar-caixa" aria-busy={caixa.atualizando || undefined}>
+              <span className={cn('inline-block w-[10px] text-center', caixa.atualizando && 'animate-spin')} data-testid="atualizar-caixa-icone" aria-hidden>↻</span>Atualizar
+            </Button>
             <Button variant="outline" size="sm" className="h-[22px] flex-none px-2 text-[10px]" onClick={() => setEnderecoAberto(true)} data-testid="abrir-endereco-de-boletos">
               E-mail de entrada
             </Button>

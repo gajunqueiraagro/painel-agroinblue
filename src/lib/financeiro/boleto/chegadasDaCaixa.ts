@@ -37,6 +37,15 @@ export function dataHoraCurta(iso: string | null): string {
 }
 
 /** O texto do lugar fixo do cabeçalho: o aviso de novo (por 60 s) ou a última chegada. */
+/** CAIXA-ATUALIZAR-02 (Gabriel 29/11: "parece não funcionar"): o resultado do "↻ Atualizar" — sempre responde, mesmo sem nada novo. */
+export type ResultadoDoAtualizar = { em: number; novos: number } | { erro: string };
+export function textoDoAtualizar(r: ResultadoDoAtualizar): string {
+  if ('erro' in r) return r.erro;
+  const d = new Date(r.em);
+  const hhmm = `${String(d.getHours()).padStart(2, '0')}:${String(d.getMinutes()).padStart(2, '0')}`;
+  return r.novos > 0 ? `atualizado às ${hhmm} · ${r.novos} ${r.novos === 1 ? 'novo' : 'novos'}` : `atualizado às ${hhmm} · nada novo`;
+}
+
 export function textoDaChegada(aviso: { n: number; em: number } | null, agora: number, ultima: string | null, arrastado: string | null = null): string {
   if (aviso && agora - aviso.em < 60_000) return `${aviso.n} ${aviso.n === 1 ? 'novo e-mail' : 'novos e-mails'} · agora`;
   /* sem e-mail: o último arquivo arrastado; sem nada: diz que não chegou e-mail (nunca "—" com a caixa cheia) */

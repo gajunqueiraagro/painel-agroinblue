@@ -32,7 +32,7 @@ import { hojeLocal } from '@/lib/datas/hojeLocal';
 import { importarDoApp } from '@/lib/app/falhaDeVersao';
 import { lerDaCaixa, type LerArquivoDaCaixa, type LeituraDaCaixa } from '@/lib/financeiro/boleto/lerDaCaixa';
 import { daGravada, gravadaAtual, paraGravar } from '@/lib/financeiro/boleto/leituraGravada';
-import { novosEmails, ultimaChegada, ultimoArrastado } from '@/lib/financeiro/boleto/chegadasDaCaixa';
+import { novosEmails, ultimaChegada, ultimoArrastado, type ResultadoDoAtualizar } from '@/lib/financeiro/boleto/chegadasDaCaixa';
 import { cancelarDocumento, documentoDoArquivo } from '@/lib/financeiro/boleto/vincularApi';
 import { comRateio, competenciasDoRateio, type LancamentoDoRateio, type TerceiroDoRateio } from '@/lib/financeiro/boleto/rateioNaCaixa';
 /* ENTRADA-CENTRAL-01 F1: o leitor mudou para `lerDaCaixa.ts` (puro, o mesmo da Lambda); os chamadores de sempre seguem importando daqui */
@@ -106,31 +106,43 @@ export function useCaixaDeBoletos(clienteId: string | null, opcoes: {
   const [atualizando, setAtualizando] = useState(false);
 
   /* ── carregar ── */
-  const recarregar = useCallback(async () => {
-    if (!clienteId) return;
+  const recarregar = useCallback(async (): Promise<{ novos: number; erro: string | null }> => {
+    if (!clienteId) return { novos: 0, erro: null };
     const [l, e] = await Promise.all([
       api.lista(clienteId),
       entradaApi.todas(clienteId).catch((x: unknown) => { console.error('[caixa] entradas', x); return { ok: false as const, erro: 'Não consegui ler o que chegou por e-mail.' }; }),
     ]);
-    if (!vivo.current) return;
+    const erroDaLeitura = l.ok === false ? l.erro : e.ok === false ? e.erro : null;
+    if (!vivo.current) return { novos: 0, erro: erroDaLeitura };
+    let n = 0;
     if (l.ok) setLista(l.dados);
     if (e.ok) {
       setEntradas(e.dados);
-      const n = idsAnteriores.current ? novosEmails(idsAnteriores.current, e.dados) : 0;
+      n = idsAnteriores.current ? novosEmails(idsAnteriores.current, e.dados) : 0;
       idsAnteriores.current = new Set(e.dados.map((x) => x.id));
       if (n > 0) setAvisoDeNovo({ n, em: Date.now() });
     }
-    setErro(l.ok === false ? l.erro : e.ok === false ? e.erro : null);
+    setErro(erroDaLeitura);
     /* 118610: o detalhe de Resolvidos (falhou = a coluna fica sem o detalhe; a lista de sempre continua) */
     const d = entradaApi.resolvidos ? await entradaApi.resolvidos(clienteId).catch(() => null) : null;
     if (vivo.current && d && d.ok) setDetalhes(d.dados);
+    return { novos: n, erro: erroDaLeitura };
   }, [api, clienteId, entradaApi]);
   useEffect(() => { void recarregar(); }, [recarregar]);
 
   /** CAIXA-ATUALIZAR-01: "↻ Atualizar" — relê a lista sem fechar nada (a aba e a seleção são do diálogo e ficam) */
+  /* CAIXA-ATUALIZAR-02: o clique SEMPRE responde — o ↻ gira (no mínimo 0,4 s, para se ver) e, no fim, "atualizado às hh:mm · N novos /
+     nada novo" no lugar fixo da chegada (ou a frase do erro) */
+  const [doAtualizar, setDoAtualizar] = useState<ResultadoDoAtualizar | null>(null);
   const atualizar = useCallback(async () => {
     setAtualizando(true);
-    try { await recarregar(); } finally { if (vivo.current) setAtualizando(false); }
+    const t0 = Date.now();
+    try {
+      const r = await recarregar().catch((x: unknown) => { console.error('[caixa] atualizar', x); return { novos: 0, erro: 'Não consegui atualizar agora. Tente de novo.' }; });
+      const falta = 400 - (Date.now() - t0);
+      if (falta > 0) await new Promise((ok) => setTimeout(ok, falta));
+      if (vivo.current) setDoAtualizar(r.erro ? { erro: r.erro } : { em: Date.now(), novos: r.novos });
+    } finally { if (vivo.current) setAtualizando(false); }
   }, [recarregar]);
   /* a atualização automática enquanto a Caixa está aberta: pergunta só "quando chegou o último?" e relê se mudou (sem a pergunta, relê) */
   const intervaloMs = opcoes.intervaloMs ?? 30_000;
@@ -757,7 +769,7 @@ export function useCaixaDeBoletos(clienteId: string | null, opcoes: {
     lista, entradas, detalhes, erro, grupos, resolvidos, ignorados, descartados, sugestoes, ocupado,
     receber, arquivoDe, nomeDaFonte, tentarSenha, vincularBoleto, guardar, anexarRateio, vincularNota, folhaFeita, ignorar, voltar, desfazerGuardado, recarregar,
     vincularALancamento, beneficiarioDaFonte, valorAConfirmar, confirmarValor,
-    atualizar, atualizando, avisoDeNovo, ultimaChegada: entradas ? ultimaChegada(entradas) : null, ultimoArrastado: entradas ? ultimoArrastado(entradas) : null,
+    atualizar, atualizando, doAtualizar, avisoDeNovo, ultimaChegada: entradas ? ultimaChegada(entradas) : null, ultimoArrastado: entradas ? ultimoArrastado(entradas) : null,
     ehGuiaDaLinha,
   };
 }
