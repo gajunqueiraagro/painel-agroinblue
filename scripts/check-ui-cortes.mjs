@@ -2349,6 +2349,15 @@ const CENARIOS = [
   { nome: 'financeiro-barra-lote', url: 'tela=financeiro', tamanhos: TAMANHOS_DO_CONTRATO, regiao: '[data-testid="barra-lote"]',
     antes: async (p) => { await p.locator('tbody button[role="checkbox"]').first().click(); await p.waitForTimeout(500); } },
   /* BPO-FUNCIONAR-01 — o "Enviar para aprovação" SAIU da barra (entra sozinho pela regra, 118500): as cenas dele saíram junto */
+  /* PARCELAR-DO-EXTRATO-01 (Gabriel 28/11) — o Criar pela linha (saída) com Pagamento › Parcelada aberta: a parcela 1 = o movimento (paga) */
+  { nome: 'criar-do-extrato-parcelado', url: 'tela=lancamento&m=novo&v=extratoparc', tamanhos: TAMANHOS_DO_CONSORCIO,
+    antes: async (p) => { await p.getByRole('tab', { name: /Pagamento/ }).click(); await p.getByRole('combobox').filter({ hasText: 'À vista' }).first().click();
+      await p.getByRole('option', { name: 'Parcelada' }).click(); await p.locator('[data-testid="grade-de-parcelas"]').waitFor({ timeout: 8000 }); await p.waitForTimeout(400); } },
+  /* UI-SELETOR-PADRAO-01 (mock aprovado 28/11 09:40) — o modal Morte na régua; o Motivo ABERTO (o seletor com a busca) e o "Outro" digitado */
+  ...['', 'outro'].map((x) => ({ nome: `morte-modal${x ? `-${x}` : ''}`, url: `tela=morte&v=${x}`, tamanhos: [[1000, 600], [1126, 579], [1280, 720], [1440, 800], [1920, 1080]] })),
+  /* o menu ABERTO se mede no PAINEL (o padrão das cenas de seletor aberto: `fechamento-grupo-*`) — o painel fica por cima dos campos de propósito */
+  { nome: 'morte-modal-motivo-aberto', url: 'tela=morte&v=', tamanhos: [[1126, 579], [1440, 800]], regiao: '[data-testid="searchable-select-painel"]',
+    antes: async (p) => { await p.locator('button', { hasText: 'Selecione o motivo' }).click(); await p.locator('[data-testid="searchable-select-painel"]').waitFor({ timeout: 8000 }); await p.waitForTimeout(300); } },
   /* NOTA-FORNECEDOR-COMPARAR-01 — o comparar antes de atualizar o cadastro, normal e "nao parece o certo"; e o "Confirmar"; FORN-NOTA-ATUALIZAR-01: `provavel` */
   ...['', 'mesmo', 'errado', 'provavel'].map((x) => ({ nome: `comparar-cadastro${x ? `-${x}` : ''}`, url: `tela=comparar-cadastro&v=${x}`, tamanhos: TAMANHOS_DO_CONSORCIO,
     semRolagem: { dentro: '[role="dialog"]', exceto: '[data-testid="comparar-corpo"]' } })),

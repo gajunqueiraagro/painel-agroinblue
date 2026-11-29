@@ -81,6 +81,7 @@ import { ModalNegociarLote } from '@/components/abate/ModalNegociarLote';
 import { linhaVazia, type LoteAbate } from '@/components/abate/calculoDoLote';
 import type { LinhaAbate } from '@/hooks/useOperacaoAbate';
 import { CompraModalShell } from '@/components/compra/CompraModalShell';
+import { MorteModalShell } from '@/components/morte/MorteModalShell';
 import { AvisoPendenciasCliente } from '@/components/consultor/AvisoPendenciasCliente';
 import { NovaPendenciaDialog } from '@/components/consultor/NovaPendenciaDialog';
 import { ResumoClientesPainel } from '@/components/consultor/ResumoClientesPainel';
@@ -592,6 +593,28 @@ if (tela === 'mesclar') {
   montar(<FornecedorFormDialog open onClose={() => {}} editing={linha as any} allFornecedores={[]} fazendas={[{ id: 'f1', nome: 'Faz. Exemplo' }] as any} clienteId="cli" onSaved={() => {}}
     lerCadastro={async () => []} lerLinha={async () => linha}
     lerUso={async () => ({ cadastradoEm: '2026-01-05T10:00:00Z', lancamentos: 6, comprasParceladas: 1, documentos: 4, ultimoLancamento: '2026-09-30' } as any)} />);
+} else if (tela === 'morte') {
+  /* UI-SELETOR-PADRAO-01 (mock aprovado 28/11 09:40) — o modal Morte na régua (sem o bloco grande de cima): `v=` '' o formulário,
+     `outro` o "Outro" com o motivo digitado (o campo aparece embaixo). Categorias e fazenda SINTÉTICAS, nome de fazenda longo. */
+  g.__bancoBancada = { from: () => [], rpc: (fn: string) => fn === 'get_status_pilares_fechamento' ? { p1_mapa_pastos: { status: 'aberto' } } : null };
+  const mascara = (t: string) => ({ displayValue: t, onChange: () => {}, onBlur: () => {}, onFocus: () => {} });
+  const Morte = () => {
+    const [motivo, setMotivo] = React.useState(v === 'outro' ? '__custom__' : '');
+    const [outro, setOutro] = React.useState(v === 'outro' ? 'Não mamou depois do parto, encontrado no pasto da beira do rio' : '');
+    const [base, setBase] = React.useState('');
+    return (
+      <Dialog open><DialogContent className="max-w-5xl max-h-none p-0 gap-0 overflow-hidden [&>button.absolute]:hidden">
+        <MorteModalShell modo="criacao" data="2026-11-01" setData={() => {}} qtdInput={mascara('1')} pesoInput={mascara('450,00')}
+          categoria="vacas" setCategoria={() => {}} categoriasDisponiveis={[{ value: 'vacas', label: 'Vacas' }, { value: 'novilhas', label: 'Novilhas' }, { value: 'bezerros', label: 'Bezerros machos' }, { value: 'touros', label: 'Touros' }]}
+          observacao={base} setObservacao={setBase} morteFazendaId="f" setMorteFazendaId={() => {}} fazendasOC={[{ id: 'f', nome: 'Fazenda Sintética da Baía Grande do Exemplo' }]}
+          morteFazendaNome="Fazenda Sintética da Baía Grande do Exemplo" morteFazendaFalta={false}
+          motivoMorte={motivo} setMotivoMorte={setMotivo} motivoMorteCustom={outro} setMotivoMorteCustom={setOutro}
+          motivosDisponiveis={['Raio', 'Picada de cobra', 'Doença respiratória', 'Tristeza parasitária', 'Clostridiose', 'Intoxicação por planta', 'Acidente', 'Desidratação', 'Parto distócico', 'Ataque de animal', 'Causa desconhecida']}
+          valorMorte={null} setValorMorte={() => {}} morteQtd={1} mortePeso={450} submitting={false} handleRequestRegister={() => {}} fecharModalOCComAutosave={() => {}} />
+      </DialogContent></Dialog>
+    );
+  };
+  montar(<Morte />);
 } else if (tela === 'vinculo-contrato') {
   /* FINANC-VINCULO-OBRIGATORIO-01 FASE 1 (mock aprovado com ajuste) — `v=lista`: "Vincular a um contrato" (nenhum escolhido; o de parcela de valor
      igual com o selo), `v=escolhido`: um escolhido (a frase do encargo), `v=pendencias`: a lista de todas, com o ano. Pior caso SINTÉTICO: nº de
@@ -3988,6 +4011,17 @@ if (v === 'extrato' || v === 'planilha') {
     : { origem: 'planilha', fornecedor_texto: 'Fornecedor Exemplo da Planilha', fazenda_texto: 'Faz. Exemplo', plano_texto: 'Receitas Financeiras',
         produto_texto: hist, observacao: 'Observação da planilha de referência', valor: 1.09, data_referencia: '2025-09-05' };
   if (v === 'extrato') props.ocultarParcelamento = true;
+}
+/* PARCELAR-DO-EXTRATO-01 (Gabriel 28/11) — `extratoparc`: o Criar pela linha de uma SAÍDA (proposta BRK sintética: o Pix de 1.678,80 em 26/11)
+   com o parcelar do Novo; a cena abre Pagamento › Parcelada (a parcela 1 = o movimento, paga e travada). Valores sintéticos. */
+if (v === 'extratoparc') {
+  props.prefill = { fazenda_id: 'f-pur', conta_bancaria_id: 'bb', data_pagamento: '2026-11-26', data_competencia: '2026-11-26', data_vencimento: '2026-11-26',
+    valor: 1678.8, tipo_operacao: '2-Saídas', status_transacao: 'realizado', descricao: 'Uniformes da equipe de campo', forma_pagamento: 'PIX' };
+  props.lockedFields = ['valor', 'data_pagamento', 'conta_bancaria_id'];
+  props.tiposOperacaoPermitidos = ['2-Saídas', '3-Transferências'];
+  props.referenciaOperacionalInfo = { origem: 'extrato', conta_nome: 'Banco Alfa', produto_texto: 'PIX ENVIADO UNIFORMES EXEMPLO', valor: -1678.8,
+    data_referencia: '2026-11-26', observacao: 'Movimento do extrato bancário' };
+  props.parceladoDoExtrato = { valorCent: 167880, data: '2026-11-26', gravar: async () => ({ financiamentoId: 'fin-bancada' }) };
 }
 if (v === 'semvenc' && m === 'editar') props.lancamento = { ...MILHO, data_vencimento: null };
 /* P138 — `&safra=sem`: o lançamento gravado SEM safra (o campo mostra "Sem safra" e embaixo "sugestão: <safra> · Usar", pela competência) */
