@@ -98,3 +98,37 @@ export async function cancelarDocumento(clienteId: string, documentoId: string, 
     return { ok: true, valor: true };
   } catch (e) { return { ok: false, motivo: motivoDoErro(e) }; }
 }
+
+/** CAIXA-VINCULAR-01 (Gabriel 09:04: "e se for errado?") — o ALVO inteiro de um botão de ligar: o lançamento como está hoje, a fazenda e
+ *  os documentos que ele já tem (nº/tipo). Só lê. */
+export interface AlvoDoVinculo extends LancamentoParaVincular { fazenda: string | null; documentos: string[] }
+export async function lerAlvos(clienteId: string, ids: readonly string[]): Promise<Consulta<AlvoDoVinculo[]>> {
+  const unicos = [...new Set(ids.filter(Boolean))];
+  if (!unicos.length) return { ok: true, valor: [] };
+  try {
+    const [r, contas, docs] = await Promise.all([
+      db().from('financeiro_lancamentos_v2').select(`${COLUNAS}, fazenda_id`).eq('cliente_id', clienteId).in('id', unicos),
+      nomesDasContas(clienteId),
+      db().from('financeiro_lancamento_documentos').select('lancamento_id, especie, numero').eq('cliente_id', clienteId).in('lancamento_id', unicos).eq('cancelado', false),
+    ]);
+    if (r.error) return { ok: false, motivo: motivoDoErro(r.error) };
+    const linhas = Array.isArray(r.data) ? r.data : [];
+    const fazIds = [...new Set(linhas.map((x: unknown) => txt(x, 'fazenda_id')).filter((x: string | null): x is string => !!x))];
+    const faz = fazIds.length ? await db().from('fazendas').select('id, nome').in('id', fazIds) : { data: [] };
+    const nomeFaz = new Map<string, string>((Array.isArray(faz.data) ? faz.data : []).map((f: unknown) => [txt(f, 'id') ?? '', txt(f, 'nome') ?? '']));
+    const docsPor = new Map<string, string[]>();
+    for (const d of Array.isArray(docs.data) ? docs.data : []) {
+      const id = txt(d, 'lancamento_id');
+      if (!id) continue;
+      const rotulo = [txt(d, 'especie') === 'nf' ? 'NF' : txt(d, 'especie') ?? 'doc', txt(d, 'numero')].filter(Boolean).join(' ');
+      docsPor.set(id, [...(docsPor.get(id) ?? []), rotulo]);
+    }
+    const alvos = linhas.map((x: unknown): AlvoDoVinculo | null => {
+      const l = paraLancamento(x, contas);
+      if (!l) return null;
+      const f = txt(x, 'fazenda_id');
+      return { ...l, fazenda: f ? nomeFaz.get(f) || null : null, documentos: docsPor.get(l.id) ?? [] };
+    }).filter((x: AlvoDoVinculo | null): x is AlvoDoVinculo => !!x);
+    return { ok: true, valor: unicos.map((id) => alvos.find((a: AlvoDoVinculo) => a.id === id)).filter((a): a is AlvoDoVinculo => !!a) };
+  } catch (e) { return { ok: false, motivo: motivoDoErro(e) }; }
+}

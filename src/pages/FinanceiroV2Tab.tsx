@@ -781,6 +781,8 @@ export function FinanceiroV2Tab({ onBack, filtroAnoInicial, filtroMesInicial, on
   const vinculoDaReceita = useRef(false);
   /* BOLETO D3d — a nota que veio da caixa por e-mail: ao fechar o "+ Da nota", a caixa reabre (a linha já mostra "já lançada · Vincular") */
   const voltarParaCaixa = useRef(false);
+  /* CAIXA-VINCULAR-01 (Gabriel 09:04): o lançamento aberto pelo "No sistema" da Caixa — ao fechar, a Caixa volta */
+  const caixaDepoisDoLancamento = useRef(false);
   const notasPedemAcao = receita.data ? pedemAcao(receita.data.lista) : null;
   /* NOTAS-RECEITA-CARD-SEMPRE-01 — o card da Receita nunca some: o estado (certificado, busca, pausa) pela regra única */
   const estadoReceita = useEstadoDaReceita(clienteAtual?.id ?? null, receita.isError ? 0 : notasPedemAcao);
@@ -3484,6 +3486,7 @@ export function FinanceiroV2Tab({ onBack, filtroAnoInicial, filtroMesInicial, on
         onClose={() => {
           const idAberto = editingLanc?.id ?? null;
           setDialogOpen(false); setEditingLanc(null); setPrefillDuplicar(null); setPrefillXml(null); setLinhaXmlAberta(null); setAbaDoLancamento(undefined); onCloseDialog?.();
+          if (caixaDepoisDoLancamento.current) { caixaDepoisDoLancamento.current = false; setCaixaAberta(true); }
           const salvou = salvouPorCimaDaRegra.current;
           if (camadas.aberta('lanc')) { camadas.fechar('lanc', salvou ? 'salvou' : 'fechou', idAberto); salvouPorCimaDaRegra.current = false; }
           if (lancSobreANota.current) {
@@ -3534,7 +3537,9 @@ export function FinanceiroV2Tab({ onBack, filtroAnoInicial, filtroMesInicial, on
       {caixaAberta && clienteAtual?.id && (
         <CaixaDeBoletosDialog clienteId={clienteAtual.id} clienteNome={clienteAtual.nome} aoFechar={() => setCaixaAberta(false)}
           /* BOLETO D3d (D3) — "Lançar nota": a MESMA prévia do "+ Da nota", com o arquivo que chegou por e-mail */
-          aoLancarNota={(arquivo) => { setCaixaAberta(false); voltarParaCaixa.current = true; setXmlDaReceita([arquivo]); setXmlAberto(true); }} />
+          aoLancarNota={(arquivo) => { setCaixaAberta(false); voltarParaCaixa.current = true; setXmlDaReceita([arquivo]); setXmlAberto(true); }}
+          /* CAIXA-VINCULAR-01 (Gabriel 09:04): o "No sistema" abre o lançamento; ao fechar ele, a Caixa volta */
+          aoAbrirLancamento={async (id) => { const obj = await hook.buscarLancamentoPorId(id); if (obj) { setCaixaAberta(false); caixaDepoisDoLancamento.current = true; openEdit(obj); } }} />
       )}
       {/* NOTA-ABRIR-RAPIDO-01 — enquanto "Abrindo a nota…" está na tela, o "Da nota fiscal" lê por baixo, INVISÍVEL (a camada coberta da casa) */}
       <Camada coberta={abrindoNota}>

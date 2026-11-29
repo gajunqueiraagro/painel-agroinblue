@@ -18,7 +18,8 @@
  *   São 2 RPCs de hoje, nesta ordem: falhou a 2ª, a frase diz e o boleto já está fora da caixa (o e-mail segue em Resolvidos).
  */
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
-import { caixaApiDoBanco, type CaixaApi, type DocumentoDaCaixa, type ListaDaCaixa, type RespostaDeEntrar } from '@/lib/financeiro/boleto/caixaApi';
+import { dataBR, valorBR } from '@/lib/financeiro/boleto/caixaDeBoletos';
+import { caixaApiDoBanco, type CaixaApi, type DocumentoDaCaixa, type LancamentoDaCaixa, type ListaDaCaixa, type RespostaDeEntrar } from '@/lib/financeiro/boleto/caixaApi';
 import { parcelaApiDoBanco, type ParcelaApi } from '@/lib/financeiro/boleto/boletoDaParcela';
 import { paraEntrada, sugestoesDeSenha, type ParteDoBoleto } from '@/lib/financeiro/boleto/lerBoleto';
 import type { BoletoNormalizado } from '@/lib/financeiro/linhaDigitavel';
@@ -88,6 +89,8 @@ export function useCaixaDeBoletos(clienteId: string | null, opcoes: {
   const [locais, setLocais] = useState<Local[]>([]);
   const [feitos, setFeitos] = useState<ReadonlySet<string>>(new Set());
   const [ocupado, setOcupado] = useState<string | null>(null);
+  /* CAIXA-VINCULAR-01 (Gabriel 09:18): o boleto já ligado a OUTRO lançamento — a troca espera o gesto "Trocar para este" */
+  const [trocaPendente, setTrocaPendente] = useState<{ boletoId: string; de: string[]; para: string[]; linhaChave: string } | null>(null);
   /* CAIXA-VINCULAR-01 (113640): o documento ligado cujo valor difere do lançamento — espera o operador confirmar (nunca em silêncio) */
   const [valorAConfirmar, setValorAConfirmar] = useState<{ boletoId: string; lancamentoId: string; frase: string; valorDocumento: number | null; valorLancamento: number | null } | null>(null);
   const [sugestoes, setSugestoes] = useState<string[]>([]);
@@ -463,11 +466,11 @@ export function useCaixaDeBoletos(clienteId: string | null, opcoes: {
 
   /** Garante o boleto na caixa (entra + sobe o PDF) e devolve o id. */
   const garantirNaCaixa = useCallback(async (l: LinhaDaCaixa): Promise<
-    { ok: true; id: string; aviso: string | null; pdf: string | null; separado: boolean } | { ok: false; frase: string }
+    { ok: true; id: string; aviso: string | null; pdf: string | null; separado: boolean; ligadoA: LancamentoDaCaixa[] } | { ok: false; frase: string }
   > => {
     if (l.boletoGuardadoId) {
       const g = lista?.itens.find((x) => x.boleto.id === l.boletoGuardadoId);
-      return { ok: true, id: l.boletoGuardadoId, aviso: null, pdf: g?.boleto.storagePath ?? null, separado: false };
+      return { ok: true, id: l.boletoGuardadoId, aviso: null, pdf: g?.boleto.storagePath ?? null, separado: false, ligadoA: g?.situacao.lancamentos ?? [] };
     }
     if (!clienteId || !l.boleto) return { ok: false, frase: 'Escolha o cliente.' };
     const fonte = l.fontes[0];
@@ -489,7 +492,8 @@ export function useCaixaDeBoletos(clienteId: string | null, opcoes: {
       if (!s || s.ok === false) aviso = 'O boleto entrou na caixa, mas o arquivo não subiu.';
       else pdf = resp.storagePath;
     }
-    return { ok: true, id: resp.id, aviso, pdf, separado: doBoleto.separado };
+    /* CAIXA-VINCULAR-01 (Gabriel 09:18): a quem o boleto JÁ está ligado AGORA (a prévia da linha pode ser de antes do 1º clique) */
+    return { ok: true, id: resp.id, aviso, pdf, separado: doBoleto.separado, ligadoA: resp.jaExiste ? resp.situacao.lancamentos : [] };
   }, [api, clienteId, leituraParaOBanco, arquivoDoBoleto, lista]);
 
   /** Gabriel 18/11 14:40: o PDF entra nos DOCUMENTOS de cada lançamento ligado (o clipe da lista e a aba Documentos o mostram).
@@ -541,12 +545,36 @@ export function useCaixaDeBoletos(clienteId: string | null, opcoes: {
     return 'Lançamento programado com o valor e o vencimento do documento.';
   }), [fazer, valorAConfirmar, parcela, recarregar]);
 
+  /** CAIXA-VINCULAR-01 (113670): "Trocar para este" — o boleto ligado a OUTRO lançamento passa para o escolhido (uma transação no banco);
+   *  depois, o documento programa o novo (a mesma regra da 113640, com a confirmação de valor). */
+  const trocarPara = useCallback(() => fazer('trocar', async () => {
+    const t = trocaPendente;
+    setTrocaPendente(null);
+    if (!t) return null;
+    if (!parcela.trocar) return 'A troca ainda não está disponível.';
+    const r = await parcela.trocar(t.boletoId, t.para, false);
+    if (r.ok === false) return `Nada foi trocado: ${r.erro}`;
+    const programado = t.para.length === 1 ? await programarPeloDocumento(t.boletoId, t.para[0]) : null;
+    await recarregar();
+    return programado ?? 'Boleto trocado para o lançamento escolhido; o anterior voltou como era.';
+  }), [fazer, trocaPendente, parcela, programarPeloDocumento, recarregar]);
+
   /** Vincular o boleto aos lançamentos do candidato escolhido (ou só resolver, se ele já está ligado). */
   const vincularBoleto = useCallback((l: LinhaDaCaixa, lancamentos: string[]) => fazer(l.chave, async () => {
-    const jaLigado = boletoJaLigado(l.previa);
-    if (!jaLigado && !lancamentos.length) return 'Escolha o lançamento.';
+    const ligadoNaPrevia = boletoJaLigado(l.previa);
+    if (!ligadoNaPrevia && !lancamentos.length) return 'Escolha o lançamento.';
     const g = await garantirNaCaixa(l);
     if (g.ok === false) return g.frase;
+    /* CAIXA-VINCULAR-01 (Gabriel 09:18, "Este boleto já está ligado" sem dizer a quê): ligado ao MESMO lançamento = só resolve;
+       ligado a OUTRO = diz a qual e oferece "Trocar para este" (nunca beco sem saída) */
+    const idsLigados = g.ligadoA.map((x) => x.id);
+    const mesmo = idsLigados.length > 0 && (lancamentos.length === 0 || (lancamentos.length === idsLigados.length && lancamentos.every((x) => idsLigados.includes(x))));
+    if (idsLigados.length > 0 && !mesmo) {
+      const a = g.ligadoA[0];
+      setTrocaPendente({ boletoId: g.id, de: idsLigados, para: lancamentos, linhaChave: l.chave });
+      return `Este boleto já está ligado a ${a.descricao ?? 'outro lançamento'} · venc ${dataBR(a.vencimento)} · ${valorBR(a.valor)}${idsLigados.length > 1 ? ` (+${idsLigados.length - 1})` : ''}: use "Trocar para este" para ligar ao que você escolheu.`;
+    }
+    const jaLigado = ligadoNaPrevia || mesmo;
     if (!jaLigado) {
       const r = await parcela.ligar(g.id, lancamentos, false);
       if (r.ok === false) return `O boleto está na caixa, mas não foi ligado: ${r.erro}`;
@@ -556,7 +584,7 @@ export function useCaixaDeBoletos(clienteId: string | null, opcoes: {
        documento, forma Boleto, a linha digitável). Valor diferente = o operador confirma (fica pendente); pago/agendado = nada muda. */
     const programado = lancamentos.length === 1 ? await programarPeloDocumento(g.id, lancamentos[0]) : null;
     marcarFeito(l.chave);
-    const alvos = jaLigado && l.previa?.ok === true ? l.previa.situacao.lancamentos.map((x) => x.id) : lancamentos;
+    const alvos = jaLigado ? (idsLigados.length ? idsLigados : l.previa?.ok === true ? l.previa.situacao.lancamentos.map((x) => x.id) : lancamentos) : lancamentos;
     const semDoc = g.pdf
       ? await anexarAosLancamentos(alvos, { especie: 'boleto', nome: l.arquivoTitulo || 'boleto', url: g.pdf, tamanhoBytes: null })
       : null;
@@ -755,7 +783,7 @@ export function useCaixaDeBoletos(clienteId: string | null, opcoes: {
   return {
     lista, entradas, detalhes, erro, grupos, resolvidos, ignorados, descartados, sugestoes, ocupado,
     receber, arquivoDe, nomeDaFonte, tentarSenha, vincularBoleto, guardar, anexarRateio, vincularNota, folhaFeita, ignorar, voltar, desfazerGuardado, recarregar,
-    vincularALancamento, beneficiarioDaFonte, valorAConfirmar, confirmarValor,
+    vincularALancamento, beneficiarioDaFonte, valorAConfirmar, confirmarValor, trocaPendente, limparTroca: () => setTrocaPendente(null), trocarPara,
     atualizar, atualizando, avisoDeNovo, ultimaChegada: entradas ? ultimaChegada(entradas) : null, ultimoArrastado: entradas ? ultimoArrastado(entradas) : null,
     ehGuiaDaLinha,
   };
