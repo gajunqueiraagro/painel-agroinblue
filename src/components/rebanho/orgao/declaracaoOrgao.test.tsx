@@ -117,7 +117,11 @@ describe('REBANHO-ORGAO-01 F3 v3 — a tela da declaração', () => {
     expect(screen.getByTestId('tabela-evolucao').textContent).not.toMatch(/depois de/);
     expect(api.mapaFechado).toHaveBeenCalledWith('A', '2026-11');
     /* a frase que amarra com o Fechamento: o mapa, o órgão, o que se declara e o resultado */
-    expect(screen.getByTestId('frase-do-fechamento').textContent).toMatch(/^mapa de nov\/2026: \d+ · órgão 23\/11\/2026: 125 · a declarar: \+\d+ nasc\. · −\d+ mortes · −\d+ consumo → \d+$/);
+    expect(screen.getByTestId('frase-do-fechamento').textContent).toMatch(/^mapa de nov\/2026: \d+ · órgão 23\/11\/2026: 125 · a declarar: \+\d+ nasc\. · −\d+ mortes · −\d+ consumo → \d+ · itálico = estimado \(o mapa junta as faixas\)$/);
+    /* R8: a troca de faixa estimada em itálico, com o porquê no title (13-24 pelo tempo; a mais velha do grupo pelo mapa) */
+    expect(screen.getByTestId('passa-F-1').closest('td')?.getAttribute('data-estimado')).toBe('tempo');
+    expect(screen.getByTestId('passa-F-1').closest('td')?.className).toMatch(/\bitalic\b/);
+    expect(screen.getByTestId('sugerido-F-1').getAttribute('title')).toMatch(/estimado pelo tempo: o mapa não separa estas faixas/);
     /* os subtotais por sexo (tabela) e o card "A declarar" (Fêmeas · Machos · Total = os mesmos Sugeridos) */
     const subF = within(screen.getByTestId('subtotal-F')).getAllByRole('cell').map((c) => c.textContent);
     expect(subF[0]).toBe('Total fêmeas');

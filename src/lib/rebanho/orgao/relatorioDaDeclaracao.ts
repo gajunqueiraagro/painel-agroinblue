@@ -104,12 +104,17 @@ export async function baixarRelatorioExcel(nomeDoArquivo: string, r: Relatorio):
    3 assinaturas e o rodapé com a página. */
 export type TipoDoPdf = 'sexo' | 'faixa' | 'og' | 'num' | 'zero' | 'x' | 'dec' | 'vac' | 'gap' | 'rl' | 'ok' | 'bad';
 export type LinhaDoPdf = 'dado' | 'primeira' | 'sub' | 'tot';
-export interface CelulaDoPdf { content: string; rowSpan?: number; tipo: TipoDoPdf; linha: LinhaDoPdf }
+export interface CelulaDoPdf { content: string; rowSpan?: number; tipo: TipoDoPdf; linha: LinhaDoPdf;
+  /** R8: troca de faixa estimada (o mapa junta as faixas) — sai em itálico */
+  estimado?: boolean }
 
 const n0 = (v: number | null) => (v === null ? '—' : v.toLocaleString('pt-BR'));
 /* "-" comum: a fonte do PDF (helvetica) não tem o "−" (sai como aspas) */
 const sinal = (v: number) => (v > 0 ? `+${v.toLocaleString('pt-BR')}` : v < 0 ? `-${(-v).toLocaleString('pt-BR')}` : '0');
 const somaN = (xs: readonly (number | null)[]): number | null => (xs.some((x) => x === null) ? null : xs.reduce<number>((a, x) => a + (x ?? 0), 0));
+
+const celulaDaMudanca = (m: number | null, linha: LinhaDoPdf): CelulaDoPdf =>
+  (m === null ? { content: '?', tipo: 'num', linha } : m === 0 ? { content: '—', tipo: 'zero', linha } : { content: sinal(m), tipo: 'num', linha });
 
 /** A grade de UMA fazenda no PDF v4 (pura: testada). Zero em nascimento/consumo/mortes/mudança = "—" claro; troca sem número = "?". */
 export function linhasDoPdf(p: PropostaDaFazenda): CelulaDoPdf[][] {
@@ -132,8 +137,8 @@ export function linhasDoPdf(p: PropostaDaFazenda): CelulaDoPdf[][] {
       if (k === 0) cel.push({ content: s === 'F' ? 'Fêmeas' : 'Machos', rowSpan: 4, tipo: 'sexo', linha });
       cel.push({ content: ROTULO_DA_FAIXA[k], tipo: 'faixa', linha }, { content: n0(l.iagro), tipo: 'og', linha },
         k === 0 ? conta(l.nascimentos, linha) : { content: '', tipo: 'x', linha }, conta(l.consumo, linha), conta(l.mortes, linha),
-        m === null ? { content: '?', tipo: 'num', linha } : m === 0 ? { content: '—', tipo: 'zero', linha } : { content: sinal(m), tipo: 'num', linha },
-        { content: n0(l.proposto), tipo: 'dec', linha }, { content: '—', tipo: 'zero', linha }, { content: '', tipo: 'gap', linha });
+        { ...celulaDaMudanca(m, linha), ...(l.saldoEstimado ? { estimado: true } : {}) },
+        { content: n0(l.proposto), tipo: 'dec', linha, ...(l.saldoEstimado ? { estimado: true } : {}) }, { content: '—', tipo: 'zero', linha }, { content: '', tipo: 'gap', linha });
       if (!g || primeira) {
         cel.push({ content: g ? `${n0(g.cab)}${alt > 1 ? `\n${alt} faixas juntas no mapa` : ''}` : '—', rowSpan: alt, tipo: 'rl', linha },
           { content: !g || g.dif === null ? '—' : sinal(g.dif), rowSpan: alt, tipo: !g || g.dif === null || g.dif === 0 ? 'ok' : 'bad', linha });
@@ -250,7 +255,8 @@ export async function montarRelatorioPdf(r: Relatorio) {
         const linhaDoCorpo = corpo[h.row.index];
         /* o tipo pela POSIÇÃO: nas linhas 13-24…37+ a coluna do Sexo vem do rowSpan de cima (a 1ª célula da linha é a coluna 1) */
         const lin = linhaDoCorpo?.[0]?.linha ?? 'dado';
-        const tipo = linhaDoCorpo?.[h.column.index - (lin === 'dado' ? 1 : 0)]?.tipo ?? 'num';
+        const celula = linhaDoCorpo?.[h.column.index - (lin === 'dado' ? 1 : 0)];
+        const tipo = celula?.tipo ?? 'num';
         const fundo = lin === 'sub' ? (FUNDO_SUB[tipo] ?? [244, 246, 249]) : lin === 'tot' ? (FUNDO_TOT[tipo] ?? [226, 231, 239]) : FUNDO[tipo];
         if (tipo === 'gap') { h.cell.styles.fillColor = [255, 255, 255]; h.cell.styles.lineWidth = 0; return; }
         if (fundo) h.cell.styles.fillColor = fundo;
@@ -264,6 +270,7 @@ export async function montarRelatorioPdf(r: Relatorio) {
         if (lin === 'sub') { h.cell.styles.fontStyle = 'bold'; h.cell.styles.lineWidth = { top: 0.3, bottom: 0.2 }; h.cell.styles.lineColor = [197, 205, 217]; }
         if (lin === 'tot') { h.cell.styles.fontStyle = 'bold'; h.cell.styles.lineWidth = { top: 0.5 }; h.cell.styles.lineColor = NAVY; }
         if (lin === 'primeira') { h.cell.styles.lineWidth = { top: 0.5 }; h.cell.styles.lineColor = NAVY; }   // a linha grossa entre F e M (só em cima)
+        if (celula?.estimado) h.cell.styles.fontStyle = tipo === 'dec' ? 'bolditalic' : 'italic';   // R8: estimado em itálico
       },
     });
     y = fimDaTabela + 5;
@@ -276,6 +283,11 @@ export async function montarRelatorioPdf(r: Relatorio) {
   for (const [c, t] of legenda) {
     doc.setFillColor(...c); doc.setDrawColor(197, 205, 217); doc.setLineWidth(0.2); doc.rect(lx, y - 2.3, 2.6, 2.6, 'FD');
     doc.setTextColor(...CINZA_TXT); doc.text(t, lx + 3.6, y); lx += doc.getTextWidth(t) + 9;
+  }
+  if (r.fazendas.some((f) => [...(f.proposta?.linhas.F ?? []), ...(f.proposta?.linhas.M ?? [])].some((l) => l.saldoEstimado))) {
+    doc.setFont('helvetica', 'italic'); doc.setTextColor(...CINZA_TXT);
+    doc.text('Itálico = troca de faixa estimada pelo tempo: o mapa não separa estas faixas (a parte da regra da UF passa só para a faixa seguinte) — confira antes de declarar.', L, y + 4);
+    doc.setFont('helvetica', 'normal');
   }
   /* as assinaturas e o rodapé */
   const ys = 193; const sw = (W - 2 * 10) / 3;
