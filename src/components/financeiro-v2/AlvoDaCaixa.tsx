@@ -126,6 +126,12 @@ export function ConfirmarAlvoDialog({ clienteId, pedido, aoConfirmar, aoEscolher
                   {titulos?.[i] && <div className="text-[10px] font-semibold text-amber-700" data-testid="titulo-do-alvo">{titulos[i]}</div>}
                   <LinhasDoAlvo a={a} />
                   {diferencasDoAlvo(l, a).map((d) => <div key={d} className="mt-0.5 text-[10px] font-semibold text-amber-700" data-testid="diferenca-do-alvo">{d}</div>)}
+                  {/* Chat 10:30 (Berrante): o alvo já tem anexo — pode ser o mesmo arquivo */}
+                  {a.documentos.length > 0 && (
+                    <div className="mt-0.5 text-[10px] font-semibold text-amber-700" data-testid="alvo-ja-tem-anexo">
+                      Este lançamento já tem {a.documentos.length === 1 ? '1 anexo' : `${a.documentos.length} anexos`} ({a.documentos.join(' · ')}): é o mesmo arquivo?
+                    </div>
+                  )}
                 </div>
               ))}
             </div>

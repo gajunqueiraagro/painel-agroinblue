@@ -20,6 +20,8 @@ export interface LidoParaVincular {
   /** CPF/CNPJ do beneficiário (só dígitos ou com máscara); null = não lido */
   documento: string | null;
   nome: string | null;
+  /** Chat 29/11 10:30 (Berrante 19954): o nº do documento que o arquivo traz (o nome "BOLETO19954.PDF", a leitura) — casa com o nº da NF */
+  numeroDoc?: string | null;
 }
 export type SituacaoDoLancamento = 'a_pagar' | 'pago';
 export interface LancamentoParaVincular {
@@ -32,6 +34,8 @@ export interface LancamentoParaVincular {
   pagamento: string | null;
   status: string;
   conta: string | null;
+  /** o nº do documento do lançamento ("000.019.954") */
+  numeroDocumento?: string | null;
 }
 export type Beneficiario = 'cnpj' | 'raiz' | 'nome' | null;
 export interface Candidato extends LancamentoParaVincular {
@@ -40,6 +44,8 @@ export interface Candidato extends LancamentoParaVincular {
   difDias: number | null;
   exato: boolean;
   provavel: boolean;
+  /** o nº do documento do arquivo casou com o do lançamento */
+  porDocumento?: boolean;
   porque: string;
 }
 
@@ -49,6 +55,19 @@ export const dataBR = (iso: string | null | undefined) => (iso && /^\d{4}-\d{2}-
 const dias = (a: string, b: string) => Math.round((Date.parse(`${a.slice(0, 10)}T12:00:00Z`) - Date.parse(`${b.slice(0, 10)}T12:00:00Z`)) / DIA);
 
 export const situacaoDe = (status: string): SituacaoDoLancamento => (status === 'realizado' || status === 'conciliado' ? 'pago' : 'a_pagar');
+
+/** o nº do documento: os mesmos dígitos sem os zeros à esquerda ("19954" = "000.019.954"); vazio ou curto (< 3) nunca casa */
+export function mesmoNumero(a: string | null | undefined, b: string | null | undefined): boolean {
+  const x = soDigitos(a).replace(/^0+/, '');
+  const y = soDigitos(b).replace(/^0+/, '');
+  return x.length >= 3 && x === y;
+}
+/** o nº que o NOME do arquivo traz ("BOLETO19954.PDF" → "19954"; "NF_000123.pdf" → "123"); sem um grupo de 3 a 9 dígitos = null */
+export function numeroDoNomeDoArquivo(nome: string | null | undefined): string | null {
+  const grupos = (nome ?? '').replace(/\.[a-z]{3,4}$/i, '').match(/\d{3,9}/g) ?? [];
+  const d = grupos.length === 1 ? grupos[0].replace(/^0+/, '') : null;
+  return d && d.length >= 3 ? d : null;
+}
 
 /** o mesmo beneficiário: o CPF/CNPJ inteiro, a raiz do CNPJ (outra filial) ou, sem documento dos dois lados, o nome */
 export function mesmoBeneficiario(lido: LidoParaVincular, l: LancamentoParaVincular): Beneficiario {
@@ -78,13 +97,16 @@ export function avaliar(lido: LidoParaVincular, l: LancamentoParaVincular): Cand
   const valorPerto = difValor != null && lido.valor != null && lido.valor > 0 && Math.abs(difValor) <= lido.valor * FOLGA_DE_VALOR + MEIO_CENTAVO;
   const naJanela = difDias != null && Math.abs(difDias) <= JANELA_DIAS;
   const exato = !!beneficiario && valorExato && naJanela;
-  const provavel = !!beneficiario && valorPerto && naJanela;
+  /* o nº do documento do arquivo = o nº do documento do lançamento (sem zeros e pontos): provável mesmo sem a leitura do valor */
+  const porDocumento = mesmoNumero(lido.numeroDoc, l.numeroDocumento);
+  const provavel = (!!beneficiario && valorPerto && naJanela) || porDocumento;
   const partes: string[] = [];
+  if (porDocumento) partes.push(`nº do documento ${soDigitos(lido.numeroDoc).replace(/^0+/, '')} = ${l.numeroDocumento}`);
   partes.push(beneficiario ? ROTULO_DO_BENEFICIARIO[beneficiario] : soDigitos(lido.documento) && soDigitos(l.documento) ? 'outro CNPJ' : 'outro fornecedor');
   if (valorExato) partes.push('valor exato');
   else if (valorPerto && difValor != null) partes.push(`valor ${difValor > 0 ? '+' : '−'}${valorBR(Math.abs(difValor))}`);
   if (difDias != null) partes.push(naJanela ? (difDias === 0 ? 'mesmo dia' : `${difDias > 0 ? '+' : '−'}${Math.abs(difDias)} d`) : `fora dos ±${JANELA_DIAS} dias`);
-  return { ...l, beneficiario, difValor, difDias, exato, provavel, porque: partes.join(' · ') };
+  return { ...l, beneficiario, difValor, difDias, exato, provavel, porDocumento, porque: partes.join(' · ') };
 }
 
 const ordem = (a: Candidato, b: Candidato) =>
@@ -112,7 +134,8 @@ export function melhorSugestao(lido: LidoParaVincular, ls: readonly LancamentoPa
 export function fraseDaSugestao(c: Candidato): { selo: string; tom: 'ok' | 'ambar'; texto: string; titulo: string } {
   const pago = situacaoDe(c.status) === 'pago';
   const selo = c.exato ? (pago ? `pago ${dataBR(c.pagamento ?? c.vencimento)}` : `a pagar ${dataBR(c.vencimento)}`)
-    : fraseDaDiferenca(c.difValor, Math.abs(c.valor) - (c.difValor ?? 0));
+    : c.porDocumento && c.difValor == null ? `nº doc ${c.numeroDocumento ?? ''}`
+      : fraseDaDiferenca(c.difValor, Math.abs(c.valor) - (c.difValor ?? 0));
   const texto = `${valorBR(Math.abs(c.valor))} · ${c.descricao ?? c.fornecedor ?? 'lançamento'}`;
   /* o title começa pelo que a célula mostra (selo + texto) e completa: quem corta com "…" tem o texto inteiro no title */
   const titulo = [selo, texto, c.fornecedor, `venc ${dataBR(c.vencimento)}`, pago ? `pago em ${dataBR(c.pagamento)}` : c.status, c.conta, c.porque]
@@ -142,7 +165,8 @@ export function filtrosIniciais(lido: LidoParaVincular): FiltrosDoVincular {
     valorAte: v != null && v > 0 ? Math.round(v * (1 + FOLGA_DE_VALOR) * 100) / 100 : null,
     de: lido.vencimento ? somaDias(lido.vencimento, -JANELA_DIAS) : null,
     ate: lido.vencimento ? somaDias(lido.vencimento, JANELA_DIAS) : null,
-    situacao: 'todos', contaId: null,
+    /* Chat 29/11 10:27: abre em A PAGAR (pagos só se o operador pedir) */
+    situacao: 'a_pagar', contaId: null,
   };
 }
 
@@ -179,3 +203,13 @@ export function diferencasDoAlvo(lido: LidoParaVincular, alvo: LancamentoParaVin
   if (!c.beneficiario && (lido.documento || lido.nome)) out.push(`fornecedor diferente: arquivo ${lido.nome ?? '—'} × lançamento ${alvo.fornecedor ?? '—'}`);
   return out;
 }
+
+/** Chat 29/11 10:27 — "os outros do filtro" pela PROXIMIDADE: do vencimento lido (ou de hoje, se não leu) e, empatado, do valor lido */
+export function pelaProximidade(cs: readonly Candidato[], lido: LidoParaVincular, hoje: string): Candidato[] {
+  const ref = (lido.vencimento ?? hoje).slice(0, 10);
+  const dist = (c: Candidato) => (c.vencimento ? Math.abs(dias(c.vencimento, ref)) : 1e6);
+  const dv = (c: Candidato) => (lido.valor != null ? Math.abs(Math.abs(c.valor) - lido.valor) : 0);
+  return [...cs].sort((a, b) => dist(a) - dist(b) || dv(a) - dv(b) || a.id.localeCompare(b.id));
+}
+/** o arquivo não deu nada para casar (PDF escaneado, sem linha digitável): o modal diz isso e foca a busca */
+export const semLeitura = (l: LidoParaVincular) => l.valor == null && !l.vencimento && !(l.documento && l.documento.replace(/\D/g, ''));

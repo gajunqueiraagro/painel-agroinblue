@@ -128,7 +128,15 @@ describe('CAIXA-VINCULAR-01 — a linha diz para onde vai; nada escolhido sozinh
     await pronto();
     fireEvent.click(within(linhaCom(/folha analitica/) ?? document.body).getByTestId('acao-vincular-a-lancamento'));
     const m = await screen.findByTestId('vincular-a-lancamento');
+    /* Chat 10:27: abre em A PAGAR (a situação vai ao banco) e o arquivo sem leitura DIZ isso no topo */
+    await waitFor(() => expect(lista).toHaveBeenCalledWith('cli', expect.objectContaining({ situacao: 'a_pagar' })));
+    expect(within(m).getByTestId('vincular-nao-lido').textContent).toContain('Não consegui ler este boleto');
+    expect(document.activeElement?.getAttribute('data-testid')).toBe('vincular-busca');
+    fireEvent.click(within(m).getByRole('button', { name: 'Todos' }));
     await waitFor(() => expect(within(m).getAllByTestId('vincular-candidato').length).toBe(2), { timeout: 4000 });
+    /* PADRAO-UI seção 3 (Gabriel 10:25): a ordem das colunas */
+    expect(within(m).getAllByRole('columnheader').map((h) => h.textContent).filter(Boolean))
+      .toEqual(['Venc.', 'Pgto.', 'Descrição', 'Fornecedor', 'Conta', 'Valor', 'Situação', 'Δ valor', 'Por quê']);
     expect(within(m).getAllByTestId('vincular-candidato').map((c) => c.getAttribute('aria-checked'))).toEqual(['false', 'false']);
     expect(within(m).getByTestId('vincular-anexar').hasAttribute('disabled')).toBe(true);
     fireEvent.click(within(m).getAllByTestId('vincular-candidato').find((c) => c.getAttribute('data-id') === 'lX') ?? m);
