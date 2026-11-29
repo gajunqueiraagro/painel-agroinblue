@@ -775,7 +775,10 @@ export function V2Fazendas({ fichaDoPastoParaAbrir = null, onFichaDoPastoAberta,
               title={t.dica}
               data-testid={`cadastro-aba-${t.key}`}
             >
-              {t.label}{t.conta && <span className="ml-1 text-[10px] font-normal text-muted-foreground" data-testid={`cadastro-aba-${t.key}-conta`}>{t.conta}</span>}
+              {/* a largura do NEGRITO fica reservada em toda aba (uma cópia invisível em negrito embaixo): trocar de aba não move as vizinhas */}
+              <span className="inline-grid"><span className="invisible col-start-1 row-start-1 font-bold" aria-hidden>{t.label}</span>
+                <span className="col-start-1 row-start-1">{t.label}</span></span>
+              {t.conta && <span className="ml-1 text-[10px] font-normal text-muted-foreground" data-testid={`cadastro-aba-${t.key}-conta`}>{t.conta}</span>}
             </button>
           ))}
         </div>

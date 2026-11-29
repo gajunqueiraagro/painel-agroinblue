@@ -209,7 +209,8 @@ describe('UI-PADRAO-01 · Fazendas e pastos abre na lista', () => {
     render(<V2Fazendas abrirNaLista={false} />);
     await screen.findByTestId('cadastro-tres-medidas');
     const abas = ['resumo', 'identificacao', 'areas', 'pastos', 'rebanho', 'localizacao'].map((k) => screen.getByTestId(`cadastro-aba-${k}`));
-    expect(abas.map((a) => a.textContent?.replace(/\d.*$/, ''))).toEqual(['Resumo', 'Identificação', 'Áreas e uso', 'Pastos', 'Rebanho inicial', 'Localização']);
+    /* o rótulo VISÍVEL (a cópia em negrito invisível só reserva a largura) */
+    expect(abas.map((a) => a.querySelector('span.row-start-1:not(.invisible)')?.textContent)).toEqual(['Resumo', 'Identificação', 'Áreas e uso', 'Pastos', 'Rebanho inicial', 'Localização']);
     expect(abas[0].className).toContain('font-bold');
     expect(abas[1].className).not.toContain('font-bold');
     /* o Salvar só existe (visível) nas abas que editam */
