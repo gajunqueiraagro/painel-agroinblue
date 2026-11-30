@@ -117,6 +117,7 @@ import { Camera, Loader2 } from 'lucide-react';
 import { LogoAgroinblue } from '@/components/marca/LogoAgroinblue';
 import { mesCurto } from '@/lib/pecuaria/fechamentoGlobal';
 import type { EtapaDoFechamento } from '@/lib/fechamento/faixaDoFechamento';
+import { GestaoAVista } from '@/components/gestao/GestaoAVista';
 
 /**
  * V2 → Financeiro → Financiamentos.
@@ -493,12 +494,13 @@ export default function V2Index() {
   /* RESUMO-CLIENTES-01 passo b — a aba do painel e o mês DA ESTEIRA (o da cobrança, o anterior ao de hoje; NÃO o do shell), aqui
      para sobreviverem à ida a uma etapa e à volta. `voltaAoResumoRef` = o mês da esteira de onde o operador saiu (a seta das três
      telas da etapa volta para lá); `periodoForcadoRef` = o mês que a troca de cliente deve respeitar. */
-  const [abaResumo, setAbaResumo] = useState<'esteira' | 'pendencias'>('esteira');
+  /* GESTAO-VISTA-01 (G1, Gabriel 28/11 07:58): a área vira "Central do consultor" e a Gestão à vista é a 1ª aba (a de entrada) */
+  const [abaResumo, setAbaResumo] = useState<'gestao' | 'esteira' | 'pendencias'>('gestao');
   const [mesDaEsteira, setMesDaEsteira] = useState(() => mesDaCobranca());
   const [filtroPendencias, setFiltroPendencias] = useState<string | null>(null);
   const voltaAoResumoRef = useRef<string | null>(null);
   const periodoForcadoRef = useRef<{ ano: string; mes: string } | null>(null);
-  const abaAoEntrarRef = useRef<'esteira' | 'pendencias' | null>(null);
+  const abaAoEntrarRef = useRef<'gestao' | 'esteira' | 'pendencias' | null>(null);
   // Período do Fechamento — state global para sobreviver à navegação entre
   // seções. Default vazio; V2FechamentoPeriodo popula via calcularDefaultPeriodo
   // assim que statusPilDefault + fazendasComPecuaria carregam.
@@ -975,7 +977,7 @@ export default function V2Index() {
   /* RESUMO-CLIENTES-01 passo b — entrar no "Resumo dos clientes" abre a Esteira (ou a aba que o gesto pediu). */
   useEffect(() => {
     if (!resumoClientes) return;
-    setAbaResumo(abaAoEntrarRef.current ?? 'esteira');
+    setAbaResumo(abaAoEntrarRef.current ?? 'gestao');
     abaAoEntrarRef.current = null;
     voltaAoResumoRef.current = null;
   }, [resumoClientes]);
@@ -1762,15 +1764,17 @@ export default function V2Index() {
      seletor de fazenda some e o menu do cliente vira a aba do painel. */
   const modoResumo = isAdmin && resumoClientes;
   const fazendaSelector = fazendas.length > 1 && !modoResumo ? <FazendaSelector /> : undefined;
-  const abaDoPainel = (id: 'esteira' | 'pendencias', rotuloAba: string) => (
+  const abaDoPainel = (id: 'gestao' | 'esteira' | 'pendencias', rotuloAba: string) => (
     <button key={id} type="button" data-testid={`aba-${id}`} onClick={() => { setAbaResumo(id); if (id === 'esteira') setFiltroPendencias(null); }}
       className={`w-full flex items-center gap-2.5 px-3 py-2 rounded-md text-xs font-medium text-left ${abaResumo === id
         ? 'bg-primary-foreground/15 text-primary-foreground' : 'text-primary-foreground/70 hover:bg-primary-foreground/10 hover:text-primary-foreground'}`}>
       <span className="min-w-0 truncate">{rotuloAba}</span>
     </button>
   );
-  const menuDoPainel = modoResumo ? <>{abaDoPainel('esteira', 'Esteira do mês')}{abaDoPainel('pendencias', 'Pendências')}</> : undefined;
-  const painelDoResumo = abaResumo === 'esteira'
+  const menuDoPainel = modoResumo ? <>{abaDoPainel('gestao', 'Gestão à vista')}{abaDoPainel('esteira', 'Esteira do mês')}{abaDoPainel('pendencias', 'Pendências')}</> : undefined;
+  const painelDoResumo = abaResumo === 'gestao'
+    ? <GestaoAVista escopo="consultor" nomeDoCliente={(id) => clientes.find((c) => c.id === id)?.nome ?? null} />
+    : abaResumo === 'esteira'
     ? <EsteiraDoMes mes={mesDaEsteira} onMes={setMesDaEsteira} clientes={clientes} onAbrirEtapa={abrirEtapaDaEsteira}
         onVerPendencias={(id) => { setFiltroPendencias(id); setAbaResumo('pendencias'); }} />
     : <ResumoClientesPainel filtroCliente={filtroPendencias} onLimparFiltro={() => setFiltroPendencias(null)} />;
@@ -1909,7 +1913,7 @@ export default function V2Index() {
             `bg-card` para ler sobre a barra azul. ABAIXO DE md ELE SOME (`hidden md:inline-flex`):
             tres rotulos nao cabem numa barra de 32px no celular, e a regra e' nao quebrar a barra em
             duas linhas. */}
-        <BarraSecao area={modoResumo ? 'Resumo dos clientes' : rotulo.area} secao={modoResumo ? (abaResumo === 'esteira' ? 'Esteira do mês' : 'Pendências') : rotulo.secao}
+        <BarraSecao area={modoResumo ? 'Central do consultor' : rotulo.area} secao={modoResumo ? (abaResumo === 'gestao' ? 'Gestão à vista' : abaResumo === 'esteira' ? 'Esteira do mês' : 'Pendências') : rotulo.secao}
           aviso={avisoDoConsultor}
           voltar={voltarAVisaoGeral && section !== 'home' && !modoResumo
             ? { rotulo: 'Voltar à Visão Geral', onVoltar: () => { setVoltarAVisaoGeral(false); setSection('home'); } }

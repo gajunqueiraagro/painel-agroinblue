@@ -2839,6 +2839,13 @@ const CENARIOS = [
   /* FIN-V2-DESEMPENHO-01b / FIN-V2-SEM-CORTE-01 — a TABELA inteira do Financeiro V2 entra nas regras (nome longo = uma linha com "…" e
      o texto no `title`; numero, valor, data nunca cortam), com o rodape da pagina dentro do quadro, nos sete tamanhos */
   { nome: 'financeiro-tabela', url: 'tela=financeiro', regiao: '[data-testid="quadro-lancamentos"]', tamanhos: TAMANHOS_DO_CONTRATO },
+  /* GESTAO-VISTA-01 (mock aprovado 28/11; lote 119030) — a Gestão à vista nos dois escopos e a "Mensagem aos clientes", nos tamanhos do mock
+     (1168×640 a 1920) e nos do contrato de 1126 para cima. ⚠ ABAIXO DE 1126 (750–1000) o calendário corta o rótulo do evento ("…" fora de
+     tabela): ponto em aberto, perguntado ao Chat — não entra como exceção. */
+  { nome: 'gestao-vista-consultor', url: 'tela=gestao-vista', regiao: '[data-testid="gestao-a-vista"]', tamanhos: [[1168, 640], [1280, 720], [1440, 900], [1920, 1080], [1126, 579], [1300, 704], [1440, 800]] },
+  { nome: 'gestao-vista-cliente', url: 'tela=gestao-vista&escopo=cliente', regiao: '[data-testid="gestao-a-vista"]', tamanhos: [[1168, 640], [1280, 720], [1440, 900], [1920, 1080]] },
+  { nome: 'gestao-vista-mensagem', url: 'tela=gestao-vista', regiao: '[data-testid="gestao-mensagem-dialogo"]', tamanhos: [[1168, 640], [1440, 900]],
+    antes: clicar('[data-testid="gestao-mensagem"]') },
   /* DOC-ANEXO-E-IMPORT-01 F2 — o POPOVER do clipe aberto (3 documentos, nomes longos: "…" + title; selo · nome · data dd/mm/aaaa, nunca quebra),
      nos tamanhos do Gabriel (1240, 1024, zoom 135% de 1280×800 e de 1440×900) e nos do contrato */
   /* NOTA-RECEITA-DANFE-ANEXO-01 — a NF com PDF E XML no clipe: "PDF · DANFE" e "XML · Itens" (lf2: a NF 519 em PDF + XML + 1 boleto) */
