@@ -44,7 +44,7 @@ describe('o motivo curto', () => {
     expect(m('mesmo_valor_nome')).toBe('mesmo valor · nome');
     expect(m('mesmo_valor')).toBe('mesmo valor');
     expect(m('soma', 3)).toBe('soma de 3');
-    expect(m('mesmo_fornecedor')).toBe('mesmo forn. · valor ≠');
+    expect(m('mesmo_fornecedor')).toBe('forn. · valor ≠');
     expect(m('nome_valor')).toBe('nome · valor ≠');
     expect(m('nome_soma', 2)).toBe('nome · soma de 2');
     expect(m('soma_mista', 2)).toBe('soma de 2 · vários');
@@ -131,7 +131,7 @@ describe('as listas da Conciliação no tamanho da lista do Financeiro (sem a va
 describe('CONC-CRIAR-COM-NOTA-02 E1 — o motivo curto do fornecedor do histórico (o selo saía vazio)', () => {
   it('do_historico tem texto; "outro fornecedor" aparece na forma curta', async () => {
     const { motivoCurto } = await import('./selecaoParaCasar');
-    expect(motivoCurto({ tipo: 'do_historico', lancamentos: [] })).toBe('do fornecedor · valor ≠');
+    expect(motivoCurto({ tipo: 'do_historico', lancamentos: [] })).toBe('do forn. · valor ≠');
     expect(motivoCurto({ tipo: 'mesmo_valor', lancamentos: [], motivo: 'outro fornecedor · mesmo valor' })).toBe('outro forn. · mesmo valor');
   });
 });
