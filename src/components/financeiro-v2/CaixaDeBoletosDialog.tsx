@@ -664,7 +664,7 @@ export function CaixaDeBoletosDialog({ clienteId, clienteNome, aoFechar, api, pa
                 rotulo: <span>{a.rotulo} <TextoReservado texto={contagem[a.valor] == null ? '—' : String(contagem[a.valor])} reserva="999" /></span>,
               }))} />
             <Input ref={buscaRef} name="busca-da-caixa" autoComplete="off" value={busca} onChange={(e) => setBusca(e.target.value)}
-              placeholder="Busca emitente, nº, CNPJ, valor" className="h-[24px] w-[170px] flex-none bg-card px-1.5 text-[10px]" data-testid="caixa-busca"
+              placeholder="Busca nome, nº, CNPJ, valor" className="h-[24px] w-[136px] flex-none bg-card px-1.5 text-[10px]" data-testid="caixa-busca"
               onKeyDown={(e) => { if (e.key === 'Escape' && busca) { e.stopPropagation(); setBusca(''); } }} />
             <TextoReservado texto={termo ? nDeM : ''} reserva="999 de 999" className="flex-none text-[9.5px] text-muted-foreground" testid="caixa-busca-n-de-m" />
             {/* a dica foi para o ⓘ: a busca (11:05) ocupa a linha e fora de tabela nada corta com "…" */}
