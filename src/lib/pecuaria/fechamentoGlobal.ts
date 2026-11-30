@@ -41,7 +41,8 @@ export interface ResumoGlobal {
   /** Pela fita: 1..12 do ano pedido. */
   statusPorMes: Record<number, StatusNaFita>;
   fechamentoDoMes: { fechadas: number; comPastos: number };
-  totais: { pastos: number; areaHa: number };
+  /** FECH-AREA-GLOBAL-LAYOUT-01: `aFechar` = Σ dos pastos do mês ainda não fechados (a coluna "Pastos a fechar"). */
+  totais: { pastos: number; areaHa: number; aFechar: number };
 }
 
 export const ehFazendaAtiva = (f: FazendaDoResumo): boolean => f.status_operacional !== 'inativa';
@@ -133,13 +134,13 @@ export function montarResumoGlobal(entrada: {
     statusPorMes[m] = comPastos > 0 && fechadas === comPastos ? 'fechado' : comCard > 0 ? 'rascunho' : 'vazio';
   }
 
-  let pastos = 0, areaHa = 0, fechadas = 0, comPastos = 0;
+  let pastos = 0, areaHa = 0, aFechar = 0, fechadas = 0, comPastos = 0;
   for (const l of linhas) {
-    pastos += l.pastos; areaHa += l.areaHa;
+    pastos += l.pastos; areaHa += l.areaHa; aFechar += l.mes.aFechar;
     if (l.mes.situacao !== 'sem_pastos') comPastos++;
     if (l.mes.situacao === 'fechado') fechadas++;
   }
-  return { linhas, statusPorMes, fechamentoDoMes: { fechadas, comPastos }, totais: { pastos, areaHa } };
+  return { linhas, statusPorMes, fechamentoDoMes: { fechadas, comPastos }, totais: { pastos, areaHa, aFechar } };
 }
 
 /** As cabeças do último fechamento de cada fazenda: soma dos itens dos cards contados. Fazenda sem leitura fica fora do mapa. */
@@ -163,6 +164,19 @@ const MESES = ['jan', 'fev', 'mar', 'abr', 'mai', 'jun', 'jul', 'ago', 'set', 'o
 export function mesCurto(anoMes: string): string {
   const m = /^(\d{4})-(0[1-9]|1[0-2])$/.exec(anoMes);
   return m ? `${MESES[Number(m[2]) - 1]}/${m[1].slice(2)}` : anoMes;
+}
+
+/** FECH-AREA-GLOBAL-LAYOUT-01 (D4, Gabriel 28/11): '2026-10' -> 'out/2026' — o mês do resumo Global; o `mesCurto` segue nas outras telas. */
+export function mesComAno(anoMes: string): string {
+  const m = /^(\d{4})-(0[1-9]|1[0-2])$/.exec(anoMes);
+  return m ? `${MESES[Number(m[2]) - 1]}/${m[1]}` : anoMes;
+}
+
+/** FECH-AREA-GLOBAL-LAYOUT-01 (D1) — o `title` do total de "Cabeças no fechamento": o mês do último fechamento de CADA fazenda que tem um. */
+export function mesesDoTotalDeCabecas(linhas: readonly LinhaDoResumoGlobal[]): string {
+  const partes: string[] = [];
+  for (const l of linhas) if (l.ultimo) partes.push(`${l.nome}: ${mesComAno(l.ultimo.anoMes)}`);
+  return partes.length ? `Soma do último fechamento de cada fazenda — ${partes.join(' · ')}` : 'Nenhuma fazenda com fechamento';
 }
 
 /**

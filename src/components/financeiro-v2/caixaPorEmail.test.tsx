@@ -17,6 +17,7 @@ import type { ParcelaApi } from '@/lib/financeiro/boleto/boletoDaParcela';
 import { entradaDaLinha, fraseDoErroDaEntrada, respostaDoEndereco, type EntradaEmailApi } from '@/lib/financeiro/boleto/entradaEmailApi';
 import { passosCom } from '@/lib/financeiro/boleto/entradaEmail';
 import type { LerArquivoDaCaixa } from '@/hooks/useCaixaDeBoletos';
+import { alvosFalsos, confirmarNaCaixa } from '@/test/confirmarNaCaixa';
 
 const COD = '3'.repeat(44);
 const CHAVE = '5'.repeat(44);
@@ -86,7 +87,7 @@ beforeEach(() => {
 });
 
 const montar = (aoLancarNota?: (f: File) => void) => render(<CaixaDeBoletosDialog clienteId="cli" clienteNome="NJ Pecuária" api={api} parcela={parcela} ler={ler}
-  entrada={entrada} hoje="2026-11-18" aoLancarNota={aoLancarNota} aoFechar={() => {}} />);
+  entrada={entrada} hoje="2026-11-18" aoLancarNota={aoLancarNota} vincular={{ alvos: alvosFalsos }} aoFechar={() => {}} />);
 const linhaDe = async (re: RegExp) => {
   const ls = await screen.findAllByTestId('linha-da-caixa');
   const l = ls.find((x) => re.test(x.textContent ?? ''));
@@ -135,6 +136,7 @@ describe('BOLETO D3d — a caixa por e-mail v2', () => {
     const l = await linhaDe(/NF 122\.048/);
     expect(l.textContent).toMatch(/já lançada.*Adensado/);
     fireEvent.click(within(l).getByTestId('acao-vincular_nota'));
+    await confirmarNaCaixa();
     await waitFor(() => expect(entrada.resolver).toHaveBeenCalledTimes(2));
     expect(entrada.resolver.mock.calls.map((c) => [c[0], c[1], c[3]]).sort()).toEqual([['p', 'nota', 'lanc-9'], ['x', 'nota', 'lanc-9']]);
   });
@@ -143,6 +145,7 @@ describe('BOLETO D3d — a caixa por e-mail v2', () => {
     montar(vi.fn());
     await esperarPronto();
     fireEvent.click(within(await linhaDe(/boleto\.pdf/)).getByTestId('acao-vincular_boleto'));
+    await confirmarNaCaixa();
     await waitFor(() => expect(entrada.resolver).toHaveBeenCalledWith('b', 'boleto', 'bol-1', null));
     const gravou = api.entrar.mock.calls.find((c) => c[2] === false);
     expect(gravou?.[1]).toMatchObject({ origem: 'email', origem_ref: '<m1@x>', arquivo_nome: 'boleto.pdf' });
@@ -156,6 +159,7 @@ describe('BOLETO D3d — a caixa por e-mail v2', () => {
     montar(vi.fn());
     await esperarPronto();
     fireEvent.click(within(await linhaDe(/boleto\.pdf/)).getByTestId('acao-vincular_boleto'));
+    await confirmarNaCaixa();
     await waitFor(() => expect(api.registrarDocumento).toHaveBeenCalledTimes(1));
     expect(api.registrarDocumento).toHaveBeenCalledWith('cli', 'lanc-1', { especie: 'boleto', nome: 'boleto.pdf', url: 'cli/boletos/bol-1.pdf', tamanhoBytes: null });
     expect(parcela.ligar.mock.invocationCallOrder[0]).toBeLessThan(api.registrarDocumento.mock.invocationCallOrder[0]);
@@ -166,6 +170,7 @@ describe('BOLETO D3d — a caixa por e-mail v2', () => {
     montar(vi.fn());
     await esperarPronto();
     fireEvent.click(within(await linhaDe(/NF 122\.048/)).getByTestId('acao-vincular_nota'));
+    await confirmarNaCaixa();
     await waitFor(() => expect(api.registrarDocumento).toHaveBeenCalledTimes(2));
     const docs = api.registrarDocumento.mock.calls.map((c) => c[2]).sort((a, b) => a.nome.localeCompare(b.nome));
     expect(docs).toEqual([
@@ -180,6 +185,7 @@ describe('BOLETO D3d — a caixa por e-mail v2', () => {
     montar(vi.fn());
     await esperarPronto();
     fireEvent.click(within(await linhaDe(/boleto\.pdf/)).getByTestId('acao-vincular_boleto'));
+    await confirmarNaCaixa();
     await waitFor(() => expect(screen.getByTestId('rodape-da-caixa').textContent).toMatch(/Ligado, mas o PDF não entrou nos documentos do lançamento: Sem acesso/));
     expect(parcela.ligar).toHaveBeenCalledTimes(1);
     expect(entrada.resolver).toHaveBeenCalledWith('b', 'boleto', 'bol-1', null);
@@ -190,6 +196,7 @@ describe('BOLETO D3d — a caixa por e-mail v2', () => {
     montar(vi.fn());
     await esperarPronto();
     fireEvent.click(within(await linhaDe(/boleto\.pdf/)).getByTestId('acao-vincular_boleto'));
+    await confirmarNaCaixa();
     await waitFor(() => expect(screen.getByTestId('rodape-da-caixa').textContent).toMatch(/está na caixa, mas não foi ligado: O lançamento está cancelado/));
     expect(entrada.resolver).not.toHaveBeenCalled();
   });

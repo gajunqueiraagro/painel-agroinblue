@@ -15,6 +15,7 @@ import type { ParcelaApi } from '@/lib/financeiro/boleto/boletoDaParcela';
 import { entradaDaLinha, type EntradaEmailApi } from '@/lib/financeiro/boleto/entradaEmailApi';
 import { MOTIVO_DO_VINCULO_DESFEITO, type LerArquivoDaCaixa, type VinculoApi } from '@/hooks/useCaixaDeBoletos';
 import type { LancamentoParaVincular } from '@/lib/financeiro/boleto/vincularDaCaixa';
+import { alvosFalsos, confirmarNaCaixa } from '@/test/confirmarNaCaixa';
 
 const COD = '7'.repeat(44);
 const LINHA = '7'.repeat(47);
@@ -24,6 +25,11 @@ const ler = vi.fn<LerArquivoDaCaixa>(async (bytes) => {
   if (nome === 'boleto-antigo.pdf') {
     return { k: 'boletos', boletos: [{ ok: true, codigo_barras: COD, linha: LINHA, tipo: 'bancario', banco: '748', valor: 550, vencimento: '2025-01-06' }],
       beneficiario: { nome: 'ST Repro', documento: CNPJ, confira: false }, pagador: { nome: null, documento: null, confira: false } };
+  }
+  if (nome === 'fatura.pdf') {
+    return { k: 'fatura', fatura: { tipo: 'energia', chave: '50261115413826000150660020202965201051064877', concessionaria: { nome: 'ENERGISA MS', cnpj: '15.413.826/0001-50' },
+      numero: '296520', serie: '002', referencia: '2026-11', vencimento: '2026-12-16', valor: 61.29, uc: null, medidor: null, titular: null, endereco: null,
+      consumoKwh: null, leitura: null, debitoAutomatico: null, linhaDigitavel: '83600000000-0 61290000000-1' } };
   }
   return { k: 'nada', frase: 'Sem linha digitável nem chave de nota.' };
 });
@@ -43,7 +49,7 @@ const emailFolha = () => entradaDaLinha({ id: 'e2', mensagem_id: '<m2@x>', remet
 let api: { [K in keyof CaixaApi]: Mock<CaixaApi[K]> };
 let parcela: { [K in keyof ParcelaApi]-?: Mock<NonNullable<ParcelaApi[K]>> };
 let entrada: { [K in keyof EntradaEmailApi]: Mock<EntradaEmailApi[K]> };
-let vinculo: { [K in keyof VinculoApi]: Mock<VinculoApi[K]> };
+let vinculo: { [K in keyof VinculoApi]-?: Mock<NonNullable<VinculoApi[K]>> };
 let lista: Mock<(c: string, f: unknown) => Promise<{ ok: true; valor: LancamentoParaVincular[] }>>;
 beforeEach(() => {
   estadoDaFolha = 'a_ler';
@@ -64,6 +70,7 @@ beforeEach(() => {
     boletoDoLancamento: vi.fn<ParcelaApi['boletoDoLancamento']>(async () => ({ ok: true, dados: null })),
     programar: vi.fn<NonNullable<ParcelaApi['programar']>>(async () => ({ ok: true, dados: { ok: true, jaEstava: false, mudaValor: false } })),
     desprogramar: vi.fn<NonNullable<ParcelaApi['desprogramar']>>(async () => ({ ok: true, dados: { ok: true, jaEstava: false, mudaValor: false } })),
+    trocar: vi.fn<NonNullable<ParcelaApi['trocar']>>(async () => ({ ok: true, dados: { ok: true, jaEstava: false, mudaValor: false } })),
   };
   entrada = {
     endereco: vi.fn<EntradaEmailApi['endereco']>(async () => ({ ok: true, dados: { dominio: 'x', endereco: null, criadoEm: null } })),
@@ -78,6 +85,9 @@ beforeEach(() => {
   vinculo = {
     documentoDoArquivo: vi.fn<VinculoApi['documentoDoArquivo']>(async () => ({ ok: true, valor: 'd1' })),
     cancelarDocumento: vi.fn<VinculoApi['cancelarDocumento']>(async () => ({ ok: true, valor: true })),
+    aplicarDocumento: vi.fn<NonNullable<VinculoApi['aplicarDocumento']>>(async () => ({ ok: true, valor: { ok: true, jaEstava: false, frase: null } })),
+    desfazerDocumento: vi.fn<NonNullable<VinculoApi['desfazerDocumento']>>(async () => ({ ok: true, valor: true })),
+    preencherCnpj: vi.fn<NonNullable<VinculoApi['preencherCnpj']>>(async () => ({ ok: true, valor: true })),
   };
   lista = vi.fn(async () => ({ ok: true as const, valor: [lanc({}), lanc({ id: 'lX', descricao: 'Folha nov/26', fornecedor: 'Funcionários', documento: null, valor: 3200, vencimento: '2026-12-05', pagamento: null, status: 'previsto' })] }));
   if (!Blob.prototype.arrayBuffer) {
@@ -87,9 +97,9 @@ beforeEach(() => {
   }
 });
 
-const montar = () => render(<CaixaDeBoletosDialog clienteId="cli" clienteNome="Cliente Teste" api={api} parcela={parcela} ler={ler} entrada={entrada}
+const montar = (aoAbrirLancamento?: (id: string) => void) => render(<CaixaDeBoletosDialog clienteId="cli" clienteNome="Cliente Teste" api={api} parcela={parcela} ler={ler} entrada={entrada}
   hoje="2026-11-28" aoFechar={() => {}} intervaloMs={0}
-  vincular={{ perto: async () => ({ ok: true, valor: perto }), lista, vinculo }} />);
+  vincular={{ perto: async () => ({ ok: true, valor: perto }), lista, vinculo, alvos: alvosFalsos }} aoAbrirLancamento={aoAbrirLancamento} />);
 const linhaCom = (t: RegExp) => screen.getAllByTestId('linha-da-caixa').find((x) => t.test(x.textContent ?? ''));
 const pronto = () => waitFor(() => {
   expect(screen.queryAllByText(/^(procurando|lendo)/)).toHaveLength(0);
@@ -107,6 +117,7 @@ describe('CAIXA-VINCULAR-01 — a linha diz para onde vai; nada escolhido sozinh
     expect(ns.textContent).toMatch(/pago 03\/01\/2025/);
     expect(ns.getAttribute('title')).toMatch(/mesmo CNPJ · valor exato · −3 d/);
     fireEvent.click(within(l).getByTestId('acao-anexar'));
+    await confirmarNaCaixa();
     await waitFor(() => expect(parcela.ligar).toHaveBeenCalledWith('g9', ['l1'], false));
   });
 
@@ -125,11 +136,20 @@ describe('CAIXA-VINCULAR-01 — a linha diz para onde vai; nada escolhido sozinh
     await pronto();
     fireEvent.click(within(linhaCom(/folha analitica/) ?? document.body).getByTestId('acao-vincular-a-lancamento'));
     const m = await screen.findByTestId('vincular-a-lancamento');
+    /* Chat 10:27: abre em A PAGAR (a situação vai ao banco) e o arquivo sem leitura DIZ isso no topo */
+    await waitFor(() => expect(lista).toHaveBeenCalledWith('cli', expect.objectContaining({ situacao: 'a_pagar' })));
+    expect(within(m).getByTestId('vincular-nao-lido').textContent).toContain('Não consegui ler este boleto');
+    expect(document.activeElement?.getAttribute('data-testid')).toBe('vincular-busca');
+    fireEvent.click(within(m).getByRole('button', { name: 'Todos' }));
     await waitFor(() => expect(within(m).getAllByTestId('vincular-candidato').length).toBe(2), { timeout: 4000 });
+    /* PADRAO-UI seção 3 (Gabriel 10:25): a ordem das colunas */
+    expect(within(m).getAllByRole('columnheader').map((h) => (h.textContent ?? '').trim()).filter(Boolean))
+      .toEqual(['Venc.', 'Pgto.', 'Descrição', 'Fornecedor', 'Conta', 'Valor', 'Situação', 'Δ valor', 'Por quê i']);
     expect(within(m).getAllByTestId('vincular-candidato').map((c) => c.getAttribute('aria-checked'))).toEqual(['false', 'false']);
     expect(within(m).getByTestId('vincular-anexar').hasAttribute('disabled')).toBe(true);
     fireEvent.click(within(m).getAllByTestId('vincular-candidato').find((c) => c.getAttribute('data-id') === 'lX') ?? m);
     fireEvent.click(within(m).getByTestId('vincular-anexar'));
+    await confirmarNaCaixa();
     await waitFor(() => expect(entrada.resolver).toHaveBeenCalledWith('e2', 'vinculado', null, 'lX'));
     expect(api.registrarDocumento).toHaveBeenCalledWith('cli', 'lX', expect.objectContaining({ url: 'cli/entrada/e2', especie: 'outro' }));
     expect(api.registrarDocumento.mock.invocationCallOrder[0]).toBeLessThan(entrada.resolver.mock.invocationCallOrder[0]);
@@ -155,6 +175,7 @@ describe('CAIXA-VINCULAR-01 — a linha diz para onde vai; nada escolhido sozinh
     await pronto();
     await waitFor(() => expect(within(linhaCom(/boleto-antigo/) ?? document.body).getByTestId('acao-anexar')).toBeTruthy(), { timeout: 4000 });
     fireEvent.click(within(linhaCom(/boleto-antigo/) ?? document.body).getByTestId('acao-anexar'));
+    await confirmarNaCaixa();
     await waitFor(() => expect(parcela.programar).toHaveBeenCalledWith('g9', 'l1', false, false));
     expect(parcela.programar).toHaveBeenNthCalledWith(1, 'g9', 'l1', false, true);
     expect(parcela.ligar.mock.invocationCallOrder[0]).toBeLessThan(parcela.programar.mock.invocationCallOrder[0]);
@@ -171,6 +192,7 @@ describe('CAIXA-VINCULAR-01 — a linha diz para onde vai; nada escolhido sozinh
     const m = await screen.findByTestId('vincular-a-lancamento');
     fireEvent.click(await within(m).findByTestId('vincular-candidato', {}, { timeout: 4000 }));
     fireEvent.click(within(m).getByTestId('vincular-anexar'));
+    await confirmarNaCaixa();
     const c = await screen.findByTestId('confirmar-valor-do-documento', {}, { timeout: 4000 });
     expect(within(c).getByTestId('valor-do-documento').textContent).toBe('550,00');
     expect(parcela.programar).not.toHaveBeenCalledWith('g9', 'l1', expect.anything(), false);
@@ -190,6 +212,111 @@ describe('CAIXA-VINCULAR-01 — a linha diz para onde vai; nada escolhido sozinh
     await screen.findByTestId('vincular-a-lancamento');
     await waitFor(() => expect(lista).toHaveBeenCalled());
     expect(lista.mock.calls[0][1]).toMatchObject({ valorDe: null, valorAte: null, de: '2026-12-08', ate: '2026-12-28' });
+  });
+
+  it('C1 (Gabriel 09:04) "Anexar" NÃO grava no clique: abre a confirmação lado a lado (o arquivo × o lançamento); só o Confirmar liga (mutação: ligar direto)', async () => {
+    montar();
+    await pronto();
+    await waitFor(() => expect(within(linhaCom(/boleto-antigo/) ?? document.body).getByTestId('acao-anexar')).toBeTruthy(), { timeout: 4000 });
+    fireEvent.click(within(linhaCom(/boleto-antigo/) ?? document.body).getByTestId('acao-anexar'));
+    const c = await screen.findByTestId('confirmar-alvo');
+    /* Chat 11:03 (1): UMA tabela campo a campo, as linhas na ordem fixa */
+    await waitFor(() => expect(within(c).getAllByTestId('confirmar-sistema').map((x) => x.textContent).join('|')).toContain('Lançamento de teste'));
+    expect(within(c).getAllByTestId('confirmar-lido').map((x) => x.textContent).join('|')).toContain('boleto-antigo.pdf');
+    expect(within(c).getAllByTestId('linha-confirmar').map((x) => x.firstChild?.textContent))
+      .toEqual(['Documento / nº', 'Emitente / Fornecedor', 'Vencimento', 'Valor', 'Fazenda', 'Status', 'Descrição']);
+    expect(parcela.ligar).not.toHaveBeenCalled();
+    expect(api.entrar).not.toHaveBeenCalledWith('cli', expect.anything(), false);
+    await confirmarNaCaixa();
+    await waitFor(() => expect(parcela.ligar).toHaveBeenCalledWith('g9', ['l1'], false));
+  });
+
+  it('C2 "Escolher outro…" abre o Vincular a um lançamento (nada gravado); C3 o "No sistema" é link e abre o lançamento', async () => {
+    const abrir = vi.fn();
+    montar(abrir);
+    await pronto();
+    await waitFor(() => expect(within(linhaCom(/boleto-antigo/) ?? document.body).getByTestId('acao-anexar')).toBeTruthy(), { timeout: 4000 });
+    fireEvent.click(within(linhaCom(/boleto-antigo/) ?? document.body).getByTestId('abrir-lancamento-do-sistema'));
+    expect(abrir).toHaveBeenCalledWith('l1');
+    fireEvent.click(within(linhaCom(/boleto-antigo/) ?? document.body).getByTestId('acao-anexar'));
+    fireEvent.click(await screen.findByTestId('escolher-outro'));
+    expect(await screen.findByTestId('vincular-a-lancamento')).toBeTruthy();
+    expect(screen.queryByTestId('confirmar-alvo')).toBeNull();
+    expect(parcela.ligar).not.toHaveBeenCalled();
+  });
+
+  /* o banco já tem o boleto LIGADO (o 1º clique funcionou; a prévia da linha é de antes) */
+  const jaLigadoA = (id: string) => api.entrar.mockImplementation(async (_c, _l, simular) => ({ ok: true, dados: respostaDeEntrar({
+    ok: true, simulado: simular, ja_existe: !simular, id: simular ? null : 'g9', storage_path: null, avisos: [], candidatos: [],
+    situacao: simular ? { lancamentos: [], avisos: [] } : { lancamentos: [{ id, descricao: 'Automação Confinamento 3/3', valor: 550, status: 'programado', vencimento: '2025-01-06' }], avisos: [] },
+  }) }));
+
+  it('D1 (Gabriel 09:18) o boleto JÁ ligado ao MESMO lançamento: não liga de novo (nada de "já está ligado") e resolve a linha', async () => {
+    jaLigadoA('l1');
+    montar();
+    await pronto();
+    await waitFor(() => expect(within(linhaCom(/boleto-antigo/) ?? document.body).getByTestId('acao-anexar')).toBeTruthy(), { timeout: 4000 });
+    fireEvent.click(within(linhaCom(/boleto-antigo/) ?? document.body).getByTestId('acao-anexar'));
+    await confirmarNaCaixa();
+    await waitFor(() => expect(entrada.resolver).toHaveBeenCalledWith('e1', 'boleto', 'g9', null));
+    expect(parcela.ligar).not.toHaveBeenCalled();
+  });
+
+  it('D2 ligado a OUTRO: mostra a qual ("Ligado hoje" × "Vai para") e só "Trocar para este" troca, numa chamada (mutação: ligar direto)', async () => {
+    jaLigadoA('lX');
+    montar();
+    await pronto();
+    await waitFor(() => expect(within(linhaCom(/boleto-antigo/) ?? document.body).getByTestId('acao-anexar')).toBeTruthy(), { timeout: 4000 });
+    fireEvent.click(within(linhaCom(/boleto-antigo/) ?? document.body).getByTestId('acao-anexar'));
+    await confirmarNaCaixa();
+    await screen.findByText('Trocar para este', {}, { timeout: 4000 });
+    const t = screen.getByTestId('confirmar-alvo');
+    await waitFor(() => expect(within(t).getAllByTestId('titulo-do-alvo').map((x) => x.textContent)).toEqual(['Ligado hoje', 'Vai para']));
+    expect(parcela.ligar).not.toHaveBeenCalled();
+    expect(parcela.trocar).not.toHaveBeenCalled();
+    expect(within(t).getByTestId('confirmar').textContent).toBe('Trocar para este');
+    await confirmarNaCaixa();
+    await waitFor(() => expect(parcela.trocar).toHaveBeenCalledWith('g9', ['l1'], false));
+    expect(parcela.ligar).not.toHaveBeenCalled();
+  });
+
+  it('F1 (Chat 10:33, Energisa) a fatura lida: a confirmação mostra o que muda (100,00 → 61,29, Previsto → Programado) e grava a NF com chave/nº/série + o documento manda', async () => {
+    const fatura = entradaDaLinha({ id: 'e3', mensagem_id: '<m3@x>', remetente: 'Energisa <f@x.com>', assunto: 'Fatura', recebido_em: '2026-11-27T15:00:00Z',
+      tipo: 'pdf', tamanho_bytes: 10, storage_path: 'cli/entrada/e3', arquivo_nome: 'fatura.pdf', estado: 'a_ler' });
+    entrada.todas.mockImplementation(async () => ({ ok: true, dados: [emailBoleto(), emailFolha(), fatura] }));
+    entrada.baixar.mockImplementation(async (c) => ({ ok: true, dados: new Blob([c.endsWith('e1') ? 'boleto-antigo.pdf' : c.endsWith('e3') ? 'fatura.pdf' : 'folha.pdf']) }));
+    lista.mockImplementation(async () => ({ ok: true as const, valor: [lanc({ id: 'lE', descricao: 'Conta energia - BTG', fornecedor: 'Energisa', documento: null, valor: 100,
+      vencimento: '2026-12-16', pagamento: null, status: 'previsto' })] }));
+    montar();
+    await pronto();
+    const lf = await waitFor(() => { const x = linhaCom(/fatura\.pdf/); expect(x).toBeTruthy(); return x ?? document.body; }, { timeout: 4000 });
+    fireEvent.click(within(lf).getByTestId('acao-vincular-a-lancamento'));
+    const m = await screen.findByTestId('vincular-a-lancamento');
+    fireEvent.click(await within(m).findByTestId('vincular-candidato', {}, { timeout: 4000 }));
+    fireEvent.click(within(m).getByTestId('vincular-anexar'));
+    const c = await screen.findByTestId('confirmar-alvo');
+    const muda = await within(c).findAllByTestId('mudanca');
+    expect(muda.map((x) => x.textContent)).toEqual(expect.arrayContaining(['Valor100,0061,29', 'StatusPrevistoProgramado']));
+    expect(api.registrarDocumento).not.toHaveBeenCalled();
+    await confirmarNaCaixa();
+    await waitFor(() => expect(vinculo.aplicarDocumento).toHaveBeenCalledWith('lE', expect.objectContaining({ valor: 61.29, vencimento: '2026-12-16', forma: 'Boleto' }), true, false));
+    expect(api.registrarDocumento).toHaveBeenCalledWith('cli', 'lE', expect.objectContaining({ especie: 'nf', numero: '296520', serie: '002',
+      chaveAcesso: '50261115413826000150660020202965201051064877', emitenteDocumento: '15413826000150', valorDocumento: 61.29 }));
+    expect(api.registrarDocumento.mock.invocationCallOrder[0]).toBeLessThan(vinculo.aplicarDocumento.mock.invocationCallOrder[0]);
+  });
+
+  it('S3 (Chat 11:05) a busca: o cursor já está nela; "folha" deixa só o que casou e diz "1 de N"; limpar volta tudo', async () => {
+    montar();
+    await pronto();
+    const campo = await screen.findByTestId('caixa-busca');
+    await waitFor(() => expect(document.activeElement).toBe(campo));
+    await waitFor(() => expect(linhaCom(/folha analitica/)).toBeTruthy(), { timeout: 4000 });
+    const antes = within(screen.getByTestId('tabela-a-resolver')).getAllByTestId('linha-da-caixa').length;
+    fireEvent.change(campo, { target: { value: 'analitica' } });
+    await waitFor(() => expect(within(screen.getByTestId('tabela-a-resolver')).getAllByTestId('linha-da-caixa')).toHaveLength(1));
+    expect(screen.getByTestId('caixa-busca-n-de-m').textContent).toBe(`1 de ${antes}`);
+    fireEvent.change(campo, { target: { value: '' } });
+    await waitFor(() => expect(within(screen.getByTestId('tabela-a-resolver')).getAllByTestId('linha-da-caixa')).toHaveLength(antes));
   });
 });
 

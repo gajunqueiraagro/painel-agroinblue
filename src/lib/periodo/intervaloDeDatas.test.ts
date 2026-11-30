@@ -1,6 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import {
-  anosDaGrade, atalhosDoPeriodo, cliqueNoDia, fimDoMes, gradeDoMes, rotuloDaSafra, rotuloDoIntervalo, safraAnteriorA, safraQueContem,
+  anosDaGrade, atalhosDoPeriodo, cliqueNaPeca, cliqueNoDia, fimDoMes, gradeDoMes, intervaloDoAno, intervaloDoMes, marcaDaPeca, nomePelasSafras,
+  rotuloDaSafra, rotuloDasSafras, rotuloDoIntervalo, safraAnteriorA, safraQueContem,
   type SafraDoCadastro,
 } from './intervaloDeDatas';
 import { lerSafras } from '@/hooks/useSafrasDoCliente';
@@ -36,22 +37,23 @@ describe('datas e rótulos', () => {
 });
 
 describe('atalhos', () => {
-  it('modo datas, uma atividade: a ordem do pedido, com as datas certas', () => {
+  it('modo datas, uma atividade: a ordem do pedido (PERIODO-MESES-ANOS-01), com as datas certas; a "Última safra" saiu', () => {
     const a = atalhosDoPeriodo({ hoje: HOJE, modo: 'datas', safras: SAFRAS, atividades: ['pecuaria'] });
-    expect(a.map((x) => x.rotulo)).toEqual(['Este mês', 'Mês passado', 'Este ano', 'Último ano', 'Esta safra', 'Última safra', 'Últimos 12 meses']);
+    expect(a.map((x) => x.rotulo)).toEqual(['Este mês', 'Próximo mês', 'Mês passado', 'Este ano', 'Ano passado', 'Últimos 12 meses', 'Safra']);
     const por = Object.fromEntries(a.map((x) => [x.id, [x.intervalo.de, x.intervalo.ate]]));
     expect(por['este-mes']).toEqual(['2026-11-01', '2026-11-30']);
+    expect(por['proximo-mes']).toEqual(['2026-12-01', '2026-12-31']);
     expect(por['mes-passado']).toEqual(['2026-10-01', '2026-10-31']);
     expect(por['este-ano']).toEqual(['2026-01-01', '2026-12-31']);
     expect(por['ultimo-ano']).toEqual(['2025-01-01', '2025-12-31']);
     expect(por['esta-safra-pecuaria']).toEqual(['2026-07-01', '2027-06-30']);
-    expect(por['ultima-safra-pecuaria']).toEqual(['2025-07-01', '2026-06-30']);
+    expect(por['ultima-safra-pecuaria']).toBeUndefined();
     expect(por['ultimos-12']).toEqual(['2025-12-01', '2026-11-30']);
   });
   it('duas atividades: um par de atalhos de safra por atividade, cada um com as SUAS datas', () => {
     const a = atalhosDoPeriodo({ hoje: HOJE, modo: 'datas', safras: SAFRAS, atividades: ['pecuaria', 'agricultura'] });
     const lav = a.find((x) => x.id === 'esta-safra-agricultura');
-    expect(lav?.rotulo).toBe('Esta safra · Lavoura');
+    expect(lav?.rotulo).toBe('Safra · Lavoura');
     expect([lav?.intervalo.de, lav?.intervalo.ate]).toEqual(['2026-09-01', '2027-08-31']);
     expect(a.find((x) => x.id === 'esta-safra-pecuaria')?.intervalo.de).toBe('2026-07-01');
   });
@@ -60,9 +62,11 @@ describe('atalhos', () => {
     expect(atalhosDoPeriodo({ hoje: HOJE, modo: 'mes', safras: SAFRAS, atividades: ['pecuaria'] }).map((x) => x.id)).toEqual(['este-mes', 'mes-passado']);
     expect(atalhosDoPeriodo({ hoje: HOJE, modo: 'ano', safras: SAFRAS, atividades: ['pecuaria'] }).map((x) => x.id)).toEqual(['este-ano', 'ultimo-ano']);
   });
-  it('mês passado em janeiro é dezembro do ano anterior', () => {
+  it('mês passado em janeiro é dezembro do ano anterior; próximo mês em dezembro é janeiro do ano seguinte (só no modo datas)', () => {
     const a = atalhosDoPeriodo({ hoje: '2027-01-10', modo: 'mes', safras: [], atividades: [] });
     expect([a[1].intervalo.de, a[1].intervalo.ate]).toEqual(['2026-12-01', '2026-12-31']);
+    const d = atalhosDoPeriodo({ hoje: '2026-12-15', modo: 'datas', safras: [], atividades: [] }).find((x) => x.id === 'proximo-mes');
+    expect([d?.intervalo.de, d?.intervalo.ate]).toEqual(['2027-01-01', '2027-01-31']);
   });
   it('a safra que contém o dia e a anterior, pela atividade', () => {
     expect(safraQueContem(SAFRAS, 'agricultura', '2026-08-15')?.id).toBe('l26');
@@ -80,17 +84,53 @@ describe('calendário e clique', () => {
     expect(g[6]).toEqual({ data: '2026-11-01', doMes: true, dia: 1 });
     expect(g.filter((c) => c.doMes)).toHaveLength(30);
   });
-  it('1º clique = início; 2º = fim; clicar antes do início recomeça por ele; um 3º clique recomeça', () => {
+  it('1º clique = início; 2º = fim; o 2º ANTES do início troca as pontas (PERIODO-MESES-ANOS-01); um 3º clique recomeça', () => {
     let r = cliqueNoDia({ de: null, ate: null, nome: null }, '2026-09-10');
-    expect(r).toEqual({ de: '2026-09-10', ate: null, nome: null });
+    expect([r.de, r.ate]).toEqual(['2026-09-10', null]);
     r = cliqueNoDia(r, '2026-10-05');
     expect(r).toEqual({ de: '2026-09-10', ate: '2026-10-05', nome: null });
-    expect(cliqueNoDia({ de: '2026-09-10', ate: null, nome: null }, '2026-09-01')).toEqual({ de: '2026-09-01', ate: null, nome: null });
-    expect(cliqueNoDia(r, '2026-12-01')).toEqual({ de: '2026-12-01', ate: null, nome: null });
+    expect(cliqueNoDia(cliqueNoDia({ de: null, ate: null, nome: null }, '2026-09-10'), '2026-09-01')).toEqual({ de: '2026-09-01', ate: '2026-09-10', nome: null });
+    expect([cliqueNoDia(r, '2026-12-01').de, cliqueNoDia(r, '2026-12-01').ate]).toEqual(['2026-12-01', null]);
+  });
+  it('a peça inteira (mês, ano, safra): o início no 1º dia da 1ª, o fim no último da 2ª — atravessando o ano, e fora da ordem também', () => {
+    const vazio = { de: null, ate: null, nome: null };
+    expect(cliqueNaPeca(cliqueNaPeca(vazio, intervaloDoMes(2025, 8)), intervaloDoMes(2026, 2))).toEqual({ de: '2025-09-01', ate: '2026-03-31', nome: null });
+    expect(cliqueNaPeca(cliqueNaPeca(vazio, intervaloDoMes(2026, 2)), intervaloDoMes(2025, 8))).toEqual({ de: '2025-09-01', ate: '2026-03-31', nome: null });
+    expect(cliqueNaPeca(cliqueNaPeca(vazio, intervaloDoAno(2026)), intervaloDoAno(2024))).toEqual({ de: '2024-01-01', ate: '2026-12-31', nome: null });
+    expect(cliqueNaPeca(cliqueNaPeca(vazio, SAFRAS[2]), SAFRAS[0])).toEqual({ de: '2024-07-01', ate: '2027-06-30', nome: null });
+    /* um clique só e o mesmo de novo: a peça inteira */
+    expect(cliqueNaPeca(cliqueNaPeca(vazio, intervaloDoMes(2026, 4)), intervaloDoMes(2026, 4))).toEqual({ de: '2026-05-01', ate: '2026-05-31', nome: null });
+  });
+  it('a pintura da grade: as pontas e o que está inteiro entre elas', () => {
+    const r = { de: '2025-09-01', ate: '2026-03-31', nome: null };
+    expect(marcaDaPeca(r, intervaloDoMes(2025, 8))).toBe('ponta');
+    expect(marcaDaPeca(r, intervaloDoMes(2026, 2))).toBe('ponta');
+    expect(marcaDaPeca(r, intervaloDoMes(2026, 0))).toBe('entre');
+    expect(marcaDaPeca(r, intervaloDoMes(2026, 3))).toBeNull();
+    expect(marcaDaPeca(r, intervaloDoMes(2025, 7))).toBeNull();
+    expect(marcaDaPeca({ ...r, todos: true }, intervaloDoMes(2026, 0))).toBeNull();
+    expect(marcaDaPeca({ de: '2026-05-01', ate: null, nome: null, fimDoInicio: '2026-05-31' }, intervaloDoMes(2026, 4))).toBe('ponta');
   });
   it('a grade de anos vai do mais antigo com dado até o ano que vem; sem dado, os 5 anteriores', () => {
     expect(anosDaGrade(HOJE, 2020)).toEqual([2020, 2021, 2022, 2023, 2024, 2025, 2026, 2027]);
     expect(anosDaGrade(HOJE, null)).toEqual([2022, 2023, 2024, 2025, 2026, 2027]);
+  });
+});
+
+describe('PERIODO-MESES-ANOS-01 — os rótulos das faixas', () => {
+  it('vários anos inteiros "2024 a 2026"; vários meses inteiros "set/2025 a mar/2026"; o resto, as datas', () => {
+    expect(rotuloDoIntervalo({ de: '2024-01-01', ate: '2026-12-31' })).toBe('2024 a 2026');
+    expect(rotuloDoIntervalo({ de: '2025-09-01', ate: '2026-03-31' })).toBe('set/2025 a mar/2026');
+    expect(rotuloDoIntervalo({ de: '2025-09-01', ate: '2026-03-30' })).toBe('01/09/2025 – 30/03/2026');
+    expect(rotuloDoIntervalo({ de: '2025-09-02', ate: '2026-03-31' })).toBe('02/09/2025 – 31/03/2026');
+  });
+  it('a faixa de safras pelo nome do cadastro; a safra solta, o nome de sempre; fora das safras, nada', () => {
+    expect(rotuloDasSafras(SAFRAS[2], SAFRAS[0])).toBe('Safras 24/25 a 26/27 · jul/24–jun/27');
+    expect(rotuloDasSafras(SAFRAS[1], SAFRAS[1])).toBe('Safra 25/26 · jul/25–jun/26');
+    expect(nomePelasSafras({ de: '2025-07-01', ate: '2026-06-30' }, SAFRAS)).toBe('Safra 25/26 · jul/25–jun/26');
+    expect(nomePelasSafras({ de: '2024-07-01', ate: '2027-06-30' }, SAFRAS)).toBe('Safras 24/25 a 26/27 · jul/24–jun/27');
+    expect(nomePelasSafras({ de: '2025-07-01', ate: '2026-08-31' }, SAFRAS)).toBeNull();
+    expect(nomePelasSafras({ de: '2026-07-01', ate: '2025-06-30' }, SAFRAS)).toBeNull();
   });
 });
 

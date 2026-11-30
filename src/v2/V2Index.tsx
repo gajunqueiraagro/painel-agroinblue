@@ -17,6 +17,7 @@ import { mesDaCobranca } from '@/lib/consultor/esteira';
 import { AvisoPendenciasCliente, LARGURA_DO_AVISO } from '@/components/consultor/AvisoPendenciasCliente';
 import { FazendaSelector } from '@/components/FazendaSelector';
 import { useCliente } from '@/contexts/ClienteContext';
+import { useBarraLateralRecolhida } from '@/hooks/useBarraLateralRecolhida';
 /* PR-VALIDAR-01 — as tres telas da bancada do admin, embutidas como estao. */
 import { AnaliseTrimestralTab } from '@/pages/AnaliseTrimestralTab';
 import { AnaliseOperacionalTab } from '@/pages/AnaliseOperacionalTab';
@@ -30,6 +31,7 @@ import { MOTIVO_SEM_META, nivelDaTela, podeVerMeta, primeiraTelaPermitida } from
 import { supabase } from '@/integrations/supabase/client';
 import { useFazenda } from '@/contexts/FazendaContext';
 import { V2Sidebar, type V2Section } from './components/V2Sidebar';
+import { useAtualizando, VeuAtualizando } from '@/components/marca/Atualizando';
 import { SECTION_TO_GROUP, TELA_OPERACAO_COMERCIAL, rotuloDaSecao } from './lib/navGrupos';
 
 import { BarraSecao } from './components/BarraSecao';
@@ -428,6 +430,8 @@ function ehSectionConhecida(v: string | null | undefined): v is V2Section {
 }
 
 export default function V2Index() {
+  /* UI-ESPACO-01 — a barra lateral recolhida (só ícones) é escolha do usuário, guardada no banco (lote 119020) */
+  const barraLateral = useBarraLateralRecolhida();
   // Restauração de section ao retornar de telas globais (ex: /caderno-importacao).
   // Mesmo padrão do flag 'fechamento:autoOpenMapaImport' já usado no projeto.
   const sectionInicial: V2Section = (() => {
@@ -1863,6 +1867,7 @@ export default function V2Index() {
     'declaracao-orgao',
     'fornecedores']);
   const appShell = modoResumo || SECOES_APP_SHELL.has(section);
+  const atualizando = useAtualizando();
 
   return (
     <div className="h-screen bg-corpo overflow-hidden flex">
@@ -1877,6 +1882,8 @@ export default function V2Index() {
           clienteSelector={clienteSelector}
           fazendaSelector={fazendaSelector}
           menuDoPainel={menuDoPainel}
+          recolhida={barraLateral.recolhida}
+          onAlternarRecolhida={barraLateral.alternar}
           className="hidden md:flex"
         />
       )}
@@ -1975,6 +1982,9 @@ export default function V2Index() {
 
             SEGUNDA seção neste padrão. A TERCEIRA não deve virar um terceiro `||` —
             vira lista de seções (Set/array) consultada aqui. */}
+        {/* UI-ATUALIZANDO-01 — a tela já aberta relendo clientes/fazendas: o véu cobre SÓ a área da tela (o menu e a barra ficam
+            nítidos). O embrulho `relative` é só a âncora do véu: ele repassa o flex-1/min-h-0 e a coluna à section, que não muda. */}
+        <div className="relative flex min-h-0 min-w-0 flex-1 flex-col" aria-busy={atualizando || undefined}>
         <section className={
           appShell
             ? "flex-1 min-h-0 min-w-0 overflow-auto md:overflow-hidden md:flex md:flex-col bg-corpo"
@@ -1996,6 +2006,8 @@ export default function V2Index() {
             ) : renderContent()}
           </div>
         </section>
+        <VeuAtualizando ativo={atualizando} />
+        </div>
 
         {/* Drawer overlay desktop — ancorado no MAIN (relative). No mobile drawerAtivo
             sempre é null (V2MobileNav não dispara onDrawerToggle), então retorna null. */}

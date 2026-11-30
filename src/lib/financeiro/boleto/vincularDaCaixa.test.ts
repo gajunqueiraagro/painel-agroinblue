@@ -1,7 +1,7 @@
 /** CAIXA-VINCULAR-01 — a regra do "Vincular a um lançamento…" (casos sintéticos no formato dos da Vera, 27/11). */
 import { describe, expect, it } from 'vitest';
 import {
-  avaliar, filtrarNaTela, filtrosIniciais, fraseDaSugestao, melhorSugestao, mesmoBeneficiario, ordenarCandidatos, sugestaoUnica,
+  avaliar, pelaProximidade, semLeitura, diferencasDoAlvo, filtrarNaTela, fraseDaDiferenca, filtrosIniciais, fraseDaSugestao, melhorSugestao, mesmoBeneficiario, ordenarCandidatos, sugestaoUnica,
   type LancamentoParaVincular, type LidoParaVincular,
 } from './vincularDaCaixa';
 
@@ -49,7 +49,7 @@ describe('CAIXA-VINCULAR-01 — o porquê e a sugestão', () => {
     expect(melhorSugestao(lido, [lanc({ id: 'longe', vencimento: '2024-12-03' })])).toBeNull();
   });
   it('V7 os filtros iniciais: valor ±10% e período ±10 dias; o texto ignora acento', () => {
-    expect(filtrosIniciais(lido)).toMatchObject({ valorDe: 495, valorAte: 605, de: '2024-12-27', ate: '2025-01-16', situacao: 'todos' });
+    expect(filtrosIniciais(lido)).toMatchObject({ valorDe: 495, valorAte: 605, de: '2024-12-27', ate: '2025-01-16', situacao: 'a_pagar' });
     const ls = [lanc({}), lanc({ id: 'b', status: 'previsto', descricao: 'Manutenção' })];
     expect(filtrarNaTela(ls, { busca: 'manutencao', fornecedor: '', situacao: 'todos' }).map((l) => l.id)).toEqual(['b']);
     expect(filtrarNaTela(ls, { busca: '', fornecedor: '', situacao: 'pago' }).map((l) => l.id)).toEqual(['l1']);
@@ -60,4 +60,20 @@ describe('CAIXA-VINCULAR-01 — o porquê e a sugestão', () => {
     expect(f.valorAte).toBeNull();
     expect(f.de).toBe('2026-12-08');
   });
+  it('V9 (Gabriel 09:04) "valor difere 0%" com R$ 0,01 vira "valor difere R$ 0,01"; a diferença do alvo diz arquivo × lançamento', () => {
+    expect(fraseDaDiferenca(0.01, 4618.36)).toBe('valor difere R$ 0,01');
+    expect(fraseDaDiferenca(-217.91, 4358.13)).toBe('valor difere 5%');
+    expect(diferencasDoAlvo({ ...lido, valor: 4358.13, vencimento: '2026-12-05' }, lanc({ valor: 4140.22, vencimento: '2026-12-05' })))
+      .toEqual(['valor difere 5%: arquivo 4.358,13 × lançamento 4.140,22']);
+  });
+  it('V10 (Chat 10:27) sem leitura (escaneado): os outros vêm pela proximidade de HOJE; com leitura, do vencimento lido (mutação: ordem do banco)', () => {
+    const vazio = { valor: null, vencimento: null, documento: null, nome: null };
+    expect(semLeitura(vazio)).toBe(true);
+    expect(semLeitura(lido)).toBe(false);
+    const cs = [lanc({ id: 'velho', vencimento: '2020-01-06' }), lanc({ id: 'perto', vencimento: '2026-11-30' }), lanc({ id: 'medio', vencimento: '2026-10-01' })]
+      .map((l) => avaliar(vazio, l));
+    expect(pelaProximidade(cs, vazio, '2026-11-29').map((c) => c.id)).toEqual(['perto', 'medio', 'velho']);
+    expect(pelaProximidade(cs, { ...vazio, vencimento: '2020-01-01' }, '2026-11-29')[0].id).toBe('velho');
+  });
 });
+

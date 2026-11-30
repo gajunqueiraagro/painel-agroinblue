@@ -17,17 +17,22 @@ const colgroup = tela.slice(tela.indexOf('<TabelaDaLista larguras={['), tela.ind
 /** FIN-V2-COLUNAS-02 — as larguras do colgroup num modo: 'normal', 'amp' (Ampliado com as contas) e 'ampSem' (Ampliado com o chip
     das contas desligado). `modoIntensivo ? (contasAmpliado ? A : B) : C,`, `modoIntensivo ? A : C,` e `...(modoIntensivo && contasAmpliado ? [92] : []),`. */
 type Modo = 'normal' | 'amp' | 'ampSem';
-function larguras(modo: Modo): number[] {
+/* LIVRO CAIXA F1 — `comLivro`: o cliente com produtor rural (a coluna LC, `...(comLivro ? [22] : [])`, e o desconto das três que cortam,
+   `(…) - (comLivro ? N : 0)`); sem ele, a grade de sempre */
+function larguras(modo: Modo, comLivro = false): number[] {
   const out: number[] = [];
   const semComentarios = colgroup.replace(/\/\*[\s\S]*?\*\//g, '');
-  const re = /^\s*(?:(\.\.\.\(modoIntensivo && contasAmpliado \? \[)(\d+)\] : \[\]\)|modoIntensivo \? \(contasAmpliado \? (\d+) : (\d+)\) : (\d+)|modoIntensivo \? (\d+) : (\d+)|(\d+)),\s*$/gm;
-  for (const x of semComentarios.matchAll(re)) {
-    /* o mesmo formato de antes: m[1] = a coluna só do Ampliado com as contas; m[2..4] o a três; m[5..6] o a dois; m[7] fixa */
-    const m = x[1] ? [x[0], x[1], undefined, undefined, undefined, undefined, undefined, x[2]] : [x[0], undefined, x[3], x[4], x[5], x[6], x[7], x[8]];
-    if (m[1] && modo !== 'amp') continue;
-    if (m[2]) out.push(Number(modo === 'normal' ? m[4] : modo === 'amp' ? m[2] : m[3]));
-    else if (m[5]) out.push(Number(modo === 'normal' ? m[6] : m[5]));
-    else out.push(Number(m[7]));
+  for (const bruta of semComentarios.split('\n')) {
+    const l = bruta.trim();
+    let m: RegExpMatchArray | null;
+    if ((m = l.match(/^\.\.\.\(modoIntensivo && contasAmpliado \? \[(\d+)\] : \[\]\),$/))) { if (modo === 'amp') out.push(Number(m[1])); continue; }
+    if ((m = l.match(/^\.\.\.\(comLivro \? \[(\d+)\] : \[\]\),$/))) { if (comLivro) out.push(Number(m[1])); continue; }
+    const menos = l.match(/ - \(comLivro \? (\d+) : 0\),$/);
+    const desconto = menos && comLivro ? Number(menos[1]) : 0;
+    const corpo = menos ? l.replace(/ - \(comLivro \? \d+ : 0\),$/, ',').replace(/^\((.*)\),$/, '$1,') : l;
+    if ((m = corpo.match(/^modoIntensivo \? \(contasAmpliado \? (\d+) : (\d+)\) : (\d+),$/))) out.push(Number(modo === 'normal' ? m[3] : modo === 'amp' ? m[1] : m[2]) - desconto);
+    else if ((m = corpo.match(/^modoIntensivo \? (\d+) : (\d+),$/))) out.push(Number(modo === 'normal' ? m[2] : m[1]) - desconto);
+    else if ((m = corpo.match(/^(\d+),$/))) out.push(Number(m[1]) - desconto);
   }
   return out;
 }
@@ -86,7 +91,16 @@ describe('as larguras (FIN-V2-COLUNAS-02)', () => {
     expect(s).toEqual([28, 46, 46, 46, 36, 170, 147, 153, 30, 50, 94, 36, 78, 40, 60, 28]);
     expect(soma(a)).toBe(1088); expect(soma(s)).toBe(1088);
     expect((s[5] - a[5]) + (s[6] - a[6]) + (s[7] - a[7])).toBe(92 + 92);
-    expect(tela).toContain('<td colSpan={modoIntensivo && contasAmpliado ? 18 : 16}');
+    expect(tela).toContain('<td colSpan={(modoIntensivo && contasAmpliado ? 18 : 16) + (comLivro ? 1 : 0)}');
+  });
+  /* LIVRO CAIXA F1 (L1 = (a), Gabriel 25/11; mock livro-caixa-selo-lista-v2) — com produtor rural, a coluna LC (22px) logo depois do Valor;
+     Produto −8, Fornecedor −7, Classificação −7: as somas NÃO mudam (916 e 1.088), nos três modos */
+  it('com produtor rural: a LC (22) depois do Valor e as mesmas somas', () => {
+    expect(larguras('normal', true)).toEqual([28, 46, 46, 46, 36, 95, 92, 89, 30, 50, 94, 22, 36, 78, 40, 60, 28]);
+    expect(larguras('amp', true)).toEqual([28, 46, 46, 46, 36, 100, 79, 85, 30, 50, 92, 92, 94, 22, 36, 78, 40, 60, 28]);
+    expect(larguras('ampSem', true)).toEqual([28, 46, 46, 46, 36, 162, 140, 146, 30, 50, 94, 22, 36, 78, 40, 60, 28]);
+    expect(soma(larguras('normal', true))).toBe(916);
+    expect(soma(larguras('amp', true))).toBe(1088); expect(soma(larguras('ampSem', true))).toBe(1088);
   });
   it('as contas do Ampliado obedecem ao chip, no colgroup, no cabeçalho e na linha', () => {
     expect(colgroup.match(/\.\.\.\(modoIntensivo && contasAmpliado \? \[92\] : \[\]\),/g)?.length).toBe(2);
@@ -123,7 +137,9 @@ describe('passo 3 — clipe, Doc. e origem (lidos da fonte da lista)', () => {
     expect(clipe).toBeGreaterThan(valor);
     expect(docu).toBeGreaterThan(clipe);
     expect(linha.slice(clipe, docu).match(/<td|<Celula/g)).toBeNull();          // nada entre o clipe e o Doc.
-    expect(linha.slice(valor, clipe).match(/<td|<Celula/g)?.length).toBe(2);    // o próprio Valor e o `<td` do clipe
+    /* LIVRO CAIXA F1: entre o Valor e o clipe, só a LC (a `CelulaDoLivro`, só com produtor rural) */
+    expect(linha.slice(valor, clipe).match(/<td|<Celula/g)).toEqual(['<Celula', '<Celula', '<td']);    // o Valor, a LC e o `<td` do clipe
+    expect(linha.slice(valor, clipe)).toContain('{comLivro && <CelulaDoLivro ');
     expect(/<td className="[^"]*sticky[^"]*" data-testid="celula-clipe"/.test(linha)).toBe(false);
     const [thValor, thClipe, thDoc] = ordem(tela, "toggleSort('valor')}", '>Anexo</ThDaLista>', "toggleSort('doc')}");
     expect(thClipe).toBeGreaterThan(thValor);

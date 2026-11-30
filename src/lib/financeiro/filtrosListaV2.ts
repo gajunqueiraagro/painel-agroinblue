@@ -230,3 +230,10 @@ export function filtrarListaV2NoCliente<L extends LinhaFiltravel>(
  *   'Pecuária' com maiúscula não possa entrar. Frente própria; nenhum dado foi
  *   alterado aqui.
  */
+
+/** Chat 29/11 11:09 (autopreencher do Chrome no filtro Produto do NJ): o texto de filtro que é um E-MAIL inteiro veio do navegador, não do
+ *  operador (ninguém procura produto/documento por e-mail) — a memória da lista não o restaura. */
+export function textoDeFiltroDoOperador(v: unknown): string {
+  const s = typeof v === 'string' ? v : '';
+  return /^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(s.trim()) ? '' : s;
+}

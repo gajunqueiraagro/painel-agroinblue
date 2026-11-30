@@ -183,8 +183,9 @@ describe('fonte: todo import() dinâmico passa pelo dono', () => {
        + 1 no BOLETO-SEPARAR-01: o pdf-lib do `dividirPdf` (separar o boleto do PDF de vários, `useCaixaDeBoletos`)
        + 1 no VISUALIZADOR-PDF-02b: o pdf-lib do `pdfComTitulo` (a cópia com o título para o leitor do navegador, `VisualizadorDeDocumento`)
        + 3 no REBANHO-ORGAO-01 F3 v3: o xlsx, o jsPDF e o jspdf-autotable do relatório de sugestão (`relatorioDaDeclaracao`)
-       + 5 no IMPORTAR-ABATE-LOTES-01: o tesseract.js e os 4 arquivos locais do OCR da NPR em foto (motor, núcleo, núcleo SIMD, idioma; `nprOcr`) */
-    expect(tratados).toBe(37);
+       + 5 no IMPORTAR-ABATE-LOTES-01: o tesseract.js e os 4 arquivos locais do OCR da NPR em foto (motor, núcleo, núcleo SIMD, idioma; `nprOcr`; movidos para `ocrLocal` no OCR-BOLETO-IMAGEM-01)
+       + 1 no OCR-BOLETO-IMAGEM-01: o pdfjs de `paginasDoPdfComoImagem` (a página do boleto escaneado desenhada para o OCR, `boletoDaImagem`) */
+    expect(tratados).toBe(38);
   });
   it('quem usa o dono o importa ESTATICAMENTE', () => {
     for (const p of arquivos(resolve(process.cwd(), 'src'))) {

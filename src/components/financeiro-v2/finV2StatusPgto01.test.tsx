@@ -142,9 +142,11 @@ describe('FinanceiroV2Tab — a coluna ST', () => {
   it('a soma do colgroup no modo normal cabe nos 919px medidos', () => {
     /* CONC-SUGESTOES-TABELA-01 — o array `larguras={[…]}` da tela, sem os comentários (o `colgroup` é da peça `TabelaDaLista`) */
     const grupo = tela.slice(tela.indexOf('<TabelaDaLista larguras={['), tela.indexOf(']} cabecalho={<>')).replace(/\/\*[\s\S]*?\*\//g, '');
-    const cols = grupo.split('\n').filter(l => /^\s*(\d+|modoIntensivo .+),\s*$/.test(l) && !l.includes('modoIntensivo &&'));
+    /* LIVRO CAIXA F1: `(modoIntensivo ? … : N) - (comLivro ? d : 0)` — a soma SEM produtor rural (a coluna LC e os descontos ficam fora;
+       com ele a soma é a mesma, provado em finV2ColunasOC01.test.ts) */
+    const cols = grupo.split('\n').filter(l => /^\s*(\d+|\(?modoIntensivo .+),\s*$/.test(l) && !l.includes('modoIntensivo &&'));
     const larguras = cols.map(l => {
-      const tern = l.match(/modoIntensivo \? .+ : (\d+),/);
+      const tern = l.match(/modoIntensivo \? .+? : (\d+)\)?(?: - \(comLivro \? \d+ : 0\))?,/);
       return Number(tern ? tern[1] : l.match(/(\d+),/)![1]);
     });
     expect(larguras.length).toBe(16);   // FIN-V2-COLUNAS-02: Macro e Centro viraram UMA coluna; FIN-PRONTO-PAGAR-01 PR B: + Forma

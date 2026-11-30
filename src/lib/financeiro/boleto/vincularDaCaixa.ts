@@ -20,6 +20,8 @@ export interface LidoParaVincular {
   /** CPF/CNPJ do beneficiário (só dígitos ou com máscara); null = não lido */
   documento: string | null;
   nome: string | null;
+  /** Chat 29/11 10:30 (Berrante 19954): o nº do documento que o arquivo traz (o nome "BOLETO19954.PDF", a leitura) — casa com o nº da NF */
+  numeroDoc?: string | null;
 }
 export type SituacaoDoLancamento = 'a_pagar' | 'pago';
 export interface LancamentoParaVincular {
@@ -32,6 +34,10 @@ export interface LancamentoParaVincular {
   pagamento: string | null;
   status: string;
   conta: string | null;
+  /** o nº do documento do lançamento ("000.019.954") */
+  numeroDocumento?: string | null;
+  /** o fornecedor (o "ganha o CNPJ" do documento manda) */
+  fornecedorId?: string | null;
 }
 export type Beneficiario = 'cnpj' | 'raiz' | 'nome' | null;
 export interface Candidato extends LancamentoParaVincular {
@@ -40,6 +46,8 @@ export interface Candidato extends LancamentoParaVincular {
   difDias: number | null;
   exato: boolean;
   provavel: boolean;
+  /** o nº do documento do arquivo casou com o do lançamento */
+  porDocumento?: boolean;
   porque: string;
 }
 
@@ -49,6 +57,19 @@ export const dataBR = (iso: string | null | undefined) => (iso && /^\d{4}-\d{2}-
 const dias = (a: string, b: string) => Math.round((Date.parse(`${a.slice(0, 10)}T12:00:00Z`) - Date.parse(`${b.slice(0, 10)}T12:00:00Z`)) / DIA);
 
 export const situacaoDe = (status: string): SituacaoDoLancamento => (status === 'realizado' || status === 'conciliado' ? 'pago' : 'a_pagar');
+
+/** o nº do documento: os mesmos dígitos sem os zeros à esquerda ("19954" = "000.019.954"); vazio ou curto (< 3) nunca casa */
+export function mesmoNumero(a: string | null | undefined, b: string | null | undefined): boolean {
+  const x = soDigitos(a).replace(/^0+/, '');
+  const y = soDigitos(b).replace(/^0+/, '');
+  return x.length >= 3 && x === y;
+}
+/** o nº que o NOME do arquivo traz ("BOLETO19954.PDF" → "19954"; "NF_000123.pdf" → "123"); sem um grupo de 3 a 9 dígitos = null */
+export function numeroDoNomeDoArquivo(nome: string | null | undefined): string | null {
+  const grupos = (nome ?? '').replace(/\.[a-z]{3,4}$/i, '').match(/\d{3,9}/g) ?? [];
+  const d = grupos.length === 1 ? grupos[0].replace(/^0+/, '') : null;
+  return d && d.length >= 3 ? d : null;
+}
 
 /** o mesmo beneficiário: o CPF/CNPJ inteiro, a raiz do CNPJ (outra filial) ou, sem documento dos dois lados, o nome */
 export function mesmoBeneficiario(lido: LidoParaVincular, l: LancamentoParaVincular): Beneficiario {
@@ -70,7 +91,7 @@ export function mesmoBeneficiario(lido: LidoParaVincular, l: LancamentoParaVincu
 
 const ROTULO_DO_BENEFICIARIO: Record<Exclude<Beneficiario, null>, string> = { cnpj: 'mesmo CNPJ', raiz: 'mesma raiz do CNPJ', nome: 'mesmo nome' };
 
-export function avaliar(lido: LidoParaVincular, l: LancamentoParaVincular): Candidato {
+export function avaliar(lido: LidoParaVincular, l: LancamentoParaVincular, termo?: string | null): Candidato {
   const beneficiario = mesmoBeneficiario(lido, l);
   const difValor = lido.valor == null ? null : Math.round((Math.abs(l.valor) - lido.valor) * 100) / 100;
   const difDias = lido.vencimento && l.vencimento ? dias(l.vencimento, lido.vencimento) : null;
@@ -78,13 +99,22 @@ export function avaliar(lido: LidoParaVincular, l: LancamentoParaVincular): Cand
   const valorPerto = difValor != null && lido.valor != null && lido.valor > 0 && Math.abs(difValor) <= lido.valor * FOLGA_DE_VALOR + MEIO_CENTAVO;
   const naJanela = difDias != null && Math.abs(difDias) <= JANELA_DIAS;
   const exato = !!beneficiario && valorExato && naJanela;
-  const provavel = !!beneficiario && valorPerto && naJanela;
+  /* o nº do documento do arquivo = o nº do documento do lançamento (sem zeros e pontos): provável mesmo sem a leitura do valor */
+  const porDocumento = mesmoNumero(lido.numeroDoc, l.numeroDocumento);
+  /* Chat 11:16 (2): VALOR EXATO + o fornecedor/descrição que bate com o que o operador digitou (a guia da Vivo sem CNPJ lido) também é provável */
+  const casaTermo = !!termo && normalizarParaBusca(termo).split(' ').filter((p) => p.length >= 3)
+    .some((p) => normalizarParaBusca(`${l.fornecedor ?? ''} ${l.descricao ?? ''}`).includes(p));
+  const provavel = (!!beneficiario && valorPerto && naJanela) || porDocumento || (valorExato && casaTermo);
   const partes: string[] = [];
-  partes.push(beneficiario ? ROTULO_DO_BENEFICIARIO[beneficiario] : soDigitos(lido.documento) && soDigitos(l.documento) ? 'outro CNPJ' : 'outro fornecedor');
+  if (porDocumento) partes.push(`nº do documento ${soDigitos(lido.numeroDoc).replace(/^0+/, '')} = ${l.numeroDocumento}`);
+  /* Chat 11:16 (3): sem o CNPJ lido NÃO é "outro fornecedor" — é "fornecedor não lido no documento"; "outro" só com o CNPJ lido diferente */
+  partes.push(beneficiario ? ROTULO_DO_BENEFICIARIO[beneficiario]
+    : !soDigitos(lido.documento) ? 'fornecedor não lido no documento' : soDigitos(l.documento) ? 'outro CNPJ' : 'outro fornecedor');
+  if (casaTermo && !beneficiario) partes.push('fornecedor da busca');
   if (valorExato) partes.push('valor exato');
   else if (valorPerto && difValor != null) partes.push(`valor ${difValor > 0 ? '+' : '−'}${valorBR(Math.abs(difValor))}`);
   if (difDias != null) partes.push(naJanela ? (difDias === 0 ? 'mesmo dia' : `${difDias > 0 ? '+' : '−'}${Math.abs(difDias)} d`) : `fora dos ±${JANELA_DIAS} dias`);
-  return { ...l, beneficiario, difValor, difDias, exato, provavel, porque: partes.join(' · ') };
+  return { ...l, beneficiario, difValor, difDias, exato, provavel, porDocumento, porque: partes.join(' · ') };
 }
 
 const ordem = (a: Candidato, b: Candidato) =>
@@ -92,9 +122,28 @@ const ordem = (a: Candidato, b: Candidato) =>
   || Math.abs(a.difValor ?? 1e12) - Math.abs(b.difValor ?? 1e12) || Math.abs(a.difDias ?? 1e6) - Math.abs(b.difDias ?? 1e6) || a.id.localeCompare(b.id);
 
 /** os candidatos do modal: "Mais prováveis" no topo (nenhum escolhido), os outros do filtro depois */
-export function ordenarCandidatos(lido: LidoParaVincular, ls: readonly LancamentoParaVincular[]): { maisProvaveis: Candidato[]; outros: Candidato[] } {
-  const todos = ls.map((l) => avaliar(lido, l)).sort(ordem);
-  return { maisProvaveis: todos.filter((c) => c.provavel), outros: todos.filter((c) => !c.provavel) };
+export function ordenarCandidatos(lido: LidoParaVincular, ls: readonly LancamentoParaVincular[], termo?: string | null, hoje?: string): { maisProvaveis: Candidato[]; outros: Candidato[] } {
+  const todos = ls.map((l) => avaliar(lido, l, termo)).sort(ordem);
+  /* Chat 11:16 (1): "os outros" SEMPRE em ordem CRONOLÓGICA do vencimento (crescente); a proximidade só decide os Mais prováveis (o mais perto
+     primeiro) e onde a lista abre (`maisPertoDe`) */
+  const ref = (lido.vencimento ?? hoje ?? '').slice(0, 10);
+  const dist = (c: Candidato) => (c.vencimento && ref ? Math.abs(dias(c.vencimento, ref)) : 1e6);
+  const provaveis = todos.filter((c) => c.provavel);
+  const maisProvaveis = provaveis.some((c) => c.exato) ? provaveis : [...provaveis].sort((a, b) => dist(a) - dist(b) || ordem(a, b));
+  return { maisProvaveis, outros: cronologica(todos.filter((c) => !c.provavel)) };
+}
+/** vencimento crescente (sem vencimento no fim), desempate pelo id */
+export const cronologica = <T extends { vencimento: string | null; id: string }>(cs: readonly T[]): T[] =>
+  [...cs].sort((a, b) => (a.vencimento ?? '9999').localeCompare(b.vencimento ?? '9999') || a.id.localeCompare(b.id));
+/** o id da linha de vencimento mais perto da data (o documento ou hoje): onde a lista abre, destacada */
+export function maisPertoDe(cs: readonly { vencimento: string | null; id: string }[], data: string): string | null {
+  let melhor: { id: string; d: number } | null = null;
+  for (const c of cs) {
+    if (!c.vencimento) continue;
+    const d = Math.abs(dias(c.vencimento, data.slice(0, 10)));
+    if (!melhor || d < melhor.d) melhor = { id: c.id, d };
+  }
+  return melhor?.id ?? null;
 }
 
 /** o "Anexar" num clique: SÓ quando há UM candidato exato (mesmo beneficiário, valor exato, até 10 dias). Dois = nenhum. */
@@ -112,7 +161,8 @@ export function melhorSugestao(lido: LidoParaVincular, ls: readonly LancamentoPa
 export function fraseDaSugestao(c: Candidato): { selo: string; tom: 'ok' | 'ambar'; texto: string; titulo: string } {
   const pago = situacaoDe(c.status) === 'pago';
   const selo = c.exato ? (pago ? `pago ${dataBR(c.pagamento ?? c.vencimento)}` : `a pagar ${dataBR(c.vencimento)}`)
-    : `valor difere ${c.difValor != null && c.valor ? Math.abs(Math.round((c.difValor / (Math.abs(c.valor) - c.difValor)) * 1000) / 10).toLocaleString('pt-BR') : '?'}%`;
+    : c.porDocumento && c.difValor == null ? `nº doc ${c.numeroDocumento ?? ''}`
+      : fraseDaDiferenca(c.difValor, Math.abs(c.valor) - (c.difValor ?? 0));
   const texto = `${valorBR(Math.abs(c.valor))} · ${c.descricao ?? c.fornecedor ?? 'lançamento'}`;
   /* o title começa pelo que a célula mostra (selo + texto) e completa: quem corta com "…" tem o texto inteiro no title */
   const titulo = [selo, texto, c.fornecedor, `venc ${dataBR(c.vencimento)}`, pago ? `pago em ${dataBR(c.pagamento)}` : c.status, c.conta, c.porque]
@@ -142,7 +192,8 @@ export function filtrosIniciais(lido: LidoParaVincular): FiltrosDoVincular {
     valorAte: v != null && v > 0 ? Math.round(v * (1 + FOLGA_DE_VALOR) * 100) / 100 : null,
     de: lido.vencimento ? somaDias(lido.vencimento, -JANELA_DIAS) : null,
     ate: lido.vencimento ? somaDias(lido.vencimento, JANELA_DIAS) : null,
-    situacao: 'todos', contaId: null,
+    /* Chat 29/11 10:27: abre em A PAGAR (pagos só se o operador pedir) */
+    situacao: 'a_pagar', contaId: null,
   };
 }
 
@@ -159,4 +210,55 @@ export function filtrarNaTela(ls: readonly LancamentoParaVincular[], f: Pick<Fil
 /** o "O que virou" da linha 'vinculado' em Resolvidos (fica aqui, fora do leitor da Caixa: mudar o leitor pede versão nova) */
 export function virouDoVinculado(d: { descricao: string | null; valor: number | null } | null | undefined): { selo: null; texto: string; guardadoId: null } {
   return { selo: null, texto: d?.descricao ? `anexado a ${d.descricao}${d.valor != null ? ` · ${valorBR(Math.abs(d.valor))}` : ''}` : 'anexado a um lançamento', guardadoId: null };
+}
+
+/** "valor difere 5%" — e, quando o % arredonda a zero (Gabriel 09:04: "valor difere 0%" com R$ 0,01), o valor: "valor difere R$ 0,01" */
+export function fraseDaDiferenca(dif: number | null, base: number): string {
+  if (dif == null || !base) return 'valor difere';
+  const pct = Math.round(Math.abs(dif / base) * 1000) / 10;
+  return pct >= 0.1 ? `valor difere ${pct.toLocaleString('pt-BR')}%` : `valor difere R$ ${valorBR(Math.abs(dif))}`;
+}
+
+/** As diferenças entre o que foi LIDO no arquivo e o ALVO (o minicard e a confirmação as destacam) */
+export function diferencasDoAlvo(lido: LidoParaVincular, alvo: LancamentoParaVincular): string[] {
+  const c = avaliar(lido, alvo);
+  const out: string[] = [];
+  if (c.difValor != null && Math.abs(c.difValor) > MEIO_CENTAVO && lido.valor != null) {
+    out.push(`${fraseDaDiferenca(c.difValor, lido.valor)}: arquivo ${valorBR(lido.valor)} × lançamento ${valorBR(Math.abs(alvo.valor))}`);
+  }
+  if (c.difDias != null && c.difDias !== 0) out.push(`vencimento difere ${Math.abs(c.difDias)} d: arquivo ${dataBR(lido.vencimento)} × lançamento ${dataBR(alvo.vencimento)}`);
+  if (!c.beneficiario && (lido.documento || lido.nome)) out.push(`fornecedor diferente: arquivo ${lido.nome ?? '—'} × lançamento ${alvo.fornecedor ?? '—'}`);
+  return out;
+}
+
+/** Chat 29/11 10:27 — "os outros do filtro" pela PROXIMIDADE: do vencimento lido (ou de hoje, se não leu) e, empatado, do valor lido */
+export function pelaProximidade(cs: readonly Candidato[], lido: LidoParaVincular, hoje: string): Candidato[] {
+  const ref = (lido.vencimento ?? hoje).slice(0, 10);
+  const dist = (c: Candidato) => (c.vencimento ? Math.abs(dias(c.vencimento, ref)) : 1e6);
+  const dv = (c: Candidato) => (lido.valor != null ? Math.abs(Math.abs(c.valor) - lido.valor) : 0);
+  return [...cs].sort((a, b) => dist(a) - dist(b) || dv(a) - dv(b) || a.id.localeCompare(b.id));
+}
+/** o arquivo não deu nada para casar (PDF escaneado, sem linha digitável): o modal diz isso e foca a busca */
+export const semLeitura = (l: LidoParaVincular) => l.valor == null && !l.vencimento && !(l.documento && l.documento.replace(/\D/g, ''));
+
+/** PADRÃO-UI §3 (11:20): o "Por quê" do candidato em MOTIVOS (os ícones da casa; a frase inteira de cada um no title) */
+export interface MotivoDoCandidato { chave: 'valor' | 'numero' | 'fornecedor' | 'vencimento' | 'outro_fornecedor' | 'nao_lido' | 'parcela'; tom: 'bate' | 'difere' | 'neutro'; frase: string }
+export function motivosDoCandidato(c: Candidato, lido: LidoParaVincular): MotivoDoCandidato[] {
+  const out: MotivoDoCandidato[] = [];
+  if (c.porDocumento) out.push({ chave: 'numero', tom: 'bate', frase: `nº do documento ${soDigitos(lido.numeroDoc).replace(/^0+/, '')} = ${c.numeroDocumento ?? ''}` });
+  if (c.beneficiario) out.push({ chave: 'fornecedor', tom: 'bate', frase: ROTULO_DO_BENEFICIARIO[c.beneficiario] });
+  else if (!soDigitos(lido.documento)) {
+    out.push({ chave: 'nao_lido', tom: 'neutro', frase: 'fornecedor não lido no documento' });
+    if (c.porque.includes('fornecedor da busca')) out.push({ chave: 'fornecedor', tom: 'bate', frase: 'fornecedor da busca' });
+  } else out.push({ chave: 'outro_fornecedor', tom: 'difere', frase: soDigitos(c.documento) ? 'outro CNPJ' : 'outro fornecedor' });
+  if (c.difValor != null) {
+    const exato = Math.abs(c.difValor) <= MEIO_CENTAVO;
+    out.push({ chave: 'valor', tom: exato ? 'bate' : 'difere', frase: exato ? 'valor exato' : `valor ${c.difValor > 0 ? '+' : '−'}${valorBR(Math.abs(c.difValor))}` });
+  } else out.push({ chave: 'nao_lido', tom: 'neutro', frase: 'valor não lido no documento' });
+  if (c.difDias != null) {
+    const perto = Math.abs(c.difDias) <= JANELA_DIAS;
+    out.push({ chave: 'vencimento', tom: perto ? 'bate' : 'difere',
+      frase: perto ? (c.difDias === 0 ? 'mesmo vencimento' : `vencimento ${c.difDias > 0 ? '+' : '−'}${Math.abs(c.difDias)} d`) : `vencimento fora dos ±${JANELA_DIAS} dias` });
+  }
+  return out;
 }

@@ -2,8 +2,7 @@
  * REBANHO-ORGAO-01 F3 v3 — o relatório de sugestão (as linhas puras do Excel/PDF). Dados SINTÉTICOS.
  */
 import { describe, it, expect } from 'vitest';
-import { AVISO_DO_RELATORIO, corpoDoPdf, linhasDaTabela, linhasDasDiferencas, rodapeDoRelatorio, type Relatorio } from './relatorioDaDeclaracao';
-import { linhasDaPlanilha } from './planilhaDaDeclaracao';
+import { AVISO_DO_RELATORIO, cardsDoPdf, linhasDaTabela, linhasDasDiferencas, linhasDoPdf, rodapeDoRelatorio, type Relatorio } from './relatorioDaDeclaracao';
 import type { LinhaDaProposta, PropostaDaFazenda } from './propostaDaDeclaracao';
 
 const L = (faixa: 0 | 1 | 2 | 3, iagro: number, proposto: number | null, extra: Partial<LinhaDaProposta> = {}): LinhaDaProposta => ({
@@ -49,26 +48,43 @@ describe('o relatório de sugestão', () => {
     expect(AVISO_DO_RELATORIO).toMatch(/quem declara ao órgão é o produtor ou o contador/);
   });
 
-describe('o PDF no modelo da planilha do Gabriel (mock v3)', () => {
-  const { linhas, mesclas, tipos } = linhasDaPlanilha('Fazenda Sintética', 'nov/26', P);
-  const corpo = corpoDoPdf(linhas, tipos, mesclas, 5, linhas.length - 1);
-  it('F e M mesclados nas 4 faixas; o bloco do Saldo Real que o sistema não separa vai mesclado (as linhas cobertas não repetem a célula)', () => {
-    expect(corpo[0][0]).toMatchObject({ content: 'F', rowSpan: 4 });
-    expect(corpo[1][0].content).toBe('13-24');                          // a linha 2 não repete o Sexo
-    const real = corpo[1].find((c) => c.rowSpan === 3);                 // F 13+ (o bloco do teste): 554 mesclado em 3
-    expect(real?.content).toBe('554');
-    expect(corpo[2].length).toBe(corpo[1].length - 2);                  // a 25-36: sem o Saldo Real e a Dif. (cobertas pelo bloco)
+describe('o PDF mock v4 (Gabriel 29/11 09:37: o chassi da Folha, fundo branco)', () => {
+  const corpo = linhasDoPdf(P);
+  it('Sexo mesclado (Fêmeas/Machos), a 1ª linha de cada sexo marca a linha grossa; o bloco do mapa vai mesclado com "N faixas juntas no mapa"', () => {
+    expect(corpo[0][0]).toMatchObject({ content: 'Fêmeas', rowSpan: 4, tipo: 'sexo', linha: 'primeira' });
+    expect(corpo[1][0]).toMatchObject({ content: '13 a 24 meses', tipo: 'faixa', linha: 'dado' });   // a linha 2 não repete o Sexo
+    const bloco = corpo[1].find((c) => c.tipo === 'rl');
+    expect(bloco).toMatchObject({ content: '554\n3 faixas juntas no mapa', rowSpan: 3 });
+    expect(corpo[2].some((c) => c.tipo === 'rl')).toBe(false);          // coberta pelo bloco
   });
-  it('as cores do Excel dele: Saldo Real salmão, Dif. cinza, Nascimentos fora da 00-12 e Transf. Era da 37-acima cinza; total sem grade', () => {
-    const cor = (c: { styles?: Record<string, unknown> }) => JSON.stringify(c.styles?.fillColor);
-    expect(cor(corpo[0].find((c) => c.content === '11') ?? { styles: {} })).toBe(JSON.stringify([251, 227, 214]));   // Saldo Real F 00-12
-    expect(cor(corpo[1][2])).toBe(JSON.stringify([208, 208, 208]));     // Nascimentos da 13-24 (sem a célula do Sexo)
-    const total = corpo[corpo.length - 1];
-    expect(total.every((c) => c.styles?.lineWidth === 0)).toBe(true);
+  it('R8 (Chat 29/11 10:48): a troca estimada sai em ITÁLICO — a Mudança de faixa e o Saldo atual da linha com saldo estimado; o resto não', () => {
+    const est = linhasDoPdf({ ...P, linhas: { ...P.linhas, F: [P.linhas.F[0], L(1, 12, 6, { passa: 6, estimado: 'tempo', saldoEstimado: true }), P.linhas.F[2], P.linhas.F[3]] } });
+    const linha13 = est[1];
+    expect(linha13.filter((c) => c.estimado).map((c) => c.tipo)).toEqual(['num', 'dec']);   // -6 e 6
+    expect(linha13.find((c) => c.tipo === 'dec')?.content).toBe('6');
+    expect(est[0].some((c) => c.estimado)).toBe(false);
   });
-  it('uma linha de rodapé, sem causa; diz de onde vem cada coluna', () => {
+  it('as colunas e as cores: órgão cinza, a declarar azul, contado bege, Nascim. hachurado fora de 0-12, zero = "—" claro, Dif. verde/vermelha', () => {
+    expect(corpo[0].map((c) => c.tipo)).toEqual(['sexo', 'faixa', 'og', 'num', 'zero', 'zero', 'zero', 'dec', 'zero', 'gap', 'rl', 'bad']);
+    expect(corpo[1][2].tipo).toBe('x');                                 // Nascim. da 13-24
+    expect(corpo[0][11].content).toBe('-6');   // '-' comum: a fonte do PDF não tem '−'
+  });
+  it('subtotais por sexo e o Total bovinos (regra 09:53: linha própria)', () => {
+    const sub = corpo.filter((l) => l[0].linha === 'sub');
+    expect(sub.map((l) => l[1].content)).toEqual(['Total fêmeas', 'Total machos']);
+    const tot = corpo[corpo.length - 1];
+    expect(tot[0].linha).toBe('tot');
+    expect(tot[1].content).toBe('Total bovinos');
+    expect(tot[2].content).toBe('601');
+  });
+  it('os 5 cards somam as fazendas: A declarar · Saldo anterior · Nascimentos · Mortes + consumo · Contado × a declarar', () => {
+    const cards = cardsDoPdf(R);
+    expect(cards.map((c) => c.rotulo)).toEqual(['A declarar · 1 fazenda', 'Saldo anterior (órgão)', 'Nascimentos', 'Mortes + consumo', 'Contado × a declarar']);
+    expect(cards[1].valor).toBe('601');
+  });
+  it('o rodapé de uma linha (Excel) segue sem causa e sem ≠/→', () => {
     const r = rodapeDoRelatorio({ nome: 'X', dataDoSaldo: '23/11/2026', proposta: P, explicacoes: [] }, { ...R, mesCurto: 'nov/26' });
-    expect(r).toMatch(/^Saldo Anterior = órgão \(comprovante de 23\/11\/2026\) · Saldo Real = mapa de nov\/26 · Dif\. Cab ≠ 0 → conferir antes de declarar/);
+    expect(r).not.toMatch(/[≠→]/);
     expect(r).not.toMatch(/causa|sem registro|GTA/);
   });
 });

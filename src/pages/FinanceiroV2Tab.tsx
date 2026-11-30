@@ -7,6 +7,7 @@ import { SeletorDePeriodo } from '@/components/ui/seletor-de-periodo';
 import { rotuloDoIntervalo, type AtividadeDaSafra, type Intervalo } from '@/lib/periodo/intervaloDeDatas';
 import { useBpoAtivo } from '@/hooks/useBpoAtivo';
 import { moedaComSinal, ResumoDaListaV2 } from '@/components/financeiro-v2/ResumoDaListaV2';
+import { CarregandoMini, VeuDoCarregando } from '@/components/marca/Atualizando';
 import { chipsDosFiltros, periodoDosAnosEMeses, textoDosAnosEMeses, textoDosAtivos, type FiltroDaCaixa } from '@/lib/financeiro/filtrosAtivosDaLista';
 import type { ErroDeFormato } from '@/lib/financeiro/formatoDoLancamento';
 import { useState, useEffect, useCallback, useMemo, useRef } from 'react';
@@ -107,7 +108,7 @@ import { format, parseISO } from 'date-fns';
 import { supabase } from '@/integrations/supabase/client';
 import { rotulosDosFornecedores } from '@/lib/fornecedores/fornecedorTexto';
 import { filiaisDoFornecedor } from '@/lib/fornecedores/filiaisDoFornecedor';
-import { normalizarAtividade, casaTipoOperacao } from '@/lib/financeiro/filtrosListaV2';
+import { normalizarAtividade, casaTipoOperacao, textoDeFiltroDoOperador } from '@/lib/financeiro/filtrosListaV2';
 import { temFiltroLimitante, FRASE_SEM_FILTRO, SEM_SAFRA, SEM_CULTURA } from '@/lib/financeiro/filtroLimitante';
 import { CULTURAS_LANCAMENTO } from '@/lib/agri/rateioLancamento';
 /* ⚠ A LISTA DE ATIVIDADES É A DO CARD DO MODAL — adendo do PR-FIN-SAFRA-ADM-01. Duplicá-la
@@ -127,6 +128,8 @@ import {
   fornecedoresDoFiltroV2,
 } from '@/lib/financeiro/listaPaginaV2';
 import { codigoProntoDaLinha, corProntoDaLinha, faltaDoDocumentoDaLinha, formaEfetivaDaLinha, semNfDaLinha, type FiltroPronto } from '@/lib/financeiro/prontoParaPagar';
+import { temProdutorRural, type FiltroDoLivro } from '@/lib/financeiro/livroCaixa';
+import { CelulaDoLivro } from '@/components/financeiro-v2/MarcaDoLivroCaixa';
 import { PontoProntoPagar } from '@/components/financeiro-v2/PontoProntoPagar';
 import { FormaPeloExtratoDialog } from '@/components/financeiro-v2/FormaPeloExtratoDialog';
 import { RODAPE_REGUA, TextoReservado, reservaDeNumero } from '@/components/ui/regua-tabela';
@@ -139,13 +142,14 @@ const RESERVA_TOTAL = 'R$ 00.000.000,00';
 const LBL = 'mb-px block text-[9.5px] leading-[11px] text-[#5b6577]';
 const campoCls = (ativo: boolean) => cn('h-6 w-full rounded-md border px-[7px] text-[10.5px] font-normal',
   ativo ? 'border-[#9fb3d6] bg-[#eef3fb] text-[#1a2742]' : 'border-[#c5cdd9] bg-[#eef1f6]');
-/* os atalhos do Período nesta tela: Este mês · Mês passado · Este ano · Esta safra · 12 meses · Ano… (os "último/última" ficam de fora) */
-const ATALHOS_FORA_DA_LISTA: readonly string[] = ['ultimo-ano', 'ultima-safra-pecuaria', 'ultima-safra-agricultura'];
 const AS_DUAS_ATIVIDADES: readonly AtividadeDaSafra[] = ['pecuaria', 'agricultura'];
 const ROTULO_DATA_POR: Readonly<Record<string, string>> = { financeira: 'Financeira', competencia: 'Competência', vencimento: 'Vencimento', pagamento: 'Pagamento' };
 const ROTULO_TIPO: Readonly<Record<string, string>> = { '1-Entradas': 'Entradas', '2-Saídas': 'Saídas', '3-Transferências': 'Transferências' };
 /* FIN-PRONTO-PAGAR-01 — a contagem do seletor e dos totais Prontos/Faltando reserva 5 algarismos (o NJ tem ~5.700 linhas no ano) */
 const RESERVA_CONTAGEM_PRONTO = '00.000';
+/* UI-ESPACO-01 (E4, Gabriel 09:37) — Produto (5) e Fornecedor (6) ficam com a SOBRA da janela na lista normal (o Ampliado rola na
+   horizontal e segue com a régua fixa); a mínima de cada uma é a da régua. Medido no mock: a 1168, 110/105 → 147/147 (barra aberta). */
+const COLUNAS_FLEXIVEIS_DA_LISTA: readonly number[] = [5, 6];
 
 /**
  * A memória da busca dos comboboxes desta tela.
@@ -577,8 +581,9 @@ export function FinanceiroV2Tab({ onBack, filtroAnoInicial, filtroMesInicial, on
     if (f.grupoFiltro !== undefined) setGrupoFiltro(f.grupoFiltro);
     if (f.centroFiltro !== undefined) setCentroFiltro(f.centroFiltro);
     if (f.subcentroFiltro !== undefined) setSubcentroFiltro(f.subcentroFiltro);
-    if (f.produtoFiltro !== undefined) setProdutoFiltro(f.produtoFiltro);
-    if (f.documentoFiltro !== undefined) setDocumentoFiltro(f.documentoFiltro);
+    /* Chat 11:09: o e-mail que o autopreencher do navegador pôs num filtro de texto e a memória guardou não volta */
+    if (f.produtoFiltro !== undefined) setProdutoFiltro(textoDeFiltroDoOperador(f.produtoFiltro));
+    if (f.documentoFiltro !== undefined) setDocumentoFiltro(textoDeFiltroDoOperador(f.documentoFiltro));
     if (f.fornecedorFiltro !== undefined) setFornecedorFiltro(f.fornecedorFiltro);
     if (f.atividadeFiltro !== undefined) setAtividadeFiltro(f.atividadeFiltro);
     if (f.safraFiltro !== undefined) setSafraFiltro(f.safraFiltro);
@@ -781,6 +786,8 @@ export function FinanceiroV2Tab({ onBack, filtroAnoInicial, filtroMesInicial, on
   const vinculoDaReceita = useRef(false);
   /* BOLETO D3d — a nota que veio da caixa por e-mail: ao fechar o "+ Da nota", a caixa reabre (a linha já mostra "já lançada · Vincular") */
   const voltarParaCaixa = useRef(false);
+  /* CAIXA-VINCULAR-01 (Gabriel 09:04): o lançamento aberto pelo "No sistema" da Caixa — ao fechar, a Caixa volta */
+  const caixaDepoisDoLancamento = useRef(false);
   const notasPedemAcao = receita.data ? pedemAcao(receita.data.lista) : null;
   /* NOTAS-RECEITA-CARD-SEMPRE-01 — o card da Receita nunca some: o estado (certificado, busca, pausa) pela regra única */
   const estadoReceita = useEstadoDaReceita(clienteAtual?.id ?? null, receita.isError ? 0 : notasPedemAcao);
@@ -1451,6 +1458,16 @@ export function FinanceiroV2Tab({ onBack, filtroAnoInicial, filtroMesInicial, on
   /* LANC-FILTROS-02a — a caixa de filtros recolhida (só os ativos em chips) e o BPO do cliente (o "sem BPO" do resumo) */
   const [filtrosRecolhidos, setFiltrosRecolhidos] = useState(false);
   const bpoAtivo = useBpoAtivo(clienteAtual?.id);
+  /* LIVRO CAIXA F1 (L1 = (a), Gabriel 25/11) — a coluna "LC" e o seletor "Livro caixa" só com produtor rural cadastrado no cliente */
+  const [livroFiltro, setLivroFiltro] = useState<FiltroDoLivro>('todos');
+  const [comLivro, setComLivro] = useState(false);
+  useEffect(() => {
+    let vivo = true;
+    const cli = clienteAtual?.id;
+    if (!cli) { setComLivro(false); return; }
+    void temProdutorRural(cli).then((sim) => { if (vivo) setComLivro(sim); });
+    return () => { vivo = false; };
+  }, [clienteAtual?.id]);
   /* a aba em que o modal do lançamento abre (o ponto abre na Pagamento); limpa ao fechar */
   const [abaDoLancamento, setAbaDoLancamento] = useState<'pagamento' | 'documentos' | undefined>(undefined);
   /* FORN-FORMA-PELO-EXTRATO-01 — o atalho do "Faltando" */
@@ -1460,8 +1477,9 @@ export function FinanceiroV2Tab({ onBack, filtroAnoInicial, filtroMesInicial, on
     contaOrigem, contaDestino, macro: macroFiltro, grupo: grupoFiltro, centro: centroFiltro, subcentro: subcentroFiltro,
     safra: safraFiltro, cultura: culturaFiltro, atividade: atividadeFiltro, produto: produtoFiltro, documento: documentoFiltro,
     fornecedor: fornecedorFiltro, fornecedores: conjuntoDoFornecedor, modoSemCaixa, prontoPagar: prontoPagarFiltro,
+    livro: comLivro ? livroFiltro : 'todos',
   }), [fazendaId, anosSelecionados, mesesSelecionados, periodo, dataPor, tipoOperacao, statusSelecionados, contaOrigem, contaDestino, macroFiltro,
-       grupoFiltro, centroFiltro, subcentroFiltro, safraFiltro, culturaFiltro, atividadeFiltro, produtoFiltro, documentoFiltro, fornecedorFiltro, conjuntoDoFornecedor, modoSemCaixa, prontoPagarFiltro]);
+       grupoFiltro, centroFiltro, subcentroFiltro, safraFiltro, culturaFiltro, atividadeFiltro, produtoFiltro, documentoFiltro, fornecedorFiltro, conjuntoDoFornecedor, modoSemCaixa, prontoPagarFiltro, comLivro, livroFiltro]);
   const ordemV2 = useMemo(() => ordemDaPaginaV2(sortField, sortDir, nivelClassif), [sortField, sortDir, nivelClassif]);
   const chaveDoRecorte = JSON.stringify([filtrosV2, ordemV2, porPagina]);
   useEffect(() => { setPaginaV2(0); }, [chaveDoRecorte]);
@@ -1841,6 +1859,7 @@ export function FinanceiroV2Tab({ onBack, filtroAnoInicial, filtroMesInicial, on
     setDocumentoFiltro('');
     setFornecedorFiltro('__all__');
     setProntoPagarFiltro('todos');
+    setLivroFiltro('todos');
     setAtividadeFiltro('__all__');
     setSafraFiltro('__all__');
     setCulturaFiltro('__all__');
@@ -1960,6 +1979,7 @@ export function FinanceiroV2Tab({ onBack, filtroAnoInicial, filtroMesInicial, on
           fazendas={fazendas}
           contas={contasParaExportar}
           safras={hook.safras}
+          livroCaixa={comLivro}
         />
       </div>
       <div className="flex items-center gap-1">
@@ -2006,7 +2026,7 @@ export function FinanceiroV2Tab({ onBack, filtroAnoInicial, filtroMesInicial, on
     linhasDaGrade, modoIntensivo, contasAmpliado, fornecedoresMap, rotulosDoRecorte, parcelasDosLancamentos, conciliados,
     hojeISO, coberturaExtrato, documentosPorLancamento, selectedIds, lancamentosComOC, contratosDoCliente,
     podeAbrirFinanciamento, onAbrirFinanciamento, podeAbrirOC, nivelClassif, fazendaNameMap, fazendaCodigoMap,
-    safraCodigoMap, safraEscopoMap, contaNomeMap, foco, paginaDaLista,
+    safraCodigoMap, safraEscopoMap, contaNomeMap, foco, paginaDaLista, comLivro,
   ];
   /* LANC-FILTROS-02a — o Período: o escolhido no seletor, ou o ano × mês de hoje quando é um intervalo só ("2026", "out/2026") */
   const valorDoPeriodo = periodo ?? periodoDosAnosEMeses(anosSelecionados, mesesSelecionados);
@@ -2015,6 +2035,11 @@ export function FinanceiroV2Tab({ onBack, filtroAnoInicial, filtroMesInicial, on
     ? !(anosDoPadrao.length === 1 && periodo.de === `${anosDoPadrao[0]}-01-01` && periodo.ate === `${anosDoPadrao[0]}-12-31`)
     : !(mesesSelecionados.length === 0 && anosSelecionados.length === anosDoPadrao.length && anosSelecionados.every((a, i) => a === anosDoPadrao[i]));
   const anoMaisAntigoDaLista = anos.length > 0 ? Math.min(...anos.map(Number).filter(Number.isFinite)) : null;
+  /* PERIODO-MESES-ANOS-01 — o "Todos" do Período = sem de/ate: todos os anos e meses (o "Todos os anos" de sempre; a RPC não muda) */
+  const todosOsAnos = {
+    ativo: !periodo && anosSelecionados.length === 0 && mesesSelecionados.length === 0,
+    aoEscolher: () => { setAnosSelecionados([]); setMesesSelecionados([]); },
+  };
   const filtrosDaCaixa: FiltroDaCaixa[] = [
     { campo: 'periodo', rotulo: 'Período', texto: valorDoPeriodo ? rotuloDoIntervalo(valorDoPeriodo) : textoDosAnosEMeses(anosSelecionados, mesesSelecionados), ativo: periodoAtivo },
     { campo: 'dataPor', rotulo: 'Data por', texto: ROTULO_DATA_POR[dataPor] ?? dataPor, ativo: dataPor !== 'financeira' },
@@ -2072,7 +2097,8 @@ export function FinanceiroV2Tab({ onBack, filtroAnoInicial, filtroMesInicial, on
        card não tem onde cair. 8px é o menor recuo em que ainda se vê que é um card.
        FIN-V2-DESEMPENHO-01b: o Ampliado desconta a barra do topo (32px) — com 100vh−8 a página rolava 24px e o rodapé da página
        (agora DENTRO do quadro) ficava abaixo da janela. */
-    <div className={cn("relative", isMobile ? "px-2" : "px-2.5", modoIntensivo ? "flex flex-col gap-1 h-[calc(100vh-40px)]" : "space-y-1 pb-20")}>
+    /* UI-ESPACO-01 (E1, Gabriel 09:37): o recuo vai a 4px (px-1), o MESMO da `BarraSecao` — a regra de um recuo só segue */
+    <div className={cn("relative", isMobile ? "px-2" : "px-1", modoIntensivo ? "flex flex-col gap-1 h-[calc(100vh-40px)]" : "space-y-1 pb-20")}>
       {/* UI-MESES-PADRAO-01 (D1; revisão 11:33) — o cabeçalho navy da casa em UMA linha (título + subtítulo curto). Os filtros ficam COMO
           ESTÃO (Gabriel 11:25), no card branco logo abaixo. `-mx-2` encosta a faixa nas bordas. No Ampliado ele não entra (a altura é da tabela). */}
       {!modoIntensivo && (
@@ -2250,6 +2276,7 @@ export function FinanceiroV2Tab({ onBack, filtroAnoInicial, filtroMesInicial, on
                   <Input
                     value={produtoFiltro}
                     onChange={e => setProdutoFiltro(e.target.value)}
+                    name="filtro-produto" autoComplete="off"
                     placeholder="Buscar..."
                     className="h-6 !text-[10px] placeholder:!text-[10px] leading-tight px-1.5 bg-white border-[#C9D4E2]"
                     autoCorrect="off" autoCapitalize="none" spellCheck={false}
@@ -2283,6 +2310,7 @@ export function FinanceiroV2Tab({ onBack, filtroAnoInicial, filtroMesInicial, on
                   <Input
                     value={documentoFiltro}
                     onChange={e => setDocumentoFiltro(e.target.value)}
+                    name="filtro-documento" autoComplete="off"
                     placeholder={PLACEHOLDER_FILTRO_DOCUMENTO}
                     className="h-6 !text-[10px] placeholder:!text-[10px] leading-tight px-1.5 bg-white border-[#C9D4E2]"
                     autoCorrect="off" autoCapitalize="none" spellCheck={false}
@@ -2489,6 +2517,19 @@ export function FinanceiroV2Tab({ onBack, filtroAnoInicial, filtroMesInicial, on
                           { valor: 'faltando', rotulo: <>Faltando <TextoReservado reserva={RESERVA_CONTAGEM_PRONTO} alinhar="direita" texto={paginaDaLista?.prontoPagar ? paginaDaLista.prontoPagar.faltando.toLocaleString('pt-BR') : '—'} /></>,
                             title: 'Saídas a pagar em que falta algo: a forma, o boleto, a chave PIX ou os dados bancários' },
                         ]} />
+                        {/* LIVRO CAIXA F1 sobre o LANC-FILTROS-02a (D6): no desktop o seletor "Livro caixa" mora aqui, junto do Pagamento (no mobile segue
+                            na faixa de totais) — o MESMO estado, filtro do BANCO; só com produtor rural no cliente */}
+                        {comLivro && (<>
+                          <span className="text-muted-foreground" title="Livro caixa do produtor rural (a base do LCDPR)">Livro caixa</span>
+                          <span className="inline-flex" data-testid="filtro-livro-caixa">
+                            <Segmentado altura={20} valor={livroFiltro} onEscolher={setLivroFiltro} opcoes={[
+                              { valor: 'todos', rotulo: 'Todos', title: 'Todos os lançamentos' },
+                              { valor: 'entra', rotulo: 'Entra', title: 'Os que entram no livro caixa (alguma parte)' },
+                              { valor: 'fora', rotulo: 'Fora', title: 'Os que ficam fora do livro caixa (alguma parte)' },
+                              { valor: 'pendente', rotulo: 'Pendente', title: 'Os que o contador ainda confirma (alguma parte no "confirmar")' },
+                            ]} />
+                          </span>
+                        </>)}
                       </div>
                     </PopoverContent>
                   </Popover>
@@ -2509,6 +2550,7 @@ export function FinanceiroV2Tab({ onBack, filtroAnoInicial, filtroMesInicial, on
                     fazendas={fazendas}
                     contas={contasParaExportar}
                     safras={hook.safras}
+                    livroCaixa={comLivro}
                   />
                   <Button size="sm" variant={modoIntensivo ? 'default' : 'outline'} onClick={() => toggleIntensivo()}
                     className={cn('h-6 w-[76px] gap-0.5 px-1.5 text-[11px] font-normal', modoIntensivo && 'bg-primary text-primary-foreground')}
@@ -2535,7 +2577,7 @@ export function FinanceiroV2Tab({ onBack, filtroAnoInicial, filtroMesInicial, on
                   <label className={LBL}>Período</label>
                   <SeletorDePeriodo testid="lanc-periodo" compacto valor={valorDoPeriodo} onChange={setPeriodo}
                     rotuloVazio={textoDosAnosEMeses(anosSelecionados, mesesSelecionados)} atividades={AS_DUAS_ATIVIDADES}
-                    atalhosOcultos={ATALHOS_FORA_DA_LISTA} anoMaisAntigo={anoMaisAntigoDaLista}
+                    anoMaisAntigo={anoMaisAntigoDaLista} todos={todosOsAnos}
                     className={cn('w-full', periodoAtivo ? 'border-[#9fb3d6] bg-[#eef3fb]' : 'border-[#1a2742] bg-white', 'text-[10.5px] text-[#1a2742]')} />
                 </div>
                 <div className="min-w-0">
@@ -2659,7 +2701,7 @@ export function FinanceiroV2Tab({ onBack, filtroAnoInicial, filtroMesInicial, on
                 </div>
                 <div className="min-w-0">
                   <label className={LBL}>Documento</label>
-                  <Input value={documentoFiltro} onChange={e => setDocumentoFiltro(e.target.value)} placeholder={PLACEHOLDER_FILTRO_DOCUMENTO}
+                  <Input value={documentoFiltro} onChange={e => setDocumentoFiltro(e.target.value)} name="filtro-documento" autoComplete="off" placeholder={PLACEHOLDER_FILTRO_DOCUMENTO}
                     className={cn(campoCls(documentoFiltro.trim() !== ''), '!text-[10.5px] placeholder:!text-[10.5px] leading-tight', documentoFiltro.trim() === '' && 'bg-white')}
                     autoCorrect="off" autoCapitalize="none" spellCheck={false} />
                 </div>
@@ -2690,7 +2732,7 @@ export function FinanceiroV2Tab({ onBack, filtroAnoInicial, filtroMesInicial, on
                 </div>
                 <div className="min-w-0">
                   <label className={LBL}>Produto</label>
-                  <Input value={produtoFiltro} onChange={e => setProdutoFiltro(e.target.value)} placeholder="Buscar..."
+                  <Input value={produtoFiltro} onChange={e => setProdutoFiltro(e.target.value)} name="filtro-produto" autoComplete="off" placeholder="Buscar..."
                     className={cn(campoCls(produtoFiltro.trim() !== ''), '!text-[10.5px] placeholder:!text-[10.5px] leading-tight', produtoFiltro.trim() === '' && 'bg-white')}
                     autoCorrect="off" autoCapitalize="none" spellCheck={false} />
                 </div>
@@ -2731,7 +2773,7 @@ export function FinanceiroV2Tab({ onBack, filtroAnoInicial, filtroMesInicial, on
           foram para o cabeçalho da caixa de filtros (D5). O mobile segue com a faixa de antes. */}
       {mode === 'list' && !isMobile && (
         <ResumoDaListaV2 totais={paginaDaLista ? { entradas: totalEntradas, saidas: totalSaidas, transferencias: totalTransferencias } : null}
-          pronto={paginaDaLista?.prontoPagar ?? null} bpoAtivo={bpoAtivo}
+          pronto={paginaDaLista?.prontoPagar ?? null} bpoAtivo={bpoAtivo} carregando={!paginaDaLista && listaV2.carregando && !listaV2.erro}
           peloExtrato={<button type="button" data-testid="atalho-forma-pelo-extrato" disabled={!clienteAtual?.id} onClick={() => setFormaPeloExtrato(true)}
             title="Falta a forma? Sugerir a forma de pagamento de cada fornecedor pelo extrato conciliado"
             className="h-[13px] shrink-0 rounded border border-[#E08A00] px-1 text-[9.5px] leading-[11px] text-[#9a5b00] hover:bg-amber-50">pelo extrato</button>} />
@@ -2840,6 +2882,19 @@ export function FinanceiroV2Tab({ onBack, filtroAnoInicial, filtroMesInicial, on
                 title: 'Saídas a pagar em que falta algo: a forma, o boleto, a chave PIX ou os dados bancários' },
             ]} />
             </span>
+            {/* LIVRO CAIXA F1 — o seletor "Livro caixa" é do BANCO (`livro` da `fn_fin_v2_lista_pagina`): contagem, totais e páginas seguem
+                o recorte; troca de cliente volta a "Todos" (P94). Só com produtor rural no cliente. */}
+            {comLivro && (
+            <span className="inline-flex shrink-0 items-center gap-1.5" data-testid="filtro-livro-caixa">
+            <span className="text-muted-foreground" title="Livro caixa do produtor rural (a base do LCDPR)">Livro caixa</span>
+            <Segmentado altura={20} valor={livroFiltro} onEscolher={setLivroFiltro} opcoes={[
+              { valor: 'todos', rotulo: 'Todos', title: 'Todos os lançamentos' },
+              { valor: 'entra', rotulo: 'Entra', title: 'Os que entram no livro caixa (alguma parte)' },
+              { valor: 'fora', rotulo: 'Fora', title: 'Os que ficam fora do livro caixa (alguma parte)' },
+              { valor: 'pendente', rotulo: 'Pendente', title: 'Os que o contador ainda confirma (alguma parte no "confirmar")' },
+            ]} />
+            </span>
+            )}
           </span>
         </div>
       )}
@@ -2901,8 +2956,11 @@ export function FinanceiroV2Tab({ onBack, filtroAnoInicial, filtroMesInicial, on
            {/* TABELA-ALTURA-FIXA-01 (Gabriel, 22/10): o quadro tem ALTURA FIXA até o fim da tela, independente do número de linhas — com 6, 1
                ou 0 lançamentos o espaço vazio fica DENTRO do quadro e a barra da página não sobe. Antes: `maxHeight: calc(100vh − 264px)`
                no scrollport, e o quadro encolhia com a lista. */}
-           <div ref={quadroAteOFim.ref} className={cn("flex min-h-0 flex-col overflow-hidden border bg-card", isMobile ? "border-[hsl(var(--border))]" : "rounded-[10px] border-[#c5cdd9]", modoIntensivo && "flex-1")}
+           <div ref={quadroAteOFim.ref} className={cn("relative flex min-h-0 flex-col overflow-hidden border bg-card", isMobile ? "border-[hsl(var(--border))]" : "rounded-[10px] border-[#c5cdd9]", modoIntensivo && "flex-1")}
              style={modoIntensivo ? undefined : { height: quadroAteOFim.altura ?? 'calc(100vh - 264px)' }} data-testid="quadro-lancamentos">
+           {/* UI-ATUALIZANDO-01 fatia 1 — lendo a página: o véu da marca SOBRE a tabela (a barra da página, 23px, fica de fora), camada
+               por cima (nada se desloca) e por cima das linhas velhas na troca de página/filtro; o "Carregando…" em texto saiu */}
+           <VeuDoCarregando ativo={listaV2.carregando && !listaV2.erro} testid="veu-lancamentos" className="bottom-[23px]" />
            <div ref={scrollContainerRef} className="min-h-0 flex-1 bg-card overflow-auto relative rolagem-fina rolagem-sem-tampar respiro-lista">
               {/*
                 Larguras das colunas:
@@ -2963,16 +3021,17 @@ export function FinanceiroV2Tab({ onBack, filtroAnoInicial, filtroMesInicial, on
                     tomaram 18px e o Valor 6; a soma do Ampliado volta à de antes. Na normal, Produto 128→123, Fornecedor 122→117 e
                     Classificação 124→120: a soma vai a 916, dentro dos 919 medidos na janela do Gabriel (nomes cortam com o `title`) */
                 /* FIN-PRONTO-PAGAR-02 (Gabriel 08:27): +6 da Forma (52→40), aqui e no Ampliado. */
-                modoIntensivo ? (contasAmpliado ? 108 : 170) : 103,
+                /* LIVRO CAIXA F1 (mock v2): com a coluna LC (22px), Produto −8, Fornecedor −7 e Classificação −7 — a soma não muda */
+                (modoIntensivo ? (contasAmpliado ? 108 : 170) : 103) - (comLivro ? 8 : 0),
                 /* Fornecedor 140→120 — FIN-LISTA-VISUAL-06; 120→100 no fix1. Trunca com o nome inteiro no `title`. */
                 /* ⚠ 100 → 124 — PARC-LIVRES-01 fechamento C (pedido do Gabriel: Fornecedor mais largo). Os 24px saem de Macro (49→33,
                     que já cortava em 5.250 de 5.251 linhas do NJ) e de Centro (49→41). Medido no NJ a 1.126. */
                 /* FIN-PRONTO-PAGAR-02 (Gabriel 08:27): +6 da Forma (52→40), aqui e no Ampliado. */
-                modoIntensivo ? (contasAmpliado ? 86 : 147) : 99,
+                (modoIntensivo ? (contasAmpliado ? 86 : 147) : 99) - (comLivro ? 7 : 0),
                 /* Macro e Centro 66→56, a 8,5px (`.celula-classe`, exceção ao piso só nesta lista): cortam com o texto inteiro no
                     `title`, como já cortavam — medido no NJ: 3 das 11 macros cabiam em 66 a 9px, e as mesmas 3 cabem em 56 a 8,5. */
                 /* FIN-V2-COLUNAS-02: Macro e Centro viram UMA coluna, a Classificação no nível escolhido. */
-                modoIntensivo ? (contasAmpliado ? 92 : 153) : 96,
+                (modoIntensivo ? (contasAmpliado ? 92 : 153) : 96) - (comLivro ? 7 : 0),
                 /* FIN-V2-HOMOLOG-FIX-01: a coluna OC (58px, do FIN-V2-SEM-CAIXA-01) SAIU — empurrava a tabela para a rolagem
                     horizontal e escondia o "…" (onde mora "Criar OC a partir deste lançamento"). A OC continua a um clique: o
                     icone ao lado do produto abre a operacao na aba Financeiro, e o "…" ganhou "Abrir OC". */
@@ -3011,6 +3070,8 @@ export function FinanceiroV2Tab({ onBack, filtroAnoInicial, filtroMesInicial, on
                 /* FIN-V2-COLUNAS-02: Valor 90→88. */
                 /* FIN-V2-DESEMPENHO-01b: 88→94 — o maior valor da casa, "-R$ 99.999.999,99", pede 93px (medido pelo gate) */
                 94,
+                /* LIVRO CAIXA F1 (L1 = (a), Gabriel 25/11) — a coluna "LC", 22px, logo depois do Valor (é a coluna do dinheiro) */
+                ...(comLivro ? [22] : []),
                 /* PARC-FECHA-02 item 6 — o CLIPE, 14px, entre Valor e Doc. (vale também no Ampliado). Não é congelada. */
                 /* DOC-ANEXO-E-IMPORT-01 F2 (mock D1): 14→36, a coluna "Anexo" (o rótulo a 8px e o clipe com o número "3"). Os 22px saem das
                     três que cortam com o `title`: Produto −8, Fornecedor −7, Classificação −7 (normal e Ampliado); a soma não muda. */
@@ -3079,6 +3140,9 @@ export function FinanceiroV2Tab({ onBack, filtroAnoInicial, filtroMesInicial, on
                     <ThDaLista recuo="px-1">C. Destino</ThDaLista>
                   )}
                   <ThDaLista recuo="px-1" ordenar={() => toggleSort('valor')}>Valor<SortIndicator field="valor" /></ThDaLista>
+                  {comLivro && (
+                    <ThDaLista recuo="px-0" title="Livro caixa: ✓ entra · ○ fora · ? confirmar com o contador · ± partes em lados diferentes · ◆ tem exceção" data-testid="th-livro-caixa">LC</ThDaLista>
+                  )}
                   {/* PARC-FECHA-02 item 6 — o clipe entre Valor e Doc.; DOC-ANEXO-E-IMPORT-01 F2 (mock D1): a coluna "Anexo", com o separador
                       de grupo antes dela e antes do Status */}
                   <ThDaLista recuo="px-0.5" separador title="Documentos anexados: clique no clipe para abrir">Anexo</ThDaLista>
@@ -3090,17 +3154,17 @@ export function FinanceiroV2Tab({ onBack, filtroAnoInicial, filtroMesInicial, on
                       ficava POR CIMA do status sempre que a lista rolava. É a última coluna, no fim da linha;
                       se a tabela rolar, ele rola junto. */}
                   <ThDaLista recuo="px-1" aria-label="Ações"></ThDaLista>
-              </>}>
+              </>} flexiveis={modoIntensivo ? undefined : COLUNAS_FLEXIVEIS_DA_LISTA}>
                 {/* FIN-MODAL-FAZENDA-TRAVA-01 — as linhas só se redesenham quando a CHAVE muda (dado, filtro, seleção); abrir o
                     modal ou mexer nele não as toca. As ações entram por referência estável (`acoesDaLista`). */}
-                <CorpoDaListaMemo chave={chaveDaLista} total={linhasDaGrade.length} colunas={modoIntensivo && contasAmpliado ? 17 : 15}
+                <CorpoDaListaMemo chave={chaveDaLista} total={linhasDaGrade.length} colunas={(modoIntensivo && contasAmpliado ? 17 : 15) + (comLivro ? 1 : 0)}
                   rolagem={scrollContainerRef} desenhar={(inicio, fim) => {
                   const { openEdit, toggleSelect, handleDuplicate, abrirOCFinanceiro, abrirFinanciamentoDaParcela, recarregarVinculos } = acoesDaLista;
                   return (<>
                 {linhasDaGrade.length === 0 ? (
                   <tr className="border-b">
-                    <td colSpan={modoIntensivo && contasAmpliado ? 18 : 16} className="text-center text-muted-foreground py-4 text-[10px]">
-                      {paginaDaLista ? 'Nenhum lançamento neste filtro' : (listaV2.erro ?? 'Carregando…')}
+                    <td colSpan={(modoIntensivo && contasAmpliado ? 18 : 16) + (comLivro ? 1 : 0)} className="text-center text-muted-foreground py-4 text-[10px]">
+                      {paginaDaLista ? 'Nenhum lançamento neste filtro' : (listaV2.erro ?? ' ')}
                     </td>
                   </tr>
                 ) : (
@@ -3284,6 +3348,8 @@ export function FinanceiroV2Tab({ onBack, filtroAnoInicial, filtroMesInicial, on
                             ? <ValorDaParte textoDaParte={valorDaLinha({ ...l, valor: (Math.sign(Number(l.valor)) || 1) * dividida.parte }).texto} total={dividida.total} />
                             : valorDaLinha(l).texto}
                         </CelulaValor>
+                        {/* LIVRO CAIXA F1 — o lado do livro (as partes juntas), o porquê no `title`; o "Mudar…" mora no modal */}
+                        {comLivro && <CelulaDoLivro livro={Reflect.get(l, 'livro')} />}
                         {/* O CLIPE (PARC-LIVRES-01 passo 3), entre Valor e Doc. desde o PARC-FECHA-02 item 6: aceso quando há documento —
                             arquivo anexado OU a nota da compra ligada —, com o que tem no `title`. Coluna de 14px, não congelada. */}
                         {/* DOC-ANEXO-E-IMPORT-01 F2 — o clipe ABRE: 1 documento = o arquivo; 2+ = o número e o popover (lidos no clique) */}
@@ -3408,7 +3474,7 @@ export function FinanceiroV2Tab({ onBack, filtroAnoInicial, filtroMesInicial, on
                   opcoes={POR_PAGINA_V2.map((v) => ({ valor: textoDoPorPaginaV2(v), rotulo: String(v) }))} />
               </span>
               <span className="min-w-0 flex-1 truncate text-primary-foreground/80" title={listaV2.erro ?? undefined} data-testid="estado-lancamentos">
-                {listaV2.erro ?? (listaV2.carregando ? 'Carregando…' : '')}
+                {listaV2.erro ?? (listaV2.carregando ? <CarregandoMini fundo="escuro" testid="estado-lancamentos-carregando" /> : '')}
               </span>
               {/* LANC-FILTROS-02a — o total do recorte no rodapé (o Resultado do Caixa: Entradas − Saídas do banco), lugar reservado. Abaixo de
                  900px ele sai (a paginação não cabe com ele; o Resultado segue no resumo de cima e, no mobile, na faixa de totais) — gate 750/814 */}
@@ -3493,6 +3559,7 @@ export function FinanceiroV2Tab({ onBack, filtroAnoInicial, filtroMesInicial, on
         onClose={() => {
           const idAberto = editingLanc?.id ?? null;
           setDialogOpen(false); setEditingLanc(null); setPrefillDuplicar(null); setPrefillXml(null); setLinhaXmlAberta(null); setAbaDoLancamento(undefined); onCloseDialog?.();
+          if (caixaDepoisDoLancamento.current) { caixaDepoisDoLancamento.current = false; setCaixaAberta(true); }
           const salvou = salvouPorCimaDaRegra.current;
           if (camadas.aberta('lanc')) { camadas.fechar('lanc', salvou ? 'salvou' : 'fechou', idAberto); salvouPorCimaDaRegra.current = false; }
           if (lancSobreANota.current) {
@@ -3543,7 +3610,9 @@ export function FinanceiroV2Tab({ onBack, filtroAnoInicial, filtroMesInicial, on
       {caixaAberta && clienteAtual?.id && (
         <CaixaDeBoletosDialog clienteId={clienteAtual.id} clienteNome={clienteAtual.nome} aoFechar={() => setCaixaAberta(false)}
           /* BOLETO D3d (D3) — "Lançar nota": a MESMA prévia do "+ Da nota", com o arquivo que chegou por e-mail */
-          aoLancarNota={(arquivo) => { setCaixaAberta(false); voltarParaCaixa.current = true; setXmlDaReceita([arquivo]); setXmlAberto(true); }} />
+          aoLancarNota={(arquivo) => { setCaixaAberta(false); voltarParaCaixa.current = true; setXmlDaReceita([arquivo]); setXmlAberto(true); }}
+          /* CAIXA-VINCULAR-01 (Gabriel 09:04): o "No sistema" abre o lançamento; ao fechar ele, a Caixa volta */
+          aoAbrirLancamento={async (id) => { const obj = await hook.buscarLancamentoPorId(id); if (obj) { setCaixaAberta(false); caixaDepoisDoLancamento.current = true; openEdit(obj); } }} />
       )}
       {/* NOTA-ABRIR-RAPIDO-01 — enquanto "Abrindo a nota…" está na tela, o "Da nota fiscal" lê por baixo, INVISÍVEL (a camada coberta da casa) */}
       <Camada coberta={abrindoNota}>
