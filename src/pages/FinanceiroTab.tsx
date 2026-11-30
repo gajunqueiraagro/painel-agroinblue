@@ -415,7 +415,7 @@ export function UnifiedTable({ lancamentos, onEdit, showTipo, subTipo, isGlobal,
           const rendimentoExibido = getRendimentoExibido(l);
           return (
             <tr key={l.id} className="border-b border-border/70 leading-none hover:bg-muted/30">
-              <td className={`${TABLE_BODY_CELL} text-[9px] sticky left-0 z-20 bg-card border-r border-border/60 md:static md:border-r-0`}>{format(parseISO(l.data), 'dd/MM/yy')}</td>
+              <td className={`${TABLE_BODY_CELL} text-[9px] sticky left-0 z-20 bg-card border-r border-border/60 md:static md:border-r-0`}>{format(parseISO(l.data), 'dd/MM/yyyy')}</td>
               {showTipo && <td className={`${TABLE_BODY_CELL} truncate text-[9px]`}>{tipoInfo?.icon} {tipoInfo?.label || l.tipo}</td>}
               <td className={`${TABLE_BODY_CELL} text-right font-bold text-[9px]`}>{l.quantidade}</td>
               <td className={`${TABLE_BODY_CELL} truncate text-[9px]`}>{cat}</td>
@@ -550,7 +550,7 @@ function AbateTable({ lancamentos, onEdit, isGlobal, fazendaMap }: { lancamentos
           const cat = CATEGORIAS.find(ca => ca.value === l.categoria)?.label ?? l.categoria;
           return (
             <tr key={l.id} className="border-b border-border/70 leading-none hover:bg-muted/30">
-              <td className={`${TABLE_BODY_CELL} text-[9px] sticky left-0 z-20 bg-card border-r border-border/60 md:static md:border-r-0`}>{format(parseISO(l.data), 'dd/MM/yy')}</td>
+              <td className={`${TABLE_BODY_CELL} text-[9px] sticky left-0 z-20 bg-card border-r border-border/60 md:static md:border-r-0`}>{format(parseISO(l.data), 'dd/MM/yyyy')}</td>
               <td className={`${TABLE_BODY_CELL} text-right font-bold text-[9px]`}>{l.quantidade}</td>
               <td className={`${TABLE_BODY_CELL} truncate text-[9px]`}>{cat}</td>
               <td className={`${TABLE_BODY_CELL} truncate text-[9px]`}>{l.fazendaDestino || '-'}</td>
@@ -901,7 +901,7 @@ export function FinanceiroTab({ lancamentos, onEditar, onRemover, subAbaInicial,
                   const cfg = getStatusBadge(l);
                   return (
                     <tr key={l.id} onClick={() => setDetalheId(l.id)} className="border-b border-border/70 leading-none hover:bg-muted/30 cursor-pointer transition-colors">
-                      <td className={`${TABLE_BODY_CELL} text-[9px]`}>{format(parseISO(l.data), 'dd/MM/yy')}</td>
+                      <td className={`${TABLE_BODY_CELL} text-[9px]`}>{format(parseISO(l.data), 'dd/MM/yyyy')}</td>
                       <td className={`${TABLE_BODY_CELL} text-right font-bold text-[9px]`}>{l.quantidade}</td>
                       <td className={`${TABLE_BODY_CELL} truncate text-[9px]`}>{catOrigem}</td>
                       <td className={`${TABLE_BODY_CELL} truncate text-[9px]`}>{catDestino}</td>
