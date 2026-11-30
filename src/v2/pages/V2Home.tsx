@@ -594,10 +594,13 @@ export function V2Home({ ano, mes, viewMode = 'mes', onViewModeChange, onIrPara,
   const rotuloSaldoFinal = `Saldo final · ${MES_ABREV[mesNum - 1]}`;
 
   const serieCaixa = caixaIndicador?.serieAno;
+  /* VG-SR-REBANHO-01 (Gabriel 30/11 13:55: "−null no mês") — a série marca o mês SEM saldo com NaN; `?? null` não o pega e a variação NaN virava
+     "−null". Número que não é finito = sem saldo (null): o card diz "—" e a variação diz o que falta. */
+  const finito = (v: number | null | undefined): number | null => (typeof v === 'number' && Number.isFinite(v) ? v : null);
   const saldoInicial = serieCaixa
-    ? (isPeriodo ? (serieCaixa[0] ?? null) : (serieCaixa[mesNum - 1] ?? null))
+    ? (isPeriodo ? finito(serieCaixa[0]) : finito(serieCaixa[mesNum - 1]))
     : null;
-  const saldoFinal = serieCaixa ? (serieCaixa[mesNum] ?? null) : null;
+  const saldoFinal = serieCaixa ? finito(serieCaixa[mesNum]) : null;
 
 
 
@@ -741,7 +744,12 @@ export function V2Home({ ano, mes, viewMode = 'mes', onViewModeChange, onIrPara,
       meta: soMeta(uaHaIndicador?.deltaMeta), anoAnt: uaHaIndicador?.deltaAno ?? null,
       abrir: 'Abrir fechamento', onAbrir: () => irPara('fechamento') },
     { id: 'caixa', titulo: 'Caixa no fim do mês', valor: fmtRAbreviado(saldoFinal),
-      detalhe: variacaoCaixa === null ? null : `${variacaoCaixa >= 0 ? '+' : '−'}${fmtRAbreviado(Math.abs(variacaoCaixa))} no ${isPeriodo ? 'ano' : 'mês'}`,
+      /* sem saldo do mês: no lugar da variação, as contas que faltam conciliar (as MESMAS da Atenção: `useConciliacaoSemCasar`) */
+      detalhe: variacaoCaixa !== null ? `${variacaoCaixa >= 0 ? '+' : '−'}${fmtRAbreviado(Math.abs(variacaoCaixa))} no ${isPeriodo ? 'ano' : 'mês'}`
+        : saldoFinal === null && contasSemCasar.length > 0
+          ? `aguardando conciliação · ${contasSemCasar.length} ${contasSemCasar.length === 1 ? 'conta' : 'contas'}` : null,
+      tituloDetalhe: saldoFinal === null && contasSemCasar.length > 0
+        ? `aguardando conciliação: ${contasSemCasar.map((c) => `${c.nome} ${fmtN(c.qtd, 0)}`).join(' · ')}` : null,
       meta: soMeta(caixaIndicador?.deltaMeta), anoAnt: caixaIndicador?.deltaAno ?? null,
       /* VISAO-GERAL-03 (08/11) — abre o Financeiro › Visão geral (não mais o fluxo de caixa antigo), no mês e na fazenda daqui */
       abrir: 'Abrir Financeiro › Visão geral', onAbrir: () => irPara(DESTINO_DO_CAIXA) },

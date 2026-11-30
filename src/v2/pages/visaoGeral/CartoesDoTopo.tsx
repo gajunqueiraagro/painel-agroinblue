@@ -14,6 +14,8 @@ export interface CartaoVG {
   titulo: string;
   valor: string | null;
   detalhe?: string | null;
+  /** VG-SR-REBANHO-01 — o texto inteiro do detalhe ao passar o mouse (a frase curta fica no card) */
+  tituloDetalhe?: string | null;
   /** VISAO-GERAL-05 — a unidade menor ao lado do número ("ha", "cab", "UA/ha") e a variação contra a meta e o ano anterior (%) */
   unidade?: string | null;
   meta?: number | null;
@@ -38,7 +40,7 @@ export function CartoesDoTopo({ cartoes, carregando }: { cartoes: readonly Carta
           <Kpi compacto rotulo={c.titulo} valor={carregando && c.valor == null ? '…' : (c.valor ?? '—')} unidade={c.valor == null ? null : c.unidade ?? null}
             variacao={<>
               {/* o detalhe ("+R$ 380K no mês", "61,5% de 7.450 ha") na linha de baixo, antes da comparação: no rótulo ele passava do card */}
-              {c.detalhe && <span className="text-muted-foreground">{c.detalhe}</span>}
+              {c.detalhe && <span className="text-muted-foreground" title={c.tituloDetalhe ?? undefined} data-testid={`cartao-detalhe-${c.id}`}>{c.detalhe}</span>}
               {c.detalhe && (c.meta != null || c.metaEmReais != null || c.anoAnt != null || c.anoAntEmReais != null) && <span className="text-muted-foreground"> · </span>}
               <Comparacao i={{ meta: c.meta ?? null, metaEmReais: c.metaEmReais ?? null, anoAnt: c.anoAnt ?? null, anoAntEmReais: c.anoAntEmReais ?? null }} />
             </>} />

@@ -1850,6 +1850,16 @@ const CENARIOS = [
   /* VG-RESULTADO-RS-01 — o Resultado em prejuízo: "+R$ 645 mil vs meta" no lugar do % (o texto mais largo da linha do cartão) */
   { nome: 'visao-geral-02-prejuizo', url: 'tela=visao-geral-02&prejuizo=1', tamanhos: TAMANHOS_DA_VG, antes: (p) => p.waitForTimeout(2500) },
   { nome: 'visao-geral-02-fazenda', url: 'tela=visao-geral-02&fz=fA', tamanhos: TAMANHOS_DA_VG, antes: (p) => p.waitForTimeout(2500) },
+  /* VG-SR-REBANHO-01 (Gabriel 30/11, Santa Rita) — uma fazenda pecuária SEM gado (não se aplica) não apaga o Rebanho nem a Lotação do Global; o
+     mês sem saldo de caixa diz "—" e "aguardando conciliação", nunca "null" (a região inteira não pode ter o texto "null") */
+  { nome: 'visao-geral-02-sem-gado-sem-caixa', url: 'tela=visao-geral-02&semgado=1&semcaixa=1', tamanhos: [[1366, 768]],
+    antes: async (p) => {
+      await p.waitForTimeout(2500);
+      const reb = await p.locator('[data-testid="vg-cartao-rebanho"]').first().textContent().catch(() => '');
+      const tudo = await p.locator('[data-casca]').first().textContent();
+      if (/\bnull\b/.test(tudo ?? '')) throw new Error('a Visão geral mostra o texto "null"');
+      if (!/\d/.test(reb ?? '')) throw new Error(`o card Rebanho sem número com a fazenda sem gado: "${reb}"`);
+    } },
   /* VISAO-GERAL-PENDENCIAS-01 (Gabriel 17/11 06:53: "medir certinho para não quebrar") — Pendências do mês + Área na coluna da direita, Caixa |
      Rebanho lado a lado: nenhum texto quebrando, número cortado ou card vazando em 1000, 1280, 1440 e 1920; cheio (a conta de nome longo, o
      cartão fora, Receita, Boletos, fechamento faltando + o aviso do rebanho), o cliente EM DIA e uma fazenda */

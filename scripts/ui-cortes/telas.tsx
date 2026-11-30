@@ -1173,12 +1173,33 @@ if (tela === 'mesclar') {
      cresce além da esquerda (as miniaturas rolam no card) */
   const extras = q.get('muitas') === '1' ? ['fD', 'fE', 'fF', 'fG'].map((id, i) => ({ id, nome: `Faz. Exemplo ${i + 4}`, codigo: `EX${i + 4}`, cliente_id: 'cli',
     tem_pecuaria: true, status_operacional: 'ativa' })) : [];
+  /* VG-SR-REBANHO-01 (Gabriel 30/11, Santa Rita) — `&semgado=1`: mais uma fazenda PECUÁRIA sem pasto, sem saldo e sem movimento (a Faz. São João):
+     o status do ano a dá "não se aplica" e o Rebanho/Lotação do Global seguem com número. `&semcaixa=1`: out/26 sem saldo de caixa (o card diz
+     "—" e "aguardando conciliação", nunca "null"). */
+  const semGado = q.get('semgado') === '1';
+  const semCaixa = q.get('semcaixa') === '1';
+  if (semGado) extras.push({ id: 'fH', nome: 'Faz. Exemplo Sem Gado', codigo: 'EXH', cliente_id: 'cli', tem_pecuaria: true, status_operacional: 'ativa' });
   const comPec = [...FAZENDAS_VG02.filter((f) => f.tem_pecuaria), ...extras];
   g.__fazendaBancada = { fazendas: [...FAZENDAS_VG02, ...extras], fazendasComPecuaria: comPec, fazendaAtual: uma ?? GLOBAL,
     isGlobal: !uma, fazendaId: uma ? uma.id : '__global__', setFazendaAtual: () => {}, loading: false };
   g.__clienteBancada = { clienteAtual: { id: 'cli', nome: 'Cliente Exemplo', perfil: 'admin_agroinblue' }, clientes: [{ id: 'cli', nome: 'Cliente Exemplo' }],
     isAdmin: true, perfil: 'admin_agroinblue', loading: false };
-  g.__bancoBancada = bancoVG02;
+  g.__bancoBancada = !semGado && !semCaixa ? bancoVG02 : {
+    ...bancoVG02,
+    from: (t: string, e: any) => {
+      const r = bancoVG02.from(t, e);
+      if (semGado && t === 'fazendas') return [...r, ...extras.filter((x) => x.id === 'fH' && (!e.eq?.tem_pecuaria || x.tem_pecuaria))];
+      if (semCaixa && t === 'financeiro_saldos_bancarios_v2') return r.filter((x: any) => x.ano_mes !== '2026-10');
+      return r;
+    },
+    rpc: (fn: string, a: any) => {
+      const r: any = bancoVG02.rpc(fn, a);
+      if (semGado && fn === 'get_status_pilares_ano' && Array.isArray(r))
+        return [...r, ...Array.from({ length: 12 }, (_, i) => ({ fazenda_id: 'fH', fazenda_nome: 'Faz. Exemplo Sem Gado',
+          ano_mes: `2026-${String(i + 1).padStart(2, '0')}`, p1: 'nao_aplicavel', p2: 'nao_aplicavel' }))];
+      return r;
+    },
+  };
   montarNaUrl(
     <div className="h-full overflow-auto" data-casca>
       <BarraSecao area="Início" secao="Visão Geral" />
