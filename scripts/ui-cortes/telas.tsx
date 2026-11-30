@@ -137,6 +137,7 @@ import type { Intervalo } from '@/lib/periodo/intervaloDeDatas';
 import { PLANO as PLANO_DE_CONTAS, DIVIDENDOS as DIVIDENDOS_DO_PLANO } from './dados/planoContas';
 import * as LOTES_BANCADA from './dados/lotes';
 import { AppDoBolso } from '@/v2/bolso/AppDoBolso';
+import { GestaoAVista } from '@/components/gestao/GestaoAVista';
 
 /* Gabriel 29/10 08:26 — os parcelados do LR na nota já lançada (SINTÉTICOS): as 4 do sistema e a prévia da `fn_nota_completar` como o banco a faz */
 /* UI-PERIODO-01b — as safras SINTÉTICAS do cadastro (as duas atividades, julho a junho, 26/27 e 25/26) para o componente de período */
@@ -1340,6 +1341,28 @@ if (tela === 'mesclar') {
   /* ACESSO-CONVITE-01 PR 1 — o "Trocar senha" (o mesmo gatilho da barra do topo; o cenário abre o modal) */
   g.__bancoBancada = { from: () => [], rpc: () => null };
   montar(<div className="p-4"><AlterarSenhaDialog /></div>);
+} else if (tela === 'gestao-vista') {
+  /* GESTAO-VISTA-01 — a Gestão à vista nos dois escopos (`&escopo=cliente`), com o pior caso: nomes longos, 4 do rebanho no mesmo dia,
+     notas, guias e o fechamento. Datas em volta de HOJE (a tela calcula as faixas pelo dia). SINTÉTICO. */
+  const d = (n: number) => { const x = new Date(); x.setDate(x.getDate() + n); return `${x.getFullYear()}-${String(x.getMonth() + 1).padStart(2, '0')}-${String(x.getDate()).padStart(2, '0')}`; };
+  const L = (o: Record<string, unknown>) => ({ cliente_id: 'c1', tipo: 'folha', titulo: 'FGTS 11/2026 — recolhimento mensal da folha', data: d(20), estado: 'prazo',
+    detalhe: 'Salários e Encargos Pecuária', ref: 'lancamento', ref_id: `x${Math.random()}`, fazenda_id: null, ...o });
+  const LINHAS = [
+    ...['c1', 'c2', 'c3', 'c4'].map((c, k) => L({ cliente_id: c, tipo: 'rebanho', titulo: 'Evolução do rebanho · IAGRO/MS', data: d(2), estado: k === 3 ? 'vencida' : 'ate5',
+      detalhe: k === 0 ? 'Fazenda Três Muchachas do Pantanal Sul' : `Fazenda ${k}`, ref: 'rebanho_declaracao', ref_id: 'e1', fazenda_id: `f${k}` })),
+    L({ tipo: 'fiscal', titulo: 'Ciência das notas (12)', data: d(-3), estado: 'vencida', ref: 'notas_ciencia', ref_id: null }),
+    L({ cliente_id: 'c2', tipo: 'fechamento', titulo: 'Fechamento do mês · 10/2026', data: d(-2), estado: 'vencida', ref: 'fechamento', ref_id: null }),
+    L({ cliente_id: 'c3', tipo: 'fiscal', titulo: 'Certificado digital vence', data: d(3), estado: 'ate5', ref: 'certificado' }),
+    L({}), L({ data: d(20), titulo: 'INSS 11/2026' }), L({ cliente_id: 'c4', data: d(25), titulo: 'DARF IRRF 11/2026' }),
+    L({ data: d(-8), titulo: 'FGTS 10/2026', estado: 'concluida' }),
+    L({ cliente_id: 'c2', tipo: 'sanidade', titulo: 'Brucelose · IAGRO/MS', data: d(33), detalhe: 'Fazenda 1', ref: 'orgao_etapa' }),
+    L({ cliente_id: 'c1', tipo: 'reuniao', titulo: 'Reunião mensal de resultado', data: d(10), ref: 'compromisso' }),
+  ];
+  g.__bancoBancada = { from: () => [], rpc: (fn: string, a: any) => fn === 'fn_gestao_vista'
+    ? (a?.p_cliente ? LINHAS.filter((l) => l.cliente_id === a.p_cliente) : LINHAS) : null };
+  const NOMES: Record<string, string> = { c1: 'Vera Ligia Milani Exemplo', c2: 'NJ Pecuária Exemplo', c3: 'Santa Rita Agro Exemplo', c4: 'Agnaldo Cedenho Exemplo' };
+  const escopo = q.get('escopo') === 'cliente' ? 'cliente' : 'consultor';
+  montar(<div className="h-full"><GestaoAVista escopo={escopo} clienteId={escopo === 'cliente' ? 'c1' : null} nomeDoCliente={(id) => NOMES[id] ?? null} /></div>);
 } else if (tela === 'recorrencias') {
   /* REC-COLUNAS-01 — Financeiro › Recorrências (a lista do mês), com o pior texto de cada coluna curta. SINTÉTICO (`dados/recorrencias.ts`). */
   g.__bancoBancada = {

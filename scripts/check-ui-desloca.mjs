@@ -287,6 +287,10 @@ const CENARIOS = [
     ['filtro todos', async (p) => { await p.locator('[data-testid="global-chips"] button', { hasText: 'Todos' }).first().click(); await espera(p, 300); }],
   ] },
   { nome: 'recorrencias', url: 'tela=recorrencias&barra=32', auto: true },
+  /* GESTAO-VISTA-01 — trocar Calendário/Lista, andar o mês e voltar a hoje não move as faixas, a barra dos filtros nem os cards */
+  { nome: 'gestao-vista', url: 'tela=gestao-vista', tamanhos: [[1168, 640], [1440, 900]], estados: [
+    ['lista', botao(/^Lista$/)], ['calendário', botao(/^Calendário$/)], ['mês seguinte', clicar('[aria-label="Próximo mês"]')],
+    ['mês anterior', clicar('[aria-label="Mês anterior"]')], ['hoje', botao(/^hoje$/)]] },
   /* P172 — Cadastros › Plano de Contas: ligar/desligar os inativos e buscar para 4/1/0 contas não move o cabeçalho, a busca, o interruptor
      nem a barra do pé (a contagem tem lugar reservado); o mesmo no perfil do cliente (sem a coluna das ações) */
   /* PROD-EVOLUCAO-01a — trocar unidade, período e a meta não desloca a barra, os cards nem as colunas (larguras fixas pelo maior valor) */

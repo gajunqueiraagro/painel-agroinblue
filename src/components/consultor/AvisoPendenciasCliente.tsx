@@ -44,7 +44,7 @@ export function AvisoPendenciasCliente({ cliente, onVerNoResumo, fonte }: {
             <PendenciasTabela lista={p.lista} onCobrar={p.cobrar} onResolver={p.resolver} />
             <div className="flex h-7 shrink-0 items-center gap-2">
               <Button size="sm" variant="outline" className="h-7 text-[11px]" data-testid="nova-deste-cliente" onClick={() => setNova(true)}>+ nova deste cliente</Button>
-              <Button size="sm" variant="outline" className="h-7 text-[11px]" data-testid="ver-no-resumo" onClick={() => { setAberto(false); onVerNoResumo(); }}>Ver no Resumo dos clientes</Button>
+              <Button size="sm" variant="outline" className="h-7 text-[11px]" data-testid="ver-no-resumo" onClick={() => { setAberto(false); onVerNoResumo(); }}>Ver na Central do consultor</Button>
               <Button size="sm" className="ml-auto h-7 text-[11px]" onClick={() => setAberto(false)}>Fechar</Button>
             </div>
           </DialogContent>
