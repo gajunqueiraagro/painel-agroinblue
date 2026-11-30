@@ -41,6 +41,8 @@ describe('FAZENDA-CADASTRO-01 · lista de fazendas', () => {
     expect(pendenciasDoCadastro(f, CAD('f', { car: ' ', roteiro: null, area_total_ha: 0 }), false))
       .toEqual(['código', 'matrícula', 'CAR', 'roteiro', 'rebanho inicial']);
     expect(pendenciasDoCadastro(f, undefined, true)).toEqual(['código', 'município', 'matrícula', 'CAR', 'NIRF', 'inscrição estadual', 'roteiro']);
+    /* NOVA-FAZENDA-01: a administrativa (centro de custo) só cobra nome e código */
+    expect(pendenciasDoCadastro(f, undefined, false, true)).toEqual(['código']);
     const [l] = linhasDaLista({ fazendas: [f], cadastros: new Map(), pastos: [], desenhados: new Set(), fechamentos: new Map(),
       comRebanhoInicial: new Set(), mesRef: MES });
     expect([l.pastosHa, l.diferencaHa, l.local, l.rebanho]).toEqual([null, null, null, null]);
