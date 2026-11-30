@@ -1,6 +1,7 @@
 import { describe, expect, it } from 'vitest';
+import { readFileSync } from 'node:fs';
 import {
-  anosDaGrade, atalhosDoPeriodo, cliqueNaPeca, cliqueNoDia, fimDoMes, gradeDoMes, intervaloDoAno, intervaloDoMes, marcaDaPeca, nomePelasSafras,
+  ANOS_POR_PAGINA, anosDaGrade, anosDaPagina, atalhosDoPeriodo, inicioDaPaginaDeAnos, cliqueNaPeca, cliqueNoDia, fimDoMes, gradeDoMes, intervaloDoAno, intervaloDoMes, marcaDaPeca, nomePelasSafras,
   rotuloDaSafra, rotuloDasSafras, rotuloDoIntervalo, safraAnteriorA, safraQueContem,
   type SafraDoCadastro,
 } from './intervaloDeDatas';
@@ -114,6 +115,39 @@ describe('calendário e clique', () => {
   it('a grade de anos vai do mais antigo com dado até o ano que vem; sem dado, os 5 anteriores', () => {
     expect(anosDaGrade(HOJE, 2020)).toEqual([2020, 2021, 2022, 2023, 2024, 2025, 2026, 2027]);
     expect(anosDaGrade(HOJE, null)).toEqual([2022, 2023, 2024, 2025, 2026, 2027]);
+  });
+});
+
+/* CALENDARIO-ANOS-LIVRES (Gabriel 30/11 07:39): a vista Anos anda de 12 em 12 sem limite; 2020 a 2035 se escolhe em duas páginas */
+describe('CALENDARIO-ANOS-LIVRES — a página de 12 anos', () => {
+  it('abre com o ano na 7ª casa (2026 → 2020–2031) e tem sempre 12 anos', () => {
+    expect(inicioDaPaginaDeAnos(2026)).toBe(2020);
+    expect(anosDaPagina(2020)).toEqual([2020, 2021, 2022, 2023, 2024, 2025, 2026, 2027, 2028, 2029, 2030, 2031]);
+    expect(ANOS_POR_PAGINA).toBe(12);
+  });
+  it('as páginas andam sem limite (nunca presas aos anos com dado): 2008–2019 para trás, 2032–2043 para frente', () => {
+    expect(anosDaPagina(2020 - ANOS_POR_PAGINA)[0]).toBe(2008);
+    expect(anosDaPagina(2020 + ANOS_POR_PAGINA)).toContain(2035);
+  });
+  it('2020 numa página e 2035 na seguinte: o rascunho guarda as duas pontas e o rodapé diz "2020 a 2035"', () => {
+    const r1 = cliqueNaPeca({ de: null, ate: null }, intervaloDoAno(2020));
+    const r2 = cliqueNaPeca(r1, intervaloDoAno(2035));
+    expect([r2.de, r2.ate]).toEqual(['2020-01-01', '2035-12-31']);
+    expect(rotuloDoIntervalo({ de: r2.de ?? '', ate: r2.ate ?? '' })).toBe('2020 a 2035');
+  });
+});
+
+describe('CALENDARIO-ANOS-LIVRES / "Todos" na caixa — o componente', () => {
+  const src = readFileSync('src/components/ui/seletor-de-periodo.tsx', 'utf8');
+  const vistaAnos = src.slice(src.indexOf('const vistaAnos'), src.indexOf('/* a safra: o 2º clique'));
+  it('as setas da vista Anos estão SEMPRE livres (nenhuma vira null pela lista de anos com dado)', () => {
+    expect(vistaAnos).toMatch(/setInicioDosAnos\(\(k\) => k - ANOS_POR_PAGINA\)/);
+    expect(vistaAnos).toMatch(/setInicioDosAnos\(\(k\) => k \+ ANOS_POR_PAGINA\)/);
+    expect(vistaAnos).not.toMatch(/: null/);
+  });
+  it('o chip do atalho na régua compacta (10 px, 22 de altura) e a fileira numa linha só (sem flex-wrap)', () => {
+    expect(src).toMatch(/const CHIP = '[^']*h-\[22px\][^']*text-\[10px\]/);
+    expect(src).not.toMatch(/'flex-wrap px-2 py-1\.5'/);
   });
 });
 

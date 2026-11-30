@@ -26,7 +26,7 @@ import { useCliente } from '@/contexts/ClienteContext';
 import { useSafrasDoCliente } from '@/hooks/useSafrasDoCliente';
 import { hojeLocal } from '@/lib/datas/hojeLocal';
 import {
-  anosDaGrade, atalhosDoPeriodo, cliqueNaPeca, cliqueNoDia, codigoCurto, dataCurta, gradeDoMes, intervaloDoAno, intervaloDoMes, marcaDaPeca,
+  ANOS_POR_PAGINA, anosDaGrade, anosDaPagina, atalhosDoPeriodo, inicioDaPaginaDeAnos, cliqueNaPeca, cliqueNoDia, codigoCurto, dataCurta, gradeDoMes, intervaloDoAno, intervaloDoMes, marcaDaPeca,
   MESES_CURTOS, MESES_LONGOS, partes, nomePelasSafras, nomePeloAtalho, rotuloDasSafras, rotuloDoIntervalo, type AtividadeDaSafra, type Intervalo,
   type ModoDoPeriodo, type Rascunho, type SafraDoCadastro,
 } from '@/lib/periodo/intervaloDeDatas';
@@ -35,8 +35,10 @@ const DIAS_DA_SEMANA = ['seg', 'ter', 'qua', 'qui', 'sex', 'sáb', 'dom'];
 /* UI-PERIODO-01b (Gabriel 04/11 18:03) — COMPACTO, no tamanho do modelo AgriWebb: chips de 12 px em uma ou duas linhas; dias de 13 px numa
    casa de 32 × 28 px (largura FIXA: antes a casa esticava até 40 px e o popup ia a 560 × 347); mês/ano em 14 px; rodapé baixo (30 px).
    Os 2 calendários lado a lado: ~480 × 310 px. */
-/* régua de fonte (UI-FONTES-REGUA-01): o chip do atalho a 11 px (era 12; o gate da combinada de 29/11 o cobrou ao ir para a linha nova) */
-const CHIP = 'inline-flex h-[22px] flex-none items-center whitespace-nowrap rounded-full border px-2 text-[11px] leading-none';
+/* régua de fonte (UI-FONTES-REGUA-01): o chip do atalho a 11 px (era 12; o gate da combinada de 29/11 o cobrou ao ir para a linha nova).
+   RÉGUA COMPACTA (D1, Chat 30/11 07:12) + Gabriel 07:38 ("o 'Todos' saindo da caixa"): fonte 10, altura 22, padding 6 — os 8 atalhos
+   cabem NUMA linha dos 481 px, sem quebrar nem sair (o gate prende: `botoesDentro` na fileira) */
+const CHIP = 'inline-flex h-[22px] flex-none items-center whitespace-nowrap rounded-full border px-[6px] text-[10px] leading-none';
 const CHIP_LIGADO = 'border-primary bg-primary text-primary-foreground';
 const CHIP_DESLIGADO = 'border-border bg-card hover:bg-muted';
 interface MesDoCalendario { ano: number; mes0: number }
@@ -124,7 +126,7 @@ export function SeletorDePeriodo({
   const [rascunho, setRascunho] = useState<Rascunho>({ de: null, ate: null, nome: null });
   const vistaInicial = (): VistaDoPeriodo => (modo === 'ano' ? 'anos' : modo === 'mes' || porMes ? 'meses' : 'dias');
   const [vista, setVista] = useState<VistaDoPeriodo>(vistaInicial);
-  const [paginaDeAnos, setPaginaDeAnos] = useState(0);
+  const [inicioDosAnos, setInicioDosAnos] = useState(() => inicioDaPaginaDeAnos(partes(hoje).ano));
   const [paginaDeSafras, setPaginaDeSafras] = useState(0);
   const [mesIni, setMesIni] = useState({ ano: partes(hoje).ano, mes0: partes(hoje).mes0 });
   const [mesFim, setMesFim] = useState(somarMes({ ano: partes(hoje).ano, mes0: partes(hoje).mes0 }, 1));
@@ -146,7 +148,7 @@ export function SeletorDePeriodo({
     setVista(vistaInicial());
     /* as páginas de anos e de safras abrem na que tem o fim do período (ou hoje) */
     const fim = valor?.ate ?? hoje;
-    setPaginaDeAnos(Math.max(0, Math.floor(anosDaGrade(hoje, anoMaisAntigo).indexOf(partes(fim).ano) / 12)));
+    setInicioDosAnos(inicioDaPaginaDeAnos(partes(fim).ano));
     setPaginaDeSafras(Math.max(0, Math.floor(Math.max(0, gradeDeSafras.findIndex((s) => s.de <= fim && fim <= s.ate)) / 12)));
   };
   /* o atalho só PREENCHE o rascunho; a vista fica onde está (nada pula) */
@@ -162,7 +164,6 @@ export function SeletorDePeriodo({
   useEffect(() => { if (abertoInicial) abrir(true); }, []); // eslint-disable-line react-hooks/exhaustive-deps
   const largura = compacto ? 'w-[420px]' : modo === 'datas' ? 'w-[481px]' : 'w-[300px]';
   const casa = compacto ? CASA_C : CASA;
-  const anos = anosDaGrade(hoje, anoMaisAntigo);
   /* a navegação ‹ título › das grades (meses: o ano; anos e safras: a página) — a mesma altura nas três */
   const navDaGrade = (titulo: string, voltar: (() => void) | null, avancar: (() => void) | null, rotulos: [string, string]) => (
     <div className="flex h-[22px] items-center justify-between">
@@ -192,11 +193,11 @@ export function SeletorDePeriodo({
       {passo('no mês')}
     </div>
   );
-  const pagAnos = pagina(anos, paginaDeAnos);
+  const pagAnos = anosDaPagina(inicioDosAnos);
   const vistaAnos = (
     <div className="px-2.5 pt-1" data-testid={`${testid}-anos`}>
-      {navDaGrade(`${pagAnos[0]} – ${pagAnos[pagAnos.length - 1]}`, paginaDeAnos > 0 ? () => setPaginaDeAnos((k) => k - 1) : null,
-        (paginaDeAnos + 1) * 12 < anos.length ? () => setPaginaDeAnos((k) => k + 1) : null, ['anos anteriores', 'próximos anos'])}
+      {navDaGrade(`${pagAnos[0]} – ${pagAnos[pagAnos.length - 1]}`, () => setInicioDosAnos((k) => k - ANOS_POR_PAGINA),
+        () => setInicioDosAnos((k) => k + ANOS_POR_PAGINA), ['anos anteriores', 'próximos anos'])}
       <div className="mt-1 grid grid-cols-4 gap-1.5">
         {pagAnos.map((a) => {
           const i = intervaloDoAno(a);
@@ -273,7 +274,7 @@ export function SeletorDePeriodo({
             </span>
           </div>
         )}
-        <div className={cn('flex gap-1 border-b border-border', compacto ? 'h-[26px] flex-nowrap items-center gap-[3px] px-1.5' : 'flex-wrap px-2 py-1.5')}
+        <div className={cn('flex gap-1 border-b border-border', compacto ? 'h-[26px] flex-nowrap items-center gap-[3px] px-1.5' : 'h-[30px] flex-nowrap items-center gap-[3px] px-2')}
           data-testid={`${testid}-atalhos`}>
           {atalhos.map((a) => (
             <button key={a.id} type="button" title={a.titulo ?? (compacto && ROTULO_CURTO[a.id] ? (NOME_INTEIRO[a.id] ?? a.rotulo) : undefined)} data-atalho={a.id}

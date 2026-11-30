@@ -192,6 +192,13 @@ export function nomePelasSafras(i: Intervalo, safras: readonly SafraDoCadastro[]
 }
 
 /** Os anos da grade (a vista Anos): do mais antigo com dado até o ano de hoje + 1 (nunca uma lista fixa no código). */
+/** CALENDARIO-ANOS-LIVRES (Gabriel 30/11 07:39, "e se eu quiser ver 2020 a 2035?"): a vista Anos é uma página de 12 anos que anda de 12
+ *  em 12 SEM LIMITE para trás nem para frente (nunca presa aos anos com dado — "sem datas fixas"); abre com o ano pedido na 7ª casa
+ *  (2026 → 2020–2031). A seleção é do rascunho: escolher o início numa página e o fim noutra mantém as duas pontas. */
+export const ANOS_POR_PAGINA = 12;
+export function inicioDaPaginaDeAnos(ano: number): number { return ano - 6; }
+export function anosDaPagina(inicio: number): number[] { return Array.from({ length: ANOS_POR_PAGINA }, (_, i) => inicio + i); }
+
 export function anosDaGrade(hoje: string, maisAntigo: number | null): number[] {
   const ate = partes(hoje).ano + 1;
   const de = Math.min(maisAntigo ?? ate - 5, ate - 1);

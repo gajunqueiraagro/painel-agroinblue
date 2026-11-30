@@ -898,10 +898,16 @@ const CENARIOS = [
       await p.locator('[data-testid="seletor-de-periodo-popup"]').waitFor(); await p.locator('[data-vista="safras"]').click();
       await p.locator('[data-safra="22/23"]').click(); await p.locator('[data-safra="26/27"]').click(); await p.waitForTimeout(300); } },
   ]),
-  { nome: 'periodo-fin-dias', url: 'tela=periodo&abrir=1&modo=datas&ativ=duas&fin=1', antes: async (p) => {
+  /* Gabriel 30/11 07:38 ("o 'Todos' saindo da caixa"): os 8 atalhos INTEIROS dentro da fileira (`botoesDentro`) */
+  { nome: 'periodo-fin-dias', url: 'tela=periodo&abrir=1&modo=datas&ativ=duas&fin=1', botoesDentro: '[data-testid="seletor-de-periodo-atalhos"]', antes: async (p) => {
     await p.locator('[data-testid="seletor-de-periodo-popup"]').waitFor(); await p.waitForTimeout(300); } },
-  { nome: 'periodo-fin-todos', url: 'tela=periodo&abrir=1&modo=datas&ativ=duas&fin=1', antes: async (p) => {
+  { nome: 'periodo-fin-todos', url: 'tela=periodo&abrir=1&modo=datas&ativ=duas&fin=1', botoesDentro: '[data-testid="seletor-de-periodo-atalhos"]', antes: async (p) => {
     await p.locator('[data-testid="seletor-de-periodo-popup"]').waitFor(); await p.locator('[data-atalho="todos"]').click(); await p.waitForTimeout(300); } },
+  /* CALENDARIO-ANOS-LIVRES (Gabriel 30/11 07:39): 2020 numa página, › para a seguinte (sempre livre), 2035 — o rodapé "2020 a 2035 · 01/01/2020 a 31/12/2035" */
+  { nome: 'periodo-anos-2020-a-2035', url: 'tela=periodo&abrir=1&modo=datas&ativ=duas&fin=1', antes: async (p) => {
+    await p.locator('[data-testid="seletor-de-periodo-popup"]').waitFor(); await p.locator('[data-vista="anos"]').click(); await p.waitForTimeout(200);
+    await p.locator('[data-ano="2020"]').click(); await p.locator('[aria-label="próximos anos"]').click(); await p.waitForTimeout(150);
+    await p.locator('[data-ano="2035"]').click(); await p.waitForTimeout(300); } },
   { nome: 'mapa-global-5', url: 'tela=mapa-global&n=5', tamanhos: MAPA_TAMANHOS, cabecalhoInteiro: true },
   /* fix1 (1): o hover do cabeçalho que ordena, nas duas tabelas da visão Fazendas */
   { nome: 'mapa-global-hover-fazendas', url: 'tela=mapa-global&n=5', tamanhos: [[1126, 579], [1366, 768]], hoverCabecalho: '[data-testid="global-card-fazendas"]' },
@@ -3006,6 +3012,7 @@ const CENARIOS = [
       { nome: 'financeiro-filtros-02-recolhida', url: 'tela=financeiro', regiao: '[data-testid="filtros-da-lista"]', tamanhos: T5.slice(1),
         antes: async (p) => { await escolherForn(p); await clicar('[data-testid="recolher-filtros"]')(p); } },
       { nome: 'financeiro-filtros-02-calendario', url: 'tela=financeiro', regiao: '[data-testid="lanc-periodo-popup"]', tamanhos: T5.slice(1),
+        botoesDentro: '[data-testid="lanc-periodo-atalhos"]',
         antes: clicar('[data-testid="lanc-periodo"]') },
       { nome: 'financeiro-filtros-02-exibir', url: 'tela=financeiro', regiao: '[data-testid="painel-exibir"]', tamanhos: T5.slice(1),
         antes: clicar('[data-testid="btn-exibir"]') },
