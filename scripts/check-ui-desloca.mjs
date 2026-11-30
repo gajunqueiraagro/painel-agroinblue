@@ -676,13 +676,13 @@ const CENARIOS = [
       ['Histórico', async (p) => { await p.locator('[data-testid="ficha-do-lote"]').getByRole('button', { name: /^Histórico$/ }).click(); await espera(p, 600); }],
       ['Resumo', async (p) => { await p.locator('[data-testid="ficha-do-lote"]').getByRole('button', { name: /^Resumo$/ }).click(); await espera(p); }],
     ] },
-  /* FECH-ROTACAO-01 fatia 2 — Cadastros › Pastos (`tela=pastos`, SINTÉTICO): trocar o modo (Grupos, Ordem manual, Por destino) e
+  /* FECH-ROTACAO-01 fatia 2 — Cadastros › Pastos (`tela=pastos`, SINTÉTICO): trocar o modo (Grupos, Áreas, Lista; a ordem de campo — o "Ordem manual" saiu no S2) e
      ligar os inativos não move a barra; no modal do grupo, tirar e pôr pasto, a prévia que troca e a desativação (com a frase que
      quebra a linha) não movem o nome, o seletor, os títulos nem o rodapé */
   { nome: 'pastos', url: 'tela=pastos&barra=32', antes: async (p) => { await p.locator('[data-testid="pastos-modo-grupos"]').waitFor(); await espera(p, 600); }, estados: [
     ['modo Grupos', clicar('[data-testid="pastos-modo-grupos"]')], ['modo Áreas', clicar('[data-testid="pastos-modo-areas"]')],
     ['inativos', async (p) => { await p.getByText('Inativos', { exact: true }).click(); await espera(p); }],
-    ['modo Ordem manual', botao(/^Ordem manual$/)], ['modo Lista', clicar('[data-testid="pastos-modo-lista"]')],
+    ['modo Lista', clicar('[data-testid="pastos-modo-lista"]')], ['ordem de campo', clicar('[data-testid="ordem-de-campo"]')],
   ] },
   /* PASTO-FICHA-01 PR B — na LISTA, abrir/fechar os piquetes, ordenar por outra coluna e buscar não movem o cabeçalho, o rodapé preso nem
      a largura das colunas (a do Pasto é a do maior nome da FAZENDA, não a das linhas à vista) */
