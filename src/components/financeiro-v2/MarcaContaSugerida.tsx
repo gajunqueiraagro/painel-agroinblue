@@ -30,7 +30,7 @@ export function MarcaContaSugerida({ sugestao, contaId }: { sugestao: Sugestao |
           <button type="button" className="text-[10px] leading-none text-primary" title="por que esta conta" data-testid="conta-sugerida-porque">ⓘ</button>
         </PopoverTrigger>
         <PopoverContent align="start" className="w-[640px] p-2 text-[10px]" data-testid="conta-sugerida-tabela">
-          <p className="mb-1 text-[11px] font-semibold">Por que esta conta?</p>
+          <p className="mb-1 text-[10px] font-semibold">Por que esta conta?</p>
           <table className="w-full table-fixed border-collapse">
             <colgroup><col style={{ width: 200 }} /><col /><col /><col /><col /><col style={{ width: 30 }} /></colgroup>
             <thead><tr className="bg-primary text-primary-foreground">
