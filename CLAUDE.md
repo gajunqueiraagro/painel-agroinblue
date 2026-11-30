@@ -142,6 +142,10 @@ briefing atual: nao editar, nao stagear, nao limpar, nao stash.
 - Build: `npm run build:proto` verde antes de todo commit.
 - `npm run check:tdz` (funcao chamada antes de declarada no render) · `npm run check:hooks` (hook condicional; baseline 0) ·
   `npm run check:ui-nativo` (controle nativo e seletor sem busca: zero novo; regua dos modais so' pode cair).
+- `npm run check:ordem-colunas` (UI-ORDEM-COLUNAS-01, Gabriel 29/11): toda tabela de LANÇAMENTOS na ordem Comp. · Venc. · Pgto. · Descrição ·
+  Fornecedor · Conta/Fazenda/Plano · NF · Valor · Status; baseline por arquivo que só cai (a regra da tela no check-ui-cortes vem no completo).
+- `npm run check:regua-compacta` (UI-FONTE-REGUA-GATE-01 F1, Gabriel 30/11): a RÉGUA COMPACTA em TODO src/ — texto > 10, título > 12, campo/botão > 22,
+  linha de tabela > 24, contados por arquivo; baseline (`scripts/regua-compacta.baseline.json`) que SÓ CAI: arquivo tocado que sobe reprova; consertou = `--baixar`.
 - Ciclos: `npx madge --circular --extensions ts,tsx --ts-config tsconfig.app.json src/` — baseline 23.
 - Suite: `npx vitest run` — so' as 3 falhas conhecidas (transferencia.test.ts "preserva campos textuais"; validacaoZootecnica Casos A e E).
 - Tela: `npm run check:ui-cortes` (regra de corte, data dd/mm/aaaa, cabecalho preso, altura, campo de valor, sobreposicao; baseline ZERO
