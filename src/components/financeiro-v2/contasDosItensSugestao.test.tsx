@@ -76,7 +76,7 @@ describe('ContasDosItens com a sugestão da escada', () => {
     expect(onDividir).toHaveBeenCalledWith(new Map([[1, 'pn'], [2, 'pv'], [4, 'pb'], [3, 'po']]));
   });
 
-  it('SUGESTAO-ITENS-02 — a aba mostra só o resumo; "Classificar itens ▸" abre o modal (Qtd, fonte 11 — a régua, Cancelar), e o que mudou volta ao reabrir', async () => {
+  it('SUGESTAO-ITENS-02 — a aba mostra só o resumo; "Classificar itens ▸" abre o modal (Qtd, fonte 10 — a régua compacta, Cancelar), e o que mudou volta ao reabrir', async () => {
     const onDividir = vi.fn();
     render(<ClassificarItens itens={ITENS.map((i) => ({ ...i, quantidade: '20', unidade: 'SC' }))} classificacoes={CLASSIF} tipoOperacao="2-Saídas"
       contaDeHoje="pn" sugeridas={SUGERIDAS} gravando={false} onDividir={onDividir} aoSalvar sugestoes={SUG} onJuntar={vi.fn()} />);
@@ -85,7 +85,7 @@ describe('ContasDosItens com a sugestão da escada', () => {
     fireEvent.click(screen.getByTestId('classificar-itens'));
     const modal = await screen.findByTestId('classificar-itens-modal');
     expect(within(modal).getAllByTestId('contas-linha')[0].textContent).toContain('20 SC');
-    expect(within(modal).getAllByTestId('contas-linha')[0].querySelector('td')?.className).toContain('text-[11px]');
+    expect(within(modal).getAllByTestId('contas-linha')[0].querySelector('td')?.className).toContain('text-[10px]'); /* D1 07:12: a régua compacta (10/20) */
     fireEvent.click(within(modal).getByTestId('pergunta-3-obra'));
     fireEvent.click(within(modal).getByTestId('contas-cancelar'));
     expect(screen.getByTestId('contas-frase').textContent).toBe('4 itens em 4 contas');
@@ -141,9 +141,9 @@ describe('ContasDosItens com a sugestão da escada', () => {
     const modal = await screen.findByTestId('classificar-itens-modal');
     expect(within(modal).getAllByTestId('contas-linha')).toHaveLength(37);
     const total = within(modal).getByTestId('contas-total-por-conta');
-    /* modal: cabeçalho 26 + 5 contas × 29 + o "Total da nota" 29 = 200px — nunca as 24 linhas (26 + 24 × 29 + 29 = 751px) */
+    /* modal (D1 07:12, régua compacta): cabeçalho 22 + 5 contas × 21 + o "Total da nota" 21 = 148px (a linha de 20 + a borda) — nunca as 24 linhas (22 + 24 × 21 + 21 = 547px) */
     expect(MAX_LINHAS_DO_TOTAL).toBe(5);
-    expect(total.style.height).toBe('200px');
+    expect(total.style.height).toBe('148px');
     expect(total.style.minHeight).toBe('');
     expect(within(total).getByTestId('contas-total-sem-conta').textContent).toContain('20');
     expect(within(total).getByTestId('contas-total-da-nota').textContent).toContain('37');
@@ -153,6 +153,46 @@ describe('ContasDosItens com a sugestão da escada', () => {
     expect(screen.queryByText('Obra ou manutenção?')).toBeNull();
     expect(screen.queryByTestId('contas-total-por-conta')).toBeNull();
     expect(screen.queryByTestId('contas-juntar')).toBeNull();
-    expect(screen.getByTestId('contas-dividir').textContent).toBe('Dividir em 2 contas ao salvar');
+    /* CLASSIFICAR-ITENS 07:24: sem conta escolhida tudo vai na do lançamento (1 conta) — o "em 2 contas" de antes era falso (era "no mínimo 2") */
+    expect(screen.getByTestId('contas-dividir').textContent).toBe('Dividir ao salvar');
+  });
+});
+
+/* CLASSIFICAR-ITENS 07:24 (Gabriel, "outro erro!!!") — todos os itens numa conta só, diferente da do lançamento, NÃO é divisão: o botão vira
+   "Usar esta conta" (habilitado, pela porta do Juntar) — o operador nunca fica preso. Dados INVENTADOS (o cabo de 268,00 da nota do print). */
+describe('todos os itens numa conta só, diferente da do lançamento', () => {
+  const CABO = [{ nItem: 1, descricao: 'CABO FLEXIVEL SINTETICO 2,5MM', liquidoCent: 26800 }];
+  const TRES = [...CABO, { nItem: 2, descricao: 'FITA ISOLANTE', liquidoCent: 1500 }, { nItem: 3, descricao: 'DISJUNTOR 20A', liquidoCent: 4200 }];
+  const montarComo = (itens: typeof TRES, sugeridas: Map<number, string>) => {
+    const onDividir = vi.fn(); const onJuntar = vi.fn();
+    render(<ContasDosItens itens={itens} classificacoes={CLASSIF} tipoOperacao="2-Saídas" contaDeHoje="pn" sugeridas={sugeridas} gravando={false}
+      onDividir={onDividir} aoSalvar onJuntar={onJuntar} variante="modal" />);
+    return { onDividir, onJuntar };
+  };
+  it('1 item trocado de conta: "Usar esta conta" habilitado, aplica pela porta do Juntar e a frase diz o que faz', () => {
+    const { onJuntar, onDividir } = montarComo(CABO, new Map([[1, 'pm']]));
+    const usar = screen.getByTestId('contas-dividir');
+    expect([usar.textContent, usar.hasAttribute('disabled'), usar.getAttribute('aria-hidden')]).toEqual(['Usar esta conta', false, null]);
+    expect(screen.getByTestId('contas-frase').textContent).toContain('Todos os itens em Manutenção de Cercas Pecuária');
+    fireEvent.click(usar);
+    expect(onJuntar).toHaveBeenCalledWith('pm');
+    expect(onDividir).not.toHaveBeenCalled();
+  });
+  it('N itens todos trocados para a mesma conta: também "Usar esta conta"', () => {
+    const { onJuntar } = montarComo(TRES, new Map([[1, 'pm'], [2, 'pm'], [3, 'pm']]));
+    fireEvent.click(screen.getByTestId('contas-dividir'));
+    expect(onJuntar).toHaveBeenCalledWith('pm');
+  });
+  it('N itens em 2 contas: "Usar divisão (2 contas)" — o número de verdade', () => {
+    const { onDividir } = montarComo(TRES, new Map([[1, 'pm'], [2, 'pn'], [3, 'pn']]));
+    const usar = screen.getByTestId('contas-dividir');
+    expect([usar.textContent, usar.hasAttribute('disabled')]).toEqual(['Usar divisão (2 contas)', false]);
+    fireEvent.click(usar);
+    expect(onDividir).toHaveBeenCalled();
+  });
+  it('o resumo e o título dizem "1 item" (nunca "1 itens")', () => {
+    render(<ClassificarItens itens={CABO} classificacoes={CLASSIF} tipoOperacao="2-Saídas" contaDeHoje="pn" sugeridas={new Map([[1, 'pm']])}
+      gravando={false} onDividir={vi.fn()} aoSalvar onJuntar={vi.fn()} />);
+    expect(screen.getByTestId('contas-frase').textContent).toMatch(/^1 item em 1 conta/);
   });
 });

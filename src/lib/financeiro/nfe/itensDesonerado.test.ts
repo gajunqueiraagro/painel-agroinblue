@@ -21,7 +21,7 @@ describe('ICMS desonerado deduzido do valor da nota', () => {
     const l = itensDoXml(bytes(nfe({ deson: '8586.52', ind: '1', vNF: '41922.40' })));
     if (!l) throw new Error('XML não lido');
     expect(l.itens[0]).toMatchObject({ cst: '40', produtoCent: 5050892, icms: { desoneradoCent: 858652, deduzDesonerado: true }, liquidoCent: 4192240 });
-    expect(conferirSoma(l)).toEqual({ somaCent: 4192240, notaCent: 4192240, diferencaCent: 0, confere: true });
+    expect(conferirSoma(l)).toEqual({ somaCent: 4192240, notaCent: 4192240, diferencaCent: 0, confere: true, arredondamento: false });
   });
   it('nota antiga (sem indDeduzDeson): deduz só porque é a dedução que fecha com o vNF', () => {
     const l = itensDoXml(bytes(nfe({ deson: '8586.52', ind: null, vNF: '41922.40' })));

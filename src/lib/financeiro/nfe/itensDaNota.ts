@@ -91,10 +91,14 @@ export function liquidoDoItem(i: Pick<ItemFiscal, 'produtoCent' | 'descontoCent'
 }
 
 /** A prova: a soma dos liquidos = o valor da nota (a diferenca, em centavos; 0 = confere). */
-export function conferirSoma(l: Pick<ItensLidos, 'itens' | 'totais'>): { somaCent: number; notaCent: number; diferencaCent: number; confere: boolean } {
+/** CLASSIFICAR-ITENS-NF481253 (Gabriel 30/11) — até 5 centavos entre a soma dos itens e a nota é ARREDONDAMENTO do XML (o desconto rateado item a item):
+ *  nunca trava e não se pinta como erro; o ⓘ explica (a divisão é pela proporção sobre o valor da nota, o centavo vai junto). */
+export const ARREDONDAMENTO_MAX_CENT = 5;
+export function conferirSoma(l: { itens: readonly { liquidoCent: number }[]; totais: { notaCent: number } }): { somaCent: number; notaCent: number; diferencaCent: number; confere: boolean; arredondamento: boolean } {
   const somaCent = l.itens.reduce((s, i) => s + i.liquidoCent, 0);
   const diferencaCent = somaCent - l.totais.notaCent;
-  return { somaCent, notaCent: l.totais.notaCent, diferencaCent, confere: diferencaCent === 0 };
+  return { somaCent, notaCent: l.totais.notaCent, diferencaCent, confere: diferencaCent === 0,
+    arredondamento: diferencaCent !== 0 && Math.abs(diferencaCent) <= ARREDONDAMENTO_MAX_CENT };
 }
 
 /** Reparte `totalCent` pelos pesos (centavos inteiros; o ultimo item com peso leva a sobra). */

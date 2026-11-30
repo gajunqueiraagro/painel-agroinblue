@@ -12,6 +12,7 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
 import { supabase } from '@/integrations/supabase/client';
 import { extrairLinhasPdf, type LinhasDoPdf } from '@/lib/oc/leitura/linhasDoPdf';
+import { lerJanelaDaFatura, valoresDaFatura } from '@/lib/financeiro/cartao/janelaDaFatura';
 import type { FaturaLida } from '@/lib/financeiro/cartao/lerFaturaOurocard';
 import { lerFaturaDoCartao } from '@/lib/financeiro/cartao/lerFatura';
 import { faturaApiDoBanco, type FaturaApi, type GravacaoViva } from '@/lib/financeiro/cartao/faturaApi';
@@ -43,6 +44,8 @@ export const FRASE_NAO_LI = 'Não reconheci esta fatura. Por enquanto o sistema 
 export const FRASE_SEM_TEXTO = 'O PDF não tem texto (é uma imagem). Baixe a fatura em PDF pelo aplicativo do banco.';
 export const FRASE_FALHOU = 'Não consegui ler os lançamentos do sistema para comparar. Nada foi gravado.';
 export const LIMITE_DA_LEITURA = 1000;
+/** a linha lida do banco (só o que tem id; o resto o `lancamentoDoBanco` confere campo a campo) */
+const ehLinhaDoBanco = (r: unknown): r is LinhaDoBanco => typeof r === 'object' && r !== null && 'id' in r && typeof r.id === 'string';
 
 const COLUNAS = 'id, conta_bancaria_id, data_vencimento, data_competencia, valor, descricao, favorecido_id, status_transacao, tipo_operacao, plano_conta_id, financiamento_id, updated_at, fazenda_id';
 /** D5 (Gabriel 24/11, lote 118540): os encargos (IOF, anuidade, juros) sem histórico vão a esta conta do plano; sem ela = classificar */
@@ -91,19 +94,19 @@ export function usePreviaDaFatura(o: {
       const janela = janelaDaFatura(fatura);
       if (!janela || fatura.linhas.length === 0) { setEstado({ fase: 'nao_li', motivo: FRASE_NAO_LI }); return; }
       try {
-        const [lidos, fornecedores, plano, viva] = await Promise.all([
-          supabase.from('financeiro_lancamentos_v2').select(COLUNAS).eq('cliente_id', clienteId).eq('cancelado', false)
-            .gte('data_vencimento', janela.de).lte('data_vencimento', janela.ate).limit(LIMITE_DA_LEITURA),
+        /* CARTAO-FATURA-03 — SEM TETO: os cartões do cliente + os de mesmo valor nas outras contas, paginado até o fim (`janelaDaFatura.ts`) */
+        const [lidosDaJanela, fornecedores, plano, viva] = await Promise.all([
+          lerJanelaDaFatura(supabase as any, { clienteId, colunas: COLUNAS, de: janela.de, ate: janela.ate,
+            valores: valoresDaFatura(fatura.linhas.map((l) => l.valorCent)) }),
           leitorDeFornecedores.ler(clienteId),
           loadContasDoPlanoDoCliente(clienteId),
           api.gravacaoViva(clienteId, contaId, hash),
         ]);
-        if (lidos.error) throw lidos.error;
         if (viva.ok === false) throw new Error(viva.frase);
         const nomePorId = new Map(fornecedores.map((f) => [f.id, f.nome]));
         const nomeDoFornecedor = (id: string) => nomePorId.get(id) ?? null;
         const existentes: LancamentoNoCartao[] = [];
-        for (const r of lidos.data ?? []) { const e = lancamentoDoBanco(r, nomeDoFornecedor); if (e) existentes.push(e); }
+        for (const r of lidosDaJanela.filter(ehLinhaDoBanco)) { const e = lancamentoDoBanco(r, nomeDoFornecedor); if (e) existentes.push(e); }
 
         /* o histórico de 12 meses só do que pode casar (as palavras do estabelecimento; o fornecedor de nome parecido) */
         const termos = termosDoHistorico(fatura.linhas);
@@ -126,7 +129,6 @@ export function usePreviaDaFatura(o: {
           sugestaoDe: sugestaoPeloHistorico(historico, (id) => rotulos.get(id) ?? null), contaDosEncargos });
         const avisos: string[] = [];
         if (!fatura.somaConfere) avisos.push('A soma das linhas não fecha com o total da fatura: confira o PDF.');
-        if ((lidos.data ?? []).length >= LIMITE_DA_LEITURA) avisos.push(`Mais de ${LIMITE_DA_LEITURA} lançamentos na janela: a comparação pode estar incompleta.`);
         if (vivo) setEstado({ fase: 'pronta', fatura, grupos, avisos, hash, arquivo: arquivo.name, gravacao: viva.dados, classificacoes: planoToClassificacoes(plano) });
       } catch (e) {
         console.error('[previa da fatura] leitura', e);
