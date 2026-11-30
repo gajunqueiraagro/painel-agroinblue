@@ -51,7 +51,7 @@ describe('protegerSoltarFora', () => {
   it('é UMA, e está no shell: o `App` a liga; os arrastares que não são de arquivo usam @dnd-kit com ponteiro (sem dataTransfer)', () => {
     const ler = (p: string) => readFileSync(resolve(__dirname, '../../', p), 'utf8');
     expect(ler('App.tsx')).toContain('useEffect(() => protegerSoltarFora(), [])');
-    for (const p of ['components/financeiro-v2/EspelhoConciliacaoTab.tsx', 'pages/DividendosTab.tsx', 'pages/PastosTab.tsx']) {
+    for (const p of ['components/financeiro-v2/EspelhoConciliacaoTab.tsx', 'pages/DividendosTab.tsx', 'components/pastos/ListaDosPastos.tsx' /* S2 29/11: o arrasto dos pastos saiu da PastosTab para a Lista */]) {
       const fonte = ler(p);
       expect(fonte).toContain('@dnd-kit/core');
       expect(fonte).toContain('PointerSensor');

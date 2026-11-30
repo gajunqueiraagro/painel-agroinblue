@@ -7,9 +7,14 @@
  *   · piquetes recuados abaixo do pai (▸/▾), a área do pai = a soma deles (PASTO-FICHA-01); o nome do pasto NUNCA corta (09:22).
  * As contas são da lib (`listaDosPastos.ts`); aqui só se desenha.
  */
-import { Fragment, useLayoutEffect, useMemo, useState } from 'react';
-import { ChevronDown, ChevronRight, Edit2 } from 'lucide-react';
+import { Fragment, useLayoutEffect, useMemo, useState, type ReactNode } from 'react';
+import { ChevronDown, ChevronRight, Edit2, GripVertical, MoreHorizontal } from 'lucide-react';
+import { DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuTrigger } from '@/components/ui/dropdown-menu';
+import { DndContext, closestCenter, KeyboardSensor, PointerSensor, useSensor, useSensors, type DragEndEvent } from '@dnd-kit/core';
+import { SortableContext, sortableKeyboardCoordinates, useSortable, verticalListSortingStrategy } from '@dnd-kit/sortable';
+import { CSS } from '@dnd-kit/utilities';
 import { Input } from '@/components/ui/input';
+import { Ajuda } from '@/components/ui/ajuda';
 import { Segmentado } from '@/components/ui/segmentado';
 import { ThOrdenavel } from '@/components/ui/th-ordenavel';
 import { QUADRO_REGUA, RODAPE_REGUA, TD_REGUA, TD_REGUA_NUM, TD_REGUA_TEXTO, TH_REGUA } from '@/components/ui/regua-tabela';
@@ -48,10 +53,37 @@ const COLUNAS: { c: ColunaDaLista; rotulo: string; px?: number; direita?: boolea
   { c: 'suporte', rotulo: 'Suporte', px: 58, direita: true },
   { c: 'lotacao', rotulo: 'Lotação', px: 70, direita: true },
   { c: 'vigencia', rotulo: 'Vigência', px: 150 },
-  { c: 'mapa', rotulo: 'Mapa', px: 76 },
+  { c: 'mapa', rotulo: 'Mapa', px: 70 },
 ];
-const LARGURA_ACOES = 22;
-const LARGURA_DAS_OUTRAS = COLUNAS.reduce((s, k) => s + (k.px ?? 0), 0) + LARGURA_ACOES;
+const LARGURA_ACOES = 36;
+/* S2 (piloto Fazendas e pastos, Gabriel 29/11): a alça ⠿ da ORDEM DE CAMPO (`ordem_exibicao`, a que as outras telas seguem) — o modo
+   "Ordem manual" em cartões saiu; arrasta-se na própria lista */
+const LARGURA_ALCA = 12;
+const LARGURA_DAS_OUTRAS = COLUNAS.reduce((s, k) => s + (k.px ?? 0), 0) + LARGURA_ACOES + LARGURA_ALCA;
+
+/** a ordem da lista: uma coluna, ou 'campo' = a ordem gravada (a que chega, sem reordenar) — a única em que se arrasta */
+export type OrdemDaLista = { coluna: ColunaDaLista | 'campo'; direcao: Direcao };
+
+/** a linha do pasto que se arrasta (só a do pasto; piquete anda com o pai) */
+function LinhaArrastavel({ id, desligado, className, celulas, ...resto }: {
+  id: string; desligado: boolean; className: string; celulas: (alca: ReactNode) => ReactNode;
+  'data-testid': string; 'data-encerrado'?: string;
+}) {
+  const { attributes, listeners, setNodeRef, transform, transition, isDragging } = useSortable({ id, disabled: desligado });
+  const alca = (
+    <button type="button" {...attributes} {...listeners} disabled={desligado} data-testid="alca-pasto"
+      aria-label={desligado ? 'Para arrastar, ordene pela ordem de campo (⠿ no cabeçalho)' : 'Arrastar para mudar a ordem de campo'}
+      title={desligado ? 'Para arrastar: clique no ⠿ do cabeçalho (ordem de campo), sem busca e sem agrupar' : 'Arrastar para mudar a ordem de campo'}
+      className={cn('flex h-4 w-3 items-center justify-center text-muted-foreground', desligado ? 'cursor-default opacity-30' : 'cursor-grab hover:text-foreground')}>
+      <GripVertical className="h-3 w-3" />
+    </button>
+  );
+  return (
+    <tr ref={setNodeRef} style={{ transform: CSS.Translate.toString(transform), transition, opacity: isDragging ? 0.6 : undefined }} className={className} {...resto}>
+      {celulas(alca)}
+    </tr>
+  );
+}
 
 let contexto: CanvasRenderingContext2D | null | undefined;
 function medir(texto: string, fontePx: number, peso: number): number {
@@ -80,25 +112,33 @@ export interface ListaDosPastosProps {
   /** faixa da leitura que falhou (P146: falhou nunca vira zero) */
   erroDaFicha?: string | null;
   onEditar: (pastoId: string) => void;
+  /** arrastou o pasto `ativo` para o lugar de `sobre` (na ordem de campo); sem ele, a alça não aparece ativa */
+  onMover?: (ativo: string, sobre: string) => void;
+  /** o ⋯ da linha: inativar / reativar (o interruptor que morava no cartão do modo "Ordem manual") */
+  onAtivo?: (pastoId: string, ativo: boolean) => void;
   /** a matrícula da fazenda (o topo diz se a área própria bate) */
   matricula: number | null;
   matriculaConferida: boolean;
 }
 
-function Numero({ valor, rotulo, cor }: { valor: string; rotulo: string; cor?: string }) {
+function Numero({ valor, rotulo, cor, ajuda }: { valor: string; rotulo: string; cor?: string; ajuda?: ReactNode }) {
   return (
     /* fora de tabela não há "…": o número nunca corta e o rótulo QUEBRA em até 2 linhas, de altura reservada (nada se desloca) */
     <div className="min-w-0 rounded-lg border bg-card px-2.5 py-1">
-      <div className={cn('whitespace-nowrap text-[14px] font-semibold tabular-nums leading-[18px]', cor)}>{valor}</div>
+      <div className={cn('flex items-center gap-1 whitespace-nowrap text-[14px] font-semibold tabular-nums leading-[18px]', cor)}>{valor}{ajuda}</div>
       <div className="h-[24px] text-[10px] leading-[12px] text-muted-foreground">{rotulo}</div>
     </div>
   );
 }
 
 export function ListaDosPastos({
-  pastos, ficha, mes, onMes, mesDeHoje, erroDaFicha, onEditar, matricula, matriculaConferida,
+  pastos, ficha, mes, onMes, mesDeHoje, erroDaFicha, onEditar, onMover, onAtivo, matricula, matriculaConferida,
 }: ListaDosPastosProps) {
-  const [ordem, setOrdem] = useState<{ coluna: ColunaDaLista; direcao: Direcao }>({ coluna: 'pasto', direcao: 'asc' });
+  const [ordem, setOrdem] = useState<OrdemDaLista>({ coluna: 'pasto', direcao: 'asc' });
+  const sensores = useSensors(
+    useSensor(PointerSensor, { activationConstraint: { distance: 5 } }),
+    useSensor(KeyboardSensor, { coordinateGetter: sortableKeyboardCoordinates }),
+  );
   const [abertos, setAbertos] = useState<ReadonlySet<string>>(new Set());
   const [busca, setBusca] = useState('');
   const [filtro, setFiltro] = useState<FiltroDeVigencia>('vigentes');
@@ -126,7 +166,7 @@ export function ListaDosPastos({
     const casa = (l: LinhaDaLista) => casaNaBusca(l.pasto.nome, t) || casaNaBusca(l.ficha.forrageira, t);
     return porVigencia.filter(l => casa(l) || l.piquetes.some(casa));
   }, [todas, filtro, mes, busca]);
-  const ordenadas = useMemo(() => ordenarLinhas(filtradas, ordem.coluna, ordem.direcao, labelDoTipoUso), [filtradas, ordem]);
+  const ordenadas = useMemo(() => (ordem.coluna === 'campo' ? filtradas : ordenarLinhas(filtradas, ordem.coluna, ordem.direcao, labelDoTipoUso)), [filtradas, ordem]);
   /* o rodapé e o topo: SÓ os vigentes no mês (da lista à vista, com a busca) */
   const tot = useMemo(() => totaisPorPosse(filtradas, mes), [filtradas, mes]);
   const vigentesDoMes = useMemo(() => todas.filter(l => vigenteNoMes(l.pasto, mes) && l.pasto.tipo_uso !== 'divergencia'), [todas, mes]);
@@ -134,6 +174,13 @@ export function ListaDosPastos({
   const semDesenho = vigentesDoMes.filter(l => l.ficha.poligonos === 0).length;
   const bate = matricula != null && topo.propria.area != null && Math.abs(topo.propria.area - matricula) < 0.005;
 
+  /* arrastar só na ordem de campo, sem busca e sem agrupar: em outra ordem o lugar solto não significa nada */
+  const podeArrastar = !!onMover && ordem.coluna === 'campo' && agrupar === 'nenhum' && !busca.trim();
+  const soltar = (e: DragEndEvent) => {
+    const sobre = e.over?.id;
+    if (!onMover || sobre == null || e.active.id === sobre) return;
+    onMover(String(e.active.id), String(sobre));
+  };
   const ordenar = (c: ColunaDaLista) => setOrdem(o => (o.coluna === c
     ? { coluna: c, direcao: o.direcao === 'asc' ? 'desc' : 'asc' }
     : { coluna: c, direcao: COLUNAS_DE_TEXTO.has(c) || c === 'vigencia' ? 'asc' : 'desc' }));
@@ -157,11 +204,12 @@ export function ListaDosPastos({
   const thClasse = cn(TH_REGUA, 'sticky top-0 z-10 bg-primary');
   const colgroup = (
     <colgroup>
+      <col style={{ width: LARGURA_ALCA }} />
       {COLUNAS.map(k => <col key={k.c} style={k.c === 'pasto' ? { width: colPasto.px } : k.px ? { width: k.px } : undefined} />)}
       <col style={{ width: LARGURA_ACOES }} />
     </colgroup>
   );
-  const nColunas = COLUNAS.length + 1;
+  const nColunas = COLUNAS.length + 2;
 
   const linha = (l: LinhaDaLista) => {
     const p = l.pasto; const f = l.ficha;
@@ -170,9 +218,9 @@ export function ListaDosPastos({
     const fora = !vigenteNoMes(p, mes);
     const encerrado = encerradoNoMes(p, mes);
     const vig = textoDaVigencia(p);
-    return (
-      <tr className={cn('border-b border-border/40 hover:bg-muted/40', l.ehPiquete ? 'bg-muted/20' : 'bg-card', fora && 'text-muted-foreground')}
-        data-testid={l.ehPiquete ? 'linha-piquete' : 'linha-pasto'} data-encerrado={encerrado ? '' : undefined}>
+    const classe = cn('border-b border-border/40 hover:bg-muted/40', l.ehPiquete ? 'bg-muted/20' : 'bg-card', fora && 'text-muted-foreground');
+    const celulas = (alca: ReactNode) => (<>
+        <td className={cn(TD_REGUA, 'px-0.5')}>{alca}</td>
         <td className={cn(TD_REGUA, 'whitespace-nowrap')} title={`${p.nome}${l.ehPiquete ? ' · piquete' : ''}${ehArrendado(p) ? ' · arrendado' : ''}`} data-testid="celula-nome">
           <span className={cn('flex items-center gap-0.5', l.ehPiquete && 'pl-4')} style={{ fontSize: colPasto.fontePx }}>
             {l.piquetes.length > 0 ? (
@@ -208,20 +256,40 @@ export function ListaDosPastos({
         <td className={cn(TD_REGUA, 'whitespace-nowrap', f.poligonos === 0 && !fora && 'text-red-700')}>
           {f.poligonos == null ? '—' : f.poligonos > 0 ? '✓' : 'sem desenho'}
         </td>
-        <td className={cn(TD_REGUA, 'text-right')}>
+        <td className={TD_REGUA}>
+          <span className="flex items-center justify-end gap-0.5">
           <button type="button" onClick={() => onEditar(p.id)} title={`Abrir a ficha de ${p.nome}`} aria-label={`Abrir a ficha de ${p.nome}`}
             className="flex h-4 w-4 items-center justify-center text-muted-foreground hover:text-foreground" data-testid="editar-pasto">
             <Edit2 className="h-3 w-3" />
           </button>
+          {onAtivo ? (
+            <DropdownMenu>
+              <DropdownMenuTrigger asChild>
+                <button type="button" title={`Mais ações de ${p.nome}`} aria-label={`Mais ações de ${p.nome}`} data-testid="mais-pasto"
+                  className="flex h-4 w-4 items-center justify-center text-muted-foreground hover:text-foreground">
+                  <MoreHorizontal className="h-3 w-3" />
+                </button>
+              </DropdownMenuTrigger>
+              <DropdownMenuContent align="end">
+                <DropdownMenuItem onSelect={() => onAtivo(p.id, !p.ativo)} data-testid="pasto-ativo">
+                  {p.ativo ? 'Inativar pasto' : 'Reativar pasto'}
+                </DropdownMenuItem>
+              </DropdownMenuContent>
+            </DropdownMenu>
+          ) : <span className="h-4 w-4" />}
+          </span>
         </td>
-      </tr>
-    );
+    </>);
+    if (l.ehPiquete) {
+      return <tr className={classe} data-testid="linha-piquete" data-encerrado={encerrado ? '' : undefined}>{celulas(null)}</tr>;
+    }
+    return <LinhaArrastavel id={p.id} desligado={!podeArrastar} className={classe} data-testid="linha-pasto" data-encerrado={encerrado ? '' : undefined} celulas={celulas} />;
   };
 
   /* uma linha do rodapé: o rótulo na coluna do Pasto, cada número na coluna dele */
   const linhaDoRodape = (rotulo: string, t: TotalDaPosse, forte: boolean, testid: string, comSuporte: boolean) => (
     <tr className={cn(forte ? 'font-semibold' : 'text-primary-foreground/85')} data-testid={testid}>
-      <td className={cn(TD_REGUA, 'whitespace-nowrap', forte ? 'h-[22px]' : 'h-[19px]')} colSpan={2}>{rotulo}</td>
+      <td className={cn(TD_REGUA, 'whitespace-nowrap', forte ? 'h-[22px]' : 'h-[19px]')} colSpan={3}>{rotulo}</td>
       <td className={TD_REGUA_NUM}>{area(t.area)}</td>
       <td className={TD_REGUA} /><td className={TD_REGUA} />
       <td className={TD_REGUA_NUM} title="média ponderada pela área">{comSuporte ? dec2(t.suporteMedio) : ''}</td>
@@ -234,7 +302,12 @@ export function ListaDosPastos({
     <div className="flex flex-col gap-1.5">
       {/* os 5 números do topo (do mês escolhido) */}
       <div className="grid shrink-0 grid-cols-5 gap-2" data-testid="topo-pastos">
-        <Numero valor={String(topo.total.pastos)} rotulo={`pastos vigentes em ${mesCurto(mes)}`} />
+        <Numero valor={String(topo.total.pastos)} rotulo={`pastos vigentes em ${mesCurto(mes)}`} ajuda={(
+          <Ajuda titulo="Número de pastos" className="text-[9px]"
+            oQueE="Os pastos que valem no mês escolhido: ativos e dentro da vigência. Piquetes não contam à parte (são do pasto) e a linha de divergência também não."
+            porQue="É o MESMO número de todas as telas do rebanho naquele mês; o total cadastrado inclui pastos encerrados ou ainda por começar."
+            comoFazer="Troque o mês ao lado de “em” para ver outro mês; “Encerrados” e “Todos” mostram os que ficam de fora." />
+        )} />
         <Numero valor={`${area(topo.propria.area)} ha`}
           rotulo={matricula == null ? 'própria · matrícula não informada' : bate ? `própria · bate matrícula${matriculaConferida ? ' ✓' : ' (não conferida)'}`
             : `própria · matrícula ${formatarAreaBR(matricula)} ha`} cor={matricula != null && !bate ? 'text-red-700' : undefined} />
@@ -261,6 +334,14 @@ export function ListaDosPastos({
             {colgroup}
             <thead>
               <tr>
+                <th className={cn(thClasse, 'px-0.5')}>
+                  <button type="button" onClick={() => setOrdem({ coluna: 'campo', direcao: 'asc' })} data-testid="ordem-de-campo"
+                    aria-label="Ordenar pela ordem de campo (a que se arrasta)" aria-pressed={ordem.coluna === 'campo'}
+                    title="Ordem de campo: a ordem gravada, que as outras telas seguem. Nela se arrasta o ⠿ de cada pasto."
+                    className={cn('flex h-4 w-3 items-center justify-center', ordem.coluna === 'campo' ? 'text-primary-foreground' : 'text-primary-foreground/50 hover:text-primary-foreground')}>
+                    <GripVertical className="h-3 w-3" />
+                  </button>
+                </th>
                 {COLUNAS.map(k => (
                   <ThOrdenavel key={k.c} coluna={k.c} rotulo={k.c === 'lotacao' ? `Lot. ${mesCurto(mes)}` : k.rotulo} ordem={ordem}
                     onOrdenar={ordenar} className={thClasse} alinhaDireita={k.direita} />
@@ -268,16 +349,18 @@ export function ListaDosPastos({
                 <th className={thClasse} aria-label="Ações" />
               </tr>
             </thead>
+            <DndContext sensors={sensores} collisionDetection={closestCenter} onDragEnd={soltar}>
+            <SortableContext items={ordenadas.map(l => l.pasto.id)} strategy={verticalListSortingStrategy} disabled={!podeArrastar}>
             <tbody>
               {grupos.map(g => (
                 <Fragment key={g.chave}>
                   {g.rotulo && (
                     <tr className="bg-muted/60" data-testid="linha-grupo">
-                      <td colSpan={2} className={cn(TD_REGUA_TEXTO, 'font-semibold', g.cor)} title={g.rotulo}>
+                      <td colSpan={3} className={cn(TD_REGUA_TEXTO, 'font-semibold', g.cor)} title={g.rotulo}>
                         {g.rotulo} <span className="font-normal text-muted-foreground">· {g.linhas.length} pasto{g.linhas.length !== 1 ? 's' : ''}</span>
                       </td>
                       <td className={cn(TD_REGUA_NUM, 'font-semibold')}>{area(somaDasAreas(g.linhas.filter(l => vigenteNoMes(l.pasto, mes)).map(l => l.area)))}</td>
-                      <td colSpan={nColunas - 3} className={TD_REGUA} />
+                      <td colSpan={nColunas - 4} className={TD_REGUA} />
                     </tr>
                   )}
                   {g.linhas.map(l => (
@@ -294,6 +377,8 @@ export function ListaDosPastos({
                 </td></tr>
               )}
             </tbody>
+            </SortableContext>
+            </DndContext>
           </table>
         </div>
         {/* o rodapé PRESO no pé do quadro: Própria · Arrendada · Total, cada número na coluna dele (o mesmo colgroup) */}

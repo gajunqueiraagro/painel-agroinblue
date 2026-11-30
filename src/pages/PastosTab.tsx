@@ -1,4 +1,4 @@
-import { useState, useMemo, createContext, useContext } from 'react';
+import { useState, useMemo } from 'react';
 import { createPortal } from 'react-dom';
 import { usePastos, pastosMudaramPorFora, type Pasto } from '@/hooks/usePastos';
 import { useFazenda } from '@/contexts/FazendaContext';
@@ -12,11 +12,11 @@ import { formatAnoMes } from '@/lib/dateUtils';
 import { ERROS_REGENERAR, somarFamilias, type FalhaLote, type LoteRelatorio } from '@/lib/pastos/regenerarArea';
 import { Button } from '@/components/ui/button';
 import { FichaDoPasto } from '@/components/pastos/FichaDoPasto';
-import { Badge } from '@/components/ui/badge';
 import { Switch } from '@/components/ui/switch';
-import { Plus, Edit2, MapPin, GripVertical, AlertTriangle, History, CheckCircle } from 'lucide-react';
+import { Plus, MapPin, AlertTriangle, History, CheckCircle, MoreHorizontal } from 'lucide-react';
+import { Ajuda } from '@/components/ui/ajuda';
+import { DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuTrigger } from '@/components/ui/dropdown-menu';
 import { toast } from 'sonner';
-import { labelDoTipoUso, corDoTipoUso } from '@/lib/pastos/tiposUso';
 import { ListaDosPastos } from '@/components/pastos/ListaDosPastos';
 import { useFichaDosPastos } from '@/hooks/useFichaDosPastos';
 import { hojeLocal } from '@/lib/datas/hojeLocal';
@@ -28,100 +28,10 @@ import { usePastoGeometrias } from '@/hooks/usePastoGeometrias';
 import { useCliente } from '@/contexts/ClienteContext';
 import { useEffect } from 'react';
 import { supabase } from '@/integrations/supabase/client';
-import {
-  DndContext,
-  closestCenter,
-  KeyboardSensor,
-  PointerSensor,
-  useSensor,
-  useSensors,
-  type DragEndEvent,
-} from '@dnd-kit/core';
-import {
-  arrayMove,
-  SortableContext,
-  sortableKeyboardCoordinates,
-  rectSortingStrategy,
-  useSortable,
-} from '@dnd-kit/sortable';
-import { CSS } from '@dnd-kit/utilities';
+import { arrayMove } from '@dnd-kit/sortable';
 
 /* PASTO-FICHA-01 PR B — o "Editar Pasto" de antes (PastoForm, com o UPDATE direto em `pastos`) SAIU: o "+ Novo" e o lápis abrem a
    FICHA do pasto (`FichaDoPasto`), que grava pelos escritores do banco com prévia. */
-/* FECH-ROTACAO-01 fatia 2 — o nome do grupo de pastejo de cada pasto (id do grupo → nome), lido uma vez pela tela: a etiqueta mora
-   na linha e no cartão sem atravessar os 3 GrupoTipo por prop. O nome do PASTO não muda (decisão 6). */
-const NomeDoGrupoContext = createContext<ReadonlyMap<string, string>>(new Map());
-
-function EtiquetaDoGrupo({ pasto }: { pasto: Pasto }) {
-  const nome = useContext(NomeDoGrupoContext).get(pasto.grupo_id ?? '');
-  if (!nome) return null;
-  return (
-    <Badge variant="outline" className="text-[9px] px-1 py-0 leading-tight max-w-[96px] shrink-0" title={nome} aria-label={`Grupo de pastejo ${nome}`} data-testid="pasto-etiqueta-grupo">
-      <span className="uma-linha-que-rola min-w-0">{nome}</span>
-    </Badge>
-  );
-}
-
-function SortablePastoCard({
-  pasto,
-  onEdit,
-  onToggle,
-}: {
-  pasto: Pasto;
-  onEdit: () => void;
-  onToggle: (v: boolean) => void;
-}) {
-  const { attributes, listeners, setNodeRef, transform, transition, isDragging } = useSortable({ id: pasto.id });
-
-  const style = {
-    transform: CSS.Transform.toString(transform),
-    transition,
-    opacity: isDragging ? 0.5 : 1,
-    zIndex: isDragging ? 50 : undefined,
-  };
-
-  return (
-    <div
-      ref={setNodeRef}
-      style={style}
-      className={`rounded-lg border bg-card p-3 flex flex-col gap-1.5 min-w-[120px] ${!pasto.ativo ? 'opacity-40' : ''}`}
-    >
-      {/* Topo: nome + switch ativo */}
-      <div className="flex justify-between items-start gap-1">
-        <div className="flex items-center gap-1 min-w-0 flex-1">
-          <button {...attributes} {...listeners} className="cursor-grab touch-none text-muted-foreground hover:text-foreground shrink-0">
-            <GripVertical className="h-3.5 w-3.5" />
-          </button>
-          {/* fora de tabela, sem "…" (UI-SEM-CORTE-01): o nome longo rola no lugar */}
-          <span className="font-bold text-sm uma-linha-que-rola flex-1 min-w-0" title={pasto.nome}>{pasto.nome}</span>
-        </div>
-        <Switch checked={pasto.ativo} onCheckedChange={onToggle} className="scale-75 shrink-0" />
-      </div>
-
-      {/* Área */}
-      <span className="text-xs text-muted-foreground">
-        {pasto.area_produtiva_ha != null ? `${pasto.area_produtiva_ha} ha` : '—'}
-      </span>
-
-      {/* Rodapé: editar + badge conciliação */}
-      <div className="flex items-center gap-1.5 mt-0.5 flex-wrap">
-        <button onClick={onEdit} className="text-muted-foreground hover:text-foreground p-0.5">
-          <Edit2 className="h-3.5 w-3.5" />
-        </button>
-        {/* No modo manual o destino não aparecia em lugar nenhum: arrastava-se um pasto
-            sem saber se era Cria ou Vedado. */}
-        <Badge variant="outline" className={`text-[9px] px-1 py-0 leading-tight ${corDoTipoUso(pasto.tipo_uso)}`}>
-          {labelDoTipoUso(pasto.tipo_uso)}
-        </Badge>
-        <EtiquetaDoGrupo pasto={pasto} />
-        {pasto.observacoes && (
-          <Badge variant="secondary" className="text-[10px] px-1.5 py-0 leading-tight">Obs</Badge>
-        )}
-      </div>
-    </div>
-  );
-}
-
 /**
  * PR-FIX-PASTOS-RODAPE-01 — lê a área da MATRÍCULA do cadastro da fazenda.
  *
@@ -214,19 +124,15 @@ export function PastosTab({ hostBarra, fichaInicial = null, onFichaInicialAberta
   // preserva o comportamento atual intacto — e, com ele, o significado de
   // ordem_exibicao, que é a ordenação de usePastos e alimenta outras 12 telas.
   /* PASTO-AREA-OFICIAL-01 — o 4º modo, "Áreas": a área oficial × a do mapa e o "Usar área do mapa" (`AreasDosPastos`) */
-  const [modo, setModo] = useState<'lista' | 'manual' | 'grupos' | 'areas'>('lista');
+  /* S2 (piloto Fazendas e pastos, Gabriel 29/11): o modo "Ordem manual" (cartões) SAIU — a ordem de campo se arrasta na própria Lista (⠿) */
+  const [modo, setModo] = useState<'lista' | 'grupos' | 'areas'>('lista');
   /* FECH-ROTACAO-01 fatia 2 — os grupos de pastejo da fazenda (a lista do modo "Grupos" e a etiqueta do pasto nos outros dois) */
   const fazendaDosGrupos = fazendaAtual && fazendaAtual.id !== '__global__' ? fazendaAtual.id : null;
   const gruposDePastejo = useGruposDePastejo(fazendaDosGrupos);
-  const nomeDoGrupo = useMemo(() => new Map(gruposDePastejo.grupos.map(g => [g.id, g.nome])), [gruposDePastejo.grupos]);
   /** Área total do cadastro da fazenda, para o comparativo do rodapé. */
   const [areaTotalFazenda, setAreaTotalFazenda] = useState<number | null>(null);
   const [matriculaConferida, setMatriculaConferida] = useState(false);
 
-  const sensors = useSensors(
-    useSensor(PointerSensor, { activationConstraint: { distance: 5 } }),
-    useSensor(KeyboardSensor, { coordinateGetter: sortableKeyboardCoordinates }),
-  );
 
   const filtered = useMemo(
     () => (showInativos ? pastos : pastos.filter(p => p.ativo)),
@@ -406,11 +312,10 @@ export function PastosTab({ hostBarra, fichaInicial = null, onFichaInicialAberta
     setLoteRelatorio({ total: loteMeses.length, regenerados, inalterados, falhas });
   };
 
-  const handleDragEnd = (event: DragEndEvent) => {
-    const { active, over } = event;
-    if (!over || active.id === over.id) return;
-    const oldIndex = filtered.findIndex(p => p.id === active.id);
-    const newIndex = filtered.findIndex(p => p.id === over.id);
+  /* a mesma regra do arrasto de antes (a ordem de `filtered`, gravada em ordem_exibicao), agora vinda da Lista */
+  const moverPasto = (ativo: string, sobre: string) => {
+    const oldIndex = filtered.findIndex(p => p.id === ativo);
+    const newIndex = filtered.findIndex(p => p.id === sobre);
     if (oldIndex === -1 || newIndex === -1) return;
     const reordered = arrayMove(filtered, oldIndex, newIndex);
     reorderPastos(reordered.map(p => p.id));
@@ -423,10 +328,7 @@ export function PastosTab({ hostBarra, fichaInicial = null, onFichaInicialAberta
     <div className="flex items-center justify-between gap-2">
       <div className="flex items-center gap-2">
         <h2 className="text-xs font-bold">Pastos</h2>
-        <Badge variant="secondary" className="text-[10px]">{pastos.filter(p => p.ativo).length} ativos</Badge>
-        {/* FECH-ROTACAO-01 fatia 2 — o "N total" reserva o lugar sempre (invisível com os inativos desligados): com o 3º modo na barra,
-            ligar os inativos espremia os botões da direita a 1000px (gate de deslocamento) */}
-        <Badge variant="outline" className={`text-[10px] ${showInativos ? '' : 'invisible'}`} aria-hidden={!showInativos}>{pastos.length} total</Badge>
+        {/* S2 (D3): UM número de pastos — o do topo da Lista (vigentes no mês, com o ⓘ); os selos "N ativos"/"N total" saíram */}
       </div>
       <div className="flex items-center gap-2">
         <div className="flex rounded border overflow-hidden">
@@ -438,14 +340,6 @@ export function PastosTab({ hostBarra, fichaInicial = null, onFichaInicialAberta
             data-testid="pastos-modo-lista"
           >
             Lista
-          </button>
-          <button
-            type="button"
-            onClick={() => setModo('manual')}
-            className={`px-2 py-0.5 text-[10px] font-semibold ${modo === 'manual' ? 'bg-primary text-primary-foreground' : 'bg-muted text-muted-foreground hover:bg-muted/70'}`}
-            title="Lista plana, arrastável — define ordem_exibicao"
-          >
-            Ordem manual
           </button>
           <button
             type="button"
@@ -466,6 +360,15 @@ export function PastosTab({ hostBarra, fichaInicial = null, onFichaInicialAberta
             Áreas
           </button>
         </div>
+        {/* S2: o ⓘ dos dois modos que pedem explicação (Grupos de pastejo · Áreas) */}
+        <Ajuda titulo="Grupos de pastejo"
+          oQueE="Pastos que já existem, usados juntos como um só na rotação. A área do grupo é a soma das áreas dos pastos."
+          porQue="O lote anda pelo grupo, mas a área e o histórico continuam de cada pasto; o nome do pasto não muda."
+          comoFazer="Clique em Grupos, crie o grupo e marque os pastos dele (com prévia antes de gravar)." />
+        <Ajuda titulo="Áreas"
+          oQueE="A área OFICIAL de cada pasto (a que o rebanho usa, mês a mês) ao lado da área medida no mapa, e a diferença."
+          porQue="O mapa é uma medida; a oficial só muda quando você decide, de um mês em diante — nunca sozinha."
+          comoFazer="Clique em Áreas; onde a diferença importa, use “Usar área do mapa”, escolha o mês de início e confira a prévia." />
         <label className="text-[10px] text-muted-foreground flex items-center gap-1">
           <Switch checked={showInativos} onCheckedChange={setShowInativos} className="scale-75" />
           Inativos
@@ -486,16 +389,20 @@ export function PastosTab({ hostBarra, fichaInicial = null, onFichaInicialAberta
             `fechadosCount > 0`, que aqui nao tem sujeito: esta tela nao tem mes. Quem
             responde "nao ha o que regenerar" e o proprio clique, pelo toast de
             handleAbrirLote. Metrica e cores preservadas do lugar de origem. */}
+        {/* S2 (D5): "Regenerar histórico" é raro — saiu do botão para o ⋯ da barra; a prévia (o tamanho, a confirmação) e o ⓘ ficam */}
         {(canEdit('pastos') || canEdit('zootecnico')) && (
-          <Button
-            size="sm"
-            variant="outline"
-            className="h-6 px-2 text-[10px] font-bold gap-1 border-amber-400 text-amber-700 dark:text-amber-400 hover:bg-amber-50 dark:hover:bg-amber-950/30 w-fit"
-            onClick={handleAbrirLote}
-            disabled={lotePreparando}
-          >
-            <History className="h-3 w-3" /> {lotePreparando ? 'Lendo meses…' : 'Regenerar histórico'}
-          </Button>
+          <DropdownMenu>
+            <DropdownMenuTrigger asChild>
+              <Button size="sm" variant="outline" className="h-7 w-7 px-0" aria-label="Mais ações dos pastos" title="Mais ações dos pastos" data-testid="pastos-mais">
+                <MoreHorizontal className="h-3.5 w-3.5" />
+              </Button>
+            </DropdownMenuTrigger>
+            <DropdownMenuContent align="end">
+              <DropdownMenuItem onSelect={() => { void handleAbrirLote(); }} disabled={lotePreparando} data-testid="pastos-regenerar">
+                <History className="mr-1 h-3 w-3" /> {lotePreparando ? 'Lendo meses…' : 'Regenerar histórico…'}
+              </DropdownMenuItem>
+            </DropdownMenuContent>
+          </DropdownMenu>
         )}
         <Button size="sm" className="h-7 text-xs" onClick={() => setFicha({ pastoId: null })} disabled={!canEdit('pastos')} data-testid="pastos-novo">
           <Plus className="h-3 w-3 mr-1" />Novo
@@ -526,7 +433,6 @@ export function PastosTab({ hostBarra, fichaInicial = null, onFichaInicialAberta
       {hostBarra ? createPortal(barra, hostBarra) : barra}
 
       {/* Grid */}
-      <NomeDoGrupoContext.Provider value={nomeDoGrupo}>
       {/* o miolo troca INTEIRO com o modo (destino, manual, grupos, áreas): é conteúdo, não controle (UI-SEM-DESLOCAR-01) */}
       <div data-desloca-livre="">
       {modo === 'areas' ? (
@@ -561,23 +467,6 @@ export function PastosTab({ hostBarra, fichaInicial = null, onFichaInicialAberta
           <MapPin className="h-10 w-10 mx-auto mb-2 opacity-30" />
           <p className="text-xs">Nenhum pasto cadastrado</p>
         </div>
-      ) : modo === 'manual' ? (
-        /* Modo manual: comportamento ANTERIOR, intocado. É onde ordem_exibicao é
-           definido, e ele continua significando exatamente o que significava. */
-        <DndContext sensors={sensors} collisionDetection={closestCenter} onDragEnd={handleDragEnd}>
-          <SortableContext items={filtered.map(p => p.id)} strategy={rectSortingStrategy}>
-            <div className="grid gap-2" style={{ gridTemplateColumns: 'repeat(auto-fill, minmax(140px, 1fr))' }}>
-              {filtered.map(p => (
-                <SortablePastoCard
-                  key={p.id}
-                  pasto={p}
-                  onEdit={() => setFicha({ pastoId: p.id })}
-                  onToggle={(v) => toggleAtivo(p.id, v)}
-                />
-              ))}
-            </div>
-          </SortableContext>
-        </DndContext>
       ) : (
         /* PASTO-FICHA-01 PR B — a LISTA (e o "Por destino", a mesma tabela agrupada): uma linha por pasto, piquetes recuados embaixo do
            pai, toda coluna ordenável, cabeçalho e rodapé presos (`ListaDosPastos`). Substitui a lista agrupada de antes. */
@@ -589,12 +478,13 @@ export function PastosTab({ hostBarra, fichaInicial = null, onFichaInicialAberta
           mesDeHoje={mesCorrente}
           erroDaFicha={fichaDosPastos.erro}
           onEditar={(id) => setFicha({ pastoId: id })}
+          onMover={canEdit('pastos') ? moverPasto : undefined}
+          onAtivo={canEdit('pastos') ? (id, v) => { void toggleAtivo(id, v); } : undefined}
           matricula={areaTotalFazenda}
           matriculaConferida={matriculaConferida}
         />
       )}
       </div>
-      </NomeDoGrupoContext.Provider>
 
       {ficha && fazendaAtual && fazendaDosGrupos && (
         <FichaDoPasto
@@ -629,6 +519,10 @@ export function PastosTab({ hostBarra, fichaInicial = null, onFichaInicialAberta
             <AlertDialogTitle className="flex items-center gap-2">
               <History className="h-5 w-5 text-amber-600" />
               Regenerar histórico
+              <Ajuda titulo="Regenerar histórico"
+                oQueE="Recalcula a área gravada de cada mês fechado a partir dos pastos daquele mês."
+                porQue="Quando a área de um pasto foi corrigida para trás, os meses já fechados guardam a área antiga."
+                comoFazer="Confira aqui quantos meses entram; Regenerar processa um mês por vez e, no fim, mostra o que deu certo e o que não deu." />
             </AlertDialogTitle>
             <AlertDialogDescription className="text-sm leading-relaxed">
               Isso vai regenerar <strong>{loteMeses.length} {loteMeses.length === 1 ? 'mês' : 'meses'}</strong>

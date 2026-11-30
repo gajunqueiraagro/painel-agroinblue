@@ -32,6 +32,9 @@ import { ABAS_COM_PENDENCIA, frasesPorCampo, pendenciasDaFicha, pendenciasPorAba
 import { useAcordos, useCondicoesFuturas, useContasDoCliente, useImoveis, useProdutoresApi, useTitulares } from '@/hooks/useProdutores';
 import { useGestoComPrevia } from './PreviaDoBanco';
 import { AbaCertificado, AbaContas, AbaFiscal, AbaGrupo, AbaIdentificacao } from './AbasDoProdutor';
+import { QuadroDaContabilidade } from '@/components/contabil/ContabilidadeTela';
+import { useContabilidade } from '@/hooks/useContabilidade';
+import type { ContabilApi } from '@/lib/contabil/contabilApi';
 import { AbaFazendas } from './FazendasDoProdutor';
 import { CAMPOS_DA_FICHA } from './camposDaFicha';
 
@@ -44,11 +47,11 @@ const TAG_TIPO: Record<'PF' | 'PJ', string> = { PF: 'bg-slate-100 text-slate-700
 /** nome de arquivo sem acento nem espaço ("Faz. São José" → "faz-sao-jose") */
 const nomeDeArquivo = (s: string): string => s.normalize('NFD').replace(/[\u0300-\u036f]/g, '').toLowerCase().replace(/[^a-z0-9]+/g, '-').replace(/^-|-$/g, '') || 'cliente';
 const ROTULO_ABA: Record<Aba, string> = {
-  identificacao: 'Identificação', fazendas: 'Fazendas', fiscal: 'Fiscal', contas: 'Contas', certificado: 'Certificado', grupo: 'Grupo',
+  identificacao: 'Identificação', fazendas: 'Fazendas', fiscal: 'Fiscal', contas: 'Contas', contabilidade: 'Contabilidade', certificado: 'Certificado', grupo: 'Grupo',
 };
 
 
-export function ProdutoresTela() {
+export function ProdutoresTela({ onIrParaContabilidade, contabil }: { onIrParaContabilidade?: () => void; contabil?: ContabilApi } = {}) {
   const { clienteAtual } = useCliente();
   const clienteId = clienteAtual?.id ?? null;
   const { data: titulares = [], isLoading, error } = useTitulares(clienteId);
@@ -134,7 +137,7 @@ export function ProdutoresTela() {
 
         {/* A FICHA */}
         {clienteId && (selecionado === 'novo' || titular) ? (
-          <FichaDoProdutor key={selecionado === 'novo' ? 'novo' : titular?.id} titular={titular} titulares={titulares} futura={titular ? futuras.get(titular.id) ?? null : null} clienteId={clienteId} cliente={clienteAtual?.nome ?? ''}
+          <FichaDoProdutor key={selecionado === 'novo' ? 'novo' : titular?.id} titular={titular} titulares={titulares} futura={titular ? futuras.get(titular.id) ?? null : null} clienteId={clienteId} cliente={clienteAtual?.nome ?? ''} onIrParaContabilidade={onIrParaContabilidade} contabil={contabil}
             aoCriar={id => setSelecionado(id)} />
         ) : (
           <section className="flex min-h-0 items-center justify-center rounded-lg border bg-card text-[11px] text-muted-foreground">
@@ -146,7 +149,7 @@ export function ProdutoresTela() {
   );
 }
 
-function FichaDoProdutor({ titular, titulares, futura, clienteId, cliente, aoCriar }: { titular: Titular | null; titulares: readonly Titular[]; futura: CondicaoFutura | null; clienteId: string; cliente: string; aoCriar: (id: string) => void }) {
+function FichaDoProdutor({ titular, titulares, futura, clienteId, cliente, aoCriar, onIrParaContabilidade, contabil }: { titular: Titular | null; titulares: readonly Titular[]; futura: CondicaoFutura | null; clienteId: string; cliente: string; aoCriar: (id: string) => void; onIrParaContabilidade?: () => void; contabil?: ContabilApi }) {
   const api = useProdutoresApi();
   const { fazendas: todasFazendas } = useFazenda();
   const fazendas = useMemo(() => todasFazendas.filter(f => f.id !== '__global__').map(f => ({ id: f.id, nome: f.nome })), [todasFazendas]);
@@ -239,11 +242,14 @@ function FichaDoProdutor({ titular, titulares, futura, clienteId, cliente, aoCri
      o nome curto, o inteiro no title. A mesma largura deixa o botão da ficha de cadastro só com o ícone (o nome do produtor cabe inteiro) */
   const curtas = useLarguraDaJanela() < 1200;
   const abas: Array<{ valor: Aba; rotulo: string; curto?: string; desabilitada?: boolean; title?: string; n?: number }> = [
-    { valor: 'identificacao', rotulo: 'Identificação' },
+    /* CONTADOR-CONTATOS-01: a 7ª aba (Contabilidade) — abaixo de 1200px os curtos encolhem para as sete caberem a 750px (o nome inteiro no title) */
+    { valor: 'identificacao', rotulo: 'Identificação', curto: 'Ident.' },
     { valor: 'fazendas', rotulo: 'Fazendas e participação', curto: 'Fazendas', desabilitada: novo, title: novo ? motivoNovo : undefined, n: titular?.fazendas.length },
     { valor: 'fiscal', rotulo: 'Fiscal e Reforma', curto: 'Fiscal', desabilitada: novo, title: novo ? motivoNovo : undefined },
     { valor: 'contas', rotulo: 'Contas bancárias', curto: 'Contas', desabilitada: novo, title: novo ? motivoNovo : undefined, n: titular?.contas.length },
-    { valor: 'certificado', rotulo: 'Certificado digital', curto: 'Certificado' },
+    /* CONTADOR-CONTATOS-01: o escritório de contabilidade do cliente (o mesmo para todos os produtores), só leitura + link para Cadastros › Contabilidade */
+    { valor: 'contabilidade', rotulo: 'Contabilidade', curto: 'Contab.', desabilitada: novo || terceiro, title: novo ? motivoNovo : terceiro ? 'o escritório de contabilidade é do produtor' : undefined },
+    { valor: 'certificado', rotulo: 'Certificado digital', curto: 'Certif.' },
     { valor: 'grupo', rotulo: 'Grupo', desabilitada: novo || terceiro, title: novo ? motivoNovo : terceiro ? 'o grupo é só do produtor' : undefined, n: titular?.grupo.length },
   ];
   const tipo = titular?.tipo ?? tipoDoDocumento(form.documento);
@@ -322,6 +328,7 @@ function FichaDoProdutor({ titular, titulares, futura, clienteId, cliente, aoCri
         )}
         {aba === 'fiscal' && titular && <AbaFiscal titular={titular} clienteId={clienteId} form={form} set={set} previa={gesto.previa} frases={frases} />}
         {aba === 'contas' && titular && <AbaContas titular={titular} contas={contas} previa={gesto.previa} />}
+        {aba === 'contabilidade' && <AbaContabilidade clienteId={clienteId} aoIr={onIrParaContabilidade} api={contabil} />}
         {aba === 'certificado' && <AbaCertificado titularId={titular?.id ?? null} />}
         {aba === 'grupo' && titular && <AbaGrupo titular={titular} titulares={titulares} previa={gesto.previa} />}
       </div>
@@ -347,4 +354,13 @@ function FichaDoProdutor({ titular, titulares, futura, clienteId, cliente, aoCri
       {gesto.dialogo}
     </section>
   );
+}
+
+/* CONTADOR-CONTATOS-01 — a aba Contabilidade do produtor: o MESMO quadro de Cadastros › Contabilidade, só leitura (o escritório é do cliente) */
+function AbaContabilidade({ clienteId, aoIr, api }: { clienteId: string; aoIr?: () => void; api?: ContabilApi }) {
+  const c = useContabilidade(clienteId, api);
+  const link = aoIr ? <button type="button" className="text-[10px] font-medium text-primary hover:underline" onClick={aoIr} data-testid="produtor-ir-contabilidade">editar em Cadastros › Contabilidade ↗</button> : null;
+  if (c.erro) return <p className="text-[10px] text-destructive">{c.erro}</p>;
+  if (!c.dados) return <p className="text-[10px] text-muted-foreground">Carregando…</p>;
+  return <QuadroDaContabilidade dados={c.dados} link={link} />;
 }

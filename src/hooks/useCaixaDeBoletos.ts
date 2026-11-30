@@ -254,6 +254,16 @@ export function useCaixaDeBoletos(clienteId: string | null, opcoes: {
     void Promise.all([proximo(), proximo(), proximo()]);
   }, [entradas, lerFonte, baixarDoEmail, aplicarLeitura]);
 
+  /** Chat 30/11 12:15 — "LER DE NOVO": a leitura guardada não se relê sozinha (nem pelo Atualizar); este gesto baixa o MESMO arquivo, lê de novo
+   *  (com o OCR do PDF-imagem) e guarda a leitura nova — nada se duplica (a entrada é a mesma). Só as linhas com arquivo da Caixa. */
+  const lerDeNovo = useCallback((ls: readonly LinhaDaCaixa[]) => {
+    for (const l of ls) for (const f of l.fontes) {
+      const e = entradas?.find((x) => x.id === f);
+      if (!e?.storagePath) continue;
+      void lerFonte(e.id, baixarDoEmail(e), e.tipo ?? 'pdf', undefined, e.id);
+    }
+  }, [entradas, lerFonte, baixarDoEmail]);
+
   /* ── as consultas ao banco ── */
   const origemDe = useCallback((fonte: string) => entradas?.find((e) => e.id === fonte)?.mensagemId ?? null, [entradas]);
   const leituraParaOBanco = useCallback((fonte: string, b: BoletoNormalizado): Record<string, unknown> => {
@@ -834,7 +844,7 @@ export function useCaixaDeBoletos(clienteId: string | null, opcoes: {
 
   return {
     lista, entradas, detalhes, erro, grupos, resolvidos, ignorados, descartados, sugestoes, ocupado,
-    receber, arquivoDe, nomeDaFonte, tentarSenha, vincularBoleto, guardar, anexarRateio, vincularNota, folhaFeita, ignorar, voltar, desfazerGuardado, recarregar,
+    receber, arquivoDe, nomeDaFonte, tentarSenha, lerDeNovo, vincularBoleto, guardar, anexarRateio, vincularNota, folhaFeita, ignorar, voltar, desfazerGuardado, recarregar,
     vincularALancamento, beneficiarioDaFonte, valorAConfirmar, confirmarValor, trocaPendente, limparTroca: () => setTrocaPendente(null), trocarPara,
     atualizar, atualizando, doAtualizar, avisoDeNovo, ultimaChegada: entradas ? ultimaChegada(entradas) : null, ultimoArrastado: entradas ? ultimoArrastado(entradas) : null,
     ehGuiaDaLinha,

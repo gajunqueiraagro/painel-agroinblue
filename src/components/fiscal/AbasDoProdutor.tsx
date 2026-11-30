@@ -123,7 +123,7 @@ export function AbaIdentificacao({ form, set, erros, fazendas, frases = {} }: {
 
       <BlocoFormulario titulo="Contato fiscal">
         <div className={cn(GRADE_FORMULARIO, 'grid-cols-[minmax(0,1fr)_minmax(0,1.4fr)]')}>
-          <div data-campo-pendente="email_fiscal"><Rotulo texto="E-mail fiscal / contador" />
+          <div data-campo-pendente="email_fiscal"><Rotulo texto="E-mail que recebe as notas" />
             <Input value={form.email_fiscal} onChange={e => set('email_fiscal', e.target.value)} className={cn(REGUA_CAMPO, frases.email_fiscal && AMBAR)} />
             <FraseDoCampo texto={frases.email_fiscal} testid="produtor-frase-email" /></div>
           <div data-campo-pendente="endereco"><Rotulo texto="Endereço fiscal" />

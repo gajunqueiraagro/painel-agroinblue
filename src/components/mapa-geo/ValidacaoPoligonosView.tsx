@@ -212,6 +212,9 @@ export function ValidacaoPoligonosView({ geometrias, pastos, geoLoading, onUpdat
     return new Set(geometrias.filter(x => x.pasto_id && doGrupo.has(x.pasto_id)).map(x => x.id));
   }, [grupoDoFoco, pastos, geometrias]);
   const [juntandoDe, setJuntandoDe] = useState<string | null>(null);
+  /* UI-CLIQUE-FORA-01 (achado da COMBINADA-2, Code 3 08:07): o "É piquete de…" FECHA quando o piquete foi marcado (ou tirado da espera) — aberto,
+     o clique seguinte (o "Concluir piquetes de <pasto>") era um clique de fora e só fechava o popover (a regra do Gabriel 29/11) */
+  const [piqueteDe, setPiqueteDe] = useState<string | null>(null);
   const [juntarRecusa, setJuntarRecusa] = useState<string | null>(null);
   const [juntando, setJuntando] = useState<{ fica: FazendaGeometria; sai: FazendaGeometria; uniao: GeoJSON.Polygon } | null>(null);
   const [desfazendo, setDesfazendo] = useState<{ grupoId: string; paiPastoId: string } | null>(null);
@@ -928,7 +931,7 @@ export function ValidacaoPoligonosView({ geometrias, pastos, geoLoading, onUpdat
                     )}
                     {/* MAPA-PIQUETES-02 — "É piquete de…": o polígono fica EM ESPERA; o "Concluir" mora no rodapé da lista */}
                     {!geo.pasto_id && (
-                      <Popover key={geo.id}>
+                      <Popover key={geo.id} open={piqueteDe === geo.id} onOpenChange={(v) => setPiqueteDe(v ? geo.id : null)}>
                         <DicaDoMapa nome={naEspera ? 'É piquete de… (em espera)' : 'É piquete de…'}
                           frase={naEspera ? 'Este desenho já espera como piquete de um pasto; aqui você troca o pasto ou tira da espera.' : 'Dizer que este desenho é um piquete de um pasto; ele espera até você concluir os piquetes desse pasto.'}>
                           <PopoverTrigger asChild>
@@ -939,7 +942,9 @@ export function ValidacaoPoligonosView({ geometrias, pastos, geoLoading, onUpdat
                           </PopoverTrigger>
                         </DicaDoMapa>
                         <PopoverContent align="start" className="w-[300px] p-2" data-testid="validacao-popover">
-                          <MarcarPiquete poligono={geo} pastos={pastos} espera={piquetes.espera} onMarcar={piquetes.marcar} onTirar={piquetes.tirar} />
+                          <MarcarPiquete poligono={geo} pastos={pastos} espera={piquetes.espera}
+                            onMarcar={(p, pai) => { const recusa = piquetes.marcar(p, pai); if (!recusa) setPiqueteDe(null); return recusa; }}
+                            onTirar={(id) => { piquetes.tirar(id); setPiqueteDe(null); }} />
                         </PopoverContent>
                       </Popover>
                     )}
