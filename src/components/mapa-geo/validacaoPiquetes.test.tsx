@@ -64,7 +64,11 @@ describe('Validação — piquetes', () => {
       onUpdate={vi.fn()} onDelete={vi.fn()} onLink={vi.fn()} onRefresh={onRefresh} />);
 
     await marcar('1A');
+    /* UI-CLIQUE-FORA-01 (achado da COMBINADA-2, 30/11): marcado, o "É piquete de…" FECHA — aberto, o clique no "Concluir" seria um clique de fora
+       (só fecharia o popover, a regra de 29/11) */
+    await waitFor(() => expect(screen.queryByTestId('marcar-piquete')).toBeNull());
     await marcar('1B');
+    await waitFor(() => expect(screen.queryByTestId('marcar-piquete')).toBeNull());
     expect(estado.rpc).toEqual([]);                                   // a espera é só da tela
 
     const espera = screen.getByTestId('piquetes-em-espera');
