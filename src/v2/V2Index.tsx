@@ -119,6 +119,9 @@ import { Camera, Loader2 } from 'lucide-react';
 import { LogoAgroinblue } from '@/components/marca/LogoAgroinblue';
 import { mesCurto } from '@/lib/pecuaria/fechamentoGlobal';
 import type { EtapaDoFechamento } from '@/lib/fechamento/faixaDoFechamento';
+import { AppDoBolso } from '@/v2/bolso/AppDoBolso';
+import { LARGURA_DO_BOLSO, vaiProBolso } from '@/lib/bolso/bolso';
+import { useLarguraDaJanela } from '@/hooks/useLarguraDaJanela';
 
 /**
  * V2 → Financeiro → Financiamentos.
@@ -962,6 +965,11 @@ export default function V2Index() {
   const perfilAcesso = clienteAtual?.perfil ?? null;
   /* BPO-APROVACAO-01 P1: o menu e a rota sabem se o BPO está ligado no cliente (Aprovar pagamentos só existe com ele) */
   const bpoAtivo = useBpoAtivo(clienteAtual?.id);
+  /* MOBILE-01 · 1ª entrega (Gabriel 29/11: D1 PWA, D2 dono primeiro) — no CELULAR a Visão geral do dono vira o app de bolso (Início ·
+     Aprovar · Vencimentos · Resumo · Mais); fora dela, e no computador, nada muda. */
+  const larguraDaJanela = useLarguraDaJanela();
+  const noBolso = section === 'home' && larguraDaJanela < LARGURA_DO_BOLSO && !(isAdmin && resumoClientes) && !!clienteAtual
+    && vaiProBolso(perfilAcesso, isAdmin);
   const semAcesso = nivelDaTela(perfilAcesso, isAdmin, section, { bpoAtivo }) === 'nao';
   /* ACESSOS-FIN-01 — ATALHO PARA TELA SEM ACESSO NAO E' OFERECIDO (a regra do 02b), agora tambem nas saidas que esta rota entrega
      por prop as telas liberadas: a tela so' desenha o botao quando recebe o callback, e quem decide se recebe e' o dono. */
@@ -1075,6 +1083,7 @@ export default function V2Index() {
   };
 
   function renderContent() {
+    if (section === 'home' && noBolso) return <AppDoBolso onIrPara={navegarPeloMenu} />;
     if (section === 'home') return <V2Home ano={ano} mes={mes} viewMode={viewMode} onViewModeChange={setViewMode} onIrPara={irParaPendencia} onMesChange={setMes} onAnoChange={setAno} />;
     /* Produção › Lançar › Agricultura — o lançamento de colheita, carga por carga. */
     if (section === 'lancamentos-agricultura') return <AgriColheitaTab />;
@@ -2016,7 +2025,7 @@ export default function V2Index() {
       </div>
 
       {/* MOBILE BOTTOM NAV — fixed bottom-0 + md:hidden internos no componente */}
-      <V2MobileNav activeSection={section} onNavigate={navegarPeloMenu} />
+      {!noBolso && <V2MobileNav activeSection={section} onNavigate={navegarPeloMenu} />}
 
       {/* Atalho arquitetural: modal soberano de edição zoo. Disponível em
           qualquer section. Carrega pelo lancamento.id — fazendaAtual não é

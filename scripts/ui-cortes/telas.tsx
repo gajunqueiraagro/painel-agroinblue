@@ -136,6 +136,7 @@ import { Segmentado } from '@/components/ui/segmentado';
 import type { Intervalo } from '@/lib/periodo/intervaloDeDatas';
 import { PLANO as PLANO_DE_CONTAS, DIVIDENDOS as DIVIDENDOS_DO_PLANO } from './dados/planoContas';
 import * as LOTES_BANCADA from './dados/lotes';
+import { AppDoBolso } from '@/v2/bolso/AppDoBolso';
 
 /* Gabriel 29/10 08:26 — os parcelados do LR na nota já lançada (SINTÉTICOS): as 4 do sistema e a prévia da `fn_nota_completar` como o banco a faz */
 /* UI-PERIODO-01b — as safras SINTÉTICAS do cadastro (as duas atividades, julho a junho, 26/27 e 25/26) para o componente de período */
@@ -1024,6 +1025,67 @@ if (tela === 'mesclar') {
      do Caixa inicial, e nenhum dia de hoje). P106: o gate clica "Mês futuro" / "Mês anterior" (o retorno de sessão não restaura mais
      o período) */
   montar(<div className="h-full"><ContasPagarReceberTab onIntensiveToggle={() => {}} etapaInicial={q.get('etapa') === 'aprovar' ? 'aprovar' : 'tudo'} /></div>);
+} else if (tela === 'bolso') {
+  /* MOBILE-01 · 1ª entrega — o bolso do DONO (mock aprovado 29/11) a 390×844, SINTÉTICO e no PIOR caso: o caixa grande, semana com
+     muitos lançamentos e vencidos, nomes de fornecedor e descrição longos nos Vencimentos, grupos de nome longo no Resumo, chuva com média.
+     `&v=vazio` = nada a vencer, nada no mês, sem chuva. As datas andam com HOJE (a tela calcula a semana pelo dia). */
+  const hj = new Date(); const iso = (d: Date) => `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`;
+  const dia = (n: number) => { const d = new Date(hj); d.setDate(d.getDate() + n); return iso(d); };
+  const am = iso(hj).slice(0, 7);
+  const vazio = q.get('v') === 'vazio';
+  const PAG = (linhas: unknown[], total: number, entradas: number, saidas: number) => ({ total_linhas: total, linhas,
+    totais: { entradas, saidas, transferencias: 0, entradas_sem_caixa: 0, saidas_sem_caixa: 0 }, sem_caixa: { linhas: 0, total: 0 }, fornecedores: {} });
+  const LV = (id: string, n: number, valor: number, descricao: string, tipo = '2-Saídas') => ({ id, cliente_id: 'cli', data_vencimento: dia(n),
+    valor, tipo_operacao: tipo, status_transacao: 'programado', descricao });
+  const VENC = vazio ? [] : [
+    LV('v1', 0, -48750, 'Sal mineral 80 — Agropecuária Insumos Exemplo do Centro-Oeste Ltda (nota 004.512)'),
+    LV('v2', 0, -1176, 'Eixo interno · triângulo'), LV('v3', 1, 412000, 'Venda de 120 bois gordos — Frigorífico Exemplo', '1-Entradas'),
+    LV('v4', 3, -98765.43, 'Folha de pagamento de novembro com encargos e adiantamentos'), LV('v5', 6, -3180, 'Energia elétrica'),
+    LV('v6', 9, -12500, 'Arrendamento de pasto — parcela 3/12'), LV('v7', 13, -999999.99, 'Parcela de financiamento de máquinas agrícolas'),
+  ];
+  const GR = (chave: string, rotulo: string, v: number, pct: number, media: number) => ({ chave, tipo: 'grupo', lado: 'saida', rotulo,
+    valores: [v * 0.9, v], pct_mes: [pct, pct], vs_media: [100, media] });
+  const meses = [{ am: iso(new Date(hj.getFullYear(), hj.getMonth() - 1, 1)).slice(0, 7), previsto: false, vigente: false }, { am, previsto: false, vigente: true }];
+  const TELA_VG = { mes_atual: am, meses, grafico: null, conciliado_ate: null, contas_sem_ancora: [], linhas: vazio ? [] : [
+    { chave: 'ts', tipo: 'total', lado: 'saida', rotulo: 'Saídas', valores: [-550000, -612000] },
+    GR('n', 'Nutrição e suplementação mineral do rebanho', -232560, 38, 94), GR('f', 'Folha e encargos', -146880, 24, 101),
+    GR('s', 'Sanidade', -97920, 16, 128), GR('m', 'Manutenção de máquinas e veículos', -80000, 13, 76), GR('o', 'Outras despesas', -54640, 9, 60),
+    { chave: 'te', tipo: 'total', lado: 'entrada', rotulo: 'Entradas', valores: [800000, 412000] },
+    { chave: 'e1', tipo: 'grupo', lado: 'entrada', rotulo: 'Venda de gado', valores: [800000, 412000], pct_mes: [100, 100], vs_media: [100, 52] },
+  ] };
+  const ini = new Date(hj.getFullYear(), hj.getMonth() - 1, 1); const fimAnt = new Date(hj.getFullYear(), hj.getMonth(), 0);
+  g.__bancoBancada = {
+    from: (t: string) => t === 'financeiro_contas_bancarias' ? [
+        { id: 'cc1', nome_conta: 'Banco Alfa', nome_exibicao: 'Banco Alfa Personalité', tipo_conta: 'conta_corrente' },
+        { id: 'cc2', nome_conta: 'Cooperativa', nome_exibicao: 'Cooperativa de Crédito Exemplo', tipo_conta: 'conta_corrente' }]
+      : t === 'financeiro_saldos_bancarios_v2' ? [
+        { conta_bancaria_id: 'cc1', ano_mes: iso(ini).slice(0, 7), saldo_inicial: 900000, saldo_final: 1084530.17, saldo_data: iso(fimAnt) },
+        { conta_bancaria_id: 'cc2', ano_mes: iso(ini).slice(0, 7), saldo_inicial: 150000, saldo_final: 200000, saldo_data: iso(fimAnt) }]
+      : t === 'financeiro_bpo_config' ? [{ ativo: true }]
+      : t === 'chuvas' ? (vazio ? [] : [
+        { id: 'c1', fazenda_id: 'f1', data: `${am}-03`, milimetros: 82 }, { id: 'c2', fazenda_id: 'f1', data: `${am}-15`, milimetros: 60 },
+        { id: 'c3', fazenda_id: 'f1', data: `${hj.getFullYear() - 1}${am.slice(4)}-10`, milimetros: 168 }])
+      : [],
+    rpc: (fn: string, a: any) => {
+      if (fn === 'fn_cpr_cartoes') return { ids: [], saldo: 0 };
+      if (fn === 'fn_vg_tela') return TELA_VG;
+      if (fn === 'fn_aprovacao_lista_v3') return vazio ? [] : [
+        { lancamento_id: 'a1', vencimento: dia(1), status: 'programado', aba: 'aprovar', fornecedor: 'Agropecuária Insumos Exemplo do Centro-Oeste Ltda',
+          favorecido_id: 'fa', descricao: 'Sal mineral 80', valor: -48750, forma: 'Boleto', nf: '4512', conta: 'Banco Alfa Personalité',
+          subcentro: 'Nutrição · Pecuária', financiamento_id: null, recorrencia_id: null, estado: 'aguardando', motivo: null, posso_decidir: true,
+          lancado_por: 'u2', lancado_em: '2026-11-28T12:00:00Z', documento_pedido: 'nota', pronto: 'pronto', pagamento: { forma: 'Boleto', boleto_anexado: true } }];
+      if (fn !== 'fn_fin_v2_lista_pagina') return null;
+      const f = a?.p_filtros ?? {};
+      if (vazio) return PAG([], 0, 0, 0);
+      if (f.de === '2000-01-01') return PAG([LV('x1', -3, -3180, 'Energia elétrica de outubro')], 1, 0, -3180);
+      if (f.tipo_operacao === '2-Saídas') return PAG([], 12, 0, -186402.9);
+      if (f.tipo_operacao === '1-Entradas') return PAG([], 2, 412000, 0);
+      return PAG(VENC, VENC.length + 30, 412000, -1164370.42);
+    },
+  };
+  g.__fazendaBancada = { fazendas: [{ id: 'f1', nome: 'Fazenda Três Muchachas do Pantanal Sul', cliente_id: 'cli' }],
+    fazendaAtual: { id: 'f1', nome: 'Fazenda Três Muchachas do Pantanal Sul', cliente_id: 'cli' }, isGlobal: false, fazendaId: 'f1' };
+  montar(<div style={{ height: '100vh' }}><AppDoBolso onIrPara={() => {}} /></div>);
 } else if (tela === 'aprovar-v3') {
   /* APROVAR-PAGAMENTOS-V3 — a tela própria do aprovador (mock aprovado 24/11), SINTÉTICA, no mês corrente: o pior caso de cada coluna
      (fornecedor e descrição longos, conta longa, todos os "pronto", todas as formas, os selos P/R/parcela), uma linha que EU lancei (não se

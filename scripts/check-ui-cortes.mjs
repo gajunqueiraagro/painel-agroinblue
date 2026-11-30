@@ -372,6 +372,13 @@ const CENARIOS = [
      mock), os cartões do celular, o painel (a NF em PDF + XML = uma aba) e a aba Pagamento (boleto: a linha digitável inteira) */
   { nome: 'aprovar-v3', url: 'tela=aprovar-v3', tamanhos: [[1126, 579], [1280, 800], [1440, 800], [1920, 1080]],
     antes: async (p) => { await p.locator('[data-testid="v3-linha"]').first().waitFor({ timeout: 20000 }); await p.waitForTimeout(300); } },
+  /* MOBILE-01 · 1ª entrega — o bolso do dono a 390×844 (e 375×667, o iPhone pequeno), na RÉGUA DO TOQUE: as 5 abas e o vazio */
+  ...[['bolso-inicio', null, 'bolso-inicio'], ['bolso-vencimentos', 'vencimentos', 'bolso-vencimentos'], ['bolso-resumo', 'resumo', 'bolso-resumo'],
+    ['bolso-mais', 'mais', 'bolso-mais']].map(([nome, aba, pronto]) => ({ nome, url: 'tela=bolso', tamanhos: [[390, 844], [375, 667]], reguaDoToque: true,
+    regiao: '[data-testid="bolso"]',
+    antes: async (p) => { if (aba) await clicar(`[data-testid="bolso-aba-${aba}"]`)(p); await p.locator(`[data-testid="${pronto}"]`).waitFor({ timeout: 20000 }); await p.waitForTimeout(600); } })),
+  { nome: 'bolso-vazio', url: 'tela=bolso&v=vazio', tamanhos: [[390, 844]], reguaDoToque: true, regiao: '[data-testid="bolso"]',
+    antes: async (p) => { await p.locator('[data-testid="bolso-inicio"]').waitFor({ timeout: 20000 }); await p.waitForTimeout(600); } },
   { nome: 'aprovar-v3-celular', url: 'tela=aprovar-v3&semlateral=1&barra=0', tamanhos: [[390, 844], [750, 600]],
     antes: async (p) => { await p.locator('[data-testid="v3-cartao"]').first().waitFor({ timeout: 20000 }); await p.waitForTimeout(300); } },
   { nome: 'aprovar-v3-vazio', url: 'tela=aprovar-v3&v=vazio', tamanhos: [[1126, 579]],
@@ -3748,9 +3755,15 @@ function medirSemRolarVertical(sel) {
    `aria-labelledby` do `role=dialog`) · campo/botão/aba (input, select, textarea, button, tab, combobox) · data (dd/mm[/aaaa], em qualquer
    lugar) · rótulo/cabeçalho (`th`, `label`, columnheader) · linha de tabela (`td`, cell) · valor em destaque (número fora de tabela e de
    campo: até 16). O resto do texto (parágrafo, título de página) não entra. */
-function medirFonteRegua(regiao) {
+/* MOBILE-01 (Gabriel 29/11: a 1ª entrega do celular) — a RÉGUA DO TOQUE: a mesma medição com os limites do celular (fonte maior; campo, botão e
+   aba com ALVO de pelo menos 44 px de altura — a altura vira MÍNIMO). Só nas cenas marcadas `reguaDoToque: true` (o argumento vira
+   `{ regiao, toque: true }`); nas outras, nada muda. */
+function medirFonteRegua(alvo) {
+  const regiao = alvo && typeof alvo === 'object' ? alvo.regiao : alvo;
+  const toque = !!(alvo && typeof alvo === 'object' && alvo.toque);
   const raiz = (regiao && document.querySelector(regiao)) || document.body;
-  const LIM = { titulo: 13, campo: 11, data: 10, rotulo: 10, linha: 11, destaque: 16, altura: 28 };
+  const LIM = toque ? { titulo: 20, campo: 16, data: 15, rotulo: 13, linha: 16, destaque: 30, altura: 44 }
+    : { titulo: 13, campo: 11, data: 10, rotulo: 10, linha: 11, destaque: 16, altura: 28 };
   const CAMPO = 'input:not([type="checkbox"]):not([type="radio"]):not([type="hidden"]):not([type="range"]):not([type="file"]), textarea, select, button, [role="tab"], [role="combobox"]';
   const DATA = /^\d{2}\/\d{2}(\/\d{2}(\d{2})?)?$/;
   const NUMERO = /^[-+−]?\s*(R\$\s*)?[-−]?\d[\d.,]*\s*(%|@|cab|kg|ha|t)?$/i;
@@ -3763,7 +3776,8 @@ function medirFonteRegua(regiao) {
   const acusar = (el, tipo, medida, valor, lim, texto) => {
     const elemento = nome(el, texto); const k = `${tipo}|${elemento}|${um(valor)}`; if (vistos.has(k)) return; vistos.add(k);
     achados.push({ regra: 'fonte', tipo, medida, elemento, tamanho: um(valor), limite: lim,
-      texto: `${tipo}: ${elemento} ${medida === 'altura' ? 'com altura' : 'a'} ${um(valor)}px (régua: até ${lim})` });
+      texto: medida === 'alvo' ? `${tipo}: ${elemento} com alvo de ${um(valor)}px (toque: pelo menos ${lim})`
+        : `${tipo}: ${elemento} ${medida === 'altura' ? 'com altura' : 'a'} ${um(valor)}px (régua${toque ? ' do toque' : ''}: até ${lim})` });
   };
   const titulos = new Set([...document.querySelectorAll('[role="dialog"][aria-labelledby]')].map((d) => document.getElementById(d.getAttribute('aria-labelledby'))).filter(Boolean));
   const classe = (el, texto) => {
@@ -3792,7 +3806,8 @@ function medirFonteRegua(regiao) {
     const rotulo = el.getAttribute('aria-label') || el.value || el.getAttribute('placeholder') || el.textContent;
     if (el.matches('input, textarea, select')) { const fs = parseFloat(getComputedStyle(el).fontSize); if (fs > LIM.campo + 0.05) acusar(el, tipo, 'fonte', fs, LIM.campo, rotulo); }
     const h = el.getBoundingClientRect().height;
-    if (!el.matches('textarea') && h > LIM.altura + 0.5) acusar(el, tipo, 'altura', h, LIM.altura, rotulo);
+    if (toque) { if (h < LIM.altura - 0.5) acusar(el, tipo, 'alvo', h, LIM.altura, rotulo); }
+    else if (!el.matches('textarea') && h > LIM.altura + 0.5) acusar(el, tipo, 'altura', h, LIM.altura, rotulo);
   }
   return achados;
 }
@@ -4246,6 +4261,22 @@ try {
       console.error(`check-ui-cortes: AUTO-TESTE DA RÉGUA DE FONTE FALHOU (faltou: ${esperados.filter((t) => !tiposMau.has(t)).join(', ') || 'nada'}; acusou no que cabe: ${bom.map((a) => a.texto).join(' | ') || 'nada'})`); process.exit(2);
     }
   }
+  /* MOBILE-01 — auto-teste da RÉGUA DO TOQUE: o botão de 30 px (alvo pequeno), o campo a 18 px e o valor a 34 px TÊM de ser acusados; o botão
+     de 44 px a 15 px, a linha a 14 px e o valor a 28 px (o número grande do celular), nunca. E a régua do computador continua a de antes. */
+  { const pf = await navegador.newPage({ viewport: { width: 390, height: 844 } });
+    await pf.setContent(`<div id="mau"><button style="font-size:15px;height:30px">Alvo pequeno</button><input style="font-size:18px;height:48px" value="campo grande">
+      <div style="font-size:34px">R$ 1.284.530,17</div></div>
+      <div id="bom"><button style="font-size:15px;height:44px">Aprovar</button><table><tbody><tr><td style="font-size:14px">Linha</td></tr></tbody></table>
+      <input style="font-size:16px;height:48px" value="campo"><div style="font-size:28px">R$ 1.284.530,17</div></div>`);
+    const mau = await pf.evaluate(medirFonteRegua, { regiao: '#mau', toque: true });
+    const bom = await pf.evaluate(medirFonteRegua, { regiao: '#bom', toque: true });
+    const noComputador = await pf.evaluate(medirFonteRegua, '#bom'); await pf.close();
+    const tiposMau = new Set(mau.map((a) => `${a.tipo}/${a.medida}`));
+    const esperados = ['botão/alvo', 'campo/fonte', 'valor em destaque/fonte'];
+    if (!esperados.every((t) => tiposMau.has(t)) || bom.length || noComputador.length === 0) {
+      console.error(`check-ui-cortes: AUTO-TESTE DA RÉGUA DO TOQUE FALHOU (faltou: ${esperados.filter((t) => !tiposMau.has(t)).join(', ') || 'nada'}; acusou no que cabe: ${bom.map((a) => a.texto).join(' | ') || 'nada'}; a do computador acusou ${noComputador.length})`); process.exit(2);
+    }
+  }
   registrar(`check-ui-cortes: régua de fonte (UI-FONTES-REGUA-01) reprova só os elementos do diff (${(REGUA.testids ?? []).length} testids) em ${REGUA.telas.size} tela(s) do diff${REGUA.telas.size ? `: ${[...REGUA.telas].join(', ')}` : ''}${REGUA.aviso ? ` (${REGUA.aviso})` : ''}`);
 
   /* GATE-TELA-TETO-01 — AUTO-TESTE DO TETO: uma página em laço infinito tem de virar estouro (o contexto fecha) em ~2 s, não prender */
@@ -4284,7 +4315,7 @@ try {
     }
     rastro.passo = 'medir';
     /* UI-FONTES-REGUA-01 — a régua: reprova só na tela do diff; a das antigas vai ao relatório. Com `--so-fonte`, só ela. */
-    const daFonte = await p.evaluate(medirFonteRegua, cen.regiao ?? null);
+    const daFonte = await p.evaluate(medirFonteRegua, cen.reguaDoToque ? { regiao: cen.regiao ?? null, toque: true } : cen.regiao ?? null);
     /* ajuste 25/11 (Gabriel, opção 2): na tela do diff, reprova só o ELEMENTO do diff (`elementoDoDiff`, pelo testid); o antigo já aprovado vai
        ao relatório como exceção declarada (`sobARegua: false`) */
     const telaSob = REGUA.telas.has(telaDoCenario(cen));
