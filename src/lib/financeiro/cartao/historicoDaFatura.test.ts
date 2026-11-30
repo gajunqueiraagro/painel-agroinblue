@@ -24,6 +24,9 @@ describe('a janela, a linha do banco e os termos', () => {
     /* CARTAO-FATURA-GRAVAR: o `updated_at` lido vai inteiro (a string do banco) — é o `lido_em` do mover/ajustar */
     expect(lancamentoDoBanco({ ...base, updated_at: '2031-10-01T12:34:56.789123+00:00' }, () => null)?.atualizadoEm).toBe('2031-10-01T12:34:56.789123+00:00');
     expect(lancamentoDoBanco(base, () => null)?.atualizadoEm).toBeNull();
+    /* CARTAO-FATURA-03: a conta do plano e a fazenda REAIS vão para a linha ✓ */
+    expect(lancamentoDoBanco({ ...base, plano_conta_id: 'pl-x', fazenda_id: 'faz-y' }, () => null)).toMatchObject({ planoContaId: 'pl-x', fazendaId: 'faz-y' });
+    expect(lancamentoDoBanco(base, () => null)).toMatchObject({ planoContaId: null, fazendaId: null });
   });
   it('H2b a parcela COM ELO (financiamento_id) lê o "k/N" da descrição; sem elo fica sem parcela (a regra de 12/11 a trata como solta)', () => {
     const base = { id: 'x', conta_bancaria_id: 'k', data_vencimento: '2031-10-16', data_competencia: '2031-05-02', valor: 860, descricao: 'Maquinas Exemplo 3/4',
