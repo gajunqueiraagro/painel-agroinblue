@@ -130,7 +130,7 @@ describe('CALENDARIO-ANOS-LIVRES — a página de 12 anos', () => {
     expect(anosDaPagina(2020 + ANOS_POR_PAGINA)).toContain(2035);
   });
   it('2020 numa página e 2035 na seguinte: o rascunho guarda as duas pontas e o rodapé diz "2020 a 2035"', () => {
-    const r1 = cliqueNaPeca({ de: null, ate: null }, intervaloDoAno(2020));
+    const r1 = cliqueNaPeca({ de: null, ate: null, nome: null }, intervaloDoAno(2020));
     const r2 = cliqueNaPeca(r1, intervaloDoAno(2035));
     expect([r2.de, r2.ate]).toEqual(['2020-01-01', '2035-12-31']);
     expect(rotuloDoIntervalo({ de: r2.de ?? '', ate: r2.ate ?? '' })).toBe('2020 a 2035');
