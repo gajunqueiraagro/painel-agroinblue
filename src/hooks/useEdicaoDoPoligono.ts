@@ -14,6 +14,7 @@ import {
   vizinhosDaDivisa, type Divisao, type Medidas, type OperacaoNoVertice, type Ponto, type Sobreposicao,
 } from '@/lib/mapa/edicaoDoPoligono';
 import { areaEmHectares } from '@/lib/mapa/areaDoPoligono';
+import { nativoDoFundo, zoomMaximoSemPular } from '@/lib/mapa/zoomSemPular';
 import { desenharRotulosDosLados } from '@/lib/mapa/rotulosDosLados';
 import { fraseDo42501 } from '@/lib/mapa/fraseDaPermissao';
 import { idsDoAlterar, recortarPorPadrao, travaDaLinha, vaiPelaLinha, vizinhosEditaveis } from '@/lib/mapa/piquetesVolta';
@@ -275,7 +276,8 @@ export function useEdicaoDoPoligono(args: {
   }, [mapa]);
 
   /* MAPA-EDITAR-POLIGONO-02 (item 4d): na edição o zoom vai até 22 — a imagem do último nível que o provedor tem é ampliada
-     (`maxNativeZoom`); o fundo que volta a baixar o zoom máximo (a vista do satélite) é seguido e o zoom sobe de novo; ao sair, volta. */
+     (`maxNativeZoom`); o fundo que volta a baixar o zoom máximo (a vista do satélite) é seguido e o zoom sobe de novo; ao sair, o teto volta ao do fundo
+     SEM mexer no zoom (MAPA-ZOOM-EDICAO-01: acima do nativo, o fundo fica esticado). */
   useEffect(() => {
     if (!mapa || !modo) return;
     let nativo = mapa.getMaxZoom();
@@ -283,7 +285,7 @@ export function useEdicaoDoPoligono(args: {
     const subir = () => {
       const atual = mapa.getMaxZoom();
       if (atual >= ZOOM_MAXIMO_NA_EDICAO) return;
-      nativo = atual;
+      nativo = Math.min(atual, nativoDoFundo(mapa) ?? atual); // o teto pode estar esticado acima do que o fundo tem
       mapa.eachLayer(l => {
         if (!(l instanceof L.TileLayer)) return;
         if (!tocadas.has(l)) tocadas.set(l, l.options.maxZoom);
@@ -297,8 +299,9 @@ export function useEdicaoDoPoligono(args: {
     return () => {
       mapa.off('zoomlevelschange', subir);
       tocadas.forEach((max, l) => { l.options.maxNativeZoom = undefined; l.options.maxZoom = max; });
-      if (mapa.getZoom() > nativo) mapa.setZoom(nativo, { animate: false });
-      mapa.setMaxZoom(nativo);
+      /* MAPA-ZOOM-EDICAO-01 (Gabriel 29/11 22:07): sair da edição (gravar, cancelar, trocar de gesto) NUNCA muda o zoom — acima do nativo
+         o fundo fica esticado até o operador afastar. O nativo é o último que o fundo disse (o Google responde a cada movimento). */
+      zoomMaximoSemPular(mapa, nativoDoFundo(mapa) ?? nativo);
       /* NUNCA `redraw()`: ele recalcula o nível das imagens SEM arredondar o zoom (zoomSnap 0,25) e pedia o nível "14,25" — o fundo
          sumia ao sair da edição. O reinício de vista (o mesmo de uma troca de zoom) arredonda e relê as imagens com o máximo de volta. */
       if (tocadas.size > 0) { mapa.fire('viewprereset'); mapa.fire('viewreset'); }

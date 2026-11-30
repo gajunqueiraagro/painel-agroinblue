@@ -687,7 +687,7 @@ const CENARIOS = [
           { nome: 'mapa-validacao-rotulo-area', url: 'tela=mapa-geo', tamanhos: T3, regiao: '[data-testid="validacao-topo"]', antes: validacao, rotuloDeArea: { nome: 'P_01' } },
           { nome: 'mapa-validacao-pasto-inteiro', url: 'tela=mapa-geo', tamanhos: T3, regiao: '[data-testid="validacao-topo"]', antes: selecionarP01,
             pastoInteiro: { poligono: 'path.poligono-selecionado', mapa: '.leaflet-container', lista: '[data-testid="validacao-lista"]', minimo: 0.5 } },
-          { nome: 'mapa-validacao-vertices-sem-reenquadrar', url: 'tela=mapa-geo', tamanhos: T3, regiao: '[data-testid="validacao-topo"]', antes: selecionarP01, semReenquadrar: true },
+          { nome: 'mapa-validacao-vertices-sem-reenquadrar', url: 'tela=mapa-geo&zoomgoogle=1', tamanhos: T3, regiao: '[data-testid="validacao-topo"]', antes: selecionarP01, semReenquadrar: true },
           /* MAPA-LISTA-SEM-PULO-01 (Gabriel 02/11, RRCC › Ursa Maior, busca "5"): marcar a caixa de um polígono NÃO desloca a lista — a faixa de ações
              (Selecionar todos · Unir · Apagar · Apagar sem classificação) e o selo "N selecionados" têm lugar e altura fixos, sempre presentes
              (`listaSemPulo`: `top` da 1ª linha e da faixa iguais com 0, 1, N e 0 marcados; o mapa não reenquadra; nenhum botão some) */
@@ -3405,7 +3405,13 @@ async function medirSemReenquadrar(p) {
     /* MAPA-ZOOM-EDICAO-01 (Gabriel 29/11 11:29: "ao arrastar um ponto a tela dá zoom automático") — DURANTE a edição o mapa nunca muda zoom
        nem centro sozinho: (4) ARRASTAR um vértice, (5) Desfazer, (6) Cancelar (descartar). Antes, o operador aproxima ALÉM do zoom nativo do
        fundo (o caso do print: lados de 25 m), que é onde a volta ao nativo apareceria. */
-    for (let k = 0; k < 3; k += 1) { await p.locator('.leaflet-control-zoom-in').first().click(); await p.waitForTimeout(350); }
+    /* MAPA-ZOOM-EDICAO-01: sobe ATÉ O TETO da edição (22), acima do nativo que o fundo falso diz (20, como o Google a cada movimento,
+       `zoomgoogle=1`): é aí que o zoom pulava ao soltar o vértice e ao sair da edição */
+    for (let k = 0; k < 12; k += 1) {
+      const mais = p.locator('.leaflet-control-zoom-in').first();
+      if (await mais.evaluate((e) => e.classList.contains('leaflet-disabled'))) break;
+      await mais.click(); await p.waitForTimeout(350);
+    }
     const c0 = await ler();
     const vertice = p.locator('.leaflet-marker-icon.marker-icon:not(.marker-icon-middle)').first();
     const vc = await vertice.boundingBox();
