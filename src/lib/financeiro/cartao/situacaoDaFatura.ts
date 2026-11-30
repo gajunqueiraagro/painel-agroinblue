@@ -95,10 +95,10 @@ export function contaQueFecha(f: Pick<FaturaLida, 'saldoAnteriorCent' | 'totalCe
   const debitos = f.linhas.filter((l) => l.valorCent > 0).reduce((s, l) => s + l.valorCent, 0);
   const anterior = f.saldoAnteriorCent ?? 0;
   const calculado = anterior + creditos + debitos;
-  const partes = `saldo anterior ${reais(anterior)} − pagamentos e créditos ${reais(-creditos)} + compras e encargos ${reais(debitos)} = ${reais(calculado)}`;
+  const partes = `anterior ${reais(anterior)} − pagamentos ${reais(-creditos)} + compras ${reais(debitos)} = ${reais(calculado)}`;
   if (f.totalCent == null) return { texto: `${partes} · total da fatura não lido`, fecha: null };
   const fecha = calculado === f.totalCent;
-  return { texto: `${partes} · total da fatura ${reais(f.totalCent)} ${fecha ? '✓ fecha' : `✗ difere ${reais(calculado - f.totalCent)}`}`, fecha };
+  return { texto: `${partes} · fatura ${reais(f.totalCent)} ${fecha ? '✓ fecha' : `✗ difere ${reais(calculado - f.totalCent)}`}`, fecha };
 }
 
 /** o pedido ao MODAL PADRÃO: o Novo preenchido pela linha, ou o lançamento existente aberto com o que a fatura diz */
@@ -132,5 +132,5 @@ export function pedidoDoModal(x: LinhaDoGrupo, contaDoCartao: string, vencimento
 export function rodapeDaTabela(linhas: readonly LinhaDoGrupo[]): string {
   const c = contagemDosChips(linhas);
   const falta = [c.lancar ? `${c.lancar} lançar` : null, c.ajustar ? `${c.ajustar} ajustar` : null, c.mover ? `${c.mover} mover` : null].filter(Boolean);
-  return `${c.todas} linhas · ✓ ${c.ja_lancado} já lançadas${falta.length ? ` · faltam ${falta.join(' · ')} (clique na linha: abre o modal padrão)` : ' · nada a fazer'}`;
+  return `${c.todas} linhas · ✓ ${c.ja_lancado} · ${falta.length ? `faltam ${falta.join(' · ')}` : 'nada a fazer'}`;
 }

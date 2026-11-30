@@ -38,7 +38,7 @@ export function cabecalhoDaFatura(f: FaturaLida): string {
     .filter(Boolean).join(' · ');
 }
 /** a frase da barra: nada se grava aqui — cada linha grava pelo Salvar do modal padrão */
-export const FRASE_DO_MODAL = 'nada é gravado aqui: cada linha grava pelo Salvar do modal';
+export const FRASE_DO_MODAL = 'clique na linha: abre o modal padrão (nada grava aqui)';
 
 const ROTULO = 'text-[10px]';
 const BOTAO = 'h-[22px] whitespace-nowrap rounded border px-2 text-[10px] disabled:cursor-not-allowed disabled:opacity-50';
@@ -121,17 +121,17 @@ export function PreviaDaFaturaVista({ estado, aoVoltar, aoTentarDeNovo, clienteI
 
   return (
     <>
-      <div className="flex items-center justify-between gap-2 border-b border-[#e3e8ef] px-4" data-testid="fatura-previa">
-        <span className="min-w-0 whitespace-nowrap text-[12px] font-semibold">Compras da fatura
+      <div className="flex min-w-0 items-center justify-between gap-2 border-b border-[#e3e8ef] px-4" data-testid="fatura-previa">
+        <span className="min-w-0 truncate whitespace-nowrap text-[12px] font-semibold">Compras da fatura
           {pronta?.gravacao ? (
             <small className={cn('ml-1.5 font-normal text-[#6b7a8f]', ROTULO)} data-testid="fatura-gravada">gravada em {dma(pronta.gravacao.feitaEm.slice(0, 10))} ·{' '}
               <button type="button" className="text-[#c0392b] hover:underline disabled:opacity-50" disabled={ocupado} onClick={g.abrirDesfazer}
                 data-testid="fatura-desfazer">Desfazer gravação</button></small>
           ) : <small className={cn('ml-1.5 font-normal text-[#6b7a8f]', ROTULO)}>cada linha pelo modal padrão</small>}</span>
-        <button type="button" className={cn('whitespace-nowrap text-[#1f5fbf] hover:underline', ROTULO)} onClick={aoVoltar} data-testid="fatura-voltar">cancelar</button>
+        <button type="button" className={cn('shrink-0 whitespace-nowrap text-[#1f5fbf] hover:underline', ROTULO)} onClick={aoVoltar} data-testid="fatura-voltar">cancelar</button>
       </div>
 
-      <div className="flex min-h-0 flex-col px-3 pt-1.5 text-[10px]">
+      <div className="flex min-h-0 min-w-0 flex-col overflow-hidden px-3 pt-1.5 text-[10px]">
         {estado.fase === 'lendo' && <p className="pt-2 text-muted-foreground" data-testid="fatura-lendo">Lendo a fatura e o que já está no sistema…</p>}
         {estado.fase === 'nao_li' && <p className="pt-2" data-testid="fatura-nao-li">{estado.motivo}</p>}
         {estado.fase === 'erro' && (
@@ -142,8 +142,8 @@ export function PreviaDaFaturaVista({ estado, aoVoltar, aoTentarDeNovo, clienteI
           <>
             <p className={cn('h-[14px] shrink-0 truncate text-[#55657a] tabular-nums', ROTULO)} title={cabecalhoDaFatura(pronta.fatura)}
               data-testid="fatura-cabecalho">{cabecalhoDaFatura(pronta.fatura)}</p>
-            {/* A CONTA QUE FECHA (o mock A): uma linha, altura fixa; o inteiro no title */}
-            <p className={cn('h-[14px] shrink-0 truncate tabular-nums', ROTULO, fecha.fecha === false ? 'text-destructive' : fecha.fecha ? 'text-[#1e8449]' : 'text-[#55657a]')}
+            {/* A CONTA QUE FECHA (o mock A): DUAS linhas de altura fixa, quebra (fora de tabela nada de "…") */}
+            <p className={cn('h-[26px] shrink-0 overflow-hidden leading-[13px] tabular-nums', ROTULO, fecha.fecha === false ? 'text-destructive' : fecha.fecha ? 'text-[#1e8449]' : 'text-[#55657a]')}
               title={`A conta que fecha: ${fecha.texto}`} data-testid="fatura-conta-fecha" data-fecha={fecha.fecha === null ? 'sem-total' : fecha.fecha ? 'sim' : 'nao'}>
               A conta que fecha: {fecha.texto}</p>
             <p className={cn('h-[14px] shrink-0 truncate text-amber-700', ROTULO)} data-testid="fatura-avisos" title={pronta.avisos.join(' ')}>{pronta.avisos[0] ?? ''}</p>
@@ -177,15 +177,17 @@ export function PreviaDaFaturaVista({ estado, aoVoltar, aoTentarDeNovo, clienteI
                     const abrir = pedido && abrirNoModal ? () => abrirNoModal(pedido) : undefined;
                     const gesto = GESTO_DO_MODAL[s];
                     const desc = [x.linha.descricao, x.linha.finalCartao ? `final ${x.linha.finalCartao}` : null].filter(Boolean).join(' · ');
-                    const tomConta = cf.tom === 'sugestao' ? 'italic text-[#1f56b8]' : cf.tom === 'falta' ? 'text-destructive' : undefined;
+                    /* a sugestão em AZUL (sem itálico: o itálico cortado sai da caixa — regra do gate), o "sugestão" no title */
+                    const tomConta = cf.tom === 'sugestao' ? 'text-[#1f56b8]' : cf.tom === 'falta' ? 'text-destructive' : undefined;
+                    const dica = (t: string) => (cf.tom === 'sugestao' && t !== '—' ? `${t} (sugestão do histórico: confirme no modal)` : t);
                     return (
                       <tr key={x.linha.ordem} className={cn('border-b border-[#f0f2f6]', abrir && 'cursor-pointer hover:bg-[#f5f8fc]')} onClick={abrir}
                         data-testid="fatura-linha" data-situacao={s} data-ordem={x.linha.ordem}>
                         <td className={cn(TD_REGUA, 'tabular-nums')}>{dma(x.linha.dataCompra)}</td>
                         <td className={TD_REGUA_TEXTO} title={desc}>{x.linha.descricao}</td>
                         <td className={cn(TD_REGUA, 'tabular-nums')}>{x.linha.parcela ? `${x.linha.parcela.k}/${x.linha.parcela.n}` : '—'}</td>
-                        <td className={cn(TD_REGUA_TEXTO, tomConta)} title={cf.conta} data-testid="fatura-linha-conta">{cf.conta}</td>
-                        <td className={cn(TD_REGUA_TEXTO, cf.tom === 'sugestao' && 'italic text-[#1f56b8]')} title={cf.fazenda} data-testid="fatura-linha-fazenda">{cf.fazenda}</td>
+                        <td className={cn(TD_REGUA_TEXTO, tomConta)} title={dica(cf.conta)} data-testid="fatura-linha-conta">{cf.conta}</td>
+                        <td className={cn(TD_REGUA_TEXTO, cf.tom === 'sugestao' && 'text-[#1f56b8]')} title={dica(cf.fazenda)} data-testid="fatura-linha-fazenda">{cf.fazenda}</td>
                         <td className={cn(TD_REGUA_NUM, x.linha.valorCent < 0 ? 'text-[#1e8449]' : 'text-[#c0392b]')}>{reais(x.linha.valorCent)}</td>
                         <td className={cn(TD_REGUA, 'whitespace-nowrap')} data-testid="fatura-linha-faz">
                           <span className="flex items-center gap-1">
@@ -206,7 +208,7 @@ export function PreviaDaFaturaVista({ estado, aoVoltar, aoTentarDeNovo, clienteI
         )}
       </div>
 
-      <div className="grid items-center gap-2 border-t border-[#e3e8ef] px-4" style={{ gridTemplateColumns: `minmax(0,1fr) ${LARGURA_BOTOES}px` }} data-testid="fatura-barra">
+      <div className="grid min-w-0 items-center gap-2 border-t border-[#e3e8ef] px-4" style={{ gridTemplateColumns: `minmax(0,1fr) ${LARGURA_BOTOES}px` }} data-testid="fatura-barra">
         {pronta ? (
           <Barra fase={g.fase} rodape={rodapeDaTabela(todas)} aoVoltar={g.voltar} aoPreverDesfazer={(m) => void g.preverDesfazer(m)} aoDesfazer={() => void g.desfazer()} />
         ) : <><span /><span /></>}

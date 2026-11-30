@@ -116,20 +116,20 @@ describe('a prévia da fatura no painel do cartão', () => {
     expect(screen.getAllByTestId('fatura-linha').map((l) => l.getAttribute('data-situacao'))).toEqual(['pagamento', 'lancar', 'mover', 'lancar']);
     expect(screen.getByTestId('fatura-cabecalho').textContent).toBe('final 1234 · fechou 05/10/2031 · vence 16/10/2031 · total R$ 286,00');
     expect(screen.getByTestId('fatura-conta-fecha').getAttribute('data-fecha')).toBe('sim');
-    expect(screen.getByTestId('fatura-conta-fecha').textContent).toContain('total da fatura 286,00 ✓ fecha');
+    expect(screen.getByTestId('fatura-conta-fecha').textContent).toContain('fatura 286,00 ✓ fecha');
     const mover = screen.getAllByTestId('fatura-linha')[2];
     expect(within(mover).getAllByRole('cell').slice(0, 6).map((c) => c.textContent))
       .toEqual(['10/09/2031', 'LOJA DO OUTRO CARTAO CAMPO GRANDE', '—', 'Combustível', 'Fazenda Exemplo A', '90,00']);
     expect(within(mover).getByTestId('fatura-linha-info').getAttribute('title'))
       .toBe('Está lançado em Cartão Infinite (venc. 10/10/2031) — ⇄ mover abre o lançamento com este cartão e o venc. 16/10/2031.');
-    expect(screen.getByTestId('fatura-rodape').textContent).toBe('4 linhas · ✓ 0 já lançadas · faltam 2 lançar · 1 mover (clique na linha: abre o modal padrão)');
+    expect(screen.getByTestId('fatura-rodape').textContent).toBe('4 linhas · ✓ 0 · faltam 2 lançar · 1 mover');
     expect(screen.getByTestId('fatura-motivo').textContent).toBe(FRASE_DO_MODAL);
     /* NADA em lote e nada na linha: sem "Gravar", sem faixa de escolha */
     expect(screen.queryByTestId('fatura-gravar')).toBeNull();
     expect(screen.queryByTestId('fatura-escolha')).toBeNull();
   });
 
-  it('P2 o chip filtra; a busca filtra; a sugestão do histórico (conta e fazenda) aparece em azul itálico; a data é dd/mm/aaaa', async () => {
+  it('P2 o chip filtra; a busca filtra; a sugestão do histórico (conta e fazenda) aparece em azul, dita no title; a data é dd/mm/aaaa', async () => {
     montar();
     fireEvent.click(await screen.findByTestId('fatura-grupo-lancar'));
     expect(screen.getAllByTestId('fatura-linha')).toHaveLength(2);
@@ -137,7 +137,8 @@ describe('a prévia da fatura no painel do cartão', () => {
     const l = screen.getByTestId('fatura-linha');
     expect(within(l).getAllByRole('cell').slice(0, 6).map((c) => c.textContent))
       .toEqual(['04/09/2031', 'POSTO TREVO CAMPO GRANDE', '—', 'Combustível', 'Fazenda Exemplo A', '156,00']);
-    expect(within(l).getByTestId('fatura-linha-conta').className).toContain('italic');
+    expect(within(l).getByTestId('fatura-linha-conta').className).toContain('text-[#1f56b8]');
+    expect(within(l).getByTestId('fatura-linha-conta').getAttribute('title')).toBe('Combustível (sugestão do histórico: confirme no modal)');
     expect(banco.filtrosDoHistorico[0]).toContain('favorecido_id.in.(f-posto)');
   });
 

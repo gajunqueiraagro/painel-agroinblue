@@ -76,7 +76,7 @@ describe('CARTAO-FATURA-03 — a fatura numa tabela só', () => {
     for (const o of [1, 5, 7]) expect(pedidoDoModal(linha(o), 'cartao', '2031-10-16')).toBeNull();
   });
   it('S6 a conta que fecha: anterior − pagamentos/créditos + compras = total ✓; um centavo a mais = ✗ difere', () => {
-    expect(contaQueFecha(FATURA)).toEqual({ fecha: true, texto: expect.stringMatching(/^saldo anterior 500,00 − pagamentos e créditos 518,00 \+ compras e encargos 2\.173,26 = 2\.155,26 · total da fatura 2\.155,26 ✓ fecha$/) });
+    expect(contaQueFecha(FATURA)).toEqual({ fecha: true, texto: expect.stringMatching(/^anterior 500,00 − pagamentos 518,00 \+ compras 2\.173,26 = 2\.155,26 · fatura 2\.155,26 ✓ fecha$/) });
     expect(contaQueFecha({ ...FATURA, totalCent: (FATURA.totalCent ?? 0) + 1 })).toMatchObject({ fecha: false, texto: expect.stringContaining('✗ difere -0,01') });
     expect(contaQueFecha({ ...FATURA, totalCent: null }).fecha).toBeNull();
   });
@@ -84,6 +84,6 @@ describe('CARTAO-FATURA-03 — a fatura numa tabela só', () => {
     expect(fraseDaLinha(linha(3), '2031-10-16', (id) => (id === 'outro-cartao' ? 'Cartão Outro' : id))).toBe(
       'Está lançado em Cartão Outro (venc. 10/10/2031) — ⇄ mover abre o lançamento com este cartão e o venc. 16/10/2031.');
     expect(fraseDaLinha(linha(2), '2031-10-16', (id) => id)).toContain('Δ ajustar abre o lançamento com o venc. 16/10/2031.');
-    expect(rodapeDaTabela(g().linhas)).toBe('8 linhas · ✓ 1 já lançadas · faltam 2 lançar · 1 ajustar · 1 mover (clique na linha: abre o modal padrão)');
+    expect(rodapeDaTabela(g().linhas)).toBe('8 linhas · ✓ 1 · faltam 2 lançar · 1 ajustar · 1 mover');
   });
 });
