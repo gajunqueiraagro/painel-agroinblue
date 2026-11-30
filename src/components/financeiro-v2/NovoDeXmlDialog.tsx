@@ -249,7 +249,7 @@ export async function montarLinhaDaNota(cli: string, base: Omit<LinhaDeNota, 're
 }
 
 export function NovoDeXmlDialog({ open, onClose, clienteId, fazendas, fornecedores, onAbrirLancamento, onAbrirNota, lancadas, linhasIniciais, avisoInicial,
-  arquivosIniciais, notasDaReceita, onNotasDaReceita, estadoReceita, podeCadastrarCertificado = false, onCadastrarCertificado, aoTerminarLeitura }: {
+  arquivosIniciais, notasDaReceita, onNotasDaReceita, estadoReceita, podeCadastrarCertificado = false, onCadastrarCertificado, aoTerminarLeitura, manifestarReceita }: {
   open: boolean;
   onClose: () => void;
   clienteId: string | null;
@@ -271,6 +271,8 @@ export function NovoDeXmlDialog({ open, onClose, clienteId, fazendas, fornecedor
   onNotasDaReceita?: () => void;
   /** NOTAS-RECEITA-CARD-SEMPRE-01 — o estado da busca da Receita: com ele, o card fica SEMPRE na faixa (nunca some) */
   estadoReceita?: EstadoDaReceita;
+  /** NOTAS-MANIFESTACAO-90D-01: o chip do card (abre a aba "A manifestar") */
+  manifestarReceita?: { texto: string; urgente: boolean; onAbrir: () => void } | null;
   podeCadastrarCertificado?: boolean;
   onCadastrarCertificado?: () => void;
   /** NOTA-ABRIR-RAPIDO-01 — terminou de ler os arquivos (abriu o lançamento ou mostrou a linha): quem hospeda tira o "Abrindo a nota…" */
@@ -403,7 +405,7 @@ export function NovoDeXmlDialog({ open, onClose, clienteId, fazendas, fornecedor
           <DialogTitle className="text-[13px] font-semibold leading-none text-primary-foreground">Novo a partir da nota</DialogTitle>
           {estadoReceita ? (
             <div className="ml-auto min-w-0">
-              <CardDaReceita estado={estadoReceita} podeCadastrar={podeCadastrarCertificado} onAbrir={onNotasDaReceita} onCadastrar={onCadastrarCertificado} />
+              <CardDaReceita estado={estadoReceita} podeCadastrar={podeCadastrarCertificado} onAbrir={onNotasDaReceita} onCadastrar={onCadastrarCertificado} manifestar={manifestarReceita} />
             </div>
           ) : !!notasDaReceita && onNotasDaReceita && (
             <button type="button" className="ml-auto h-[20px] rounded-[3px] bg-primary-foreground/15 px-2 text-[10px] font-semibold text-primary-foreground hover:bg-primary-foreground/25"

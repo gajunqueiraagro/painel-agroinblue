@@ -17,8 +17,10 @@ const PONTO: Record<EstadoDaReceita['tipo'], string> = {
 };
 const ACAO = 'shrink-0 font-semibold text-primary-foreground underline underline-offset-2 hover:opacity-80';
 
-export function CardDaReceita({ estado, podeCadastrar, onAbrir, onCadastrar }: {
+export function CardDaReceita({ estado, podeCadastrar, onAbrir, onCadastrar, manifestar }: {
   estado: EstadoDaReceita;
+  /** NOTAS-MANIFESTACAO-90D-01: o chip "N a manifestar" (âmbar) / "N vencem em 15 dias" (vermelho) — abre a aba "A manifestar" */
+  manifestar?: { texto: string; urgente: boolean; onAbrir: () => void } | null;
   /** Gestor, Proprietário ou admin (quem sobe o certificado): só eles veem "Cadastrar certificado" */
   podeCadastrar: boolean;
   onAbrir?: () => void;
@@ -37,6 +39,11 @@ export function CardDaReceita({ estado, podeCadastrar, onAbrir, onCadastrar }: {
         <span className="min-w-0 flex-1 truncate" title={frase} data-testid="card-da-receita-frase">
           {parada && !emPausa ? <><span className="font-semibold text-red-200">Busca parada</span>{frase.slice('Busca parada'.length)}</> : frase}
         </span>
+        {manifestar && (
+          <button type="button" onClick={manifestar.onAbrir} data-testid="card-da-receita-manifestar" title="Abrir as notas a manifestar (prazo de 90 dias)"
+            className={cn('h-[16px] shrink-0 rounded-[3px] px-1 text-[10px] font-semibold leading-[16px]',
+              manifestar.urgente ? 'bg-red-500 text-white' : 'bg-amber-300 text-amber-950')}>{manifestar.texto}</button>
+        )}
         {estado.tipo === 'sem_certificado' && podeCadastrar && onCadastrar && (
           <button type="button" className={ACAO} onClick={onCadastrar} data-testid="card-da-receita-cadastrar">Cadastrar certificado</button>
         )}

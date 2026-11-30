@@ -1,3 +1,5 @@
+import { useManifestacao } from '@/components/fiscal/AManifestar';
+import { chipDaManifestacao } from '@/lib/fiscal/manifestacao';
 import { casaNaBusca } from '@/lib/texto/busca';
 import { useEstadoDaReceita } from '@/hooks/useEstadoDaReceita';
 import { AbrindoANota } from '@/components/financeiro-v2/AbrindoANota';
@@ -766,6 +768,9 @@ export function FinanceiroV2Tab({ onBack, filtroAnoInicial, filtroMesInicial, on
     .sort((a, b) => a.subcentro.localeCompare(b.subcentro, 'pt-BR')), [hook.classificacoes]);
   /* DRE-PAINEL-01 — o pedido de outra tela (o "Ver notas" do DRE): abre a lista na aba pedida, uma vez. */
   const [abaReceitaInicial, setAbaReceitaInicial] = useState<AbaDaReceita | undefined>(undefined);
+  /* NOTAS-MANIFESTACAO-90D-01: o chip do card ("N a manifestar" / "N vencem em 15 dias"), lido uma vez por cliente */
+  const leituraManifestar = useManifestacao(clienteAtual?.id ?? null);
+  const chipManifestar = leituraManifestar.r?.ok === true ? chipDaManifestacao(leituraManifestar.r.valor.notas) : null;
   useEffect(() => {
     if (!notasDaReceitaNaAba) return;
     setAbaReceitaInicial(notasDaReceitaNaAba);
@@ -3634,6 +3639,9 @@ export function FinanceiroV2Tab({ onBack, filtroAnoInicial, filtroMesInicial, on
         notasDaReceita={receita.data?.lista.length ?? null}
         onNotasDaReceita={() => { setXmlAberto(false); setReceitaAberta(true); camadas.abrir('receita'); void receita.refetch(); }}
         estadoReceita={estadoReceita}
+        manifestarReceita={chipManifestar ? { ...chipManifestar, onAbrir: () => {
+          setXmlAberto(false); setAbaReceitaInicial('a_manifestar'); setReceitaAberta(true); camadas.abrir('receita'); void receita.refetch();
+        } } : null}
         aoTerminarLeitura={() => setAbrindoNota(false)}
         podeCadastrarCertificado={podeCadastrarCertificado && !!onIrParaProdutores}
         onCadastrarCertificado={onIrParaProdutores ? () => { setXmlAberto(false); onIrParaProdutores(); } : undefined}
@@ -3645,7 +3653,8 @@ export function FinanceiroV2Tab({ onBack, filtroAnoInicial, filtroMesInicial, on
         {formaPeloExtrato && clienteAtual?.id && (
           <FormaPeloExtratoDialog aberto clienteId={clienteAtual.id} aoFechar={() => setFormaPeloExtrato(false)} />
         )}
-        <NotasDaReceitaDialog lancadasAgora={lancadasAgora} retorno={camadas.retornoPara('receita')} abaInicial={abaReceitaInicial} clienteNome={clienteAtual?.nome ?? null} dados={receita.data} carregando={receita.isLoading}
+        <NotasDaReceitaDialog lancadasAgora={lancadasAgora} retorno={camadas.retornoPara('receita')} abaInicial={abaReceitaInicial}
+          manifestacao={clienteAtual?.id ? { clienteId: clienteAtual.id } : undefined} clienteNome={clienteAtual?.nome ?? null} dados={receita.data} carregando={receita.isLoading}
           erro={receita.error ? (receita.error as Error).message : null}
           aoFechar={() => { setReceitaAberta(false); setAbaReceitaInicial(undefined); camadas.fechar('receita'); }}
           /* NOTAS-RECEITA-SEM-LANCAMENTO-01 — "Registrar bem de terceiro" (lote 25; simular = a prévia) */
