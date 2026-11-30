@@ -24,7 +24,6 @@ import { entregarManual, lerDividas, lerLivro, lerSituacaoDoExercicio, reabrirEx
 import { AreaDeArquivo } from '@/components/ui/area-de-arquivo';
 import { DatePicker } from '@/components/ui/date-picker';
 import { Input } from '@/components/ui/input';
-import { Textarea } from '@/components/ui/textarea';
 
 type Vista = 'livro' | 'demonstrativo';
 const VISTAS = [{ valor: 'livro', rotulo: 'Livro' }, { valor: 'demonstrativo', rotulo: 'Demonstrativo' }] as const;
@@ -40,7 +39,7 @@ function Card({ rotulo, valor, testid, tom }: { rotulo: string; valor: number; t
   return (
     <div className="flex h-[52px] min-w-0 flex-col justify-center rounded-md border border-border bg-card px-2" data-testid={testid}>
       <span className="text-[10px] text-muted-foreground">{rotulo}</span>
-      <span className={cn('text-[12px] font-semibold tabular-nums', tom === 'neg' && 'text-destructive')}>{brl(valor)}</span>
+      <span className={cn('text-[10px] font-semibold tabular-nums', tom === 'neg' && 'text-destructive')}>{brl(valor)}</span>
     </div>
   );
 }
@@ -86,9 +85,9 @@ export function LivroCaixaTela() {
               resumo={p.id === produtorId ? livro.data ?? null : null} />
           ))}
         </div>
-        <Segmentado valor={ano} onEscolher={setAno} opcoes={ANOS} altura={24} />
-        <Segmentado valor={vista} onEscolher={setVista} opcoes={VISTAS} altura={24} />
-        <Button size="sm" className="h-[24px] px-2 text-[10px]" disabled title={FRASE_GERAR} data-testid="livro-caixa-gerar">Gerar LCDPR</Button>
+        <Segmentado valor={ano} onEscolher={setAno} opcoes={ANOS} altura={22} />
+        <Segmentado valor={vista} onEscolher={setVista} opcoes={VISTAS} altura={22} />
+        <Button size="sm" className="h-[22px] px-2 text-[10px]" disabled title={FRASE_GERAR} data-testid="livro-caixa-gerar">Gerar LCDPR</Button>
       </div>
 
       {/* a faixa do exercício: lugar reservado de 24px (entregue · sem trava no banco · aberto) */}
@@ -267,7 +266,7 @@ function DialogoDeReabrir({ aberto, onFechar, ano, onReabrir }: { aberto: boolea
       <DialogContent className="w-[420px]" data-testid="livro-caixa-reabrir-modal">
         <DialogHeader><DialogTitle className="text-[12px]">Reabrir o exercício {ano}</DialogTitle></DialogHeader>
         <label className="text-[10px]" htmlFor="motivo-reabrir">Motivo (fica na trilha)</label>
-        <Textarea id="motivo-reabrir" className="h-[64px] min-h-0 p-1 text-[10px]" value={motivo}
+        <Input id="motivo-reabrir" className="h-[22px] px-1 text-[10px]" value={motivo}
           onChange={(e) => { setMotivo(e.target.value); setErro(null); }} data-testid="livro-caixa-reabrir-motivo" />
         {/* a linha da recusa é reservada (nada pula) */}
         <span className="h-[14px] text-[10px] text-destructive" data-testid="livro-caixa-reabrir-erro">{erro ?? ''}</span>

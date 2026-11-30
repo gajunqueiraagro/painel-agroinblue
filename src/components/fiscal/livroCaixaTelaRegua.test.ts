@@ -38,4 +38,9 @@ describe('Livro Caixa — a régua compacta (D1)', () => {
     expect(src).not.toMatch(/h-\[26px\]/);
     expect(src).toMatch(/<Button size="sm" className="h-\[22px\]/);
   });
+  it('nenhum controle (botão, campo, área de texto, seletor) acima de 22px — a régua do check:regua-compacta', () => {
+    const altos = [...src.matchAll(/<(Button|Input|Textarea)\b[^>]*?h-\[(\d+)px\]/g)].filter((m) => Number(m[2]) > 22).map((m) => m[0].slice(0, 60));
+    expect(altos).toEqual([]);
+    expect(src).not.toMatch(/altura=\{(2[3-9]|[3-9]\d)\}/);
+  });
 });
