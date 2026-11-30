@@ -69,7 +69,7 @@ describe('lerBoletoDoTextoOcr', () => {
 describe('lerBoletoDaImagemCom', () => {
   it('desenha as páginas, faz o OCR de no máximo 3 e lê; a página de cada boleto', async () => {
     const reconhecer = vi.fn(async (b: Blob) => (b.size === 2 ? OCR : 'página sem boleto'));
-    const paginas = vi.fn(async () => [new Blob(['a']), new Blob(['bb']), new Blob(['c']), new Blob(['dddd'])]);
+    const paginas = vi.fn(async (_b: ArrayBuffer, _dpi: number) => [new Blob(['a']), new Blob(['bb']), new Blob(['c']), new Blob(['dddd'])]);
     const r = await lerBoletoDaImagemCom({ paginas, reconhecer })(new ArrayBuffer(8));
     expect(reconhecer).toHaveBeenCalledTimes(PAGINAS_DO_OCR);
     if (r.k !== 'boletos') throw new Error(r.k);
