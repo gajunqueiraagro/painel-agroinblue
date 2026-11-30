@@ -164,10 +164,13 @@ export function contasDasPartes(partes: readonly ParteGravada[]): Map<number, st
 }
 
 /** Por que o "Dividir" dos itens nao anda (a frase pronta), ou `null`. */
-export function porQueNaoDivideOsItens(itens: readonly Pick<ItemFiscal, 'nItem'>[], mapa: ReadonlyMap<number, string>): string | null {
-  const faltam = itens.filter((i) => !mapa.get(i.nItem)).length;
-  if (faltam > 0) return `Faltam ${faltam} de ${itens.length} ${itens.length === 1 ? 'item' : 'itens'} sem conta. Escolha a conta de cada item.`;
-  if (new Set(itens.map((i) => mapa.get(i.nItem))).size < 2) return 'Todos os itens estão na mesma conta: não há o que dividir.';
+export function porQueNaoDivideOsItens(itens: readonly (Pick<ItemFiscal, 'nItem'> & { liquidoCent?: number })[], mapa: ReadonlyMap<number, string>): string | null {
+  /* CLASSIFICAR-ITENS-NF481253 (Gabriel 30/11): o item de líquido 0,00 (bonificação, desconto total) não pede conta nem faz parte — o banco
+     recusa a parte de percentual zero ("A parte … está com percentual zero"), e o "Usar divisão" travava no salvar */
+  const comValor = itens.filter((i) => i.liquidoCent !== 0);
+  const faltam = comValor.filter((i) => !mapa.get(i.nItem)).length;
+  if (faltam > 0) return `Faltam ${faltam} de ${comValor.length} ${comValor.length === 1 ? 'item' : 'itens'} sem conta. Escolha a conta de cada item.`;
+  if (new Set(comValor.map((i) => mapa.get(i.nItem))).size < 2) return 'Todos os itens estão na mesma conta: não há o que dividir.';
   return null;
 }
 
@@ -190,7 +193,9 @@ export function valorDividido(l: object): ValorDividido | null {
 }
 
 /** Os itens por conta em PERCENTUAL (a parcela divide no cadastro, so' por %): 6 casas, a ultima conta fecha os 100. */
-export function percentuaisDosItens(porConta: readonly ContaDosItens[]): ParteNova[] {
+export function percentuaisDosItens(porContaTodas: readonly ContaDosItens[]): ParteNova[] {
+  /* a conta só com itens de 0,00 não vira parte (o banco recusa percentual zero — CLASSIFICAR-ITENS-NF481253) */
+  const porConta = porContaTodas.filter((c) => c.liquidoCent > 0);
   const total = porConta.reduce((s, c) => s + c.liquidoCent, 0);
   if (!(total > 0)) return [];
   let acum = 0;

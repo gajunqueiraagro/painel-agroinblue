@@ -71,6 +71,17 @@ describe('ItensDaNota — Valores e Fiscal', () => {
       ['1', 'PRODUTO SINTETICO UM', '85381000', '5102', '00', '95,00', '16,15', '0,00', '4,50', '8,79', '000001']);
     expect([...linhas[2].querySelectorAll('td')].map((t) => t.textContent)[4]).toBe('102');
   });
+  /* CLASSIFICAR-ITENS-NF481253 (Gabriel 30/11 07:01) — o caso da nota (dado INVENTADO): a soma 1 centavo abaixo do valor da nota
+     (o desconto arredondado item a item) é ARREDONDAMENTO: selo neutro "Arredondamento R$ 0,01" + ⓘ, nunca o âmbar de erro */
+  it('até R$ 0,05 de diferença: selo neutro de arredondamento com o ⓘ (nada de âmbar)', () => {
+    const l = doXml();
+    render(<ItensDaNota cabecalho={CAB} lidos={{ ...l, totais: { ...l.totais, notaCent: 36651 } }} />);
+    const prova = screen.getByTestId('itens-prova');
+    expect(prova.textContent).toBe('Arredondamento R$ 0,01');
+    expect(prova.className).not.toContain('bg-amber-50');
+    expect(prova.hasAttribute('data-arredondamento')).toBe(true);
+    expect(screen.getByRole('button', { name: 'Ajuda: Arredondamento da nota' })).toBeInTheDocument();
+  });
   it('a soma que nao fecha: a prova vira ambar e mostra os dois numeros', () => {
     const l = doXml();
     render(<ItensDaNota cabecalho={CAB} lidos={{ ...l, totais: { ...l.totais, notaCent: 36700 } }} />);
