@@ -335,5 +335,17 @@ describe('CAIXA-VINCULAR-01 — a linha diz para onde vai; nada escolhido sozinh
     await waitFor(() => { const x = linhaCom(/BOLETO19954/); expect(x?.textContent).toContain('85,07'); expect(x?.textContent).toContain('24/12/2026'); }, { timeout: 4000 });
     expect(lerImagem).toHaveBeenCalledTimes(1);
   });
+
+  it('R1 (Chat 30/11 12:15) "Ler de novo": a linha que o leitor não entendeu baixa o MESMO arquivo e lê de novo (nada se duplica); "Reler N" em lote', async () => {
+    montar();
+    await pronto();
+    const folha = await waitFor(() => { const x = linhaCom(/folha analitica/); expect(x).toBeTruthy(); return x ?? document.body; }, { timeout: 4000 });
+    expect(screen.getByTestId('reler-nao-lidos').textContent).toMatch(/Reler\s*\d+/);
+    const antesBaixar = entrada.baixar.mock.calls.filter((c) => String(c[0]).endsWith('e2')).length;
+    const antesLer = ler.mock.calls.length;
+    fireEvent.click(within(folha).getByTestId('acao-ler-de-novo'));
+    await waitFor(() => expect(entrada.baixar.mock.calls.filter((c) => String(c[0]).endsWith('e2')).length).toBe(antesBaixar + 1));
+    await waitFor(() => expect(ler.mock.calls.length).toBeGreaterThan(antesLer));
+  });
 });
 
