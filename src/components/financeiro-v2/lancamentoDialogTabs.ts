@@ -87,6 +87,26 @@ export function contaSimpleValid(
     : (contaOrigemValid && contaDestinoValid);
 }
 
+/**
+ * CLASSIFICAR-ITENS-NF481253 (Gabriel 30/11 07:01) — o "Ver pendência" dizia só "Ver pendência": levava à Geral e o operador não sabia o que
+ * faltava (NF 481.253: Fazenda e a conta de onde sai o pagamento vazias; ele achou que eram os itens). Aqui, o PRIMEIRO campo da Geral
+ * que falta, na ordem da tela, com a frase de 1 linha — as MESMAS condições do `geralValida` abaixo (nenhuma regra nova).
+ */
+export type CampoDaGeral = 'fazenda' | 'competencia' | 'pagamento' | 'descricao' | 'valor' | 'conta';
+export function faltaNaGeral(v: ValidacaoModalInput): { campo: CampoDaGeral; frase: string } | null {
+  if (!v.fazendaId) return { campo: 'fazenda', frase: 'Falta a Fazenda.' };
+  if (!v.dataCompetencia) return { campo: 'competencia', frase: 'Falta a competência.' };
+  if (v.statusTransacao === 'realizado' && !v.dataPagamento) return { campo: 'pagamento', frase: 'Data de pagamento obrigatória quando status = Realizado.' };
+  if (!v.descricao) return { campo: 'descricao', frase: 'Falta a descrição.' };
+  if (!(v.valorNum > 0)) return { campo: 'valor', frase: 'Falta o valor.' };
+  if (!contaSimpleValid(v.tipoOperacao, v.contaOrigemId, v.contaDestinoId)) {
+    const frase = v.tipoOperacao === '3-Transferências' ? 'Faltam as contas de origem e de destino.'
+      : v.tipoOperacao === '1-Entradas' ? 'Falta a conta onde o dinheiro entra.' : 'Falta a conta de onde sai o pagamento.';
+    return { campo: 'conta', frase };
+  }
+  return null;
+}
+
 export function computeValidacaoModal(v: ValidacaoModalInput): ValidacaoModalResult {
   const contaOk = contaSimpleValid(v.tipoOperacao, v.contaOrigemId, v.contaDestinoId);
 
