@@ -404,7 +404,7 @@ export function NovoDeXmlDialog({ open, onClose, clienteId, fazendas, fornecedor
         <div className="flex h-9 items-center bg-primary px-4 pr-10">
           <DialogTitle className="text-[13px] font-semibold leading-none text-primary-foreground">Novo a partir da nota</DialogTitle>
           {estadoReceita ? (
-            <div className="ml-auto min-w-0">
+            <div className="ml-auto flex min-w-0 items-center">
               <CardDaReceita estado={estadoReceita} podeCadastrar={podeCadastrarCertificado} onAbrir={onNotasDaReceita} onCadastrar={onCadastrarCertificado} manifestar={manifestarReceita} />
             </div>
           ) : !!notasDaReceita && onNotasDaReceita && (

@@ -174,10 +174,10 @@ export function VincularALancamentoDialog({ clienteId, lido, aoFechar, aoEscolhe
             size="compact" prependItems={[{ value: '', label: 'Conta: todas' }]} className="col-span-2" />
         </div>
         <div ref={corpoRef} className="min-h-0 overflow-auto px-3 pb-1.5" data-testid="vincular-corpo">
-          <table className="w-full min-w-[1000px] table-fixed border-collapse">
+          <table className="w-full min-w-[1040px] table-fixed border-collapse">
             {/* Chat 30/11 07:37 (PADRÃO-UI §3, ordem fixa): Comp. · Venc. · Pgto. · Descrição · Fornecedor · Conta · NF · Parc. · Valor · Situação · Δ · Por quê */}
-            <colgroup><col style={{ width: 22 }} /><col style={{ width: 66 }} /><col style={{ width: 66 }} /><col style={{ width: 66 }} /><col /><col style={{ width: 110 }} />
-              <col style={{ width: 84 }} /><col style={{ width: 64 }} /><col style={{ width: 38 }} /><col style={{ width: 82 }} /><col style={{ width: 70 }} /><col style={{ width: 70 }} /><col style={{ width: 100 }} /></colgroup>
+            <colgroup><col style={{ width: 22 }} /><col style={{ width: 70 }} /><col style={{ width: 70 }} /><col style={{ width: 70 }} /><col /><col style={{ width: 110 }} />
+              <col style={{ width: 84 }} /><col style={{ width: 64 }} /><col style={{ width: 38 }} /><col style={{ width: 90 }} /><col style={{ width: 70 }} /><col style={{ width: 86 }} /><col style={{ width: 100 }} /></colgroup>
             <thead><tr>
               <th className={TH} /><th className={TH}>Comp.</th><th className={TH}>Venc.</th><th className={TH}>Pgto.</th><th className={TH}>Descrição</th><th className={TH}>Fornecedor</th>
               <th className={TH}>Conta</th><th className={TH}>NF</th><th className={TH}>Parc.</th><th className={cn(TH, NUM)}>Valor</th><th className={TH}>Situação</th><th className={cn(TH, NUM)}>Δ valor</th><th className={TH}>Por quê <Ajuda titulo="Por quê (os ícones)" className="ml-0.5 align-middle" oQueE={LEGENDA_DOS_MOTIVOS}

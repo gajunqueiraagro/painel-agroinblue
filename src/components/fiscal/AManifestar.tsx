@@ -127,7 +127,7 @@ function RegistrarDecisaoDialog({ nota, aoFechar, aoRegistrar, aoDesfazer, aoGra
   };
   return (
     <Dialog open onOpenChange={(v) => { if (!v && !gravando) aoFechar(); }}>
-      <DialogContent className="w-[min(460px,calc(100vw-24px))] max-w-none gap-0 overflow-hidden p-0 [&>button:last-child]:hidden" data-testid="registrar-decisao">
+      <DialogContent className="w-[min(540px,calc(100vw-24px))] max-w-none gap-0 overflow-hidden p-0 [&>button:last-child]:hidden" data-testid="registrar-decisao">
         <div className="flex h-[30px] items-center bg-primary px-3">
           <DialogTitle className="truncate text-[12px] font-semibold leading-none text-primary-foreground">Registrar a decisão · NF {numeroBR(nota.numero)}</DialogTitle>
         </div>
@@ -153,12 +153,12 @@ function RegistrarDecisaoDialog({ nota, aoFechar, aoRegistrar, aoDesfazer, aoGra
           <span className={cn('min-w-0 flex-1 truncate text-[10px]', erro ? 'text-red-700' : 'text-muted-foreground')} title={erro ?? undefined}>
             {erro ?? 'Só registra no sistema: a manifestação é feita na Receita por quem responde.'}
           </span>
-          <Button type="button" variant="outline" className="h-[24px] px-3 text-[10px]" onClick={aoFechar} disabled={gravando}>Cancelar</Button>
+          <Button type="button" variant="outline" className="h-[22px] px-3 text-[10px]" onClick={aoFechar} disabled={gravando}>Cancelar</Button>
           {decidida ? (
-            <Button type="button" variant="outline" className="h-[24px] px-3 text-[10px]" disabled={gravando || !obs.trim()}
+            <Button type="button" variant="outline" className="h-[22px] px-3 text-[10px]" disabled={gravando || !obs.trim()}
               onClick={() => void agir(() => aoDesfazer(obs.trim()))} data-testid="decisao-desfazer">Desfazer</Button>
           ) : (
-            <Button type="button" className="h-[24px] px-3 text-[10px]" disabled={gravando || !decisao}
+            <Button type="button" className="h-[22px] px-3 text-[10px]" disabled={gravando || !decisao}
               onClick={() => decisao && void agir(() => aoRegistrar(decisao, obs.trim() || null))} data-testid="decisao-registrar">Registrar</Button>
           )}
         </div>

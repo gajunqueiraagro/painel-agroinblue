@@ -238,8 +238,8 @@ export function NotasDaReceitaDialog({ clienteNome, dados, carregando, erro, aoF
                 rotulo: <span>{a.rotulo} <TextoReservado texto={dados ? String(todas.filter(a.filtro).length) : '—'} reserva="999" /></span>,
               })), ...(manifestacao ? [{
                 valor: 'a_manifestar' as const,
-                rotulo: <span data-testid="aba-a-manifestar">A manifestar <TextoReservado texto={leituraDaManifestacao.r?.ok === true
-                  ? String(leituraDaManifestacao.r.valor.notas.filter((x) => (!titular || x.titularId === titular) && pedeManifestacao(x)).length) : '—'} reserva="999" /></span>,
+                rotulo: <span data-testid="aba-a-manifestar" title="As notas com Ciência que pedem a manifestação (prazo de 90 dias)">Manifestar <TextoReservado texto={leituraDaManifestacao.r?.ok === true
+                  ? String(leituraDaManifestacao.r.valor.notas.filter((x) => (!titular || x.titularId === titular) && pedeManifestacao(x)).length) : '—'} reserva="99" /></span>,
               }] : [])]} />
             {/* NOTAS-RECEITA-VENC-01 — o filtro rápido: só as vencidas que ainda não estão lançadas (marca navy, como a seleção da casa) */}
             <button type="button" aria-pressed={soVencidas} onClick={() => setSoVencidas((x) => !x)} data-testid="receita-so-vencidas"
