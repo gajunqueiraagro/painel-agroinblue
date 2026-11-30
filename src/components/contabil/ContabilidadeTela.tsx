@@ -19,7 +19,6 @@ import { cn } from '@/lib/utils';
 
 const camposDoEscritorio = (e: Escritorio | null): [string, string | null | undefined][] => [['Nome', e?.nome], ['CNPJ', e?.documento], ['CRC', e?.crc],
   ['E-mail geral', e?.email], ['Telefone', e ? foneParaLer(e.fone) : null], ['Cidade', e?.cidade ? `${e.cidade}${e.uf ? ` / ${e.uf}` : ''}` : e?.uf]];
-const CHIP = 'inline-flex h-[15px] items-center whitespace-nowrap rounded-full border border-[#c5cdd9] bg-[#eef1f6] px-1.5 text-[9.5px] leading-none';
 
 export function ContabilidadeTela({ api }: { api?: ContabilApi }) {
   const { clienteAtual } = useCliente();
@@ -64,10 +63,11 @@ export function QuadroDaContabilidade({ dados, aoEditarEscritorio, aoContato, li
       <BlocoFormulario titulo="Escritório" dica={e ? undefined : 'nenhum escritório cadastrado'} testId="contabilidade-escritorio"
         acao={aoEditarEscritorio ? <button type="button" className="text-[10px] font-medium text-primary hover:underline" onClick={aoEditarEscritorio}
           data-testid="contabilidade-editar-escritorio">{e ? '✎ Editar' : '+ Cadastrar'}</button> : link}>
-        <div className={cn(GRADE_FORMULARIO, 'grid-cols-[minmax(0,2fr)_130px_90px_minmax(0,1.4fr)_120px_minmax(0,1fr)]')}>
+        {/* fora de tabela nada termina em "…" (REGRA DE CORTE): 3 colunas × 2 linhas; o valor longo QUEBRA (2 linhas reservadas) */}
+        <div className={cn(GRADE_FORMULARIO, 'grid-cols-[minmax(0,1.6fr)_minmax(0,1.2fr)_minmax(0,1fr)]')}>
           {camposDoEscritorio(e).map(([r, v]) => (
             <div key={r} className="min-w-0"><Rotulo texto={r} />
-              <p className="h-[20px] truncate text-[11px] leading-[20px]" title={v ?? undefined}>{v && v !== '—' ? v : <span className="text-muted-foreground">—</span>}</p></div>
+              <p className="h-[26px] overflow-hidden break-words text-[11px] leading-[13px]" title={v ?? undefined}>{v && v !== '—' ? v : <span className="text-muted-foreground">—</span>}</p></div>
           ))}
         </div>
       </BlocoFormulario>
@@ -91,8 +91,8 @@ export function QuadroDaContabilidade({ dados, aoEditarEscritorio, aoContato, li
               {dados.contatos.map((x) => (
                 <tr key={x.id} className={cn('border-b border-border/40', !x.ativo && 'text-muted-foreground')} data-testid="contabilidade-contato">
                   <td className={TD_REGUA_TEXTO} title={x.ativo ? x.nome : `${x.nome} (inativo)`}>{x.nome}{x.ativo ? '' : ' · inativo'}</td>
-                  <td className={TD_REGUA_TEXTO} title={x.areas.map(rotulo).join(', ')}>
-                    <span className="flex gap-1 overflow-hidden">{x.areas.map((a) => <span key={a} className={CHIP}>{rotulo(a)}</span>)}</span></td>
+                  {/* em tabela: o texto numa linha com "…" e as áreas inteiras no title (chip cortado seco reprova) */}
+                  <td className={TD_REGUA_TEXTO} title={x.areas.map(rotulo).join(' · ')} data-testid="contabilidade-areas">{x.areas.map(rotulo).join(' · ') || '—'}</td>
                   <td className={TD_REGUA_TEXTO} title={x.email ?? 'sem e-mail: não entra no envio'}>{x.email ?? <span className="italic text-muted-foreground">— sem e-mail</span>}</td>
                   <td className={cn(TD_REGUA, 'whitespace-nowrap tabular-nums')}>{foneParaLer(x.fone)}</td>
                   <td className={cn(TD_REGUA, 'text-center')}>{aoContato && (
@@ -196,7 +196,7 @@ function ContatoDialog({ contato, areas, ocupado, aoFechar, aoGravar }: {
               title={ativo ? 'tira dos envios; nunca apaga' : 'volta a valer nos envios'}>{ativo ? 'Inativar' : 'Reativar'}</Button>
           )}
           <Button variant="outline" size="sm" onClick={aoFechar}>Cancelar</Button>
-          <Button size="sm" disabled={ocupado || !f.nome.trim()} title={!f.nome.trim() ? 'informe o nome' : undefined} onClick={() => gravar({ ativo: !ativo })} data-testid="contato-salvar">Salvar</Button>
+          <Button size="sm" disabled={ocupado || !f.nome.trim()} title={!f.nome.trim() ? 'informe o nome' : undefined} onClick={() => gravar()} data-testid="contato-salvar">Salvar</Button>
         </div>
       </DialogContent>
     </Dialog>

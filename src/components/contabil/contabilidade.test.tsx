@@ -33,7 +33,7 @@ describe('Cadastros › Contabilidade', () => {
     fireEvent.change(screen.getByTestId('contato-email'), { target: { value: 'fulano@escritorio.test' } });
     fireEvent.click(screen.getByTestId('contato-salvar'));
     await waitFor(() => expect(screen.getAllByTestId('contabilidade-contato')).toHaveLength(1));
-    expect(screen.getByTestId('contabilidade-contato').textContent).toMatch(/FulanoRebanho \/ declaração ao órgãoIR \/ ITR \/ LCDPRfulano@escritorio\.test/);
+    expect(screen.getByTestId('contabilidade-contato').textContent).toMatch(/FulanoRebanho \/ declaração ao órgão · IR \/ ITR \/ LCDPRfulano@escritorio\.test/);
     expect(api.estado().contatos[0].areas).toEqual(['rebanho', 'ir']);
   });
   it('Inativar não apaga: a linha fica, marcada "inativo", e o rodapé do quadro conta', async () => {
