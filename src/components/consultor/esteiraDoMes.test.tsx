@@ -130,9 +130,10 @@ describe('a tela', () => {
 
 describe('a ligação no shell', () => {
   const v2 = readFileSync('src/v2/V2Index.tsx', 'utf8');
-  it('esteira é a primeira aba e a que abre; o clique troca cliente, mês e tela; a seta volta ao painel no mesmo mês', () => {
-    expect(v2).toContain("const menuDoPainel = modoResumo ? <>{abaDoPainel('esteira', 'Esteira do mês')}{abaDoPainel('pendencias', 'Pendências')}</> : undefined;");
-    expect(v2).toContain("setAbaResumo(abaAoEntrarRef.current ?? 'esteira');");
+  /* GESTAO-VISTA-01 (G1, Gabriel 28/11 07:58): a Gestão à vista passou a ser a 1ª aba e a de entrada; a esteira é a 2ª */
+  it('a esteira é a 2ª aba (a Gestão à vista abre); o clique troca cliente, mês e tela; a seta volta ao painel no mesmo mês', () => {
+    expect(v2).toContain("const menuDoPainel = modoResumo ? <>{abaDoPainel('gestao', 'Gestão à vista')}{abaDoPainel('esteira', 'Esteira do mês')}{abaDoPainel('pendencias', 'Pendências')}</> : undefined;");
+    expect(v2).toContain("setAbaResumo(abaAoEntrarRef.current ?? 'gestao');");
     expect(v2).toContain('const [mesDaEsteira, setMesDaEsteira] = useState(() => mesDaCobranca());');
     expect(v2).toMatch(/const abrirEtapaDaEsteira = [\s\S]*setClienteAtual\(c\)[\s\S]*setAno\(a\); setMes\(m\);[\s\S]*'fechamento' : etapa === 'p2' \? 'valor-rebanho' : 'conciliacao'/);
     expect(v2).toContain('if (forcado) { periodoForcadoRef.current = null; setAno(forcado.ano); setMes(forcado.mes); return; }');

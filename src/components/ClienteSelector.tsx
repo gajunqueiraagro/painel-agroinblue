@@ -32,12 +32,12 @@ export function ClienteSelector() {
         if (c) setClienteAtual(c);
       }}
     >
-      <SelectTrigger title={resumoClientes ? 'Resumo dos clientes' : clienteAtual?.nome} className="h-8 text-[10px] md:text-xs font-bold bg-primary-foreground/10 border-primary-foreground/20 text-primary-foreground w-[120px] md:w-[200px]">
+      <SelectTrigger title={resumoClientes ? 'Central do consultor' : clienteAtual?.nome} className="h-8 text-[10px] md:text-xs font-bold bg-primary-foreground/10 border-primary-foreground/20 text-primary-foreground w-[120px] md:w-[200px]">
         <Building2 className="h-3 w-3 mr-1 shrink-0" />
         <SelectValue />
       </SelectTrigger>
       <SelectContent>
-        {isAdmin && <SelectItem value={RESUMO_DOS_CLIENTES} data-testid="entrada-resumo-clientes">☰ Resumo dos clientes</SelectItem>}
+        {isAdmin && <SelectItem value={RESUMO_DOS_CLIENTES} data-testid="entrada-resumo-clientes">☰ Central do consultor</SelectItem>}
         {clientes.map(c => (
           <SelectItem key={c.id} value={c.id}>{c.nome}</SelectItem>
         ))}

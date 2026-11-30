@@ -704,7 +704,7 @@ const CENARIOS = [
           { nome: 'mapa-validacao-rotulo-area', url: 'tela=mapa-geo', tamanhos: T3, regiao: '[data-testid="validacao-topo"]', antes: validacao, rotuloDeArea: { nome: 'P_01' } },
           { nome: 'mapa-validacao-pasto-inteiro', url: 'tela=mapa-geo', tamanhos: T3, regiao: '[data-testid="validacao-topo"]', antes: selecionarP01,
             pastoInteiro: { poligono: 'path.poligono-selecionado', mapa: '.leaflet-container', lista: '[data-testid="validacao-lista"]', minimo: 0.5 } },
-          { nome: 'mapa-validacao-vertices-sem-reenquadrar', url: 'tela=mapa-geo', tamanhos: T3, regiao: '[data-testid="validacao-topo"]', antes: selecionarP01, semReenquadrar: true },
+          { nome: 'mapa-validacao-vertices-sem-reenquadrar', url: 'tela=mapa-geo&zoomgoogle=1', tamanhos: T3, regiao: '[data-testid="validacao-topo"]', antes: selecionarP01, semReenquadrar: true },
           /* MAPA-LISTA-SEM-PULO-01 (Gabriel 02/11, RRCC › Ursa Maior, busca "5"): marcar a caixa de um polígono NÃO desloca a lista — a faixa de ações
              (Selecionar todos · Unir · Apagar · Apagar sem classificação) e o selo "N selecionados" têm lugar e altura fixos, sempre presentes
              (`listaSemPulo`: `top` da 1ª linha e da faixa iguais com 0, 1, N e 0 marcados; o mapa não reenquadra; nenhum botão some) */
@@ -2932,6 +2932,13 @@ const CENARIOS = [
   /* FIN-V2-DESEMPENHO-01b / FIN-V2-SEM-CORTE-01 — a TABELA inteira do Financeiro V2 entra nas regras (nome longo = uma linha com "…" e
      o texto no `title`; numero, valor, data nunca cortam), com o rodape da pagina dentro do quadro, nos sete tamanhos */
   { nome: 'financeiro-tabela', url: 'tela=financeiro', regiao: '[data-testid="quadro-lancamentos"]', tamanhos: TAMANHOS_DO_CONTRATO },
+  /* GESTAO-VISTA-01 (mock aprovado 28/11; lote 119030) — a Gestão à vista nos dois escopos e a "Mensagem aos clientes", nos tamanhos do mock
+     (1168×640 a 1920) e nos do contrato de 1126 para cima. ⚠ ABAIXO DE 1126 (750–1000) o calendário corta o rótulo do evento ("…" fora de
+     tabela): ponto em aberto, perguntado ao Chat — não entra como exceção. */
+  { nome: 'gestao-vista-consultor', url: 'tela=gestao-vista', regiao: '[data-testid="gestao-a-vista"]', tamanhos: [[1168, 640], [1280, 720], [1440, 900], [1920, 1080], [1126, 579], [1300, 704], [1440, 800]] },
+  { nome: 'gestao-vista-cliente', url: 'tela=gestao-vista&escopo=cliente', regiao: '[data-testid="gestao-a-vista"]', tamanhos: [[1168, 640], [1280, 720], [1440, 900], [1920, 1080]] },
+  { nome: 'gestao-vista-mensagem', url: 'tela=gestao-vista', regiao: '[data-testid="gestao-mensagem-dialogo"]', tamanhos: [[1168, 640], [1440, 900]],
+    antes: clicar('[data-testid="gestao-mensagem"]') },
   /* DOC-ANEXO-E-IMPORT-01 F2 — o POPOVER do clipe aberto (3 documentos, nomes longos: "…" + title; selo · nome · data dd/mm/aaaa, nunca quebra),
      nos tamanhos do Gabriel (1240, 1024, zoom 135% de 1280×800 e de 1440×900) e nos do contrato */
   /* NOTA-RECEITA-DANFE-ANEXO-01 — a NF com PDF E XML no clipe: "PDF · DANFE" e "XML · Itens" (lf2: a NF 519 em PDF + XML + 1 boleto) */
@@ -3488,7 +3495,8 @@ async function medirDicasDoMapa(p, cfg, prefixoDaFoto) {
   return achados;
 }
 /* MAPA-ZOOM-E-PAINEL-01 — `semReenquadrar` (opcional, por cenário; roda DEPOIS do `antes`, com P_01 selecionado): o `data-enquadramento` não muda
-   (1) ao clicar de novo no MESMO polígono na lista, (2) ao fechar a barra (✕), (3) em Vértices, ao clicar no polígono no mapa. */
+   (1) ao clicar de novo no MESMO polígono na lista, (2) ao fechar a barra (✕), (3) em Vértices, ao clicar no polígono no mapa; MAPA-ZOOM-EDICAO-01:
+   (4) ao arrastar um vértice, (5) Desfazer, (6) Cancelar — com o zoom além do nativo do fundo. */
 async function medirSemReenquadrar(p) {
   const achados = [];
   const ler = async () => { await p.waitForTimeout(1200); return p.locator('.leaflet-container').first().getAttribute('data-enquadramento'); };
@@ -3508,7 +3516,38 @@ async function medirSemReenquadrar(p) {
     const b0 = await ler();
     await p.mouse.click(centro[0], centro[1]); const b1 = await ler();
     if (b1 !== b0) achados.push({ regra: 'reenquadra', texto: `clicar no poligono em Vertices reenquadrou (${b0} -> ${b1})` });
-  } catch (e) { achados.push({ regra: 'erro', texto: `semReenquadrar: ${String(e).slice(0, 100)}` }); }
+    /* MAPA-ZOOM-EDICAO-01 (Gabriel 29/11 11:29: "ao arrastar um ponto a tela dá zoom automático") — DURANTE a edição o mapa nunca muda zoom
+       nem centro sozinho: (4) ARRASTAR um vértice, (5) Desfazer, (6) Cancelar (descartar). Antes, o operador aproxima ALÉM do zoom nativo do
+       fundo (o caso do print: lados de 25 m), que é onde a volta ao nativo apareceria. */
+    /* MAPA-ZOOM-EDICAO-01: sobe ATÉ O TETO da edição (22), acima do nativo que o fundo falso diz (20, como o Google a cada movimento,
+       `zoomgoogle=1`): é aí que o zoom pulava ao soltar o vértice e ao sair da edição */
+    for (let k = 0; k < 12; k += 1) {
+      const mais = p.locator('.leaflet-control-zoom-in').first();
+      if (await mais.evaluate((e) => e.classList.contains('leaflet-disabled'))) break;
+      await mais.click(); await p.waitForTimeout(350);
+    }
+    const c0 = await ler();
+    const vertice = p.locator('.leaflet-marker-icon.marker-icon:not(.marker-icon-middle)').first();
+    const vc = await vertice.boundingBox();
+    if (!vc) achados.push({ regra: 'reenquadra', texto: 'sem vertice visivel para arrastar' });
+    else {
+      await p.mouse.move(vc.x + vc.width / 2, vc.y + vc.height / 2); await p.mouse.down();
+      await p.mouse.move(vc.x + vc.width / 2 + 24, vc.y + vc.height / 2 + 16, { steps: 6 }); await p.mouse.up();
+      const c1 = await ler();
+      if (c1 !== c0) achados.push({ regra: 'reenquadra', texto: `arrastar um vertice mudou a vista (${c0} -> ${c1})` });
+      /* o arrasto só vira passo quando pegou o vértice (com o zoom alto, o 1º pode ficar sob a barra): sem passo, o Desfazer fica desabilitado */
+      const desfazer = p.locator('[data-testid="edicao-desfazer-passo"]');
+      if (await desfazer.isEnabled()) {
+        await desfazer.click(); const c2 = await ler();
+        if (c2 !== c0) achados.push({ regra: 'reenquadra', texto: `Desfazer mudou a vista (${c0} -> ${c2})` });
+      }
+    }
+    await p.locator('[data-testid="edicao-cancelar"]').click();
+    const sim = p.locator('[data-testid="edicao-cancelar-sim"]');
+    if (await sim.count()) await sim.click();
+    const c3 = await ler();
+    if (c3 !== c0) achados.push({ regra: 'reenquadra', texto: `Cancelar a edicao mudou a vista (${c0} -> ${c3})` });
+  } catch (e) { achados.push({ regra: 'erro', texto: `semReenquadrar: ${String(e).replace(/\s+/g, ' ').slice(0, 240)}` }); }
   return achados;
 }
 /* MAPA-LISTA-SEM-PULO-01 (UI-ESPACO-RESERVADO) — `listaSemPulo` (opcional, por cenário; página já na Validação): MARCAR a caixa de um polígono não

@@ -8,6 +8,7 @@ import {
   CREDITO_GOOGLE_RESERVA, CREDITO_OSM, FRASE_SEM_SATELITE, URL_OSM, ZOOM_MAXIMO_OSM, ZOOM_MAXIMO_SATELITE_INICIAL,
   assinaturaDaVista, chaveDoGoogle, lerInfoDaVista, sessaoDoGoogle, urlDaVista, urlDosTiles, type FundoDoMapa, type LimitesDaVista,
 } from './fundoDoMapa';
+import { zoomMaximoSemPular } from './zoomSemPular';
 
 export interface CreditosDoFundo {
   /** 'nenhum' = ainda sem fundo (esperando a sessão): o lugar dos créditos fica reservado e vazio. */
@@ -69,7 +70,7 @@ export function montarFundo(
     tirarCamada();
     camada = L.tileLayer(URL_OSM, { maxZoom: ZOOM_MAXIMO_OSM }).addTo(map);
     map.getContainer().style.backgroundColor = '';
-    map.setMaxZoom(ZOOM_MAXIMO_OSM);
+    zoomMaximoSemPular(map, ZOOM_MAXIMO_OSM); // MAPA-ZOOM-EDICAO-01: trocar o fundo nunca puxa o zoom
     aoMudar({ tipo: 'osm', texto: CREDITO_OSM, aviso }, 'mapa');
   };
 
@@ -94,7 +95,7 @@ export function montarFundo(
       });
       camada = google.addTo(map);
       map.getContainer().style.backgroundColor = FUNDO_ATRAS_DO_SATELITE;
-      map.setMaxZoom(ZOOM_MAXIMO_SATELITE_INICIAL);
+      zoomMaximoSemPular(map, ZOOM_MAXIMO_SATELITE_INICIAL);
       aoMudar({ tipo: 'google', texto: CREDITO_GOOGLE_RESERVA, aviso: null }, 'satelite');
 
       const lerVista = () => {
@@ -110,7 +111,8 @@ export function montarFundo(
           .then((j: unknown) => {
             if (!vivo || camada !== google) return;
             const info = lerInfoDaVista(j, { lat: centro.lat, lng: centro.lng });
-            if (info.zoomMaximo !== null) map.setMaxZoom(info.zoomMaximo);
+            /* MAPA-ZOOM-EDICAO-01: o máximo da área chega DEPOIS de cada movimento (inclusive o de soltar um vértice); cru, o Leaflet puxava o zoom */
+            if (info.zoomMaximo !== null) zoomMaximoSemPular(map, info.zoomMaximo);
             aoMudar({ tipo: 'google', texto: info.copyright || CREDITO_GOOGLE_RESERVA, aviso: null }, 'satelite');
           })
           .catch(() => {

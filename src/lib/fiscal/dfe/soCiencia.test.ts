@@ -51,6 +51,9 @@ describe('só a ciência (210210) sai do sistema', () => {
     const cria = arquivos.find((f) => /tp_evento\s+text[^,]*check\s*\(\s*tp_evento\s*=\s*'210210'\s*\)/i.test(readFileSync(join(dir, f), 'utf8')));
     expect(cria).toBeTruthy();
     const depois = arquivos.filter((f) => f > (cria ?? ''));
-    for (const f of depois) expect(readFileSync(join(dir, f), 'utf8')).not.toMatch(/fiscal_dfe_eventos[\s\S]{0,200}drop\s+constraint|tp_evento[^;]*2102[024]0/i);
+    /* GESTAO-VISTA-01 (119030): LER os eventos conclusivos (o aviso "falta a conclusiva", `tp_evento IN ('210200', …)` num SELECT) não derruba a
+       trava; o que a derruba é tirar o CHECK ou ESCREVER outro evento — um CHECK ou um INSERT com 210200/210220/210240 */
+    for (const f of depois) expect(readFileSync(join(dir, f), 'utf8'))
+      .not.toMatch(/fiscal_dfe_eventos[\s\S]{0,200}drop\s+constraint|check\s*\([^;]*tp_evento[^;]*2102[024]0|insert\s+into\s+(public\.)?fiscal_dfe_eventos[^;]*2102[024]0/i);
   });
 });
