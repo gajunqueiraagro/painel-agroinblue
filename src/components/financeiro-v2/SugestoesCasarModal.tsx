@@ -49,11 +49,18 @@ import { motorAmpliadoDoMovimento, exatasDoMotor, possiveisDoMotor, apelidoDaCon
 import { lerContratosDasParcelas, type ContratoDaParcela } from '@/lib/conciliacao/detalheDaSugestao';
 import { DetalheDaSugestao, type AlvoDoDetalhe } from '@/components/conciliacao/DetalheDaSugestao';
 import type { CandidatoConciliacao } from '@/hooks/useConciliacaoDoMes';
+import { limparPossiveis, nomeNoBanco, type EntradaPossivel } from '@/lib/conciliacao/sugestoesLimpas';
 
 const corVal = (v: number) => (v < 0 ? 'text-rose-600' : 'text-emerald-600');
 const SELO = 'selo-motivo inline-block max-w-full truncate rounded-[3px] border px-[4px] py-[1px] align-middle text-[8px] font-semibold leading-[8px]';
 const SELO_CONFERE = 'border-dashed border-[#1d4ed8] text-[#1d4ed8]';
 const SELO_CONFERIR = 'border-solid border-amber-500 bg-amber-50 text-amber-700';
+
+/** CASAR-SUGESTOES-LIMPAS-01 — uma linha dos "Possíveis", qualquer que seja a fonte (a lista de hoje, a parcela do motor, o motor ampliado) */
+type LinhaDaSugestao = { s: Sugestao; i: number; j: number; c: CandidatoSugestao };
+type ItemPossivel = { k: 'sugestao'; x: LinhaDaSugestao } | { k: 'parcela'; p: ParcelaDoMotor } | { k: 'motor'; c: CandidatoConciliacao };
+/* os tipos da lista de hoje que JÁ são o mesmo fornecedor (o nome do extrato no fornecedor, ou o fornecedor que o histórico conhece) */
+const TIPOS_DO_FORNECEDOR: ReadonlySet<string> = new Set(['mesmo_fornecedor', 'do_historico']);
 
 /** O que foi marcado nas duas listas (por id): o lançamento da sugestão, ou o achado do histórico (com a troca de conta). */
 export type Marcado = { de: 'sugestao'; c: CandidatoSugestao } | { de: 'historico'; a: AchadoDoHistorico; trocar: boolean }
@@ -97,11 +104,15 @@ export function SugestoesCasarModal({ open, onClose, extrato, nomeConta, sugesto
   onCasarDoHistorico, contaBancariaId, extratoId, onCasarDoMotor, soMotor = false }: Props) {
   const campoProcurar = useRef<HTMLInputElement>(null);
   const [marcados, setMarcados] = useState<ReadonlyMap<string, Marcado>>(new Map());
+  /* CASAR-SUGESTOES-LIMPAS-01 (4) — nada some sem dizer: os recolhidos abrem pelo "mostrar" */
+  const [mostrarOcultos, setMostrarOcultos] = useState(false);
+  const [mostrarOutros, setMostrarOutros] = useState(false);
   /* D3 (homologação Edson 11:40) — a ordem pelo cabeçalho; sem clique, a do motor (o mais provável primeiro) */
   const [ordemSug, setOrdemSug] = useState<OrdemParaCasar | null>(null);
   const [complemento, setComplemento] = useState<ReadonlyMap<string, ComplementoDaLinha>>(new Map());
   /* abrir outro extrato começa do zero */
-  useEffect(() => { setMarcados(new Map()); setOrdemSug(null); }, [open, extrato]);
+  const combinacaoMarcada = useRef<string | null>(null);
+  useEffect(() => { setMarcados(new Map()); setOrdemSug(null); combinacaoMarcada.current = null; setMostrarOcultos(false); setMostrarOutros(false); }, [open, extrato]);
   const idsDasSugestoes = useMemo(() => sugestoes.flatMap((s) => s.lancamentos.map((c) => c.lancamento_id)), [sugestoes]);
   useEffect(() => {
     let vivo = true;
@@ -147,6 +158,45 @@ export function SugestoesCasarModal({ open, onClose, extrato, nomeConta, sugesto
     return () => { vivo = false; };
   }, [open, clienteId, idsMostrados]);
 
+  /* CASAR-SUGESTOES-LIMPAS-01 (Chat 30/11 17:18) — as três fontes dos "Possíveis" viram UMA lista: o que fica longe (data/valor) recolhe,
+     o de outro banco recolhe à parte, a ordem é a do mesmo fornecedor → |Δ valor| → |Δ dias|, e a combinação do fornecedor do banco no mês
+     sobe marcada (a regra inteira em `sugestoesLimpas.ts`) */
+  const limpo = useMemo(() => {
+    const vistosAqui = new Set<string>();
+    const daLista = sugestoes.flatMap((s, i) => s.lancamentos.map((c, j) => ({ s, i, j, c })))
+      .filter((x) => (vistosAqui.has(x.c.lancamento_id) ? false : (vistosAqui.add(x.c.lancamento_id), true)))
+      .filter((x) => !idsDaExata.has(x.c.lancamento_id) && !idsDeParcela.has(x.c.lancamento_id));
+    const texto = extrato?.historico ?? null;
+    const entradas: EntradaPossivel<ItemPossivel>[] = [
+      ...daLista.map((x): EntradaPossivel<ItemPossivel> => ({ item: { k: 'sugestao', x }, chave: `s-${x.c.lancamento_id}`, venc: x.c.data_vencimento,
+        valor: Math.abs(Number(x.c.valor_assinado)), outraConta: false, parcela: false,
+        nomeBate: TIPOS_DO_FORNECEDOR.has(x.s.tipo) || nomeNoBanco(x.c.fornecedor, texto), fornecedor: x.c.fornecedor, marcavel: !x.c.ja_conciliado,
+        /* a soma ("1/2 · soma de 2") anda junta e se mede pelo total dela */
+        ...(x.s.lancamentos.length > 1 ? { grupo: { id: `g-${x.i}`, valor: Math.abs(x.s.lancamentos.reduce((t, l) => t + Number(l.valor_assinado), 0)) } } : {}) })),
+      ...parcelas.map((p): EntradaPossivel<ItemPossivel> => ({ item: { k: 'parcela', p }, chave: `p-${p.parcelaId}`, venc: p.vencimento, valor: p.valor,
+        outraConta: p.outraConta, parcela: true, nomeBate: nomeNoBanco(p.candidatos[0]?.favorecido, texto), fornecedor: p.candidatos[0]?.favorecido ?? null,
+        marcavel: true })),
+      ...doMotor.map((c): EntradaPossivel<ItemPossivel> => ({ item: { k: 'motor', c }, chave: `m-${c.id}`, venc: c.vencimento ?? null, valor: Math.abs(c.valor),
+        outraConta: c.outraConta === true, parcela: false, nomeBate: !!c.documentoCasa || nomeNoBanco(c.favorecido, texto), fornecedor: c.favorecido,
+        marcavel: c.origem !== 'nota' })),
+    ];
+    return limparPossiveis(entradas, { data: extrato?.data ?? null, valor: extrato?.valor ?? 0 });
+  }, [sugestoes, idsDaExata, idsDeParcela, parcelas, doMotor, extrato]);
+  /* (3) a combinação sobe JÁ MARCADA, uma vez por movimento (desmarcou, fica desmarcado); casar segue sendo o clique do operador */
+  useEffect(() => {
+    const comb = limpo.combinacao;
+    if (!open || !comb) return;
+    const chave = comb.entradas.map((e) => e.chave).join('|');
+    if (combinacaoMarcada.current === chave) return;
+    combinacaoMarcada.current = chave;
+    const n = new Map<string, Marcado>();
+    for (const e of comb.entradas) {
+      if (e.item.k === 'sugestao') n.set(e.item.x.c.lancamento_id, { de: 'sugestao', c: e.item.x.c });
+      else if (e.item.k === 'motor') n.set(e.item.c.id, { de: 'motor', c: e.item.c });
+    }
+    setMarcados(n);
+  }, [open, limpo.combinacao]);
+
   if (!extrato) return null;
   const titulo = ['Sugestões para casar', nomeConta].filter(Boolean).join(' · ');
   const h = historicoDoBanco(extrato.historico, extrato.data);
@@ -180,13 +230,8 @@ export function SugestoesCasarModal({ open, onClose, extrato, nomeConta, sugesto
       || [...exatas, ...doMotor].some((c) => !!c.numeroDocumento) };
   /* D1/D2 (homologação Edson 11:40) — UMA LINHA POR LANÇAMENTO: o mesmo lançamento em duas sugestões (a 402 "do fornecedor" e na soma de 3)
      aparecia duas vezes e marcar uma marcava as duas. Fica a 1ª (a do motivo mais forte: o motor já ordena); a outra não repete a linha. */
-  const vistos = new Set<string>();
-  const linhasDasSugestoes = sugestoes.flatMap((s, i) => s.lancamentos.map((c, j) => ({ s, i, j, c })))
-    .filter((x) => (vistos.has(x.c.lancamento_id) ? false : (vistos.add(x.c.lancamento_id), true)));
+  /* (a dedup "uma linha por lançamento" mora agora no `limpo`, acima — a mesma regra, a 1ª fica) */
   const motivoDaLinha = (x: { s: Sugestao; j: number }) => `${x.s.lancamentos.length > 1 ? `${x.j + 1}/${x.s.lancamentos.length} · ` : ''}${motivoCurto(x.s)}`;
-  const linhasNaOrdem = ordemSug
-    ? ordenarParaCasar(linhasDasSugestoes, (x) => chaveDaLinhaParaCasar(linhaDoCandidato(x.c), ordemSug.coluna, motivoDaLinha(x)), ordemSug.sentido)
-    : linhasDasSugestoes;
   const largurasDasSugestoes = largurasParaCasar(colunasDasSugestoes);
   /* CONC-SUGESTOES-V2 — a linha de um candidato do motor (lançamento de qualquer banco, ou nota sem lançamento) */
   const sinalDoMov = extrato.valor < 0 ? -1 : 1;
@@ -219,7 +264,6 @@ export function SugestoesCasarModal({ open, onClose, extrato, nomeConta, sugesto
         title={c.outraConta ? `Casar e trocar a conta (${c.contaNome ?? '—'} → ${nomeConta ?? 'a do extrato'})` : 'Casar com o movimento do banco'}>Casar</button>);
   const nomeDoBanco = nomeDoHistorico(extrato.historico, extrato.data);
   const docDoBanco = documentoDoHistorico(extrato.historico);
-  const possiveis = linhasNaOrdem.filter((x) => !idsDaExata.has(x.c.lancamento_id) && !idsDeParcela.has(x.c.lancamento_id));
   /* a parcela: Descrição = "FCO – Curral · 1/12 · venc. 01/11"; Fornecedor = o credor; NF/DOC = o nº do CONTRATO (ajuste (3)) */
   const contratoDe = (p: ParcelaDoMotor) => contratos?.get(p.parcelaId) ?? null;
   const prazoDe = (p: ParcelaDoMotor) => prazoDaParcela(p, extrato.data)?.texto ?? null;
@@ -250,10 +294,55 @@ export function SugestoesCasarModal({ open, onClose, extrato, nomeConta, sugesto
     const difere = parcelaDifere(p, extrato.valor);
     const pz = prazoDe(p);
     const t = ['parcela', difere ? 'valor difere' : null, pz].filter(Boolean).join(' · ');
-    return <span className={cn(SELO, difere ? SELO_CONFERIR : SELO_CONFERE)} data-testid="parcela-motivo" title={t}>{t}</span>;
+    /* CASAR-SUGESTOES-LIMPAS-01: no selo só o curto (cabe nos 104px do Motivo: "parcela · valor dif…" cortava); o inteiro no title */
+    return <span className={cn(SELO, difere ? SELO_CONFERIR : SELO_CONFERE)} data-testid="parcela-motivo" title={t}>{difere ? 'parcela · valor ≠' : 'parcela'}</span>;
   };
   const alvoDaParcela = (p: ParcelaDoMotor): AlvoDoDetalhe => ({ tipo: 'parcela', rotulo: p.rotulo, valor: p.valor, contrato: contratoDe(p),
     prazo: prazoDe(p), conta: p.contaNome });
+  /* CASAR-SUGESTOES-LIMPAS-01 — o clique no cabeçalho ordena a lista INTEIRA dos visíveis (sem clique, a ordem da regra) */
+  const linhaDoItem = (it: ItemPossivel): LinhaParaCasar => (it.k === 'sugestao' ? linhaDoCandidato(it.x.c) : it.k === 'parcela' ? linhaDaParcela(it.p) : linhaDoMotor(it.c));
+  const ordenarItens = (ls: readonly EntradaPossivel<ItemPossivel>[]) => (ordemSug
+    ? ordenarParaCasar(ls, (e) => chaveDaLinhaParaCasar(linhaDoItem(e.item), ordemSug.coluna, e.item.k === 'sugestao' ? motivoDaLinha(e.item.x) : null), ordemSug.sentido)
+    : ls);
+  const visiveis = ordenarItens(limpo.visiveis);
+  const comb = limpo.combinacao;
+  const desenharItem = (e: EntradaPossivel<ItemPossivel>) => {
+    const it = e.item;
+    if (it.k === 'parcela') {
+      const p = it.p;
+      return (
+        <LinhaParaCasarNaTabela key={`p-${p.parcelaId}`} l={linhaDaParcela(p)} colunas={colunasDasSugestoes} testid="parcela" testidDaLinha="parcela"
+          marcada={marcadaParcela(p)} podeMarcar alternar={() => alternarParcela(p)}
+          motivo={<>{seloDaParcela(p)}{p.outraConta ? chipDoBanco(p.candidatos[0]) : null}</>}
+          acao={<button type="button" onClick={() => casarParcela?.(p)} disabled={!casarParcela} className={LINK_PARA_CASAR} data-testid="parcela-casar"
+            title={p.outraConta ? `Casar a parcela (amortização + juros) e trocar a conta (${p.contaNome ?? '—'} → ${nomeConta ?? 'a do extrato'})` : 'Casar a parcela (amortização + juros)'}>Casar</button>}
+          onAbrir={() => setDetalhe({ alvo: alvoDaParcela(p), casar: casarParcela ? () => casarParcela(p) : undefined })} />
+      );
+    }
+    if (it.k === 'sugestao') {
+      const { s, i, j, c } = it.x;
+      return (
+        <LinhaParaCasarNaTabela key={`${i}-${c.lancamento_id}`} l={linhaDoCandidato(c)} colunas={colunasDasSugestoes} testid="sugestao" testidDaLinha="sugestao"
+          marcada={marcados.has(c.lancamento_id)} podeMarcar={!c.ja_conciliado} motivoMarcar="já conciliado"
+          alternar={() => alternar(c.lancamento_id, { de: 'sugestao', c })}
+          /* o title leva o texto CURTO (o que a coluna mostra e pode cortar) e o motivo inteiro, quando são diferentes */
+          motivo={<span className={cn(SELO, s.valorDiferente ? SELO_CONFERIR : SELO_CONFERE)} data-testid="sugestao-motivo"
+            title={motivoDaLinha({ s, j }) === s.motivo ? s.motivo : `${motivoDaLinha({ s, j })} — ${s.motivo}`}>
+            {motivoDaLinha({ s, j })}</span>}
+          acao={<button type="button" onClick={() => onCasar(s)} className={LINK_PARA_CASAR} data-testid="sugestao-casar"
+            title={s.lancamentos.length > 1 ? `Casar a sugestão inteira (${s.lancamentos.length} lançamentos)` : 'Casar com o movimento do banco'}>Casar</button>}
+          onAbrir={() => abrirLancamento(c.lancamento_id, c.descricao, () => onCasar(s))} />
+      );
+    }
+    const c = it.c;
+    return (
+      <LinhaParaCasarNaTabela key={`m-${c.id}`} l={linhaDoMotor(c)} colunas={colunasDasSugestoes} testid="do-motor" testidDaLinha="do-motor"
+        marcada={marcados.has(c.id)} podeMarcar={c.origem !== 'nota'} motivoMarcar="nota sem lançamento: crie pelo “+ Da nota”"
+        alternar={() => alternar(c.id, { de: 'motor', c })} motivo={<>{seloDoMotor(c)}{chipDoBanco(c)}</>} acao={acaoDoMotor(c)}
+        onAbrir={c.origem === 'nota' ? undefined : () => abrirLancamento(c.id, c.descricao, onCasarDoMotor ? () => onCasarDoMotor(c) : undefined)} />
+    );
+  };
+  const BOTAO_DA_FAIXA = 'ml-1 font-semibold text-[#1d4ed8] hover:underline';
 
   return (
     <Dialog open={open} onOpenChange={(v) => { if (!v) onClose(); }}>
@@ -291,39 +380,35 @@ export function SugestoesCasarModal({ open, onClose, extrato, nomeConta, sugesto
                 motivo={<>{seloDoMotor(c)}{chipDoBanco(c)}</>} acao={acaoDoMotor(c)}
                 onAbrir={() => abrirLancamento(c.id, c.descricao, onCasarDoMotor ? () => onCasarDoMotor(c) : undefined)} />
             ))}
-            {(exatas.length > 0 || possiveis.length + doMotor.length + parcelas.length > 0) && (
-              <FaixaParaCasar n={largurasDasSugestoes.length} testid="faixa-possiveis">Possíveis — conferir · {possiveis.length + doMotor.length + parcelas.length}</FaixaParaCasar>
+            {(exatas.length > 0 || visiveis.length + limpo.ocultos.length + limpo.outrosBancos.length > 0) && (
+              <FaixaParaCasar n={largurasDasSugestoes.length} testid="faixa-possiveis">Possíveis — conferir · {visiveis.length}</FaixaParaCasar>
             )}
-            {parcelas.map((p) => (
-              <LinhaParaCasarNaTabela key={`p-${p.parcelaId}`} l={linhaDaParcela(p)} colunas={colunasDasSugestoes} testid="parcela" testidDaLinha="parcela"
-                marcada={marcadaParcela(p)} podeMarcar alternar={() => alternarParcela(p)}
-                motivo={<>{seloDaParcela(p)}{p.outraConta ? chipDoBanco(p.candidatos[0]) : null}</>}
-                acao={<button type="button" onClick={() => casarParcela?.(p)} disabled={!casarParcela} className={LINK_PARA_CASAR} data-testid="parcela-casar"
-                  title={p.outraConta ? `Casar a parcela (amortização + juros) e trocar a conta (${p.contaNome ?? '—'} → ${nomeConta ?? 'a do extrato'})` : 'Casar a parcela (amortização + juros)'}>Casar</button>}
-                onAbrir={() => setDetalhe({ alvo: alvoDaParcela(p), casar: casarParcela ? () => casarParcela(p) : undefined })} />
-            ))}
+            {/* (3) a combinação do fornecedor do banco no mês: a soma × o extrato, os lançamentos já marcados (o operador confirma) */}
+            {comb && (() => {
+              const frase = `Soma de ${comb.fornecedor} no mês (${comb.entradas.length}): ${fmtBRL(comb.soma)} × extrato ${fmtBRL(Math.abs(extrato.valor))} · dif ${fmtBRL(comb.diferenca)}`;
+              return <FaixaParaCasar n={largurasDasSugestoes.length} tom={Math.abs(comb.diferenca) < 0.005 ? 'exata' : 'neutro'} testid="faixa-combinacao"
+                title={`${frase} — os ${comb.entradas.length} já vêm marcados; confira e use "Casar selecionados".`}>{frase} · marcados</FaixaParaCasar>;
+            })()}
             {sugestoes.length === 0 && exatas.length === 0 && doMotor.length === 0 && parcelas.length === 0 && (
               <tr style={{ height: ALTURA_DA_LINHA_PARA_CASAR }}><td colSpan={largurasDasSugestoes.length} className="px-1 py-1 italic text-muted-foreground" data-testid="sugestoes-nenhuma">
                 {motor === null && extratoId ? 'procurando em todos os bancos…' : motor && !motor.ok ? 'Não consegui ver as sugestões de todos os bancos.' : 'Nenhuma sugestão automática'}</td></tr>
             )}
-            {possiveis.map(({ s, i, j, c }) => (
-              <LinhaParaCasarNaTabela key={`${i}-${c.lancamento_id}`} l={linhaDoCandidato(c)} colunas={colunasDasSugestoes} testid="sugestao" testidDaLinha="sugestao"
-                marcada={marcados.has(c.lancamento_id)} podeMarcar={!c.ja_conciliado} motivoMarcar="já conciliado"
-                alternar={() => alternar(c.lancamento_id, { de: 'sugestao', c })}
-                /* o title leva o texto CURTO (o que a coluna mostra e pode cortar) e o motivo inteiro, quando são diferentes */
-                motivo={<span className={cn(SELO, s.valorDiferente ? SELO_CONFERIR : SELO_CONFERE)} data-testid="sugestao-motivo"
-                  title={motivoDaLinha({ s, j }) === s.motivo ? s.motivo : `${motivoDaLinha({ s, j })} — ${s.motivo}`}>
-                  {motivoDaLinha({ s, j })}</span>}
-                acao={<button type="button" onClick={() => onCasar(s)} className={LINK_PARA_CASAR} data-testid="sugestao-casar"
-                  title={s.lancamentos.length > 1 ? `Casar a sugestão inteira (${s.lancamentos.length} lançamentos)` : 'Casar com o movimento do banco'}>Casar</button>}
-                onAbrir={() => abrirLancamento(c.lancamento_id, c.descricao, () => onCasar(s))} />
-            ))}
-            {doMotor.map((c) => (
-              <LinhaParaCasarNaTabela key={`m-${c.id}`} l={linhaDoMotor(c)} colunas={colunasDasSugestoes} testid="do-motor" testidDaLinha="do-motor"
-                marcada={marcados.has(c.id)} podeMarcar={c.origem !== 'nota'} motivoMarcar="nota sem lançamento: crie pelo “+ Da nota”"
-                alternar={() => alternar(c.id, { de: 'motor', c })} motivo={<>{seloDoMotor(c)}{chipDoBanco(c)}</>} acao={acaoDoMotor(c)}
-                onAbrir={c.origem === 'nota' ? undefined : () => abrirLancamento(c.id, c.descricao, onCasarDoMotor ? () => onCasarDoMotor(c) : undefined)} />
-            ))}
+            {visiveis.map(desenharItem)}
+            {/* (4) NADA SOME SEM DIZER: os longe da data/valor e os de outros bancos ficam recolhidos, contados, com "mostrar" */}
+            {limpo.ocultos.length > 0 && (
+              <FaixaParaCasar n={largurasDasSugestoes.length} testid="faixa-ocultos">
+                {limpo.ocultos.length} {limpo.ocultos.length === 1 ? 'oculto' : 'ocultos'} (longe da data/valor)
+                <button type="button" className={BOTAO_DA_FAIXA} onClick={() => setMostrarOcultos((v) => !v)} data-testid="mostrar-ocultos">{mostrarOcultos ? 'esconder' : 'mostrar'}</button>
+              </FaixaParaCasar>
+            )}
+            {mostrarOcultos && ordenarItens(limpo.ocultos).map(desenharItem)}
+            {limpo.outrosBancos.length > 0 && (
+              <FaixaParaCasar n={largurasDasSugestoes.length} testid="faixa-outros-bancos">
+                {limpo.outrosBancos.length} de {limpo.outrosBancos.length === 1 ? 'outro banco' : 'outros bancos'}
+                <button type="button" className={BOTAO_DA_FAIXA} onClick={() => setMostrarOutros((v) => !v)} data-testid="mostrar-outros-bancos">{mostrarOutros ? 'esconder' : 'mostrar'}</button>
+              </FaixaParaCasar>
+            )}
+            {mostrarOutros && ordenarItens(limpo.outrosBancos).map(desenharItem)}
           </TabelaDaLista>
           </div>
         </div>

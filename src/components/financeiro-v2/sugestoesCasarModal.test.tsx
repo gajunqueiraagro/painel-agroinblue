@@ -112,11 +112,13 @@ describe('o modal "Sugestões para casar"', () => {
     const linhas = within(modal).getAllByTestId('sugestao');
     const selos = linhas.map((l) => within(l).getByTestId('sugestao-motivo'));
     /* os dois da soma também vinham de novo como "nome · valor ≠": agora ficam só na soma (a 1ª, a mais forte) */
-    expect(selos.map((x) => x.textContent)).toEqual(['mesmo valor', '1/2 · soma de 2', '2/2 · soma de 2']);
-    expect(selos.map((x) => x.getAttribute('title'))).toEqual(['mesmo valor', '1/2 · soma de 2 — soma de 2 · 26 dias · vencido ago', '2/2 · soma de 2 — soma de 2 · 26 dias · vencido ago']);
-    expect(selos[0].className).toContain('border-dashed');
+    /* CASAR-SUGESTOES-LIMPAS-01 (2): o fornecedor do texto do banco (Rabobank) vem 1º — a soma dele anda junta e fecha o extrato; o "mesmo valor"
+       sem o nome depois */
+    expect(selos.map((x) => x.textContent)).toEqual(['1/2 · soma de 2', '2/2 · soma de 2', 'mesmo valor']);
+    expect(selos.map((x) => x.getAttribute('title'))).toEqual(['1/2 · soma de 2 — soma de 2 · 26 dias · vencido ago', '2/2 · soma de 2 — soma de 2 · 26 dias · vencido ago', 'mesmo valor']);
+    expect(selos[2].className).toContain('border-dashed');
     /* cada lançamento com o SEU valor, na coluna Valor */
-    expect(linhas.map((l) => (l.querySelector('td.celula-valor')!.textContent ?? '').replace(/\s/g, ' '))).toEqual(['-R$ 26.127,18', '-R$ 22.719,29', '-R$ 3.407,89']);
+    expect(linhas.map((l) => (l.querySelector('td.celula-valor')!.textContent ?? '').replace(/\s/g, ' '))).toEqual(['-R$ 22.719,29', '-R$ 3.407,89', '-R$ 26.127,18']);
     /* UI-FONTE-GATE-01 (Chat 12/11 14:12): a ação é "Casar", a mesma grafia do Procurar no histórico */
     expect(within(modal).getAllByTestId('sugestao-casar').map((b) => b.textContent)).toEqual(Array(3).fill('Casar'));
   });
@@ -163,13 +165,13 @@ describe('o modal "Sugestões para casar"', () => {
     }
   });
 
-  it('valor diferente: selo âmbar cheio ("mesmo forn. · valor ≠", o motivo inteiro no title)', () => {
+  it('valor diferente: selo âmbar cheio ("forn. · valor ≠", o motivo inteiro no title)', () => {
     const { modal } = abrir(vi.fn(), [
       c({ lancamento_id: 'amanda', valor_assinado: -3085, fornecedor: 'Amanda Montes Camargo' }),
     ], { data: '2026-09-04', historico: 'Pix - Agendamento - 04/09 05:35 CAMARGO PROMOCAO DE VENDA', valor: -5665 });
     const selo = within(modal).getByTestId('sugestao-motivo');
-    expect(selo.textContent).toBe('mesmo forn. · valor ≠');
-    expect(selo.getAttribute('title')).toBe('mesmo forn. · valor ≠ — mesmo fornecedor · valor difere: previsto 3.085,00');
+    expect(selo.textContent).toBe('forn. · valor ≠');
+    expect(selo.getAttribute('title')).toBe('forn. · valor ≠ — mesmo fornecedor · valor difere: previsto 3.085,00');
     expect(selo.className).toContain('bg-amber-50');
     expect(selo.className).not.toContain('border-dashed');
   });
@@ -183,16 +185,17 @@ describe('o modal "Sugestões para casar"', () => {
     expect(within(modal).getByTestId('casar-selecionados')).toBeDisabled();
     expect(within(modal).getByTestId('selecionados-n').textContent).toBe('Selecionados 0');
     const linhas = within(modal).getAllByTestId('sugestao');
+    /* (a soma do fornecedor do banco vem 1º: princ e juros são as linhas 0 e 1 — CASAR-SUGESTOES-LIMPAS-01) */
+    fireEvent.click(within(linhas[0]).getByRole('checkbox'));
     fireEvent.click(within(linhas[1]).getByRole('checkbox'));
-    fireEvent.click(within(linhas[2]).getByRole('checkbox'));
     expect(within(modal).getByTestId('selecionados-n').textContent).toBe('Selecionados 2');
     expect(within(modal).getByTestId('selecionados-soma').textContent).toBe('-26.127,18');
     expect(within(modal).getByTestId('selecionados-diferenca').textContent).toBe('0,00');
     /* desmarcar tira da soma */
-    fireEvent.click(within(linhas[2]).getByRole('checkbox'));
+    fireEvent.click(within(linhas[1]).getByRole('checkbox'));
     expect(within(modal).getByTestId('selecionados-soma').textContent).toBe('-22.719,29');
     expect(within(modal).getByTestId('selecionados-diferenca').textContent).toBe('3.407,89');
-    fireEvent.click(within(linhas[2]).getByRole('checkbox'));
+    fireEvent.click(within(linhas[1]).getByRole('checkbox'));
     fireEvent.click(within(modal).getByTestId('casar-selecionados'));
     expect(onCasarSelecionados).toHaveBeenCalledTimes(1);
     const marcados = onCasarSelecionados.mock.calls[0][0];
@@ -207,12 +210,12 @@ describe('o modal "Sugestões para casar"', () => {
     };
     render(<SugestoesCasarModal open onClose={() => {}} extrato={EXT_RABO} nomeConta="Banco do Brasil" sugestoes={sugerirCasamentos(EXT_RABO, CANDS)}
       onCasar={() => {}} clienteId="cli" />);
-    const igual = within(screen.getByTestId('sugestoes-casar')).getAllByTestId('sugestao')[0];
+    const igual = within(screen.getByTestId('sugestoes-casar')).getAllByTestId('sugestao')[2];  // depois da soma do Rabobank (LIMPAS-01)
     await waitFor(() => expect(igual.querySelector('td.celula-doc')!.textContent).toBe('NF 000.123.456'));
     expect(within(igual).getByTitle('Fazenda Exemplo Retiro').textContent).toBe('RET');
     expect(igual.querySelectorAll('td.celula-data')[2].textContent).toBe('14/09/2026');
     /* a busca sabe achar: a linha sem complemento fica com "-" (a ausência da lista do Financeiro) */
-    const outra = within(screen.getByTestId('sugestoes-casar')).getAllByTestId('sugestao')[1];
+    const outra = within(screen.getByTestId('sugestoes-casar')).getAllByTestId('sugestao')[0];
     expect(outra.querySelector('td.celula-doc')!.textContent).toBe('-');
   });
 

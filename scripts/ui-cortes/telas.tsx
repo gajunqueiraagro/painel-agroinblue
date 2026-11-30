@@ -1958,6 +1958,46 @@ if (tela === 'mesclar') {
       rpc: (fn: string) => fn === 'fn_conciliacao_historico_buscar' ? HIST_V2 : fn === 'fn_candidatos_conciliacao' ? MOTOR : fn === 'fn_vencimentos_declarados' ? DECL : null };
     montar(<SugestoesCasarModal open onClose={() => {}} onCasar={() => {}} onCasarSelecionados={() => {}} sugestoes={[]} clienteId="cli" extratoId="e1"
       onCasarDoMotor={() => {}} onCriarIgual={() => {}} onCasarDoHistorico={() => {}} contaBancariaId="sic" nomeConta="Sicredi Lavoura" extrato={casoV2.ext} />);
+  } else if (v === 'limpas') {
+    /* CASAR-SUGESTOES-LIMPAS-01 (Chat 30/11 17:18) — o caso do print do Gabriel, SINTÉTICO: BB 03/11/2026, débito −3.484,38 com o nome de uma
+       pessoa. Possíveis: a folha (out) e o 13º 1ª parc. da MESMA pessoa (a combinação marcada no topo), os de outra pessoa; recolhidos: 3 parcelas
+       de financiamento de 2027–2028 (valor longe) e, à parte, uma CPR e uma mensalidade de OUTRO banco. Nomes e números inventados. */
+    const EXT_L = { data: '2026-11-03', historico: 'PIX ENVIADO FULANO SINTETICO PERES', valor: -3484.38 };
+    const PF = 'Fulano Sintetico Peres'; const PB = 'Beltrana Sintetica de Oliveira Lima';
+    const cl = (id: string, venc: string, comp: string, valor: number, forn: string, desc: string, st = 'programado'): CandidatoSugestao => ({ lancamento_id: id,
+      valor_assinado: valor, data_vencimento: venc, competencia: comp, descricao: desc, fornecedor: forn, favorecido_id: forn === PF ? 'pf' : 'pb',
+      status_transacao: st, ja_conciliado: false });
+    const SUGS_L: Sugestao[] = [
+      { tipo: 'mesmo_fornecedor', motivo: 'mesmo fornecedor · valor difere: previsto 1.560,00', diasDiff: 1, vencido: false, valorDiferente: true,
+        lancamentos: [cl('l1', '2026-11-02', '2026-10-01', -1560, PF, 'Folha Pagamento', 'previsto')] },
+      { tipo: 'nome_valor', motivo: 'nome · valor diferente', diasDiff: 2, vencido: false, valorDiferente: true,
+        lancamentos: [cl('l2', '2026-11-05', '2026-10-01', -518, PB, 'Folha Pagamento', 'previsto')] },
+      { tipo: 'nome_valor', motivo: 'nome · valor diferente', diasDiff: 27, vencido: false, valorDiferente: true,
+        lancamentos: [cl('l3', '2026-11-30', '2026-11-01', -270.17, PF, '13º Salário 1ª Parcela 2026')] },
+      { tipo: 'nome_valor', motivo: 'nome · valor diferente', diasDiff: 27, vencido: false, valorDiferente: true,
+        lancamentos: [cl('l4', '2026-11-30', '2026-11-01', -462.71, PB, '13º Salário 1ª Parcela 2026')] },
+    ];
+    const ml = (id: string, o: Record<string, unknown>) => ({ id, descricao: 'Parcela sintética', favorecido: 'Banco Sintético S.A.', numero_documento: null,
+      data_referencia: '2026-11-03', valor: '0', status: 'programado', ja_conciliado: '0.00', saldo: '0', delta_valor: '0', delta_dias: 0, score: 40,
+      pre_marcado: false, ambiguo: false, indisponivel: false, motivo_indisponivel: null, transferencia_id: null, contraparte_nome: null, competencia: null,
+      vencimento: null, pagamento: null, vencido: false, dias_atraso: null, conta_bancaria_id: 'bb', conta_nome: 'Banco do Brasil', outra_conta: false,
+      documento_casa: null, exata: false, origem: 'lancamento', parcela_id: null, parcela_rotulo: null, dias_uteis: null, ...o });
+    const parc = (pid: string, rot: string, venc: string, valor: string, o: Record<string, unknown> = {}) =>
+      ml(`${pid}-a`, { descricao: rot, parcela_id: pid, parcela_rotulo: rot, vencimento: venc, valor, saldo: valor, ...o });
+    const MOTOR_L = [
+      parc('fa', 'Pronaf sintético · 4/10 · venc. 01/03', '2027-03-01', '39069.68'),
+      parc('fb', 'Vagão sintético · 3/6 · venc. 15/08', '2027-08-15', '51572.57'),
+      parc('fc', 'Pronaf sintético · 5/10 · venc. 01/03', '2028-03-01', '37526.34'),
+      parc('fd', 'CPR sintética · 1/1 · venc. 05/02', '2027-02-05', '3250.00', { favorecido: 'Outro Banco Sintético S.A.', outra_conta: true,
+        conta_bancaria_id: 'it', conta_nome: 'Itaú Sintético' }),
+      ml('ms', { descricao: 'Mensalidade escolar', favorecido: 'Colégio Sintético Ltda', vencimento: '2026-11-03', valor: '3826.03', saldo: '3826.03',
+        outra_conta: true, conta_bancaria_id: 'sic', conta_nome: 'Sicredi Sintético', status: 'previsto' }),
+    ];
+    g.__bancoBancada = { from: () => [],
+      rpc: (fn: string) => fn === 'fn_candidatos_conciliacao' ? MOTOR_L : fn === 'fn_vencimentos_declarados' ? [] : fn === 'fn_conciliacao_historico_buscar'
+        ? { total: 0, resumo: null, achados: [] } : null };
+    montar(<SugestoesCasarModal open onClose={() => {}} onCasar={() => {}} onCasarSelecionados={() => {}} sugestoes={SUGS_L} clienteId="cli" extratoId="e1"
+      onCasarDoMotor={() => {}} onCriarIgual={() => {}} onCasarDoHistorico={() => {}} contaBancariaId="bb" nomeConta="Banco do Brasil" extrato={EXT_L} />);
   } else if (v === 'guariroba') {
     /* P153b — O CASO que abriu a frente, SINTÉTICO: BB 07/10, "PAGAMENTO FATURA DE ÁGUA - AGUAS GUARIROBA SA", −142,72; a sugestão nova
        ("mesmo fornecedor · valor difere: previsto 500,00", calculada pelo motor de verdade) e o histórico com os quatro casos: em aberto

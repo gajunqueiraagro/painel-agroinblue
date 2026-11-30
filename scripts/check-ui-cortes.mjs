@@ -2944,6 +2944,12 @@ const CENARIOS = [
     antes: async (p) => { await clicar('[data-testid="procurar-historico-botao"]')(p); await p.locator('[data-testid="procurar-historico-achado"]').first().waitFor(); } },
   /* P153b — o caso da Guariroba (sintético): a sugestão "mesmo fornecedor · valor difere" e o histórico com Casar, Casar e trocar conta,
      Criar igual e o selo "outra conta"; e a lista ordenada por valor (a seta no cabeçalho, nada se mexe fora dele) */
+  /* CASAR-SUGESTOES-LIMPAS-01 (30/11) — o caso do print, sintético: a combinação no topo, ocultos e outros bancos recolhidos; e abertos (nada some) */
+  { nome: 'casar-sugestoes-limpas', url: 'tela=sugestoes-casar&v=limpas', tamanhos: TAMANHOS_DO_P92, regiao: '[data-testid="sugestoes-casar"]',
+    antes: async (p) => { await p.locator('[data-testid="faixa-combinacao"]').waitFor(); await p.waitForTimeout(400); } },
+  { nome: 'casar-sugestoes-limpas-abertos', url: 'tela=sugestoes-casar&v=limpas', tamanhos: TAMANHOS_DO_P92, regiao: '[data-testid="sugestoes-casar"]',
+    antes: async (p) => { await p.locator('[data-testid="mostrar-ocultos"]').click(); await p.locator('[data-testid="mostrar-outros-bancos"]').click();
+      await p.waitForTimeout(400); } },
   { nome: 'casar-sugestoes-guariroba', url: 'tela=sugestoes-casar&v=guariroba', tamanhos: TAMANHOS_DO_P92, regiao: '[data-testid="sugestoes-casar"]',
     antes: async (p) => { await clicar('[data-testid="procurar-historico-botao"]')(p); await p.locator('[data-testid="procurar-historico-achado"]').first().waitFor(); } },
   { nome: 'casar-sugestoes-guariroba-por-valor', url: 'tela=sugestoes-casar&v=guariroba', tamanhos: TAMANHOS_DO_P92, regiao: '[data-testid="sugestoes-casar"]',
