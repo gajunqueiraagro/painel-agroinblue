@@ -3,13 +3,13 @@
  * (o lançamento novo entra nos levados e o Conciliar é o de sempre). Sem modelo, o Criar só abre pelo botão.
  */
 import { describe, it, expect, vi, beforeEach } from 'vitest';
-import { render, waitFor } from '@testing-library/react';
+import { act, render, waitFor } from '@testing-library/react';
 
-const M = vi.hoisted(() => ({ criar: [] as { modelo?: unknown; semVinculo?: boolean }[] }));
+const M = vi.hoisted(() => ({ criar: [] as { modelo?: unknown; semVinculo?: boolean; aoCriado?: (id: string | null) => Promise<void> | void }[] }));
 vi.mock('sonner', () => ({ toast: { error: () => {}, success: () => {} } }));
 vi.mock('@/integrations/supabase/client', () => ({ supabase: { rpc: () => Promise.resolve({ data: null, error: null }) } }));
 vi.mock('@/components/conciliacao/CriarLancamentoDaLinha', () => ({
-  CriarLancamentoDaLinha: (p: { modelo?: unknown; semVinculo?: boolean }) => { M.criar.push(p); return null; },
+  CriarLancamentoDaLinha: (p: { modelo?: unknown; semVinculo?: boolean; aoCriado?: (id: string | null) => Promise<void> | void }) => { M.criar.push(p); return null; },
 }));
 vi.mock('@/components/financeiro-v2/EspelhoConciliacaoTab', () => ({ MOTIVO_CASAR_LABEL: {} }));
 
@@ -21,10 +21,17 @@ const MODELO = { favorecido_id: 'f1', subcentro: 'Nutrição', fazenda_id: 'fz1'
 beforeEach(() => { M.criar = []; });
 
 describe('CasarComBancoModal com o modelo do histórico', () => {
-  it('abre o Criar sozinho, com o modelo e sem vínculo (o grupo vincula depois)', async () => {
-    render(<CasarComBancoModal open onClose={() => {}} extrato={EXTRATO} iniciais={[]} contaBancariaId="bb" onConciliado={() => {}} modelo={MODELO} />);
+  /* PARCELAR-NO-CASAR (Gabriel 30/11 08:10, a BRK em 2×): com NADA levado o que falta é a linha inteira — o Criar é o da linha de sempre (cria E
+     casa, com o Parcelar), não o "pela diferença" (sem vínculo, sem Parcelar); criado, o Casar fecha conciliado */
+  it('abre o Criar sozinho, com o modelo; nada levado = o Criar da LINHA (com vínculo e Parcelar) e, criado, fecha conciliado', async () => {
+    const onClose = vi.fn(); const onConciliado = vi.fn();
+    render(<CasarComBancoModal open onClose={onClose} extrato={EXTRATO} iniciais={[]} contaBancariaId="bb" onConciliado={onConciliado} modelo={MODELO} />);
     await waitFor(() => expect(M.criar.length).toBeGreaterThan(0));
-    expect(M.criar[M.criar.length - 1]).toMatchObject({ modelo: MODELO, semVinculo: true });
+    const criar = M.criar[M.criar.length - 1];
+    expect(criar).toMatchObject({ modelo: MODELO, semVinculo: false });
+    await act(async () => { await criar.aoCriado?.('novo-1'); });
+    expect(onClose).toHaveBeenCalled();
+    expect(onConciliado).toHaveBeenCalled();
   });
   it('sem modelo, o Criar não abre sozinho', async () => {
     render(<CasarComBancoModal open onClose={() => {}} extrato={EXTRATO} iniciais={[]} contaBancariaId="bb" onConciliado={() => {}} />);

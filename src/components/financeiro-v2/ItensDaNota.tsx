@@ -9,6 +9,7 @@
  *     numero nunca corta. O quadro ocupa a altura que o pai der (modal fixo, sem rolagem).
  */
 import { useState, type ReactNode } from 'react';
+import { Ajuda } from '@/components/ui/ajuda';
 import { Segmentado } from '@/components/ui/segmentado';
 import { QUADRO_REGUA, RODAPE_REGUA } from '@/components/ui/regua-tabela';
 import { conferirSoma, type CabecalhoDaNota, type ItemFiscal, type ItensLidos } from '@/lib/financeiro/nfe/itensDaNota';
@@ -128,10 +129,20 @@ export function ItensDaNota({ cabecalho, lidos, contaDoLancamento, testId = 'ite
       <div className="flex h-[22px] shrink-0 items-center gap-1.5 overflow-hidden">
         <Segmentado<Visao> altura={22} valor={visao} onEscolher={setVisao}
           opcoes={vistaContas ? VISOES_COM_CONTAS : VISOES} />
-        <span className={cn(CHIP, prova.confere ? 'bg-[#e5f4ea] text-[#1f7a45]' : 'bg-amber-50 text-amber-800')} data-testid="itens-prova"
+        <span className={cn(CHIP, prova.confere ? 'bg-[#e5f4ea] text-[#1f7a45]' : prova.arredondamento ? 'bg-muted text-muted-foreground' : 'bg-amber-50 text-amber-800')}
+          data-testid="itens-prova" data-arredondamento={prova.arredondamento ? '' : undefined}
           title={prova.confere ? 'A soma dos itens é igual ao valor da nota' : undefined}>
-          {prova.confere ? '✓ Soma = valor da nota' : `Soma dos itens ${reais(prova.somaCent)} · nota ${reais(prova.notaCent)}`}
+          {prova.confere ? '✓ Soma = valor da nota'
+            : prova.arredondamento ? `Arredondamento R$ ${reais(Math.abs(prova.diferencaCent))}`
+            : `Soma dos itens ${reais(prova.somaCent)} · nota ${reais(prova.notaCent)}`}
         </span>
+        {/* CLASSIFICAR-ITENS-NF481253 — até R$ 0,05 é arredondamento: não trava, não é erro, e o ⓘ diz para onde o centavo vai */}
+        {prova.arredondamento && (
+          <Ajuda titulo="Arredondamento da nota"
+            oQueE={`A soma dos itens (R$ ${reais(prova.somaCent)}) difere do valor da nota (R$ ${reais(prova.notaCent)}) em R$ ${reais(Math.abs(prova.diferencaCent))}: o XML arredonda o desconto item a item.`}
+            porQue="Até R$ 0,05 é arredondamento, não erro: nada trava e o lançamento fica com o valor da nota."
+            comoFazer="Nada a fazer. Se dividir pelos itens, cada conta leva a sua proporção do valor da nota — o centavo vai junto, nada fica de fora." />
+        )}
         {rateado && <span className={cn(CHIP, 'bg-amber-50 text-amber-800')} title="O PDF só traz desconto, frete, seguro e outras no total: repartidos pelo valor de cada item.">desconto/frete rateados</span>}
         {/* NOTA-PDF-IBS-CBS-01 (Chat 12/11 22:00): na nota lida do PDF, o IBS/CBS diz de onde veio — nunca zero, nunca calculado */}
         {reformaDoPdf && (

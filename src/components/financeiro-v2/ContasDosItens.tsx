@@ -46,13 +46,15 @@ const REGUA: Record<'aba' | 'modal', Regua> = {
     linhaTotal: 15, cabTotal: 16,
   },
   modal: {
-    /* a régua de fonte da casa (UI-FONTES-REGUA-01): linha e campo até 11, cabeçalho até 10 — o máximo dela (o mock pedia 12/11) */
-    th: 'h-[26px] px-2 py-0 text-[10px] font-semibold text-primary-foreground normal-case tracking-normal whitespace-nowrap',
-    td: 'h-[32px] px-2 py-0 text-[11px] leading-none',
-    tdt: 'h-[28px] px-2 py-0 text-[11px] leading-[28px]',
-    gatilho: 'h-[26px] rounded px-2 text-[11px] leading-none',
-    atalho: 'h-[24px] text-[10px]',
-    linhaTotal: 29, cabTotal: 26,
+    /* CLASSIFICAR-ITENS-NF481253 (Gabriel 30/11 07:02, "isso já é regra no sistema"): a RÉGUA DE TABELA ÚNICA da casa (regua-tabela: cabeçalho
+       22px 9,5/500, linha 10px) — era 11px com linha de 32 e select de 26 (o teto da régua de fonte, não a régua da tabela). D1 = (a) do Chat
+       07:12: 10/20, cabeçalho 9,5, select 22, título 12, modal 1000×580; a linha com o seletor tem 24 (o seletor de 22 + a borda). */
+    th: 'h-[22px] px-1 py-0 text-[9.5px] font-medium text-primary-foreground normal-case tracking-normal whitespace-nowrap',
+    td: 'h-[24px] px-1 py-0 text-[10px] leading-none',
+    tdt: 'h-[20px] px-1 py-0 text-[10px] leading-[20px]',
+    gatilho: 'h-[22px] rounded px-1.5 text-[10px] leading-none',
+    atalho: 'h-[20px] text-[9.5px]',
+    linhaTotal: 21, cabTotal: 22, /* a linha de 20 + a borda de 1 (como o 28+1 de antes) */
   },
 };
 
@@ -222,9 +224,16 @@ export function ContasDosItens({ itens, classificacoes, tipoOperacao, contaDeHoj
   const semContaCent = semConta.reduce((s, i) => s + i.liquidoCent, 0);
   /* Q2 — "Juntar tudo numa conta" abre na conta de MAIOR valor */
   const contasParaJuntar = [...porConta].sort((a, b) => b.liquidoCent - a.liquidoCent);
-  const nContas = Math.max(2, porContaDosItens(itens, mapaParaDividir).length);
+  /* as contas que viram parte (a de itens 0,00 não vira: CLASSIFICAR-ITENS-NF481253) — o número REAL (era "no mínimo 2": "(2 contas)" com 1) */
+  const contasComValor = porContaDosItens(itens, mapaParaDividir).filter((c) => c.liquidoCent > 0);
+  const nContas = contasComValor.length;
+  /* CLASSIFICAR-ITENS 07:24 (Gabriel, "outro erro!!!"): todos os itens numa conta SÓ, diferente da do lançamento (1 item trocado; N itens todos
+     trocados para a mesma) — não é divisão, é TROCAR a conta: o botão vira "Usar esta conta" e grava pela porta do "Juntar tudo numa conta".
+     O operador nunca fica preso num modal sem poder aplicar o que escolheu. */
+  const contaUnica = !semConta.length && contasComValor.length === 1 ? contasComValor[0].planoContaId : null;
+  const usarEstaConta = !!onJuntar && contaUnica != null && contaUnica !== contaDeHoje;
   /* todos os itens na conta do lançamento e nada mudado: não há divisão a usar (o botão some; volta se o operador trocar um item) */
-  const semDivisaoPedida = !!todasNaConta && porConta.length <= 1 && !semConta.length;
+  const semDivisaoPedida = !!todasNaConta && porConta.length <= 1 && !semConta.length && !usarEstaConta;
   /* NADA SE DESLOCA: o total reserva as linhas de partida (as contas sugeridas + uma por item sem conta) */
   const linhasReservadas = useMemo(() => new Set(inicial.values()).size + itens.filter((i) => !inicial.get(i.nItem)).length, [inicial, itens]);
   /* sem a conta do lançamento não há para onde ir: aí vale a recusa de sempre ("Faltam N…") */
@@ -232,8 +241,9 @@ export function ContasDosItens({ itens, classificacoes, tipoOperacao, contaDeHoj
     ? `${semConta.length} ${semConta.length === 1 ? 'item sem conta: vai' : 'itens sem conta: vão'} na conta do lançamento${deHoje ? ` (${deHoje})` : ''} — não trava o salvar`
     : null;
   const colunas = noModal
-    ? <colgroup><col style={{ width: 34 }} /><col style={{ width: estreito ? 180 : 226 }} />{comQtd && <col style={{ width: 64 }} />}<col style={{ width: 92 }} />
-        {comSugestao && <col style={{ width: 180 }} />}<col />{comOrigem && <col style={{ width: 196 }} />}</colgroup>
+    /* a 10px (D1 07:12) as colunas fixas encolhem e a Conta (a flexível) fica com ~270px no modal de 1000 */
+    ? <colgroup><col style={{ width: 28 }} /><col style={{ width: estreito ? 170 : 200 }} />{comQtd && <col style={{ width: 56 }} />}<col style={{ width: 80 }} />
+        {comSugestao && <col style={{ width: 160 }} />}<col />{comOrigem && <col style={{ width: 150 }} />}</colgroup>
     : comSugestao
       ? <colgroup><col style={{ width: 22 }} /><col /><col style={{ width: 70 }} /><col style={{ width: 126 }} /><col style={{ width: 176 }} /><col style={{ width: 140 }} /></colgroup>
       : <colgroup><col style={{ width: 22 }} /><col /><col style={{ width: 70 }} /><col style={{ width: 250 }} /></colgroup>;
@@ -248,7 +258,7 @@ export function ContasDosItens({ itens, classificacoes, tipoOperacao, contaDeHoj
       )}
       <DropdownMenu>
         <DropdownMenuTrigger asChild>
-          <Button type="button" size="sm" variant="outline" className={cn('shrink-0 px-2', noModal ? 'h-[28px] w-[200px] text-[11px]' : 'h-[20px] w-[150px] text-[10px]')}
+          <Button type="button" size="sm" variant="outline" className={cn('shrink-0 px-2', noModal ? 'h-[22px] w-[180px] text-[10px]' : 'h-[20px] w-[150px] text-[10px]')}
             disabled={gravando || somenteLeitura} data-testid="contas-juntar">Juntar tudo numa conta ▾</Button>
         </DropdownMenuTrigger>
         {/* o menu que fecha devolve o foco ao gatilho: no "Escolher outra conta…" o foco fica na busca do plano que abriu */}
@@ -263,13 +273,15 @@ export function ContasDosItens({ itens, classificacoes, tipoOperacao, contaDeHoj
     </div>
   );
   const botaoDividir = (
-    <Button type="button" size="sm" className={cn('shrink-0 px-2', noModal ? 'h-[28px] w-[200px] text-[11px]' : aoSalvar && onJuntar ? 'h-[20px] w-[150px] text-[10px]' : 'h-[20px] w-[190px] text-[10px]',
+    <Button type="button" size="sm" className={cn('shrink-0 px-2', noModal ? 'h-[22px] w-[180px] text-[10px]' : aoSalvar && onJuntar ? 'h-[20px] w-[150px] text-[10px]' : 'h-[20px] w-[190px] text-[10px]',
       /* sem divisão pedida (os itens seguem a Geral) o botão some — no lugar reservado, nada se desloca */
       semDivisaoPedida && 'invisible')} aria-hidden={semDivisaoPedida ? true : undefined}
-      disabled={!!recusa || gravando || somenteLeitura} onClick={() => onDividir(mapaParaDividir)} data-testid="contas-dividir">
+      disabled={(!!recusa && !usarEstaConta) || gravando || somenteLeitura}
+      onClick={() => { if (usarEstaConta && contaUnica) juntar(contaUnica); else onDividir(mapaParaDividir); }} data-testid="contas-dividir">
       {gravando ? (aoSalvar ? 'Salvando…' : 'Dividindo…')
-        : aoSalvar && onJuntar ? `Usar divisão (${nContas} contas)`
-        : aoSalvar ? `Dividir em ${nContas} contas ao salvar` : `Dividir o lançamento em ${nContas} contas`}
+        : usarEstaConta ? 'Usar esta conta'
+        : aoSalvar && onJuntar ? `Usar divisão${nContas >= 2 ? ` (${nContas} contas)` : ''}`
+        : aoSalvar ? `Dividir${nContas >= 2 ? ` em ${nContas} contas` : ''} ao salvar` : `Dividir o lançamento${nContas >= 2 ? ` em ${nContas} contas` : ''}`}
     </Button>
   );
 
@@ -277,8 +289,8 @@ export function ContasDosItens({ itens, classificacoes, tipoOperacao, contaDeHoj
     <div className={cn('flex h-full min-h-0 flex-col', noModal ? 'gap-2' : 'gap-1.5')} data-testid="contas-dos-itens">
       {/* ── o topo: no modal, a instrução + Juntar; na aba, a barra fina + a frase + os botões ──────────────────────────────────── */}
       {noModal ? (
-        <div className="flex h-[30px] shrink-0 items-center gap-2 text-[11px]">
-          <span className="min-w-0 whitespace-nowrap" data-testid="contas-frase">{recusa && !fraseSemConta ? recusa : 'Troque a conta à vontade.'}</span>
+        <div className="flex h-[24px] shrink-0 items-center gap-2 text-[10px]">
+          <span className="min-w-0 whitespace-nowrap" data-testid="contas-frase">{usarEstaConta && contaUnica ? `Todos os itens em ${nome(contaUnica)}: “Usar esta conta” troca a conta do lançamento.` : recusa && !fraseSemConta ? recusa : 'Troque a conta à vontade.'}</span>
           <Ajuda titulo="Classificar itens" oQueE="A conta de cada item da nota; a sugestão vem pronta (regra sua, mesmo produto, fornecedor, NCM, família)."
             porQue="Uma nota com itens de contas diferentes vira um lançamento dividido: o DRE fica certo por item."
             comoFazer="Troque a conta pelo plano inteiro. Obra/reforma · Manutenção é só atalho. Item sem conta vai na conta do lançamento." />
@@ -292,10 +304,10 @@ export function ContasDosItens({ itens, classificacoes, tipoOperacao, contaDeHoj
             {semContaCent > 0 && somaCent > 0 && <span className="h-full" style={{ width: `${(semContaCent * 100) / somaCent}%`, background: COR_SEM_CONTA }} title={`sem conta · ${pct((semContaCent * 100) / somaCent)}`} />}
           </div>
           <div className="mt-1 flex h-[20px] min-w-0 items-center gap-2 text-[9.5px] leading-none">
-            {fraseSemConta || (recusa ? recusa : comSugestao ? `${itens.length} itens em ${porConta.length} contas · confira o total por conta` : null) ? (
+            {fraseSemConta || (recusa ? recusa : comSugestao ? `${itens.length} ${itens.length === 1 ? 'item' : 'itens'} em ${porConta.length} contas · confira o total por conta` : null) ? (
               <span className={cn('min-w-0 flex-1 uma-linha-que-rola', recusa || fraseSemConta ? 'text-amber-800' : 'text-muted-foreground')} data-testid="contas-frase"
                 title={fraseSemConta ?? recusa ?? undefined}>
-                {fraseSemConta ?? recusa ?? `${itens.length} itens em ${porConta.length} contas · confira o total por conta`}
+                {fraseSemConta ?? recusa ?? `${itens.length} ${itens.length === 1 ? 'item' : 'itens'} em ${porConta.length} contas · confira o total por conta`}
               </span>
             ) : (
               <span className="flex min-w-0 flex-1 items-center gap-2 overflow-hidden" data-testid="contas-frase"
@@ -427,9 +439,9 @@ export function ContasDosItens({ itens, classificacoes, tipoOperacao, contaDeHoj
 
       {/* ── o rodapé do modal: o aviso pequeno do que está sem conta (não trava) + Cancelar + Usar divisão ─────────────────────── */}
       {noModal && (
-        <div className="flex h-[40px] shrink-0 items-center gap-2 text-[11px]">
-          <span className="min-w-0 flex-1 text-[11px] leading-[13px] text-amber-800" data-testid="contas-aviso-sem-conta">{fraseSemConta ?? ''}</span>
-          <Button type="button" size="sm" variant="outline" className="h-[28px] shrink-0 px-3 text-[11px]" onClick={onFechar} data-testid="contas-cancelar">Cancelar</Button>
+        <div className="flex h-[30px] shrink-0 items-center gap-2 text-[10px]">
+          <span className="min-w-0 flex-1 text-[10px] leading-[12px] text-amber-800" data-testid="contas-aviso-sem-conta">{fraseSemConta ?? ''}</span>
+          <Button type="button" size="sm" variant="outline" className="h-[22px] shrink-0 px-3 text-[10px]" onClick={onFechar} data-testid="contas-cancelar">Cancelar</Button>
           {botaoDividir}
         </div>
       )}
@@ -453,16 +465,17 @@ export function ResumoDasContasDosItens({ itens, mapa, classificacoes, onClassif
   const somaCent = itens.reduce((s, i) => s + i.liquidoCent, 0);
   const semContaCent = semConta.reduce((s, i) => s + i.liquidoCent, 0);
   const nome = (plano: string) => classificacoes.find((c) => c.id === plano)?.subcentro ?? '—';
-  const th = 'h-[22px] px-2 py-0 text-[10px] font-semibold text-primary-foreground whitespace-nowrap';
-  const td = 'h-[24px] px-2 py-0 text-[11px] leading-[24px]';
+  /* a régua de tabela da casa (CLASSIFICAR-ITENS-NF481253): cabeçalho 22px 9,5/500, linha 19px 10px */
+  const th = 'h-[22px] px-1 py-0 text-[9.5px] font-medium text-primary-foreground whitespace-nowrap';
+  const td = 'h-[19px] px-1 py-0 text-[10px] leading-[19px]';
   return (
     /* só a altura do conteúdo (o resumo nunca pede a altura da aba: o corpo do lançamento não rola por ele) */
     <div className="flex min-h-0 flex-col gap-2" data-testid="contas-dos-itens">
-      <div className="flex h-[28px] shrink-0 items-center gap-2 text-[11px]">
+      <div className="flex h-[24px] shrink-0 items-center gap-2 text-[10px]">
         <span className="whitespace-nowrap" data-testid="contas-frase">
-          {itens.length} itens em {porConta.length} {porConta.length === 1 ? 'conta' : 'contas'}{semConta.length ? ` · ${semConta.length} sem conta` : ''}
+          {itens.length} {itens.length === 1 ? 'item' : 'itens'} em {porConta.length} {porConta.length === 1 ? 'conta' : 'contas'}{semConta.length ? ` · ${semConta.length} sem conta` : ''}
         </span>
-        <Button type="button" size="sm" className="ml-auto h-[26px] shrink-0 px-3 text-[11px] font-semibold" onClick={onClassificar} disabled={desabilitado}
+        <Button type="button" size="sm" className="ml-auto h-[22px] shrink-0 px-3 text-[10px] font-semibold" onClick={onClassificar} disabled={desabilitado}
           data-testid="classificar-itens">Classificar itens ▸</Button>
       </div>
       <div className={cn(QUADRO_REGUA, 'shrink-0')} data-testid="contas-total-por-conta">
@@ -520,10 +533,10 @@ export function ClassificarItens(props: Omit<ComponentProps<typeof ContasDosIten
         desabilitado={gravando || somenteLeitura} />
       <Dialog open={aberto} onOpenChange={setAberto}>
         {/* `data-painel-por-cima` (exceção declarada do gate, a mesma da gaveta do modal de análise): este modal fica POR CIMA do lançamento de propósito */}
-        <DialogContent className="flex h-[min(660px,calc(100vh-16px))] w-[min(1180px,calc(100vw-16px))] max-w-none flex-col gap-2 p-4 [&>button.absolute]:hidden" data-testid="classificar-itens-modal"
+        <DialogContent className="flex h-[min(580px,calc(100vh-16px))] w-[min(1000px,calc(100vw-16px))] max-w-none flex-col gap-2 p-4 [&>button.absolute]:hidden" data-testid="classificar-itens-modal"
           data-painel-por-cima>
           <DialogHeader className="shrink-0">
-            <DialogTitle className="text-[13px]">Classificar itens · {itens.length} itens</DialogTitle>
+            <DialogTitle className="text-[12px]">Classificar itens · {itens.length} {itens.length === 1 ? 'item' : 'itens'}</DialogTitle>
             <DialogDescription className="sr-only">A conta de cada item da nota.</DialogDescription>
           </DialogHeader>
           <div className="min-h-0 flex-1">
