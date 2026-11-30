@@ -519,7 +519,8 @@ export function CaixaDeBoletosDialog({ clienteId, clienteNome, aoFechar, api, pa
     setConfirmando({ linha: l, pedido: { rotulo, ids, lido: lidoDe(l),
       /* Chat 10:33: o documento lido (fatura/guia/nota) mostra o que muda; o arquivo não lido diz o que faltou e pede o tipo */
       /* a NOTA não muda valor/vencimento da parcela (a NF manda pelo cadastro da compra): sem o "o que muda"; ela oferece ligar a TODAS as parcelas */
-      documento: l.boleto || l.nota ? null : documentoDaLinha(l), faltou: ids.length ? oQueFaltou(l) : [], notaSoberana: !!l.nota }, executar });
+      documento: l.boleto || l.nota ? null : documentoDaLinha(l), faltou: ids.length ? oQueFaltou(l) : [], notaSoberana: !!l.nota,
+      nomeDoArquivo: l.arquivo }, executar });
 
   const linhas = useMemo(() => caixa.grupos.flatMap((g) => g.linhas), [caixa.grupos]);
   const vinculos = useSugestoesDeVinculo(clienteId, linhas, caixa.beneficiarioDaFonte, vincular?.perto ?? lancamentosPerto);
