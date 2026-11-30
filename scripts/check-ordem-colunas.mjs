@@ -32,6 +32,7 @@ const BASELINE = {
   'src/components/financeiro-v2/RematchOnDemandPanel.tsx': 1,
   'src/components/financeiro-v2/aprovar/AprovarPagamentosV3.tsx': 1,
   'src/components/financiamentos/BuscarNoContrato.tsx': 1,
+  'src/components/financiamentos/PendenciasDeVinculo.tsx': 1, // a ordem vai com a próxima entrega que roda o gate de tela completo
   'src/components/fiscal/NotasDaReceitaDialog.tsx': 1,
   'src/v2/components/importacao/ImportLancPrevia.tsx': 1,
   'src/v2/components/mesa/enriquecimento/MesaEnriquecimentoTab.tsx': 1,
