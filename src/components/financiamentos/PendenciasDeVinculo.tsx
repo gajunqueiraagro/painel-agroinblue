@@ -13,7 +13,8 @@ import { cn } from '@/lib/utils';
 
 const num2 = (v: number) => v.toLocaleString('pt-BR', { minimumFractionDigits: 2, maximumFractionDigits: 2 });
 const br = (iso: string | null) => (iso ? `${iso.slice(8, 10)}/${iso.slice(5, 7)}/${iso.slice(0, 4)}` : '—');
-const COLS = <colgroup><col style={{ width: 84 }} /><col style={{ width: 120 }} /><col style={{ width: 200 }} /><col style={{ width: 190 }} /><col /><col style={{ width: 110 }} /></colgroup>;
+/* UI-ORDEM-COLUNAS-01 (Gabriel 29/11 10:25) — a ordem fixa: Data · (Tipo) · Descrição · Fornecedor · Conta · Valor */
+const COLS = <colgroup><col style={{ width: 84 }} /><col style={{ width: 120 }} /><col /><col style={{ width: 190 }} /><col style={{ width: 200 }} /><col style={{ width: 110 }} /></colgroup>;
 
 export function PendenciasDeVinculo({ clienteId, aoFechar }: { clienteId: string; aoFechar: () => void }) {
   const [ano, setAno] = useState('todos');
@@ -52,8 +53,8 @@ export function PendenciasDeVinculo({ clienteId, aoFechar }: { clienteId: string
             <table className="w-full shrink-0 table-fixed border-collapse bg-primary">
               {COLS}
               <thead><tr>
-                <th className={cn(TH_REGUA, 'text-left')}>Data</th><th className={cn(TH_REGUA, 'text-left')}>Tipo</th><th className={cn(TH_REGUA, 'text-left')}>Conta</th>
-                <th className={cn(TH_REGUA, 'text-left')}>Fornecedor</th><th className={cn(TH_REGUA, 'text-left')}>Descrição</th><th className={cn(TH_REGUA, 'text-right')}>Valor</th>
+                <th className={cn(TH_REGUA, 'text-left')}>Data</th><th className={cn(TH_REGUA, 'text-left')}>Tipo</th><th className={cn(TH_REGUA, 'text-left')}>Descrição</th>
+                <th className={cn(TH_REGUA, 'text-left')}>Fornecedor</th><th className={cn(TH_REGUA, 'text-left')}>Conta</th><th className={cn(TH_REGUA, 'text-right')}>Valor</th>
               </tr></thead>
             </table>
             <div className="min-h-0 flex-1 overflow-y-auto" data-testid="pendencias-lista">
@@ -67,9 +68,9 @@ export function PendenciasDeVinculo({ clienteId, aoFechar }: { clienteId: string
                     <tr key={i.lancamentoId} className="border-b border-border/50 even:bg-muted/30" data-testid="pendencia-linha">
                       <td className={cn(TD_REGUA, 'tabular-nums')}>{br(i.data)}</td>
                       <td className={TD_REGUA_TEXTO}>{ROTULO_DO_TIPO[i.tipo]}</td>
-                      <td className={TD_REGUA_TEXTO} title={i.subcentro ?? undefined}>{i.subcentro ?? '—'}</td>
-                      <td className={TD_REGUA_TEXTO} title={i.fornecedor ?? undefined}>{i.fornecedor ?? '—'}</td>
                       <td className={TD_REGUA_TEXTO} title={i.descricao ?? undefined}>{i.descricao ?? '—'}</td>
+                      <td className={TD_REGUA_TEXTO} title={i.fornecedor ?? undefined}>{i.fornecedor ?? '—'}</td>
+                      <td className={TD_REGUA_TEXTO} title={i.subcentro ?? undefined}>{i.subcentro ?? '—'}</td>
                       <td className={TD_REGUA_NUM}>{num2(i.valor)}</td>
                     </tr>
                   ))}
