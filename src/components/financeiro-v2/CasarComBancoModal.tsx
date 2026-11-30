@@ -126,6 +126,11 @@ export function CasarComBancoModal({ open, onClose, extrato: extratoDaProp, inic
   const iniciais = useConteudoEstavel(iniciaisDaProp);
   const modelo = useConteudoEstavel(modeloDaProp);
   const [levados, setLevados] = useState<Levado[]>([]);
+  /* PARCELAR-NO-CASAR — o "Criar igual" (modelo) com NADA levado é o Criar da LINHA (cria E casa, com o Parcelar); o botão "pela diferença"
+     segue o ciclo dele (sem vínculo; o grupo vincula depois) */
+  const [criandoDaLinha, setCriandoDaLinha] = useState(false);
+  const levadosRef = useRef<Levado[]>([]);
+  levadosRef.current = levados;
   /* CONC-CRIAR-COM-NOTA-02 D1 (homologação 14:32: "NF —" nas 5 linhas) — o levado que chega SEM o nº (os marcados pelo "Casar selecionados" e
      os do Procurar no histórico) tem o nº lido pelos ids, a MESMA leitura das Sugestões (`lerComplementoDasLinhas`); o que veio com o nº manda */
   /* CONC-CASAR-1X1-TABELA-01 (Gabriel 19/11 07:23) — a mesma leitura dá também Faz. · Ativ. · Plano de TODOS os levados */
@@ -172,7 +177,7 @@ export function CasarComBancoModal({ open, onClose, extrato: extratoDaProp, inic
   const modeloAberto = useRef<ModeloDoHistorico | null>(null);
   useEffect(() => {
     if (!open) { modeloAberto.current = null; return; }
-    if (modelo && sim && modeloAberto.current !== modelo) { modeloAberto.current = modelo; setCriando(true); }
+    if (modelo && sim && modeloAberto.current !== modelo) { modeloAberto.current = modelo; setCriandoDaLinha(levadosRef.current.length === 0); setCriando(true); }
   }, [open, modelo, sim]);
   /* CONC-SEM-TRAVA-01 (tela): diferenca de valor nao trava mais o Conciliar — abre o modal "Conciliar" com as tres saidas */
   const [comDiferenca, setComDiferenca] = useState(false);
@@ -665,7 +670,7 @@ export function CasarComBancoModal({ open, onClose, extrato: extratoDaProp, inic
           {/* a escala de modal (A18): rodapé de 32px, botões de 22px */}
           <div className="flex h-8 shrink-0 items-center justify-end gap-2 border-t px-3 whitespace-nowrap" data-testid="casar-rodape">
             <button type="button" onClick={onClose} className="text-[11px] text-muted-foreground underline underline-offset-2">Cancelar</button>
-            <button type="button" disabled={!podeCriar} onClick={() => setCriando(true)} data-testid="criar-pela-diferenca"
+            <button type="button" disabled={!podeCriar} onClick={() => { setCriandoDaLinha(false); setCriando(true); }} data-testid="criar-pela-diferenca"
               className={cn('h-[22px] rounded border px-2 text-[11px]',
                 podeCriar ? 'hover:bg-muted' : 'opacity-40 cursor-not-allowed')}>
               Criar lançamento pela diferença
@@ -707,6 +712,10 @@ export function CasarComBancoModal({ open, onClose, extrato: extratoDaProp, inic
           onConciliado={() => { setComDiferenca(false); onClose(); onConciliado(); }} />
       )}
 
+      {/* PARCELAR-NO-CASAR (Gabriel 30/11 08:10, "BRK continua sem permitir parcelar!! essa compra é em 2×"; regra PARCELAR = A de 28/11):
+          o "Criar igual" (modelo) com NADA levado ainda — o que falta é a linha INTEIRA — então o Criar é o da linha de sempre (cria E casa numa transação, com o
+          "Parcelar" e a 1ª parcela paga = o movimento, `fn_criar_parcelado_de_extrato`), e o Casar fecha conciliado. Com algo levado, ou pelo
+          botão "pela diferença", segue o ciclo dele (cria sem vincular; o grupo vincula depois, à vista). */}
       {criando && extrato && (
         <CriarLancamentoDaLinha
           movimento={{
@@ -727,12 +736,14 @@ export function CasarComBancoModal({ open, onClose, extrato: extratoDaProp, inic
             lancamentoFavorecido: null,
           }}
           contaBancariaId={contaBancariaId}
-          valorSugerido={sim ? Math.abs(sim.diferenca) : undefined}
+          valorSugerido={sim && !criandoDaLinha ? Math.abs(sim.diferenca) : undefined}
           modelo={modelo ?? undefined}
-          semVinculo
+          semVinculo={!criandoDaLinha}
           aoFechar={() => setCriando(false)}
           aoCriado={async (idCriado) => {
             setCriando(false);
+            /* a linha inteira: o Criar da linha já criou E casou — o Casar fecha como conciliado */
+            if (criandoDaLinha) { if (idCriado) { onClose(); onConciliado(); } return; }
             if (!idCriado || !sim) return;
             const falta = Math.abs(sim.diferenca);
             setLevados((v) => [...v, {

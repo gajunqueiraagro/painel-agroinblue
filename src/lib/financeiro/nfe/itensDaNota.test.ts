@@ -32,7 +32,7 @@ describe('I1 — XML: todos os campos do item e os totais', () => {
     expect(l.totais).toMatchObject({ produtosCent: 35000, descontoCent: 1000, freteCent: 500, seguroCent: 200, outrasCent: 300, ipiCent: 450, stCent: 1200, notaCent: 36650, tributosAproxCent: 2000 });
   });
   it('IGUALDADE: soma dos liquidos = valor da nota', () => {
-    expect(conferirSoma(l)).toEqual({ somaCent: 36650, notaCent: 36650, diferencaCent: 0, confere: true });
+    expect(conferirSoma(l)).toEqual({ somaCent: 36650, notaCent: 36650, diferencaCent: 0, confere: true, arredondamento: false });
   });
   it('o que nao e\' NF-e nao le^', () => {
     expect(itensDoXml(bytes('nao e xml'))).toBeNull();
@@ -67,5 +67,21 @@ describe('I3 — as contas', () => {
   it('liquido = produto - desconto + frete + seguro + outras + IPI + ST + FCP-ST', () => {
     expect(liquidoDoItem({ produtoCent: 1000, descontoCent: 100, freteCent: 50, seguroCent: 20, outrasCent: 30, ipi: { valorCent: 40 }, icmsSt: { valorCent: 60 }, fcpSt: { valorCent: 5 } })).toBe(1105);
     expect(loteDoDetalhe('Lote: 146/25 D.Fab: 13/11/25 D.Val: 13/11/28 | S | S')).toEqual({ lote: '146/25', quantidade: null, fabricacao: '13/11/25', validade: '13/11/28' });
+  });
+});
+
+/* CLASSIFICAR-ITENS-NF481253 (Gabriel 30/11) — até 5 centavos entre a soma dos itens e a nota é arredondamento (nunca erro); dado SINTÉTICO */
+describe('conferirSoma · arredondamento até R$ 0,05', () => {
+  const nota = (itens: number[], notaCent: number) => ({
+    itens: itens.map((liquidoCent, k) => ({ nItem: k + 1, liquidoCent })),
+    totais: { notaCent },
+  });
+  it('1 centavo a menos (o caso 285,32 × 285,33) e item de 0,00: arredondamento, não confere', () => {
+    expect(conferirSoma(nota([14266, 14266, 0], 28533))).toMatchObject({ diferencaCent: -1, confere: false, arredondamento: true });
+  });
+  it('5 centavos ainda é arredondamento; 6 não; igual não é arredondamento', () => {
+    expect(conferirSoma(nota([1000], 1005)).arredondamento).toBe(true);
+    expect(conferirSoma(nota([1000], 1006)).arredondamento).toBe(false);
+    expect(conferirSoma(nota([1000], 1000))).toMatchObject({ confere: true, arredondamento: false });
   });
 });

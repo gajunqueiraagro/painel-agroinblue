@@ -86,3 +86,22 @@ describe('a divisao pendente na criacao', () => {
   });
 });
 
+
+/* CLASSIFICAR-ITENS-NF481253 (Gabriel 30/11 07:01) — o item de 0,00 (dado INVENTADO como o da nota: 2 × 142,66 + 1 brinde de 0,00 noutra conta)
+   não vira parte: o banco recusa percentual zero e o "Usar divisão" travava no salvar */
+describe('item de líquido 0,00 na divisão pelos itens', () => {
+  const itens = [{ nItem: 1, liquidoCent: 14266 }, { nItem: 2, liquidoCent: 14266 }, { nItem: 3, liquidoCent: 0 }];
+  it('a conta só com o 0,00 não vira parte; as partes somam 100 e nenhuma é zero', () => {
+    const mapa = new Map([[1, 'alim'], [2, 'cafe'], [3, 'divid']]);
+    const ps = percentuaisDosItens(porContaDosItens(itens, mapa));
+    expect(ps.map((p) => p.plano_conta_id)).toEqual(['alim', 'cafe']);
+    const pct = ps.map((p) => ('percentual' in p ? p.percentual : 0));
+    expect(pct.every((x) => x > 0)).toBe(true);
+    expect(pct.reduce((s, x) => s + x, 0)).toBeCloseTo(100, 6);
+  });
+  it('o 0,00 sem conta não pede conta; o 0,00 noutra conta não faz "dividir" sozinho', () => {
+    expect(porQueNaoDivideOsItens(itens, new Map([[1, 'alim'], [2, 'cafe']]))).toBeNull();
+    expect(porQueNaoDivideOsItens(itens, new Map([[1, 'alim'], [2, 'alim'], [3, 'divid']]))).toBe('Todos os itens estão na mesma conta: não há o que dividir.');
+    expect(porQueNaoDivideOsItens(itens, new Map([[1, 'alim']]))).toBe('Faltam 1 de 2 itens sem conta. Escolha a conta de cada item.');
+  });
+});
