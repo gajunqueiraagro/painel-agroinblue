@@ -54,7 +54,7 @@ const FINANCEIRO_GESTOR: V2Section[] = ['fin-visao-geral', 'financeiro-lanc', 'c
 /* do Planejamento, só as que respeitam a trava da meta (Gabriel 16/11) */
 const PLANEJAMENTO_GESTOR: V2Section[] = ['lancamentos-meta-fin', 'planejamento-home'];
 const EXECUTIVO_GESTOR: V2Section[] = ['painel-consultor', 'fechamento-periodo', 'indicadores-zoot', 'valor-rebanho', 'dre'];
-const CADASTROS_GESTOR: V2Section[] = ['config-fazendas', 'contas-bancarias', 'fornecedores', 'patrimonio', 'produtores', 'safras', 'locais-estoque', 'dividendos'];
+const CADASTROS_GESTOR: V2Section[] = ['config-fazendas', 'contas-bancarias', 'fornecedores', 'patrimonio', 'produtores', 'contabilidade', 'safras', 'locais-estoque', 'dividendos'];   // + CONTADOR-CONTATOS-01 (Gabriel 29/11)
 const ROTULOS_PRODUCAO_GESTOR = ['Pecuária', 'Agricultura', 'Fechamento área', 'Visão geral', 'Lançamentos', 'Operações comerciais', 'Evolução no ano',
   'Mapa de pastos', 'Geo pastos', 'Lotes', 'Declaração ao órgão', 'Chuvas', 'Estoque de grãos', 'Barter'];   // + REBANHO-ORGAO-01 F3 v3 (D3)
 /* a limpeza (esconder antes de apagar): os dois itens sem dado ou repetidos */
@@ -222,7 +222,8 @@ describe('ACESSOS-FIN-01 — perfil × tela', () => {
     const cadastros = doGrupo('cadastros');
     /* 11: FISCAL onda 1 (09/11) entrou Cadastros › Produtores, SEM a marca `liberadaClientes` (só o admin até o Gabriel liberar) — a linha
        de baixo confere que o financeiro NÃO a abre */
-    expect(cadastros.length).toBe(11);
+    /* 12: + Cadastros › Contabilidade (CONTADOR-CONTATOS-01, 29/11) — fechada para o financeiro, como Produtores */
+    expect(cadastros.length).toBe(12);
     for (const t of cadastros) expect(`${t}:${nivelDaTela('financeiro', false, t)}`).toBe(`${t}:${CADASTROS_FIN.includes(t) ? 'editar' : 'nao'}`);
     /* as telas de META fora do menu tambem */
     for (const t of ['fluxo-caixa-meta', 'lancamentos-meta-fin', 'lancamentos-meta-zoo', 'meta-cenario', 'meta-precos'] as const) expect(nivelDaTela('financeiro', false, t)).toBe('nao');
@@ -343,7 +344,7 @@ describe('a lateral (V2Sidebar)', () => {
     expect(itensDoDrawer('financeiro').itens).toEqual([...ROTULOS_FINANCEIRO_FIN.slice(0, 8), 'Painel por período', ...ROTULOS_FINANCEIRO_FIN.slice(8)]);
     expect(itensDoDrawer('executivo').itens).toEqual(['PC-100', 'Fechamento do período', 'Indicadores', 'Evolução patrimonial', 'DRE']);
     expect(itensDoDrawer('cadastros').itens)
-      .toEqual(['Fazendas e pastos', 'Contas bancárias', 'Fornecedores', 'Patrimônio', 'Produtores', 'Safras', 'Locais de estoque', 'Dividendos']);
+      .toEqual(['Fazendas e pastos', 'Contas bancárias', 'Fornecedores', 'Patrimônio', 'Produtores', 'Contabilidade', 'Safras', 'Locais de estoque', 'Dividendos']);
   });
   it('campo: nenhum item', () => {
     como('campo');
@@ -429,7 +430,7 @@ describe('PERFIL-GESTOR-01 — gestor × tela e os escondidos', () => {
   it('a lista do dono é a da matriz aprovada (escrita à mão)', () => {
     expect([...TELAS_DO_GESTOR]).toEqual(['home', 'rebanho-home', 'mapa-pastos', 'mapa-geo-pastos', 'lotes', 'chuvas', 'chuvas-lancamento',
       'lancamentos-agricultura', 'painel-periodo', 'planejamento-home', 'lancamentos-meta-fin', 'fechamento-periodo', 'indicadores-zoot',
-      'config-fazendas', 'produtores', 'safras', 'locais-estoque', 'dividendos', 'declaracao-orgao']);   // + REBANHO-ORGAO-01 F3 v3 (D3, Gabriel 27/11)
+      'config-fazendas', 'produtores', 'contabilidade', 'safras', 'locais-estoque', 'dividendos', 'declaracao-orgao']);   // + REBANHO-ORGAO-01 F3 v3 (D3, Gabriel 27/11)
   });
   it('célula por célula: o gestor vê e edita; financeiro, campo e leitura NÃO abrem; admin edita; perfil nulo ou desconhecido, não', () => {
     for (const t of TELAS_DO_GESTOR) expect(`${t}:${PERFIS.map((p) => nivelDaTela(p, false, t)).join(',')}`).toBe(`${t}:editar,nao,nao,nao`);

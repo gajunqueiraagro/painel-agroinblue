@@ -162,8 +162,12 @@ function CelulaDaSenha({ nome, sugestoes, aoTentar }: { nome: string; sugestoes:
 }
 
 /** Os botões da linha: o 1º dourado; "Vincular" com mais de um candidato abre a escolha (menu da casa). */
-function AcoesDaLinha({ l, ocupado, sugestoes, aoAgir, aoTentarSenha, vinculo, aoVincular, aoAnexar, alvo }: {
+/** Chat 30/11 12:15: a linha que o leitor não entendeu ("Não sei", "PDF é imagem") pode ser lida DE NOVO (o OCR de hoje; nada se duplica) */
+export const podeLerDeNovo = (l: LinhaDaCaixa): boolean => (l.tipo === 'nada' || l.tipo === 'erro') && !l.feito && l.fontes.length > 0;
+
+function AcoesDaLinha({ l, ocupado, sugestoes, aoAgir, aoTentarSenha, vinculo, aoVincular, aoAnexar, alvo, aoLerDeNovo }: {
   l: LinhaDaCaixa; ocupado: boolean; sugestoes: string[];
+  aoLerDeNovo?: () => void;
   aoAgir: (a: Acao, lancamentos?: string[]) => void; aoTentarSenha: (s: string) => void;
   /** CAIXA-VINCULAR-01: a sugestão de vínculo da linha (a única exata vira "Anexar"); o modal e o anexar */
   vinculo?: SugestaoDaLinha; aoVincular?: () => void; aoAnexar?: (lancamentoId: string) => void;
@@ -182,6 +186,10 @@ function AcoesDaLinha({ l, ocupado, sugestoes, aoAgir, aoTentarSenha, vinculo, a
     ? <MinicardDoAlvo key={botao.key ?? undefined} clienteId={alvo.clienteId} ids={ids} lido={alvo.lido} carregar={alvo.carregar}>{botao}</MinicardDoAlvo> : botao);
   return (
     <span className="flex items-center justify-end gap-1" onClick={(e) => e.stopPropagation()}>
+      {aoLerDeNovo && podeLerDeNovo(l) && (
+        <button type="button" className={BOTAO_S} disabled={ocupado} onClick={aoLerDeNovo} data-testid="acao-ler-de-novo"
+          title="baixa o mesmo arquivo e lê de novo (com o OCR do PDF escaneado); nada se duplica">Ler de novo</button>
+      )}
       {unica && aoAnexar && comCard([unica.id], (
         <button key="anexar" type="button" className={BOTAO_P} disabled={ocupado} aria-label={anexarTitulo} onClick={() => aoAnexar(unica.id)} data-testid="acao-anexar">Ligar a este</button>
       ))}
@@ -234,7 +242,8 @@ function AcoesDaLinha({ l, ocupado, sugestoes, aoAgir, aoTentarSenha, vinculo, a
   );
 }
 
-function LinhaAResolver({ l, selecionada, ocupado, sugestoes, arquivos, aoVer, aoBaixar, aoAgir, aoTentarSenha, vinculo, aoVincular, aoAnexar, guia, alvo, aoAbrirLancamento }: {
+function LinhaAResolver({ l, selecionada, ocupado, sugestoes, arquivos, aoVer, aoBaixar, aoAgir, aoTentarSenha, vinculo, aoVincular, aoAnexar, guia, alvo, aoAbrirLancamento, aoLerDeNovo }: {
+  aoLerDeNovo?: () => void;
   l: LinhaDaCaixa; selecionada: boolean; ocupado: boolean; sugestoes: string[]; arquivos: readonly ArquivoDaLinha[];
   aoVer: () => void; aoBaixar: (fonte: string) => void; aoAgir: (a: Acao, lancamentos?: string[]) => void; aoTentarSenha: (s: string) => void;
   vinculo?: SugestaoDaLinha; aoVincular?: () => void; aoAnexar?: (lancamentoId: string) => void;
@@ -273,7 +282,7 @@ function LinhaAResolver({ l, selecionada, ocupado, sugestoes, arquivos, aoVer, a
       </td>
       <td className={TD_REGUA}>
         <AcoesDaLinha l={l} ocupado={ocupado} sugestoes={sugestoes} aoAgir={aoAgir} aoTentarSenha={aoTentarSenha}
-          vinculo={vinculo} aoVincular={aoVincular} aoAnexar={aoAnexar} alvo={alvo} />
+          vinculo={vinculo} aoVincular={aoVincular} aoAnexar={aoAnexar} alvo={alvo} aoLerDeNovo={aoLerDeNovo} />
       </td>
     </tr>
   );
@@ -656,7 +665,7 @@ export function CaixaDeBoletosDialog({ clienteId, clienteNome, aoFechar, api, pa
                 rotulo: <span>{a.rotulo} <TextoReservado texto={contagem[a.valor] == null ? '—' : String(contagem[a.valor])} reserva="999" /></span>,
               }))} />
             <Input ref={buscaRef} name="busca-da-caixa" autoComplete="off" value={busca} onChange={(e) => setBusca(e.target.value)}
-              placeholder="Busca emitente, nº, CNPJ, valor" className="h-[24px] w-[170px] flex-none bg-card px-1.5 text-[10px]" data-testid="caixa-busca"
+              placeholder="Busca nome, nº, CNPJ, valor" className="h-[24px] w-[136px] flex-none bg-card px-1.5 text-[10px]" data-testid="caixa-busca"
               onKeyDown={(e) => { if (e.key === 'Escape' && busca) { e.stopPropagation(); setBusca(''); } }} />
             <TextoReservado texto={termo ? nDeM : ''} reserva="999 de 999" className="flex-none text-[9.5px] text-muted-foreground" testid="caixa-busca-n-de-m" />
             {/* a dica foi para o ⓘ: a busca (11:05) ocupa a linha e fora de tabela nada corta com "…" */}
@@ -673,6 +682,13 @@ export function CaixaDeBoletosDialog({ clienteId, clienteNome, aoFechar, api, pa
               title="relê o que chegou (a aba e a seleção ficam)" data-testid="atualizar-caixa" aria-busy={caixa.atualizando || undefined}>
               <span className={cn('inline-block w-[10px] text-center', caixa.atualizando && 'animate-spin')} data-testid="atualizar-caixa-icone" aria-hidden>↻</span>Atualizar
             </Button>
+            {/* Chat 12:15: reler de uma vez as que o leitor não entendeu (o OCR de hoje alcança o que já estava na Caixa) */}
+            {aba === 'a_resolver' && linhas.some(podeLerDeNovo) && (
+              <Button variant="outline" size="sm" className="h-[22px] flex-none px-2 text-[10px]" data-testid="reler-nao-lidos"
+                title="lê de novo os arquivos que o leitor não entendeu (PDF escaneado: o OCR); nada se duplica"
+                onClick={() => { const ls = linhas.filter(podeLerDeNovo); setFrase(`Lendo de novo ${ls.length} arquivo${ls.length === 1 ? '' : 's'}…`); caixa.lerDeNovo(ls); }}>
+                Reler <TextoReservado texto={String(linhas.filter(podeLerDeNovo).length)} reserva="99" /></Button>
+            )}
             <Button variant="outline" size="sm" className="h-[22px] flex-none px-2 text-[10px]" onClick={() => setEnderecoAberto(true)} data-testid="abrir-endereco-de-boletos">
               E-mail de entrada
             </Button>
@@ -705,7 +721,8 @@ export function CaixaDeBoletosDialog({ clienteId, clienteNome, aoFechar, api, pa
                           aoTentarSenha={(s) => caixa.tentarSenha(l.fontes[0], s)}
                           vinculo={vinculos[l.chave]} guia={caixa.ehGuiaDaLinha(l)} aoVincular={() => { setFrase(null); setVinculando(l); }}
                           aoAnexar={(id) => { setFrase(null); pedir(l, 'anexar o arquivo ao lançamento', [id], (o) => caixa.vincularALancamento(l, id, o)); }}
-                          alvo={{ clienteId, lido: lidoDe(l), carregar: vincular?.alvos }} aoAbrirLancamento={aoAbrirLancamento} />
+                          alvo={{ clienteId, lido: lidoDe(l), carregar: vincular?.alvos }} aoAbrirLancamento={aoAbrirLancamento}
+                          aoLerDeNovo={() => { setFrase('Lendo de novo…'); caixa.lerDeNovo([l]); }} />
                       )),
                     ])}
                     {termo && caixa.grupos.length > 0 && filtrados.grupos.length === 0 && (

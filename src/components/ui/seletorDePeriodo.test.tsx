@@ -92,12 +92,14 @@ describe('SeletorDePeriodo', () => {
     expect(screen.getByTestId('seletor-de-periodo').textContent).toBe('out/2026');
   });
 
-  it('vista Anos: do 1º ano com dado ao ano que vem; 1º clique = ano inicial, 2º = final → 01/01 a 31/12 ("2024 a 2026")', () => {
+  /* CALENDARIO-ANOS-LIVRES (Gabriel 30/11 07:39): a vista Anos é uma página de 12 que abre com o ano na 7ª casa e anda SEM limite — o
+     'do 1º ano com dado ao ano que vem' saiu (o Gabriel quer ver 2020 a 2035) */
+  it('vista Anos: página de 12 (2026 → 2020–2031); 1º clique = ano inicial, 2º = final → 01/01 a 31/12 ("2024 a 2026")', () => {
     const mudar = vi.fn();
     render(<SeletorDePeriodo hoje={HOJE} valor={null} onChange={mudar} anoMaisAntigo={2023} />);
     const pop = abrir();
     fireEvent.click(pop.querySelector('[data-vista="anos"]') ?? pop);
-    expect([...pop.querySelectorAll('[data-ano]')].map((b) => b.textContent)).toEqual(['2023', '2024', '2025', '2026', '2027']);
+    expect([...pop.querySelectorAll('[data-ano]')].map((b) => b.textContent)).toEqual(['2020', '2021', '2022', '2023', '2024', '2025', '2026', '2027', '2028', '2029', '2030', '2031']);
     fireEvent.click(within(pop).getByText('2026'));
     expect(screen.getByTestId('seletor-de-periodo-passo').textContent).toBe('Agora no ano final');
     fireEvent.click(within(pop).getByText('2024'));

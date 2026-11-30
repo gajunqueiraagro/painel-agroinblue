@@ -47,7 +47,8 @@ describe('o popup compacto', () => {
     expect(dia?.className).toContain('text-[13px]');
     expect(dia?.parentElement?.className).toContain('grid-cols-[repeat(7,32px)]');
     expect(screen.getByTestId('seletor-de-periodo-cal-inicio').querySelector('b')?.className).toContain('text-[14px]');
-    expect(pop.querySelector('[data-atalho]')?.className).toContain('text-[11px]');
+    /* RÉGUA COMPACTA (D1, Chat 30/11 07:12): o chip do atalho a 10 px (era 11) */
+    expect(pop.querySelector('[data-atalho]')?.className).toContain('text-[10px]');
     expect(screen.getByTestId('seletor-de-periodo-aplicar').parentElement?.className).toContain('h-[30px]');
     expect([...pop.querySelectorAll('[data-atalho]')].map((b) => b.textContent)).toContain('Safra');
     expect(screen.getByTestId('seletor-de-periodo-corpo').className).toContain('h-[226px]');

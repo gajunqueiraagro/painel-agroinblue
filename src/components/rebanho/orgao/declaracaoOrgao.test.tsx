@@ -14,6 +14,7 @@ import { render, screen, fireEvent, waitFor, within } from '@testing-library/rea
 vi.mock('@/integrations/supabase/client', () => ({ supabase: { rpc: vi.fn(), from: vi.fn(), storage: { from: vi.fn() } } }));
 
 import { DeclaracaoOrgao } from './DeclaracaoOrgaoTab';
+import { AREAS_FICTICIAS, contabilEmMemoria } from '@/lib/contabil/contabilFicticio';
 import { declaracaoDaLinha, type DeclaracaoApi, type DeclaracaoGravada } from '@/lib/rebanho/orgao/declaracaoApi';
 import type { LerLinhasDoPdf } from '@/hooks/useDeclaracaoOrgao';
 import { COMPROVANTE_FICTICIO, PDF_QUALQUER } from '@/lib/rebanho/orgao/__fixtures__/iagroFicticio';
@@ -76,7 +77,8 @@ beforeEach(() => {
   };
 });
 
-const montar = () => render(<DeclaracaoOrgao clienteId="cli" clienteNome="Cliente Teste" api={api} lerPdf={lerPdf} hoje="2026-11-24" />);
+const montar = () => render(<DeclaracaoOrgao clienteId="cli" clienteNome="Cliente Teste" api={api} lerPdf={lerPdf} hoje="2026-11-24"
+  contabil={contabilEmMemoria({ escritorio: null, contatos: [], areas: AREAS_FICTICIAS })} />);
 const soltar = async () => {
   const input = await screen.findByTestId('input-pdf-orgao');
   fireEvent.change(input, { target: { files: [new File(['%PDF'], 'saldo.pdf', { type: 'application/pdf' })] } });
@@ -261,7 +263,8 @@ describe('REBANHO-ORGAO-01 F3 v3 — a tela da declaração', () => {
     expect((await screen.findByTestId('guia-texto')).textContent).toMatch(/Evolução de era: só para a faixa seguinte/);
     expect(screen.queryByTestId('editar-regras')).toBeNull();               // não é admin
     unmount();
-    render(<DeclaracaoOrgao clienteId="cli" clienteNome="Cliente Teste" api={api} lerPdf={lerPdf} hoje="2026-11-24" admin />);
+    render(<DeclaracaoOrgao clienteId="cli" clienteNome="Cliente Teste" api={api} lerPdf={lerPdf} hoje="2026-11-24" admin
+      contabil={contabilEmMemoria({ escritorio: null, contatos: [], areas: AREAS_FICTICIAS })} />);
     fireEvent.click(await screen.findByTestId('como-fazer'));
     fireEvent.click(await screen.findByTestId('editar-regras'));
     fireEvent.change(screen.getByTestId('regras-texto'), { target: { value: 'texto novo' } });
@@ -281,6 +284,19 @@ describe('REBANHO-ORGAO-01 F3 v3 — a tela da declaração', () => {
     fireEvent.click(screen.getByTestId('clipe-declaracao'));
     fireEvent.change(await screen.findByTestId('input-anexar-laudo'), { target: { files: [new File(['%PDF'], 'laudo.pdf', { type: 'application/pdf' })] } });
     await waitFor(() => expect(JSON.stringify(api.gravar.mock.calls[api.gravar.mock.calls.length - 1][2])).toMatch(/"laudos":\[\{"arquivo":"cli\/orgao\/et-nov\/A\/laudo_\d+\.pdf","nome":"laudo\.pdf"/));
+  });
+
+  it('CONTADOR-CONTATOS-01: com o escritório cadastrado, "Enviar ao contador" já vem com o contato de REBANHO (área da tela); o inativo e o de outra área não', async () => {
+    const contabil = contabilEmMemoria({ escritorio: { nome: 'Escritório Teste', documento: null, crc: null, email: null, fone: null, cidade: null, uf: null }, areas: AREAS_FICTICIAS,
+      contatos: [{ id: 'c1', nome: 'Fulano', email: 'fulano@escritorio.test', fone: null, areas: ['rebanho', 'ir'], ativo: true },
+        { id: 'c2', nome: 'Beltrano', email: 'beltrano@escritorio.test', fone: null, areas: ['fiscal'], ativo: true },
+        { id: 'c3', nome: 'Antigo', email: 'antigo@escritorio.test', fone: null, areas: ['rebanho'], ativo: false }] });
+    render(<DeclaracaoOrgao clienteId="cli" clienteNome="Cliente Teste" api={api} lerPdf={lerPdf} hoje="2026-11-24" contabil={contabil} />);
+    fireEvent.keyDown(await screen.findByTestId('exportar'), { key: 'Enter' });
+    fireEvent.click(await screen.findByTestId('exportar-enviar-contador'));
+    await waitFor(() => expect(screen.getAllByTestId('envio-chip').map((c) => c.textContent)).toEqual(['Fulano✕']));
+    expect(screen.getByTestId('envio-texto').textContent).toMatch(/^Olá, Fulano\./);
+    expect(screen.getByTestId('modal-envio').textContent).toMatch(/contatos de Escritório Teste/);
   });
 
   it('o PDF que não é do órgão: a frase e NADA grava (nem sobe)', async () => {

@@ -212,7 +212,7 @@ export function pendenciasDoForm(f: FormTitular): Partial<Record<'nome' | 'docum
 /* ── a prévia do banco (as funções devolvem formatos parecidos; a tela mostra uma lista de frases) ───────────────────────── */
 export interface Previa { frase: string; linhas: string[]; avisos: string[]; nadaMuda: boolean }
 const ROTULO_CAMPO: Record<string, string> = {
-  nome: 'Nome', documento: 'CPF/CNPJ', papel: 'Papel', cnpj_produtor: 'CNPJ do produtor PF', nascimento: 'Nascimento', email_fiscal: 'E-mail fiscal',
+  nome: 'Nome', documento: 'CPF/CNPJ', papel: 'Papel', cnpj_produtor: 'CNPJ do produtor PF', nascimento: 'Nascimento', email_fiscal: 'E-mail que recebe as notas',
   endereco: 'Endereço', municipio: 'Município', uf: 'UF', cep: 'CEP', regime_ir: 'Regime do IR', ativo: 'Ativo', ies: 'Inscrições estaduais',
   produtor_id: 'Produtor', terceiro_id: 'Terceiro', fazenda_id: 'Fazenda', parte_produtor: 'Parte do produtor', documento_em: 'Documento em nome de',
   como_paga: 'Como paga', palavras: 'Palavras da sugestão', vigencia_inicio: 'Início', vigencia_fim: 'Fim', observacao: 'Observação',
