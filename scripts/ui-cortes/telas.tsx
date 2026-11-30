@@ -2913,6 +2913,40 @@ if (tela === 'mesclar') {
       textoInicial={ARQUIVO_SINTETICO} nomeInicial="LCDPR_2026_produtor_exemplo_exportado_do_outro_sistema.txt" /></div>);
   };
   void montarConferencia();
+} else if (tela === 'livro-caixa') {
+  /* LIVRO CAIXA F2 — Financeiro › Fiscal › Livro Caixa: os produtores da `dados/produtores.ts` (SINTÉTICO) e o resumo do L1 imitado (pior caso:
+     valores no teto, nome de contrato longo). `&entregue=1` = o exercício entregue (faixa + Reabrir); sem ele, aberto. */
+  const montarLivro = async () => {
+    const { LivroCaixaTela } = await import('@/components/fiscal/LivroCaixaTela');
+    const { ProdutoresApiProvider } = await import('@/hooks/useProdutores');
+    const { API_PRODUTORES } = await import('./dados/produtores');
+    const entregue = q.get('entregue') === '1';
+    const mes = (m: number) => ({ ano_mes: `2025-${String(m).padStart(2, '0')}`, receita: 987654321.98, saidas: 876543210.99, custeio: 765432109.87, investimento: 111111101.12 });
+    const RESUMO = {
+      ano: 2025, produtor: { id: 'x', nome: 'Produtor' },
+      totais: { receita: 9876543210.98, custeio: 7654321098.76, investimento: 1111111111.11, outras_saidas: 0, resultado: 1111111001.11, linhas: 1234 },
+      meses: Array.from({ length: 12 }, (_, i) => mes(i + 1)),
+      fora: { linhas: 345, entradas: 35109182.07, saidas: 29716837.51 },
+      pendencias: { sem_imovel: { linhas: 830, entradas: 1, saidas: 1 }, confirmar: { linhas: 69, valor: 1 }, participante_sem_documento: { linhas: 37, participantes: 12, valor: 1 },
+        sem_participante: 0, vencidos_em_aberto: 3, produtor_sem_endereco: true,
+        imoveis_sem_nirf: [{ fazenda_id: 'a', nome: 'Imóvel Alfa' }, { fazenda_id: 'b', nome: 'Imóvel Beta com um nome comprido de exemplo' }], imoveis_sem_ie: [] },
+      obrigacao: { ano: 2025, receita: 9876543210.98, limite: 4800000, pct: 324.4, obrigado: true, perto: false },
+    };
+    g.__bancoBancada = {
+      from: (t: string) => (t === 'financiamentos' ? [
+        { id: 'fin1', descricao: 'Custeio pecuário Banco Exemplo contrato com um nome bem comprido 667001023007', numero_contrato: '667001023007', status: 'ativo',
+          financeiro_contas_bancarias: { titular_documento: '52998224725' } },
+        { id: 'fin2', descricao: 'Investimento curral', numero_contrato: '237729', status: 'ativo', financeiro_contas_bancarias: { titular_documento: '52998224725' } },
+        { id: 'fin3', descricao: 'Contrato sem tomador', numero_contrato: '111', status: 'ativo', financeiro_contas_bancarias: { titular_documento: null } },
+        { id: 'fin4', descricao: 'De outro produtor', numero_contrato: '222', status: 'ativo', financeiro_contas_bancarias: { titular_documento: '11144477735' } }] : []),
+      rpc: (fn: string, a: { p_financiamento_id?: string }) => (fn === 'fn_fiscal_livro_caixa_resumo' ? RESUMO
+        : fn === 'fn_lcdpr_exercicio_situacao' ? { travado: entregue, pode_reabrir: true, entrega: entregue ? { id: 'e1', entregue_em: '2026-05-29', recibo: '12.34.56.78.90-12' } : null, reaberturas: [] }
+        : fn === 'fn_financiamento_saldo' ? (a?.p_financiamento_id === 'fin2' ? { aplica_saldo: false, saldo: 0 } : { aplica_saldo: true, saldo: 9876543.21 })
+        : null),
+    };
+    montar(<ProdutoresApiProvider api={API_PRODUTORES}><LivroCaixaTela /></ProdutoresApiProvider>);
+  };
+  void montarLivro();
 } else if (tela === 'saldo-inicial') {
   /* REBANHO-INICIAL-EDITAR-01 — Cadastros › Fazendas e pastos › Rebanho inicial: o cartão e o Editar do saldo inicial (dado SINTÉTICO).
      O caso do erro: a lista chega DEPOIS do 1º render (vazia → cheia); partida jan/2024 com preço e os janeiros 2025/2026 do fechamento.

@@ -34,6 +34,8 @@ export type V2Section =
   | 'conciliacao' | 'conciliacao-extrato' | 'extrato-gerencial' | 'visao-consolidada' | 'saldos-mensais'
   // financeiro — financiamentos
   | 'financiamentos' | 'painel-financiamentos'
+  // financeiro — fiscal (LIVRO CAIXA F2)
+  | 'livro-caixa'
   // financeiro — cadastros
   | 'contas-bancarias' | 'fornecedores' | 'plano-contas' | 'dividendos'
   | 'subcentro-aliases' | 'safras' | 'rateio-admin' | 'locais-estoque'
@@ -309,6 +311,14 @@ export const NAV_GRUPOS: NavGrupo[] = [
           { id: 'painel-financiamentos', label: 'Painel financiamentos', status: 'needs-wrapper', liberadaClientes: true },
         ],
       },
+      {
+        /* LIVRO CAIXA F2 (mock aprovado 29/11 12:49) — o mock diz "Fiscal › Livro Caixa"; não há grupo Fiscal no menu, então a seção
+           Fiscal nasce no Financeiro (decisão aberta no relatório). Sem `liberadaClientes`: só o admin abre até o Gabriel liberar. */
+        titulo: 'Fiscal',
+        itens: [
+          { id: 'livro-caixa', label: 'Livro caixa', status: 'ready' },
+        ],
+      },
     ],
   },
 
@@ -469,6 +479,7 @@ export const SECTION_TO_GROUP: Partial<Record<V2Section, string>> = {
   'contratos': 'financeiro', 'conciliacao': 'financeiro',
   'saldos-mensais': 'financeiro', 'financiamentos': 'financeiro',
   'painel-financiamentos': 'financeiro',
+  'livro-caixa':           'financeiro',
   'analise-trimestral': 'financeiro',
   'financeiro-caixa': 'financeiro', 'fluxo-anual': 'financeiro',
 

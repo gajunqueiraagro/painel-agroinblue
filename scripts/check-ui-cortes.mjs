@@ -1484,6 +1484,20 @@ const CENARIOS = [
         await pronto(p); await p.locator('[data-testid="contabilidade-editar-contato"]').first().click(); await p.waitForTimeout(400); } },
     ];
   })(),
+  /* LIVRO CAIXA F2 — Financeiro › Fiscal › Livro Caixa (dado SINTÉTICO, valores no teto): o livro (#livro), o Demonstrativo (#demonstrativo)
+     e o exercício entregue (#entregue, a faixa e o Reabrir) */
+  ...(() => {
+    const T = [[1126, 579], [1280, 720], [1440, 900], [1920, 1080]];
+    const demo = async (p) => { await p.locator('button', { hasText: /^Demonstrativo$/ }).first().click(); await p.waitForTimeout(600); };
+    return [
+      { nome: 'livro-caixa', url: 'tela=livro-caixa&barra=32', tamanhos: T },
+      { nome: 'livro-caixa-demonstrativo', url: 'tela=livro-caixa&barra=32', tamanhos: T, antes: demo },
+      { nome: 'livro-caixa-entregue', url: 'tela=livro-caixa&barra=32&entregue=1', tamanhos: T },
+      /* P5 — a entrega manual: o modal com o .txt, o recibo (área de arquivo da casa), a data e o nº */
+      { nome: 'livro-caixa-entrega', url: 'tela=livro-caixa&barra=32', tamanhos: T, regiao: '[data-testid="livro-caixa-entrega-modal"]',
+        antes: async (p) => { await p.locator('[data-testid="livro-caixa-entregar"]').first().click(); await p.waitForTimeout(600); } },
+    ];
+  })(),
   /* FISCAL onda 1 (a) — Cadastros › Produtores (dado SINTÉTICO, `dados/produtores.ts`, com pior caso: nome, fazenda e acordo longos, valor no
      teto): a lista + a ficha em cada aba (o produtor PF, o terceiro, a PJ, o NOVO), os diálogos de composição, acordo e grupo, e a prévia */
   ...(() => {
