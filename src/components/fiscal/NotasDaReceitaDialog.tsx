@@ -20,6 +20,8 @@ import { ThOrdenavel } from '@/components/ui/th-ordenavel';
 import { useOrdenacaoTabela, type ColunaOrdenavel } from '@/hooks/useOrdenacaoTabela';
 import { RODAPE_REGUA, TD_REGUA, TD_REGUA_NUM, TD_REGUA_TEXTO, TH_REGUA, TextoReservado } from '@/components/ui/regua-tabela';
 import { cn } from '@/lib/utils';
+import { AManifestar, useManifestacao } from './AManifestar';
+import { pedeManifestacao, type ManifestacaoApi } from '@/lib/fiscal/manifestacao';
 import { LigarACompraDialog } from '@/components/fiscal/LigarACompraDialog';
 import { lerXmlDaReceita, type DadosDaReceita } from '@/hooks/useNotasDaReceita';
 import { abrirAbaDoDanfe, mostrarDanfe } from '@/lib/fiscal/abrirDanfe';
@@ -118,7 +120,7 @@ export function baixarArquivo(arquivo: File) {
 }
 
 export function NotasDaReceitaDialog({ clienteNome, dados, carregando, erro, aoFechar, aoLancar, aoVincular, lerXml = lerXmlDaReceita, abaInicial,
-  abrirDanfe = abrirAbaDoDanfe, mostrarNaAba = mostrarDanfe, registrarBem, retorno = null, ligarACompra, ignorar, lancadasAgora, aoAbrindo }: {
+  abrirDanfe = abrirAbaDoDanfe, mostrarNaAba = mostrarDanfe, registrarBem, retorno = null, ligarACompra, ignorar, lancadasAgora, aoAbrindo, manifestacao }: {
   clienteNome?: string | null;
   dados: DadosDaReceita | undefined;
   carregando: boolean;
@@ -149,7 +151,10 @@ export function NotasDaReceitaDialog({ clienteNome, dados, carregando, erro, aoF
   ignorar?: { ignorar: (n: NotaNaLista, motivo: MotivoIgnorar, texto: string | null) => Promise<string | null>; desfazer: (n: NotaNaLista) => Promise<string | null> };
   /** NOTA-LANCAR-SEM-DELAY-01 — as chaves lançadas AGORA (saem do "A lançar" na hora; a releitura confere em segundo plano) */
   lancadasAgora?: ReadonlySet<string>;
+  /** NOTAS-MANIFESTACAO-90D-01 — a aba "A manifestar" (sem ele, a aba não aparece); a bancada injeta a api */
+  manifestacao?: { clienteId: string; api?: ManifestacaoApi };
 }) {
+  const leituraDaManifestacao = useManifestacao(manifestacao?.clienteId ?? null, manifestacao?.api);
   const [aba, setAba] = useState<AbaDaReceita>(abaInicial ?? 'todas');
   const [busca, setBusca] = useState('');
   const [titular, setTitular] = useState<string | null>(null);
@@ -228,10 +233,14 @@ export function NotasDaReceitaDialog({ clienteNome, dados, carregando, erro, aoF
         <div className="flex min-h-0 flex-1 flex-col gap-1.5 bg-muted p-2">
           <div className="flex h-[26px] shrink-0 items-center gap-2">
             <Segmentado valor={aba} onEscolher={setAba} fonte={10}
-              opcoes={ABAS_DA_RECEITA.map((a) => ({
+              opcoes={[...ABAS_DA_RECEITA.map((a) => ({
                 valor: a.valor,
                 rotulo: <span>{a.rotulo} <TextoReservado texto={dados ? String(todas.filter(a.filtro).length) : '—'} reserva="999" /></span>,
-              }))} />
+              })), ...(manifestacao ? [{
+                valor: 'a_manifestar' as const,
+                rotulo: <span data-testid="aba-a-manifestar" title="As notas com Ciência que pedem a manifestação (prazo de 90 dias)">Manifestar <TextoReservado texto={leituraDaManifestacao.r?.ok === true
+                  ? String(leituraDaManifestacao.r.valor.notas.filter((x) => (!titular || x.titularId === titular) && pedeManifestacao(x)).length) : '—'} reserva="99" /></span>,
+              }] : [])]} />
             {/* NOTAS-RECEITA-VENC-01 — o filtro rápido: só as vencidas que ainda não estão lançadas (marca navy, como a seleção da casa) */}
             <button type="button" aria-pressed={soVencidas} onClick={() => setSoVencidas((x) => !x)} data-testid="receita-so-vencidas"
               title="Vencidas sem lançamento: só as notas com duplicata vencida que ainda não estão lançadas — confira se já pagou"
@@ -247,6 +256,10 @@ export function NotasDaReceitaDialog({ clienteNome, dados, carregando, erro, aoF
             <Input value={busca} onChange={(e) => setBusca(e.target.value)} placeholder="Busca emitente, nº"
               className="h-[24px] w-[110px] bg-card px-1.5 text-[10px]" data-testid="receita-busca" />
           </div>
+          {/* NOTAS-MANIFESTACAO-90D-01: a aba "A manifestar" tem a lista dela (as notas com Ciência, prazo e decisão) */}
+          {aba === 'a_manifestar' && manifestacao ? (
+            <AManifestar clienteId={manifestacao.clienteId} titularId={titular} api={manifestacao.api} leitura={leituraDaManifestacao} />
+          ) : (<>
           <div ref={quadro} className="min-h-0 flex-1 overflow-auto rounded-md border border-border bg-card" data-testid="quadro-da-receita" data-desloca-livre>
             {/* NOTAS-RECEITA-SEM-LANCAMENTO-01: a 1ª ação passa a ter 92px numa linha ("Ver faturamento", "Registrar bem" inteiros) e a Situação 118 (selo + ⓘ) */}
             {/* NOTAS-RECEITA-VENC-01: + "Venc." (76, só a data) e "Parc." (44: "12/12" · "à vista"); "Recebeu" e "Tipo" cedem 54+8 (cabe a 1024: 982px) */}
@@ -370,6 +383,7 @@ export function NotasDaReceitaDialog({ clienteNome, dados, carregando, erro, aoF
             <span className="flex-1" />
             <span className="tabular-nums">{pedemCiencia} pedem ciência · {aLancar} a lançar</span>
           </div>
+          </>)}
         </div>
         <div className="flex h-[34px] shrink-0 items-center gap-2 border-t bg-card px-3">
           <span className="min-w-0 flex-1 truncate text-[10px] text-muted-foreground" data-testid="receita-aviso" title={aviso ?? undefined}>

@@ -9,8 +9,16 @@ import { normalizar } from './danfe';
 
 export const CFOP_DE_ENTREGA_FUTURA: readonly string[] = ['5116', '5117', '6116', '6117'];
 
+/** o SIMPLES FATURAMENTO da venda para entrega futura (é a compra: gera a conta) */
+export const CFOP_DE_FATURAMENTO_FUTURO: readonly string[] = ['5922', '6922'];
+
 export function ehRemessaDeEntregaFutura(nota: Pick<NotaLida, 'naturezaOperacao' | 'cfops'>): boolean {
+  /* JOÃO-RODRIGO (Chat 30/11 09:20, NJ NF 9.527.254): o CFOP manda — o simples faturamento (5922/6922) tem "ENTREGA FUTURA" na natureza
+     ("SIMPLES FATURAMENTO DECORRENTE DE VENDA PARA ENTREGA FUTURA") e NÃO é remessa: é a nota que gera a conta */
+  const cfops = (nota.cfops ?? []).map((c) => c.replace(/\D/g, ''));
+  if (cfops.some((c) => CFOP_DE_FATURAMENTO_FUTURO.includes(c))) return false;
   const nat = normalizar(nota.naturezaOperacao ?? '');
+  if (nat.includes('SIMPLES FATURAMENTO')) return false;
   if (nat.includes('REMESSA') && nat.includes('FUTURA')) return true;
   if (nat.includes('ENTREGA FUTURA')) return true;
   return (nota.cfops ?? []).some((c) => CFOP_DE_ENTREGA_FUTURA.includes(c.replace(/\D/g, '')));

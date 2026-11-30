@@ -24,7 +24,7 @@ describe('NOTA-PAGTO-PARCELADO-01 — a prévia da nota', () => {
     expect(fonte).not.toContain('fraseDaRemessa(n)');
   });
   it('P1: os escolhidos entram nos achados (comEscolhidos) antes de casarJaLancados; o botão mora na aba Parcelas × sistema', () => {
-    expect(fonte).toContain('casarJaLancados(parcelasDaBusca, comEscolhidos(achados, escolhidos), n.totais.notaCent)');
+    expect(fonte).toContain('casarJaLancados(parcelasDaBusca, comEscolhidos(achados, escolhidos), n.totais.notaCent, p.numeroDocumento || n.numero)');
     expect(fonte).toContain('data-testid="nota-outros-abrir"');
     expect(fonte).toContain("if (nF === null && escolhidos.length > 0) return { texto: 'não é criada: os lançamentos escolhidos pagam a nota'");
   });
