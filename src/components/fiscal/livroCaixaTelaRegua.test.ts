@@ -25,3 +25,17 @@ describe('Livro Caixa — a régua de corte', () => {
     expect(div).not.toMatch(/<span className="[^"]*truncate[^"]*" title=\{c\.nome\}/);
   });
 });
+
+/* D1 (Chat 30/11 07:12, "tudo menor"): a RÉGUA COMPACTA — texto 10 (cabeçalho 9,5), título 12, controle 22; nada a 11/13 nem botão/campo de 26 */
+describe('Livro Caixa — a régua compacta (D1)', () => {
+  it('nenhum texto acima de 12px, nenhum 11px, e o título no teto de 12', () => {
+    const tamanhos = [...src.matchAll(/text-\[([0-9.]+)px\]/g)].map((m) => Number(m[1]));
+    expect(tamanhos.length).toBeGreaterThan(10);
+    expect(tamanhos.filter((t) => t > 12 || t === 11)).toEqual([]);
+    expect(src).toMatch(/DialogTitle className="text-\[12px\]"/);
+  });
+  it('botão e campo dos modais na altura compacta (22px), nunca 26', () => {
+    expect(src).not.toMatch(/h-\[26px\]/);
+    expect(src).toMatch(/<Button size="sm" className="h-\[22px\]/);
+  });
+});

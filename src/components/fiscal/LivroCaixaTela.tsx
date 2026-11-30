@@ -40,7 +40,7 @@ function Card({ rotulo, valor, testid, tom }: { rotulo: string; valor: number; t
   return (
     <div className="flex h-[52px] min-w-0 flex-col justify-center rounded-md border border-border bg-card px-2" data-testid={testid}>
       <span className="text-[10px] text-muted-foreground">{rotulo}</span>
-      <span className={cn('text-[13px] font-semibold tabular-nums', tom === 'neg' && 'text-destructive')}>{brl(valor)}</span>
+      <span className={cn('text-[12px] font-semibold tabular-nums', tom === 'neg' && 'text-destructive')}>{brl(valor)}</span>
     </div>
   );
 }
@@ -73,14 +73,14 @@ export function LivroCaixaTela() {
   const [reabrir, setReabrir] = useState(false);
   const [entregar, setEntregar] = useState(false);
 
-  if (!cliente) return <div className="p-3 text-[11px] text-muted-foreground">Escolha um cliente.</div>;
+  if (!cliente) return <div className="p-3 text-[10px] text-muted-foreground">Escolha um cliente.</div>;
   return (
     <div className="flex h-full min-h-0 flex-col gap-2 p-2" data-testid="livro-caixa">
       {/* topo: produtores (chip com % do limite) · ano · vista — tudo em lugar fixo */}
       <div className="flex h-[28px] flex-none items-center gap-2" data-testid="livro-caixa-topo">
         {/* ACERTO DO GATE (30/11): o nome do produtor INTEIRO no chip (fora de tabela nada de "…"); muitos produtores = a fila rola no lugar */}
         <div className="flex min-w-0 flex-1 items-center gap-1 overflow-x-auto" data-testid="livro-caixa-produtores">
-          {produtores.length === 0 && <span className="text-[11px] text-muted-foreground">Nenhum produtor cadastrado (Cadastros › Produtores).</span>}
+          {produtores.length === 0 && <span className="text-[10px] text-muted-foreground">Nenhum produtor cadastrado (Cadastros › Produtores).</span>}
           {produtores.map((p) => (
             <ChipDoProdutor key={p.id} nome={p.nome} ativo={p.id === produtorId} onClick={() => setProdutorId(p.id)}
               resumo={p.id === produtorId ? livro.data ?? null : null} />
@@ -88,13 +88,13 @@ export function LivroCaixaTela() {
         </div>
         <Segmentado valor={ano} onEscolher={setAno} opcoes={ANOS} altura={24} />
         <Segmentado valor={vista} onEscolher={setVista} opcoes={VISTAS} altura={24} />
-        <Button size="sm" className="h-[24px] px-2 text-[11px]" disabled title={FRASE_GERAR} data-testid="livro-caixa-gerar">Gerar LCDPR</Button>
+        <Button size="sm" className="h-[24px] px-2 text-[10px]" disabled title={FRASE_GERAR} data-testid="livro-caixa-gerar">Gerar LCDPR</Button>
       </div>
 
       {/* a faixa do exercício: lugar reservado de 24px (entregue · sem trava no banco · aberto) */}
       <FaixaDoExercicio sit={sit} ano={ano} onReabrir={() => setReabrir(true)} onEntregar={() => setEntregar(true)} />
 
-      {livro.isError && <div className="text-[11px] text-destructive">{livro.error instanceof Error ? livro.error.message : 'Não consegui ler o Livro Caixa.'}</div>}
+      {livro.isError && <div className="text-[10px] text-destructive">{livro.error instanceof Error ? livro.error.message : 'Não consegui ler o Livro Caixa.'}</div>}
       {livro.data && (vista === 'livro'
         ? <VistaDoLivro r={livro.data} travado={travado} />
         : <VistaDoDemonstrativo r={livro.data} dividas={dividas.data ?? null} dividasErro={dividas.isError} />)}
@@ -125,7 +125,7 @@ function ChipDoProdutor({ nome, ativo, onClick, resumo }: { nome: string; ativo:
     : chip?.tom === 'perto' ? 'Perto do limite do LCDPR.' : chip?.tom === 'sem-limite' ? 'Sem limite do LCDPR cadastrado para o ano.' : undefined);
   return (
     <button type="button" onClick={onClick} title={titulo} data-testid="livro-caixa-produtor"
-      className={cn('inline-flex h-[22px] flex-none items-center gap-1 whitespace-nowrap rounded-full border px-2 text-[11px]',
+      className={cn('inline-flex h-[22px] flex-none items-center gap-1 whitespace-nowrap rounded-full border px-2 text-[10px]',
         ativo ? 'border-primary bg-primary text-primary-foreground' : 'border-border bg-card hover:bg-muted')}>
       <span className="whitespace-nowrap" data-testid="livro-caixa-produtor-nome">{nome}</span>
       {/* o % tem lugar reservado (nada pula quando chega) */}
@@ -137,7 +137,7 @@ function ChipDoProdutor({ nome, ativo, onClick, resumo }: { nome: string; ativo:
 
 function FaixaDoExercicio({ sit, ano, onReabrir, onEntregar }: { sit: SituacaoDoExercicio | undefined; ano: string; onReabrir: () => void; onEntregar: () => void }) {
   return (
-    <div className="flex h-[24px] flex-none items-center gap-2 rounded-md px-2 text-[11px]" data-testid="livro-caixa-faixa">
+    <div className="flex h-[24px] flex-none items-center gap-2 rounded-md px-2 text-[10px]" data-testid="livro-caixa-faixa">
       {!sit ? null : "porque" in sit ? (
         <span className="text-muted-foreground" data-testid="livro-caixa-faixa-sem-trava">{sit.porque}</span>
       ) : sit.travado ? (
@@ -147,14 +147,14 @@ function FaixaDoExercicio({ sit, ano, onReabrir, onEntregar }: { sit: SituacaoDo
             title={`Exercício ${ano} entregue em ${dataBR(sit.entregueEm)}${sit.recibo ? ` · recibo ${sit.recibo}` : ''}: o livro fica só leitura.`}>
             Exercício {ano} entregue em {dataBR(sit.entregueEm)}{sit.recibo ? ` · recibo ${sit.recibo}` : ''} — só leitura
           </span>
-          <Button size="sm" variant="outline" className="h-[22px] flex-none px-2 text-[11px]" disabled={!sit.podeReabrir}
+          <Button size="sm" variant="outline" className="h-[22px] flex-none px-2 text-[10px]" disabled={!sit.podeReabrir}
             title={sit.podeReabrir ? 'Reabrir o exercício com motivo (fica na trilha).' : 'Só o consultor AgroinBlue reabre um exercício entregue (D3); peça a ele.'}
             onClick={onReabrir} data-testid="livro-caixa-reabrir">Reabrir com motivo…</Button>
         </>
       ) : (
         <>
           <span className="min-w-0 flex-1 truncate text-muted-foreground">Exercício {ano} aberto{sit.reaberturas ? ` (reaberto ${sit.reaberturas}×)` : ''}</span>
-          <Button size="sm" variant="outline" className="h-[22px] flex-none px-2 text-[11px]" title={FRASE_ENTREGAR} onClick={onEntregar}
+          <Button size="sm" variant="outline" className="h-[22px] flex-none px-2 text-[10px]" title={FRASE_ENTREGAR} onClick={onEntregar}
             data-testid="livro-caixa-entregar">Marcar como entregue…</Button>
         </>
       )}
@@ -189,7 +189,7 @@ function VistaDoLivro({ r, travado }: { r: ResumoDoLivro; travado: boolean }) {
         </div>
       </div>
       <div className="flex min-h-0 flex-col gap-1 overflow-auto rounded-lg border border-border bg-card p-2" data-testid="livro-caixa-falta">
-        <span className="text-[11px] font-semibold">O que falta para entregar</span>
+        <span className="text-[10px] font-semibold">O que falta para entregar</span>
         {falta.length === 0 ? <span className="text-[10px] text-muted-foreground">Nada pendente no livro.</span> : falta.map((f) => (
           <div key={f.chave} className="flex items-start gap-1 text-[10px]" data-testid={`livro-falta-${f.chave}`}>
             <span className="mt-[3px] h-1.5 w-1.5 flex-none rounded-full bg-amber-500" />
@@ -208,14 +208,14 @@ type Dividas = { meus: ContratoComTomador[]; semTomador: number; total: Valor };
 function VistaDoDemonstrativo({ r, dividas, dividasErro }: { r: ResumoDoLivro; dividas: Dividas | null; dividasErro: boolean }) {
   const d = demonstrativo(r);
   const linhaD = (rotulo: string, v: number, testid: string, negrito?: boolean) => (
-    <div className={cn('flex h-[20px] items-center justify-between text-[11px]', negrito && 'font-semibold')} data-testid={testid}>
+    <div className={cn('flex h-[20px] items-center justify-between text-[10px]', negrito && 'font-semibold')} data-testid={testid}>
       <span>{rotulo}</span><span className="tabular-nums">{brl(v)}</span>
     </div>
   );
   return (
     <div className="grid min-h-0 flex-1 grid-cols-2 gap-2" data-testid="livro-caixa-demonstrativo">
       <div className="flex min-h-0 flex-col gap-1 rounded-lg border border-border bg-card p-2">
-        <span className="text-[11px] font-semibold">Demonstrativo da Atividade Rural · {r.ano}</span>
+        <span className="text-[10px] font-semibold">Demonstrativo da Atividade Rural · {r.ano}</span>
         {linhaD('Receita bruta', d.receita, 'dem-receita')}
         {linhaD('(−) Custeio', d.custeio, 'dem-custeio')}
         {linhaD('(−) Investimento', d.investimento, 'dem-investimento')}
@@ -224,7 +224,7 @@ function VistaDoDemonstrativo({ r, dividas, dividasErro }: { r: ResumoDoLivro; d
         <span className="text-[9.5px] text-muted-foreground">Real × presumido: a escolha é do contador (D5); o sistema mostra os dois.</span>
       </div>
       <div className="flex min-h-0 flex-col gap-1 overflow-auto rounded-lg border border-border bg-card p-2" data-testid="dem-dividas">
-        <span className="text-[11px] font-semibold">Dívidas vinculadas à atividade rural · 31/12/{r.ano}</span>
+        <span className="text-[10px] font-semibold">Dívidas vinculadas à atividade rural · 31/12/{r.ano}</span>
         {dividasErro && <span className="text-[10px] text-destructive">Não consegui ler os financiamentos.</span>}
         {dividas?.meus.length === 0 && <span className="text-[10px] text-muted-foreground">Nenhum contrato com este produtor como tomador.</span>}
         {/* ACERTO DO GATE (30/11): os contratos numa TABELA da régua — o nome corta com "…" e o inteiro no title; o saldo nunca corta */}
@@ -248,7 +248,7 @@ function VistaDoDemonstrativo({ r, dividas, dividasErro }: { r: ResumoDoLivro; d
             <span title="A conta do contrato não tem titular (Cadastros › Contas bancárias): não sei de quem é a dívida.">— ⓘ</span>
           </div>
         )}
-        <div className="flex h-[20px] items-center justify-between text-[11px] font-semibold" data-testid="dem-dividas-total">
+        <div className="flex h-[20px] items-center justify-between text-[10px] font-semibold" data-testid="dem-dividas-total">
           <span>Total do produtor (tomador)</span>
           {dividas ? <ValorOuTraco v={dividas.total} testid="dem-dividas-total-valor" /> : <span className="text-muted-foreground">—</span>}
         </div>
@@ -265,15 +265,15 @@ function DialogoDeReabrir({ aberto, onFechar, ano, onReabrir }: { aberto: boolea
   return (
     <Dialog open={aberto} onOpenChange={(v) => { if (!v) onFechar(); }}>
       <DialogContent className="w-[420px]" data-testid="livro-caixa-reabrir-modal">
-        <DialogHeader><DialogTitle className="text-[13px]">Reabrir o exercício {ano}</DialogTitle></DialogHeader>
-        <label className="text-[11px]" htmlFor="motivo-reabrir">Motivo (fica na trilha)</label>
-        <Textarea id="motivo-reabrir" className="h-[64px] min-h-0 p-1 text-[11px]" value={motivo}
+        <DialogHeader><DialogTitle className="text-[12px]">Reabrir o exercício {ano}</DialogTitle></DialogHeader>
+        <label className="text-[10px]" htmlFor="motivo-reabrir">Motivo (fica na trilha)</label>
+        <Textarea id="motivo-reabrir" className="h-[64px] min-h-0 p-1 text-[10px]" value={motivo}
           onChange={(e) => { setMotivo(e.target.value); setErro(null); }} data-testid="livro-caixa-reabrir-motivo" />
         {/* a linha da recusa é reservada (nada pula) */}
         <span className="h-[14px] text-[10px] text-destructive" data-testid="livro-caixa-reabrir-erro">{erro ?? ''}</span>
         <DialogFooter>
-          <Button size="sm" variant="outline" className="h-[26px] text-[11px]" onClick={onFechar}>Cancelar</Button>
-          <Button size="sm" className="h-[26px] text-[11px]" disabled={curto || gravando} title={curto ? 'Diga por que o exercício vai ser reaberto.' : undefined}
+          <Button size="sm" variant="outline" className="h-[22px] text-[10px]" onClick={onFechar}>Cancelar</Button>
+          <Button size="sm" className="h-[22px] text-[10px]" disabled={curto || gravando} title={curto ? 'Diga por que o exercício vai ser reaberto.' : undefined}
             data-testid="livro-caixa-reabrir-confirmar"
             onClick={async () => { setGravando(true); const e = await onReabrir(motivo.trim()); setGravando(false); if (e) setErro(e); else onFechar(); }}>
             Reabrir
@@ -299,9 +299,9 @@ function DialogoDeEntrega({ aberto, onFechar, ano, onEntregar }: {
   const pode = podeEntregar({ txt, recibo, data });
   return (
     <Dialog open={aberto} onOpenChange={(v) => { if (!v) onFechar(); }}>
-      {/* text-[11px] no modal: o "Close" (sr-only) do X da casa herda a fonte daqui — a régua do botão é até 11 */}
-      <DialogContent className="w-[460px] text-[11px]" data-testid="livro-caixa-entrega-modal">
-        <DialogHeader><DialogTitle className="text-[13px]">Registrar a entrega do LCDPR {ano}</DialogTitle></DialogHeader>
+      {/* text-[10px] no modal: o "Close" (sr-only) do X da casa herda a fonte daqui — a régua compacta (D1, Chat 30/11 07:12) é 10 */}
+      <DialogContent className="w-[460px] text-[10px]" data-testid="livro-caixa-entrega-modal">
+        <DialogHeader><DialogTitle className="text-[12px]">Registrar a entrega do LCDPR {ano}</DialogTitle></DialogHeader>
         <span className="text-[10px] text-muted-foreground">Até o gerador do sistema (F3), suba o .txt que o contador entregou e o recibo da Receita.</span>
         <AreaDeArquivo regra={{ tipos: ['txt'] }} onArquivos={(a) => { setTxt(a[0] ?? null); setErro(null); }}
           convite="Clique ou arraste o .txt do LCDPR" conteudo={txt?.name} tituloDoConteudo={txt?.name} onRemover={txt ? () => setTxt(null) : undefined}
@@ -311,18 +311,18 @@ function DialogoDeEntrega({ aberto, onFechar, ano, onEntregar }: {
           testId="livro-caixa-entrega-recibo" />
         <div className="grid grid-cols-2 gap-2">
           <label className="flex flex-col gap-0.5 text-[10px]">Data da entrega
-            <DatePicker value={data} onChange={setData} className="h-[26px] text-[11px]" size="compact" />
+            <DatePicker value={data} onChange={setData} className="h-[22px] text-[10px]" size="compact" />
           </label>
           <label className="flex flex-col gap-0.5 text-[10px]">Nº do recibo (opcional)
-            <Input className="h-[26px] px-1 text-[11px]" value={numero} onChange={(e) => setNumero(e.target.value)}
+            <Input className="h-[22px] px-1 text-[10px]" value={numero} onChange={(e) => setNumero(e.target.value)}
               data-testid="livro-caixa-entrega-numero" />
           </label>
         </div>
         {/* a linha do porquê/recusa é reservada (nada pula) */}
         <span className="h-[14px] text-[10px] text-destructive" data-testid="livro-caixa-entrega-erro">{erro ?? ("porque" in pode ? pode.porque : '')}</span>
         <DialogFooter>
-          <Button size="sm" variant="outline" className="h-[26px] text-[11px]" onClick={onFechar}>Cancelar</Button>
-          <Button size="sm" className="h-[26px] text-[11px]" disabled={!pode.ok || gravando} title={"porque" in pode ? pode.porque : undefined}
+          <Button size="sm" variant="outline" className="h-[22px] text-[10px]" onClick={onFechar}>Cancelar</Button>
+          <Button size="sm" className="h-[22px] text-[10px]" disabled={!pode.ok || gravando} title={"porque" in pode ? pode.porque : undefined}
             data-testid="livro-caixa-entrega-confirmar"
             onClick={async () => {
               if (!txt || !recibo) return;
