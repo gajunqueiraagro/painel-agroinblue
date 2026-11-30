@@ -18,7 +18,7 @@ import {
 
 const TH = cn(TH_REGUA, 'sticky top-0 z-10 bg-primary text-left');
 const TH_NUM = cn(TH, 'text-right');
-const TD = cn(TD_REGUA, 'h-[22px]');
+const TD = cn(TD_REGUA, 'h-[20px]');
 const dataBR = (iso: string | null) => (iso ? `${iso.slice(8, 10)}/${iso.slice(5, 7)}/${iso.slice(0, 4)}` : '—');
 const valorBR = (v: number | null) => (v == null ? '—' : v.toLocaleString('pt-BR', { minimumFractionDigits: 2, maximumFractionDigits: 2 }));
 const numeroBR = (n: string) => n.replace(/\B(?=(\d{3})+(?!\d))/g, '.');
@@ -84,7 +84,7 @@ export function AManifestar({ clienteId, titularId, api = manifestacaoDoBanco, l
             {notas.map((x) => {
               const urgente = x.faltam != null && x.faltam <= DIAS_DO_AVISO;
               return (
-                <tr key={x.chave} className="h-[22px]" data-testid="manifestar-linha">
+                <tr key={x.chave} className="h-[20px]" data-testid="manifestar-linha">
                   <td className={cn(TD, 'tabular-nums')}>{numeroBR(x.numero)}</td>
                   <td className={TD_REGUA_TEXTO} title={x.emitente ?? undefined}>{x.emitente ?? '—'}</td>
                   <td className={TD_REGUA_NUM}>{valorBR(x.valor)}</td>
@@ -132,7 +132,7 @@ function RegistrarDecisaoDialog({ nota, aoFechar, aoRegistrar, aoDesfazer, aoGra
           <DialogTitle className="truncate text-[12px] font-semibold leading-none text-primary-foreground">Registrar a decisão · NF {numeroBR(nota.numero)}</DialogTitle>
         </div>
         <DialogDescription className="sr-only">Só registra no sistema: nada vai à Receita.</DialogDescription>
-        <table className="mx-3 mt-2.5 w-[calc(100%-24px)] table-fixed border-collapse text-[10.5px] leading-[18px]">
+        <table className="mx-3 mt-2.5 w-[calc(100%-24px)] table-fixed border-collapse text-[10px] leading-[20px]">
           <colgroup><col style={{ width: 92 }} /><col /></colgroup>
           <tbody>
             <tr><td className="text-muted-foreground">Emitente</td><td className="truncate" title={nota.emitente ?? undefined}>{nota.emitente ?? '—'}</td></tr>
@@ -140,25 +140,25 @@ function RegistrarDecisaoDialog({ nota, aoFechar, aoRegistrar, aoDesfazer, aoGra
           </tbody>
         </table>
         <div className="flex items-center gap-2 px-3 pt-2">
-          <span className="w-[80px] text-[10.5px] text-muted-foreground">Decisão</span>
+          <span className="w-[80px] text-[10px] text-muted-foreground">Decisão</span>
           {/* nada escolhido sozinho: sem decisão registrada, nenhuma opção vem marcada */}
           <Segmentado<Decisao | 'nenhuma'> valor={decisao ?? 'nenhuma'} onEscolher={(v) => setDecisao(v === 'nenhuma' ? null : v)} altura={22} fonte={10}
             opcoes={(['confirmada', 'desconhecida', 'nao_realizada'] as const).map((v) => ({ valor: v, rotulo: ROTULO_DA_DECISAO[v] }))} />
         </div>
         <div className="px-3 pt-2">
           <Input value={obs} onChange={(e) => setObs(e.target.value)} name="observacao-da-decisao" placeholder={decidida ? 'Motivo para desfazer' : 'Observação opcional (ex.: contador avisado por e-mail)'}
-            className="h-[24px] px-1.5 text-[10.5px]" data-testid="decisao-observacao" />
+            className="h-[22px] px-1.5 text-[10px]" data-testid="decisao-observacao" />
         </div>
         <div className="flex items-center gap-1.5 px-3 py-2.5">
           <span className={cn('min-w-0 flex-1 truncate text-[10px]', erro ? 'text-red-700' : 'text-muted-foreground')} title={erro ?? undefined}>
             {erro ?? 'Só registra no sistema: a manifestação é feita na Receita por quem responde.'}
           </span>
-          <Button type="button" variant="outline" className="h-[26px] px-3 text-[11px]" onClick={aoFechar} disabled={gravando}>Cancelar</Button>
+          <Button type="button" variant="outline" className="h-[24px] px-3 text-[10px]" onClick={aoFechar} disabled={gravando}>Cancelar</Button>
           {decidida ? (
-            <Button type="button" variant="outline" className="h-[26px] px-3 text-[11px]" disabled={gravando || !obs.trim()}
+            <Button type="button" variant="outline" className="h-[24px] px-3 text-[10px]" disabled={gravando || !obs.trim()}
               onClick={() => void agir(() => aoDesfazer(obs.trim()))} data-testid="decisao-desfazer">Desfazer</Button>
           ) : (
-            <Button type="button" className="h-[26px] px-3 text-[11px]" disabled={gravando || !decisao}
+            <Button type="button" className="h-[24px] px-3 text-[10px]" disabled={gravando || !decisao}
               onClick={() => decisao && void agir(() => aoRegistrar(decisao, obs.trim() || null))} data-testid="decisao-registrar">Registrar</Button>
           )}
         </div>
