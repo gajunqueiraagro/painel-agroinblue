@@ -2058,7 +2058,8 @@ export function LancamentoV2Dialog({
     ? faltaNaGeral({ fazendaId, dataCompetencia, dataPagamento, descricao, tipoOperacao, statusTransacao, valorNum, contaOrigemId, contaDestinoId,
         subcentro, formaPagamentoParc, numParcelas, parcelaRowsLength: parcelaRows.length })
     : null;
-  const pendenciaMsg = faltaGeral?.frase ?? null;
+  /* a classificação mora na aba Geral (PR-FIN-MODAL-02E): sem ela, a frase diz a conta (o print da BRK, 08:54: "Ver pendência" sem dizer o quê) */
+  const pendenciaMsg = faltaGeral?.frase ?? (validacao.primeiraAbaInvalida === 'classificacao' ? 'Falta a conta (classificação).' : null);
   // PR-FIN-MODAL-02E — a aba Classificação foi INCORPORADA à aba Geral. A validação
   // (helper puro/computeValidacaoModal) permanece IDÊNTICA — mesmas regras, mensagens e
   // critérios; muda apenas o DESTINO VISUAL: pendência de 'classificacao' aponta para

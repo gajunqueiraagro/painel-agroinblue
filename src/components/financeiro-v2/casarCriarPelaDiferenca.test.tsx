@@ -11,6 +11,7 @@ interface PropsDoModal {
   onSave: (f: { valor: number; descricao?: string }) => Promise<boolean | string>;
   onClose: () => void;
   prefill?: { valor?: number };
+  ocultarParcelamento?: boolean;
 }
 
 const M = vi.hoisted(() => {
@@ -65,26 +66,49 @@ function montar() {
 }
 
 describe('o ciclo do "Criar lançamento pela diferença"', () => {
-  it('volta com o lançamento novo levado, a diferença 0 e o Conciliar pronto — mesmo com o dono relendo', async () => {
-    const repintar = montar();
+  /* PARCELAR-NO-CASAR (Gabriel 30/11 08:54, "ainda sem opção de parcelar!"): com NADA levado o que falta é a linha INTEIRA — o botão abre o
+     Criar da LINHA (cria E casa numa transação, com a Modalidade/Parcelar) e o Casar fecha conciliado */
+  it('nada levado: o botão abre o Criar da LINHA (Parcelar à vista), grava pela fn_criar_lancamento_de_extrato e o Casar fecha conciliado', async () => {
+    const onClose = vi.fn(); const onConciliado = vi.fn();
+    render(<CasarComBancoModal open onClose={onClose} extrato={extratoNovo()} iniciais={[]} contaBancariaId="conta-extrato" onConciliado={onConciliado} />);
     await waitFor(() => expect(screen.getByText('Criar lançamento pela diferença').closest('button')?.disabled).toBe(false));
-    expect(screen.getByTestId('levados-vazio')).toBeTruthy();
     fireEvent.click(screen.getByText('Criar lançamento pela diferença'));
     await waitFor(() => expect(M.props).not.toBeNull());
-    expect(M.props?.prefill?.valor).toBe(10500);
+    expect(M.props?.ocultarParcelamento).toBe(false);
+    M.rpc.mockImplementation(async (nome: string) => (nome === 'fn_criar_lancamento_de_extrato' ? { data: 'lanc-novo', error: null } : { data: null, error: null }));
     await act(async () => { await M.props?.onSave({ valor: 10500, descricao: 'Peças da mecânica' }); });
-    /* a releitura depois que o lançamento gravou: o dono se repinta ANTES e DEPOIS de o modal fechar */
+    expect(M.rpc.mock.calls.some((c) => c[0] === 'fn_criar_lancamento_de_extrato' && c[1]?.p_extrato_id === 'ext-10500')).toBe(true);
+    expect(M.criarComId).not.toHaveBeenCalled();
+    await act(async () => { M.props?.onClose(); });
+    await waitFor(() => expect(onConciliado).toHaveBeenCalled());
+    expect(onClose).toHaveBeenCalled();
+  });
+
+  /* O CICLO do "pela diferença" de verdade (com algo levado): volta com o lançamento novo LEVADO, a diferença 0 e o Conciliar pronto — mesmo com o
+     dono relendo (CONC-CRIAR-PERDE-DADOS-01 item 2) */
+  it('com algo levado: volta com o lançamento novo levado, a diferença 0 e o Conciliar pronto — mesmo com o dono relendo', async () => {
+    const LEV = { lancamento_id: 'l-1', descricao: 'Bomba', fornecedor: null, valor_assinado: -4000 };
+    const el = () => (
+      <CasarComBancoModal open onClose={() => {}} extrato={extratoNovo()} iniciais={[{ ...LEV }]} contaBancariaId="conta-extrato" onConciliado={() => {}} />
+    );
+    const r = render(el());
+    const repintar = () => r.rerender(el());
+    await waitFor(() => expect(screen.getByText('Criar lançamento pela diferença').closest('button')?.disabled).toBe(false));
+    fireEvent.click(screen.getByText('Criar lançamento pela diferença'));
+    await waitFor(() => expect(M.props).not.toBeNull());
+    expect(M.props?.prefill?.valor).toBe(6500);
+    expect(M.props?.ocultarParcelamento).toBe(true);
+    await act(async () => { await M.props?.onSave({ valor: 6500, descricao: 'Peças da mecânica' }); });
     repintar();
     await act(async () => { M.props?.onClose(); });
     repintar();
-    await waitFor(() => expect(screen.getAllByTestId('levado-linha')).toHaveLength(1));
+    await waitFor(() => expect(screen.getAllByTestId('levado-linha')).toHaveLength(2));
     await waitFor(() => expect(screen.getByTestId('frase-diferenca').textContent).toBe('Confere com o banco ✓'));
     const conciliar = screen.getByTestId('conciliar-casar');
-    expect(conciliar.textContent).toBe('Conciliar');
-    expect((conciliar as HTMLButtonElement).disabled).toBe(false);
-    /* a simulação recebeu o lançamento novo com o valor da diferença */
+    expect([conciliar.textContent, conciliar.hasAttribute('disabled')]).toEqual(['Conciliar', false]);
     const ultima = M.rpc.mock.calls.filter((c) => c[0] === 'fn_espelho_casar').at(-1);
-    expect(ultima?.[1]).toMatchObject({ p_extrato_id: 'ext-10500', p_itens: [{ lancamento_id: 'lanc-novo', valor: 10500 }], p_simular: true });
+    expect(ultima?.[1]).toMatchObject({ p_extrato_id: 'ext-10500', p_simular: true });
+    expect(ultima?.[1]?.p_itens).toEqual(expect.arrayContaining([{ lancamento_id: 'lanc-novo', valor: 6500 }]));
   });
 
   it('o dono que se repinta com o modal aberto não apaga os levados (o objeto do extrato igual)', async () => {

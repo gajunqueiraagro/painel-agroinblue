@@ -126,7 +126,7 @@ export function CasarComBancoModal({ open, onClose, extrato: extratoDaProp, inic
   const iniciais = useConteudoEstavel(iniciaisDaProp);
   const modelo = useConteudoEstavel(modeloDaProp);
   const [levados, setLevados] = useState<Levado[]>([]);
-  /* PARCELAR-NO-CASAR — o "Criar igual" (modelo) com NADA levado é o Criar da LINHA (cria E casa, com o Parcelar); o botão "pela diferença"
+  /* PARCELAR-NO-CASAR — todo Criar do Casar com NADA levado (o "Criar igual" e o botão) é o Criar da LINHA (cria E casa, com o Parcelar); com algo levado, o "pela diferença"
      segue o ciclo dele (sem vínculo; o grupo vincula depois) */
   const [criandoDaLinha, setCriandoDaLinha] = useState(false);
   const levadosRef = useRef<Levado[]>([]);
@@ -670,7 +670,7 @@ export function CasarComBancoModal({ open, onClose, extrato: extratoDaProp, inic
           {/* a escala de modal (A18): rodapé de 32px, botões de 22px */}
           <div className="flex h-8 shrink-0 items-center justify-end gap-2 border-t px-3 whitespace-nowrap" data-testid="casar-rodape">
             <button type="button" onClick={onClose} className="text-[11px] text-muted-foreground underline underline-offset-2">Cancelar</button>
-            <button type="button" disabled={!podeCriar} onClick={() => { setCriandoDaLinha(false); setCriando(true); }} data-testid="criar-pela-diferenca"
+            <button type="button" disabled={!podeCriar} onClick={() => { setCriandoDaLinha(levados.length === 0); setCriando(true); }} data-testid="criar-pela-diferenca"
               className={cn('h-[22px] rounded border px-2 text-[11px]',
                 podeCriar ? 'hover:bg-muted' : 'opacity-40 cursor-not-allowed')}>
               Criar lançamento pela diferença
@@ -713,9 +713,9 @@ export function CasarComBancoModal({ open, onClose, extrato: extratoDaProp, inic
       )}
 
       {/* PARCELAR-NO-CASAR (Gabriel 30/11 08:10, "BRK continua sem permitir parcelar!! essa compra é em 2×"; regra PARCELAR = A de 28/11):
-          o "Criar igual" (modelo) com NADA levado ainda — o que falta é a linha INTEIRA — então o Criar é o da linha de sempre (cria E casa numa transação, com o
-          "Parcelar" e a 1ª parcela paga = o movimento, `fn_criar_parcelado_de_extrato`), e o Casar fecha conciliado. Com algo levado, ou pelo
-          botão "pela diferença", segue o ciclo dele (cria sem vincular; o grupo vincula depois, à vista). */}
+          TODO Criar do Casar (o "Criar igual" e o botão) com NADA levado ainda — o que falta é a linha INTEIRA — então o Criar é o da linha de sempre (cria E casa numa transação, com o
+          "Parcelar" e a 1ª parcela paga = o movimento, `fn_criar_parcelado_de_extrato`), e o Casar fecha conciliado (Gabriel 08:54: "ainda sem opção de parcelar!" — era o botão). Com algo levado (a diferença de
+          verdade) segue o ciclo dele (cria sem vincular; o grupo vincula depois, à vista). */}
       {criando && extrato && (
         <CriarLancamentoDaLinha
           movimento={{
@@ -743,7 +743,8 @@ export function CasarComBancoModal({ open, onClose, extrato: extratoDaProp, inic
           aoCriado={async (idCriado) => {
             setCriando(false);
             /* a linha inteira: o Criar da linha já criou E casou — o Casar fecha como conciliado */
-            if (criandoDaLinha) { if (idCriado) { onClose(); onConciliado(); } return; }
+            /* o `aoCriado` só vem depois de criar; o Criar da LINHA não devolve o id (ele já casou) — fecha conciliado */
+            if (criandoDaLinha) { onClose(); onConciliado(); return; }
             if (!idCriado || !sim) return;
             const falta = Math.abs(sim.diferenca);
             setLevados((v) => [...v, {

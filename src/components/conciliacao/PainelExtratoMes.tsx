@@ -204,8 +204,10 @@ export function PainelExtratoMes({ clienteId, contaId, ano, mes, contaNome, comP
           <span className="flex items-baseline gap-1.5" data-testid="painel-saldo-extrato">
             {saldo.saldo == null ? '—' : formatMoeda(saldo.saldo)}
             {saldo.origem && (
-              <span className="rounded-full bg-muted px-1.5 py-0 text-[9px] font-normal text-muted-foreground">
-                {saldo.origem}
+              /* OF-SALDO-AUTOMATICO-01: conta com Open Finance — o saldo do banco vem do OF (lote 119360), o selo diz de onde */
+              <span className="rounded-full bg-muted px-1.5 py-0 text-[9px] font-normal text-muted-foreground" data-testid="painel-saldo-origem"
+                title={saldo.origem === 'openfinance' ? 'o saldo que o banco informou pelo Open Finance na última leitura' : undefined}>
+                {saldo.origem === 'openfinance' ? 'Open Finance' : saldo.origem}
               </span>
             )}
             {/* O lápis: a porta para declarar o saldo e a posição. */}

@@ -209,7 +209,14 @@ export function TrazerDoBanco({ contaId, contaNome, itemId, desabilitado, previa
 
   if (!clienteId) return null;
   const fechar = () => { if (gravando) return; setAberto(false); if (previa) aoCancelar(); };
-  const gravar = async () => { if (await aoGravar()) setAberto(false); };
+  /* OF-VERA-ITAU (Gabriel 30/11 08:10: "extrato até 26/11" com os Pix de 30/11 já no Casar) — depois de GRAVAR, a linha relê o último dia do
+     extrato no banco: o que ela mostrava era o da LEITURA (antes das linhas novas). */
+  const gravar = async () => {
+    if (!(await aoGravar())) return;
+    setAberto(false);
+    const u = await lerUltimoDia();
+    if (vivoRef.current) setUltimoDia(u);
+  };
 
   const linha = textoDaLinhaDoBanco(ultimoDia, situacao, hoje);
   const conta = previa ? contagemDaPrevia(previa.movimentos, previa.novosParaSalvar) : null;

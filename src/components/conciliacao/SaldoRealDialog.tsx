@@ -1,4 +1,6 @@
 import { useState } from 'react';
+import { useQuery } from '@tanstack/react-query';
+import { supabase } from '@/integrations/supabase/client';
 import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle } from '@/components/ui/dialog';
 import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
@@ -68,6 +70,20 @@ export function SaldoRealDialog({
   const [valor, setValor] = useState<number | null>(saldoAtual);
   const [data, setData] = useState(saldoDataAtual ?? fimDoMes(ano, mes));
   const [ocupado, setOcupado] = useState(false);
+  /* OF-SALDO-AUTOMATICO-01 (Gabriel 30/11 08:15: "quando tenho OF essa tela não deveria atualizar automático?") — conta com Open Finance:
+     o saldo do mês VEM do banco (lote 119360, origem 'openfinance'). O modal vira CONFERÊNCIA: mostra o do OF e a posição; digitar outro é
+     opcional ("Informar outro") e o manual só vale se for mais recente — nunca se pede para digitar o que o banco já mandou. */
+  const origemQ = useQuery({
+    queryKey: ['saldo-real-origem', contaId, anoMes],
+    queryFn: async (): Promise<string | null> => {
+      const { data: r } = await supabase.from('financeiro_saldos_bancarios_v2').select('origem_saldo')
+        .eq('cliente_id', clienteId).eq('conta_bancaria_id', contaId).eq('ano_mes', anoMes).maybeSingle();
+      return typeof r?.origem_saldo === 'string' ? r.origem_saldo : null;
+    },
+  });
+  const doOpenFinance = origemQ.data === 'openfinance' && saldoAtual !== null;
+  const [informarOutro, setInformarOutro] = useState(false);
+  const conferencia = doOpenFinance && !informarOutro;
 
   /* PR-SALDO-MODAL-OFX-ANEXO-02B — conferência ao lado do saldo manual: o que o OFX
      declarou e os anexos do extrato. Nenhum dos dois grava saldo; quem prevalece é o
@@ -226,6 +242,17 @@ export function SaldoRealDialog({
         </DialogHeader>
 
         <div className="min-h-0 min-w-0 flex-1 space-y-2.5 overflow-y-auto px-4 py-3">
+          {conferencia ? (
+            <div className="flex items-center justify-between gap-2 rounded border bg-muted/30 px-2.5 py-2" data-testid="saldo-real-do-of">
+              <div className="min-w-0">
+                <div className="text-[10px] text-muted-foreground">Saldo do banco · Open Finance</div>
+                <div className="text-[13px] font-semibold tabular-nums">{formatMoeda(saldoAtual)}
+                  <span className="ml-2 text-[10px] font-normal text-muted-foreground">posição {saldoDataAtual ? dataBr(saldoDataAtual) : '—'}</span></div>
+              </div>
+              <Button type="button" variant="outline" size="sm" className="h-7 shrink-0 text-[11px]" data-testid="saldo-real-informar-outro"
+                onClick={() => setInformarOutro(true)}>Informar outro</Button>
+            </div>
+          ) : (
           <div className="grid grid-cols-2 gap-2">
             <div>
               <Label className="text-[10px]">Saldo real</Label>
@@ -237,6 +264,7 @@ export function SaldoRealDialog({
               <DatePicker value={data} onChange={setData} className="text-[11px]" />
             </div>
           </div>
+          )}
 
           {/* ⚠ O OFX É REFORÇO, NUNCA VEREDITO — PR-CONC-MODAL-SALDO-DATA-01. São duas
               conciliações independentes: a VISUAL (o operador confere o PDF do banco e declara
@@ -350,7 +378,7 @@ export function SaldoRealDialog({
         <DialogFooter className="shrink-0 items-center gap-2 border-t bg-accent px-4 py-2.5 sm:justify-between">
           {/* Remover à esquerda e destrutivo: separado das ações de salvar, para
               não ser clicado no caminho do Cancelar. */}
-          {jaInformado ? (
+          {jaInformado && !conferencia ? (
             <Button type="button" variant="ghost" size="sm" disabled={ocupado}
               className="text-destructive hover:text-destructive"
               title="Apaga o saldo informado deste mês. A conta volta a “sem saldo informado” — não a zero."
@@ -361,15 +389,15 @@ export function SaldoRealDialog({
 
           <span className="flex items-center gap-2">
             {/* A regra do botão: o motivo é fonte única do disabled, do title e da dica. */}
-            {impedimento && <span className="text-[10px] text-muted-foreground">{impedimento}</span>}
-            <Button variant="outline" size="sm" onClick={aoFechar} disabled={ocupado}>Cancelar</Button>
-            <Button type="button" size="sm" className="gap-1.5"
+            {impedimento && !conferencia && <span className="text-[10px] text-muted-foreground">{impedimento}</span>}
+            <Button variant="outline" size="sm" onClick={aoFechar} disabled={ocupado}>{conferencia ? 'Fechar' : 'Cancelar'}</Button>
+            {!conferencia && <Button type="button" size="sm" className="gap-1.5"
               disabled={impedimento !== null || ocupado}
               title={impedimento ?? undefined}
               onClick={() => { void salvar(); }}>
               {ocupado && <Loader2 className="h-3.5 w-3.5 animate-spin" />}
               {jaInformado ? 'Atualizar' : 'Informar'}
-            </Button>
+            </Button>}
           </span>
         </DialogFooter>
       </DialogContent>
