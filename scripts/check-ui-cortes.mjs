@@ -1490,12 +1490,12 @@ const CENARIOS = [
       { nome: 'produtores-contas', url: URL, tamanhos: T, antes: aba('Contas') },
       /* CONTADOR-CONTATOS-01 — a aba Contabilidade do produtor (o quadro do escritório, só leitura + link) */
       { nome: 'produtores-contabilidade', url: URL, tamanhos: [...T, [1168, 640]], antes: aba('Contab') },
-      { nome: 'produtores-certificado', url: URL, tamanhos: T, antes: aba('Certificado') },
+      { nome: 'produtores-certificado', url: URL, tamanhos: T, antes: aba('Certif') },
       /* NOTAS-RECEITA-A1-01 F2 — o certificado ativo (aviso de validade) visto pelo gestor, e a recusa de não-A1 escrita junto do botão;
          + 1126 e 1168 (as larguras do Gabriel) */
-      { nome: 'produtores-certificado-ativo', url: `${URL}&cert=1`, tamanhos: [...T, [1126, 579], [1168, 657]], antes: aba('Certificado') },
+      { nome: 'produtores-certificado-ativo', url: `${URL}&cert=1`, tamanhos: [...T, [1126, 579], [1168, 657]], antes: aba('Certif') },
       { nome: 'produtores-certificado-recusa', url: `${URL}&cert=1`, tamanhos: [...T, [1126, 579], [1168, 657]],
-        antes: seq(aba('Certificado'), async (p) => { await p.locator('[data-testid="certificado-senha"]').fill('x');
+        antes: seq(aba('Certif'), async (p) => { await p.locator('[data-testid="certificado-senha"]').fill('x');
           await p.locator('[data-testid="certificado-arquivo"] input[type="file"]').setInputFiles({ name: 'vera.cer', mimeType: 'application/x-pkcs12', buffer: Buffer.from([48, 130, 1]) });
           await p.locator('[data-testid="certificado-subir"]').click(); await p.waitForTimeout(500); }) },
       { nome: 'produtores-grupo', url: URL, tamanhos: T, antes: aba('Grupo') },

@@ -242,13 +242,14 @@ function FichaDoProdutor({ titular, titulares, futura, clienteId, cliente, aoCri
      o nome curto, o inteiro no title. A mesma largura deixa o botão da ficha de cadastro só com o ícone (o nome do produtor cabe inteiro) */
   const curtas = useLarguraDaJanela() < 1200;
   const abas: Array<{ valor: Aba; rotulo: string; curto?: string; desabilitada?: boolean; title?: string; n?: number }> = [
-    { valor: 'identificacao', rotulo: 'Identificação' },
+    /* CONTADOR-CONTATOS-01: a 7ª aba (Contabilidade) — abaixo de 1200px os curtos encolhem para as sete caberem a 750px (o nome inteiro no title) */
+    { valor: 'identificacao', rotulo: 'Identificação', curto: 'Ident.' },
     { valor: 'fazendas', rotulo: 'Fazendas e participação', curto: 'Fazendas', desabilitada: novo, title: novo ? motivoNovo : undefined, n: titular?.fazendas.length },
     { valor: 'fiscal', rotulo: 'Fiscal e Reforma', curto: 'Fiscal', desabilitada: novo, title: novo ? motivoNovo : undefined },
     { valor: 'contas', rotulo: 'Contas bancárias', curto: 'Contas', desabilitada: novo, title: novo ? motivoNovo : undefined, n: titular?.contas.length },
     /* CONTADOR-CONTATOS-01: o escritório de contabilidade do cliente (o mesmo para todos os produtores), só leitura + link para Cadastros › Contabilidade */
     { valor: 'contabilidade', rotulo: 'Contabilidade', curto: 'Contab.', desabilitada: novo || terceiro, title: novo ? motivoNovo : terceiro ? 'o escritório de contabilidade é do produtor' : undefined },
-    { valor: 'certificado', rotulo: 'Certificado digital', curto: 'Certificado' },
+    { valor: 'certificado', rotulo: 'Certificado digital', curto: 'Certif.' },
     { valor: 'grupo', rotulo: 'Grupo', desabilitada: novo || terceiro, title: novo ? motivoNovo : terceiro ? 'o grupo é só do produtor' : undefined, n: titular?.grupo.length },
   ];
   const tipo = titular?.tipo ?? tipoDoDocumento(form.documento);
