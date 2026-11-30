@@ -2436,9 +2436,9 @@ export function EspelhoConciliacaoTab({ clienteId, contaId, ano, mes, mostrarCan
               {onTrocarMes && (
                 <span className="flex shrink-0 items-center gap-0.5" data-testid="conf-navegar-mes"
                   onKeyDown={(e) => { if (e.key === 'ArrowLeft') pular(-1); if (e.key === 'ArrowRight') pular(1); }}>
-                  <button type="button" className="h-[17px] w-[17px] rounded border border-primary-foreground/35 text-[11px] leading-[15px] hover:bg-primary-foreground/10"
+                  <button type="button" className="h-[17px] w-[17px] rounded border border-primary-foreground/35 text-[10px] leading-[15px] hover:bg-primary-foreground/10"
                     title={`ir para ${rotuloMes(mesVizinho(-1))}`} aria-label="Mês anterior" data-testid="conf-mes-anterior" onClick={() => pular(-1)}>‹</button>
-                  <button type="button" className="h-[17px] w-[17px] rounded border border-primary-foreground/35 text-[11px] leading-[15px] hover:bg-primary-foreground/10"
+                  <button type="button" className="h-[17px] w-[17px] rounded border border-primary-foreground/35 text-[10px] leading-[15px] hover:bg-primary-foreground/10"
                     title={`ir para ${rotuloMes(mesVizinho(1))}`} aria-label="Próximo mês" data-testid="conf-mes-seguinte" onClick={() => pular(1)}>›</button>
                 </span>
               )}

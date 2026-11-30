@@ -246,10 +246,10 @@ export function SaldoRealDialog({
             <div className="flex items-center justify-between gap-2 rounded border bg-muted/30 px-2.5 py-2" data-testid="saldo-real-do-of">
               <div className="min-w-0">
                 <div className="text-[10px] text-muted-foreground">Saldo do banco · Open Finance</div>
-                <div className="text-[13px] font-semibold tabular-nums">{formatMoeda(saldoAtual)}
+                <div className="text-[10px] font-semibold tabular-nums">{formatMoeda(saldoAtual)}
                   <span className="ml-2 text-[10px] font-normal text-muted-foreground">posição {saldoDataAtual ? dataBr(saldoDataAtual) : '—'}</span></div>
               </div>
-              <Button type="button" variant="outline" size="sm" className="h-7 shrink-0 text-[11px]" data-testid="saldo-real-informar-outro"
+              <Button type="button" variant="outline" size="sm" className="h-[22px] shrink-0 px-2 text-[10px]" data-testid="saldo-real-informar-outro"
                 onClick={() => setInformarOutro(true)}>Informar outro</Button>
             </div>
           ) : (

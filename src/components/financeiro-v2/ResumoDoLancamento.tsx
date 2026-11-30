@@ -102,7 +102,7 @@ function Linha({ rotulo, valor, className, testid, falta, depois }: { rotulo: st
   /** RESUMO-LANC-02: o campo obrigatório vazio — a frase em âmbar no lugar do "—" */
   falta?: CampoPendente | null; depois?: ReactNode }) {
   return (
-    <tr className="h-[16px] text-[10.5px] leading-[13px]">
+    <tr className="h-[16px] text-[10px] leading-[13px]">
       <td className={ROTULO} title={rotulo}>{rotulo}</td>
       <td className={cn('truncate align-middle', !valor && 'text-muted-foreground', !valor && falta && COR_FALTA, className)}
         title={valor ?? falta?.frase ?? undefined} data-testid={testid}>{valor || falta?.frase || '—'}{valor ? depois : null}</td>
@@ -127,7 +127,7 @@ type LadoDoPar = { rotulo: string; valor: string | null; cor?: string; testid?: 
 function Par({ a, b }: { a: LadoDoPar; b: LadoDoPar }) {
   const lado = (x: LadoDoPar, ultimo: boolean) => (<>
     <td className="truncate px-0 pr-px align-middle text-[9.5px] text-muted-foreground" title={x.rotulo}>{x.rotulo}</td>
-    <td className={cn('truncate px-0 align-middle text-[10.5px] tabular-nums', !ultimo && 'pr-[3px]', !x.valor && 'text-muted-foreground')} title={x.titulo ?? x.valor ?? undefined}>
+    <td className={cn('truncate px-0 align-middle text-[10px] tabular-nums', !ultimo && 'pr-[3px]', !x.valor && 'text-muted-foreground')} title={x.titulo ?? x.valor ?? undefined}>
       {/* o status leva a cor DE HOJE (`STATUS_PALETA`, calculada no diálogo): texto colorido ou a pílula — num span, nunca na célula */}
       <span className={cn(x.valor && x.cor)} data-testid={x.testid}>{x.valor || '—'}</span>
     </td>
@@ -177,7 +177,7 @@ export function ResumoDoLancamento(p: ResumoDoLancamentoProps) {
             <Linha rotulo="Tipo" valor={p.tipo.rotulo} className={p.tipo.cor} falta={faltaDe(f, 'tipo')} />
             <Linha rotulo="Comp." valor={p.competencia} falta={faltaDe(f, 'competencia')} />
             {/* o favorecido: até 2 linhas (o resto "…", o nome inteiro no title) e, colado embaixo, "CNPJ · Cidade/UF" pequeno e cinza */}
-            <tr className="h-[41px] text-[10.5px] leading-[13px]">
+            <tr className="h-[41px] text-[10px] leading-[13px]">
               <td className={cn(ROTULO, 'align-top pt-px')}>Favorecido</td>
               <td className="py-0 align-top" title={p.favorecido ?? undefined}>
                 <div className={cn('line-clamp-2 h-[27px] break-words', !p.favorecido && 'text-muted-foreground')} data-testid="resumo-favorecido">{p.favorecido || '—'}</div>
@@ -196,7 +196,7 @@ export function ResumoDoLancamento(p: ResumoDoLancamentoProps) {
           <div className="grid h-[20px] grid-cols-[62px_minmax(0,1fr)] items-center">
             <span className="text-[9.5px] text-muted-foreground">Valor</span>
             <span className={cn('whitespace-nowrap text-[15px] font-extrabold leading-[20px] tabular-nums', corValor, !p.valor && 'text-muted-foreground',
-              !p.valor && faltaDe(f, 'valor') && cn('text-[10.5px]', COR_FALTA))} data-testid="resumo-valor">
+              !p.valor && faltaDe(f, 'valor') && cn('text-[10px]', COR_FALTA))} data-testid="resumo-valor">
               {p.valor || faltaDe(f, 'valor')?.frase || '—'}</span>
           </div>
           <Tabela>{p.conta.slice(0, 2).map((c) => (
@@ -210,7 +210,7 @@ export function ResumoDoLancamento(p: ResumoDoLancamentoProps) {
             <Linha rotulo="Atividade" valor={p.atividade} />
             {/* D1: safra vazia no NOVO = a da competência com o selo "sugerida" (o banco grava a mesma; o operador troca no campo) */}
             {!p.safra && p.safraSugerida ? (
-              <tr className="h-[16px] text-[10.5px] leading-[13px]">
+              <tr className="h-[16px] text-[10px] leading-[13px]">
                 <td className={ROTULO} title="Safra">Safra</td>
                 <td className="truncate align-middle" title={`${p.safraSugerida} · sugerida pela competência (o banco grava esta ao salvar)`} data-testid="resumo-safra">
                   {p.safraSugerida}<span className="ml-1 rounded-[7px] bg-[#f6e3b0] px-1.5 text-[9.5px] font-semibold text-[#7a5a06]">sugerida</span>
@@ -219,11 +219,11 @@ export function ResumoDoLancamento(p: ResumoDoLancamentoProps) {
             ) : <Linha rotulo="Safra" valor={p.safra} testid="resumo-safra" />}
             {/* D3: fora da lavoura a fase "não se aplica" (cinza claro), nunca "—" */}
             {p.faseNaoSeAplica && !p.fase
-              ? <tr className="h-[16px] text-[10.5px] leading-[13px]"><td className={ROTULO} title="Fase">Fase</td>
+              ? <tr className="h-[16px] text-[10px] leading-[13px]"><td className={ROTULO} title="Fase">Fase</td>
                 <td className="truncate align-middle text-muted-foreground/70" data-testid="resumo-fase">não se aplica</td></tr>
               : <Linha rotulo="Fase" valor={p.fase} testid="resumo-fase" />}
             {/* "Centro › Subcentro" em até 2 linhas: o centro cinza, o subcentro em negrito — o nome inteiro (o title, no pior caso) */}
-            <tr className="h-[28px] text-[10.5px] leading-[13px]">
+            <tr className="h-[28px] text-[10px] leading-[13px]">
               <td className={cn(ROTULO, 'align-top pt-px')} title="Subcentro">Subcentro</td>
               <td className="py-0 align-top" title={p.subcentro ? [p.centro, p.subcentro].filter(Boolean).join(' › ') : faltaDe(f, 'subcentro')?.frase}>
                 <div className="line-clamp-2 h-[26px] break-words">
