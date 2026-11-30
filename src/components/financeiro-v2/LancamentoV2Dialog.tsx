@@ -1,4 +1,8 @@
 import { useState, useEffect, useMemo, useRef, useCallback } from 'react';
+import { MarcaContaSugerida } from './MarcaContaSugerida';
+import { VerItensDaNota, type ItemParaVer } from './VerItensDaNota';
+import { useDadosDosCartoes, useHistoricoDeContas } from '@/hooks/useHistoricoDeContas';
+import { sugerirContaDaNota } from '@/lib/financeiro/contaSugerida';
 import { useConteudoEstavel } from '@/lib/react/conteudoEstavel';
 import { FaixaDaReferencia, type ReferenciaOperacionalInfo } from './FaixaDaReferencia';
 import { BLOCO_FORMULARIO, BlocoFormulario, REGUA_ROTULO, TituloDoBloco } from '@/components/ui/bloco-formulario';
@@ -1090,6 +1094,8 @@ export function LancamentoV2Dialog({
 
   // Payment method fields
   const [formaPgto, setFormaPgto] = useState('');
+  /** NF-CARTAO-SUGERE-01 — a forma que o cadastro do fornecedor sugeriu (para dizer a fonte no âmbar); null = nenhuma */
+  const [formaDoFornecedor, setFormaDoFornecedor] = useState<string | null>(null);
   /** FIN-FORMA-CARTAO-AUTO-01 (D1/D5) — SAÍDA em conta de CARTÃO: a forma é "Cartão de crédito" e o campo fica travado. Vale em todo caminho
    *  (novo, editar, da nota, do extrato, da OC): é o espelho do gatilho do banco (`trg_00_forma_pela_conta`), que grava assim de qualquer jeito. */
   const contaPedeFormaDoCartao = (contaId: string | null | undefined, tipo: string | null | undefined) =>
@@ -1474,6 +1480,7 @@ export function LancamentoV2Dialog({
       } else { setModoParcelas('mensal'); setParcelasLivres([]); setBaseLivres(null); }
       {
         setFormaPgto(formaPelaConta(prefill.forma_pagamento ?? '', contaPedeFormaDoCartao(prefill.conta_bancaria_id, prefill.tipo_operacao ?? '2-Saídas')));
+        setFormaDoFornecedor(null);
       }
       setDadosPagamento(prefill.dados_pagamento ?? '');
     } else {
@@ -1511,7 +1518,7 @@ export function LancamentoV2Dialog({
       setFormaPagamentoParc('avista');
       setNumParcelas(2); setNumParcelasTexto('2');
       setModoParcelas('mensal'); setParcelasLivres([]); setBaseLivres(null);
-      setFormaPgto('');
+      setFormaPgto(''); setFormaDoFornecedor(null);
       setDadosPagamento('');
     }
     setFornecedorSearch('');
@@ -1977,10 +1984,15 @@ export function LancamentoV2Dialog({
   // Validation — FONTE ÚNICA via helper puro (PR-FIN-MODAL-02B). Reproduz EXATAMENTE as
   // fórmulas anteriores (contaSimpleValid/parceladaValid/recorrenteValid/canSave) e expõe
   // as pendências por aba para os badges e o "Ver pendência". canSave permanece idêntico.
+  /* NF-CARTAO-SUGERE-01 (Chat 07:27) — a forma obrigatória no lançamento NOVO que nasce de uma nota (a forma que veio do CADASTRO do
+     fornecedor — tPag que o sistema não traduz, ex. 05 — fica em âmbar "do fornecedor": a fonte de verdade, nunca "da nota") */
+  const formaObrigatoria = !isEdit && !!prefill?.doXml && !isTransferencia && quemPaga !== 'terceiro';
   const validacao = computeValidacaoModal({
     fazendaId, dataCompetencia, dataPagamento, descricao, tipoOperacao, statusTransacao,
     valorNum, contaOrigemId, contaDestinoId, subcentro,
     formaPagamentoParc, numParcelas, parcelaRowsLength: parcelaRows.length,
+    /* NF-CARTAO-SUGERE-01 (Chat 07:27) — a forma é obrigatória no lançamento que nasce de uma NOTA (não na transferência nem no pago por terceiro) */
+    formaObrigatoria: formaObrigatoria, formaPagamento: formaParaGravar,
   });
   /* ⚠ `carregando` VENCE A VALIDAÇÃO: com os catálogos vazios o formulário até pode parecer
      válido — os campos estão "preenchidos" com nada —, e é justamente esse o caso perigoso. */
@@ -2055,7 +2067,7 @@ export function LancamentoV2Dialog({
   // PR-FIN-V2-STATUS-01-AJUSTE item 2 — mensagem clara da pendência principal (regra/campo).
   const pendenciaMsg = statusTransacao === 'realizado' && !dataPagamento
     ? 'Data de pagamento obrigatória quando status = Realizado.'
-    : null;
+    : validacao.faltaForma && validacao.primeiraAbaInvalida === 'pagamento' ? 'Forma de pagamento obrigatória (aba Pagamento).' : null;
   // PR-FIN-MODAL-02E — a aba Classificação foi INCORPORADA à aba Geral. A validação
   // (helper puro/computeValidacaoModal) permanece IDÊNTICA — mesmas regras, mensagens e
   // critérios; muda apenas o DESTINO VISUAL: pendência de 'classificacao' aponta para
@@ -2064,6 +2076,10 @@ export function LancamentoV2Dialog({
   const abaComErro = (aba: AbaVisual) => validacao.abasInvalidas.some(a => abaVisual(a) === aba);
   const handleVerPendencia = () => {
     if (validacao.primeiraAbaInvalida) setAbaAtiva(abaVisual(validacao.primeiraAbaInvalida));
+    /* NF-CARTAO-SUGERE-01 — a forma que falta: a aba Pagamento e o FOCO no campo (nunca trava sem dizer o quê) */
+    if (validacao.primeiraAbaInvalida === 'pagamento' && validacao.faltaForma) {
+      window.setTimeout(() => document.querySelector<HTMLElement>('[data-testid="campo-forma-pagamento"]')?.focus(), 60);
+    }
   };
 
   /* `voltar` = o gesto "Voltar ao previsto" (REC-VALOR-DO-MES-MODAL-01): o MESMO salvar, com o valor e o vencimento da regra
@@ -2702,6 +2718,27 @@ export function LancamentoV2Dialog({
        sem estado nenhum para esquecer de limpar; voltar ao valor proposto o devolve.
      ⚠ SO' NO LANCAMENTO NOVO QUE NASCEU DE UMA NOTA. Sem `doXml`, `xml` e' nulo e tudo abaixo devolve o de sempre. */
   const xml: DoXml | null = !isEdit ? prefill?.doXml ?? null : null;
+  /* NF-CARTAO-SUGERE-01 (mock v1 aprovado) — a CONTA SUGERIDA de quem nasce de uma nota: a regra é a `sugerirContaDaNota` (pura); aqui só
+     se lê o histórico e os cartões e se PRÉ-PREENCHE uma vez por abertura, e só com a conta vazia (o que veio escolhido na prévia fica). */
+  const sugerirConta = open && !!xml;
+
+  const historicoContas = useHistoricoDeContas(clienteAtual?.id ?? null, xml?.proposta.favorecidoId ?? null, sugerirConta);
+  const dadosDosCartoes = useDadosDosCartoes(clienteAtual?.id ?? null, sugerirConta);
+  const sugestaoConta = useMemo(() => {
+    if (!xml || historicoContas === undefined || dadosDosCartoes === undefined) return null;
+    const p = xml.proposta;
+    return sugerirContaDaNota({ forma: p.formaPagamento, bandeiras: p.pagamentoDaNota?.bandeiras ?? [],
+      destinatarioDocumento: p.pagamentoDaNota?.destinatarioDocumento ?? null, favorecidoId: p.favorecidoId, escopo: p.classificacao?.escopo_negocio ?? null },
+      contas.map((c) => ({ ...c, ...(dadosDosCartoes[c.id] ?? {}) })), historicoContas);
+  }, [xml, historicoContas, dadosDosCartoes, contas]);
+  const sugestaoAplicada = useRef(false);
+  useEffect(() => {
+    if (!open) { sugestaoAplicada.current = false; return; }
+    if (sugestaoAplicada.current || !sugestaoConta) return;
+    sugestaoAplicada.current = true;
+    if (sugestaoConta.contaId && !contaOrigemId) trocarContaOrigem(sugestaoConta.contaId);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [open, sugestaoConta]);
   const xmlAmbar = (campo: CampoDoXml): boolean => {
     if (!xml || !xml.proposta.origens[campo]) return false;
     const p = xml.proposta;
@@ -2737,6 +2774,11 @@ export function LancamentoV2Dialog({
   const daFonte = (origem: string) => (fonteDaNota === 'PDF' ? origem.replace(/\bdo XML\b/g, 'do PDF') : origem);
   const xmlRotTexto = (rotulo: string, campo: CampoDoXml) => (xmlAmbar(campo) ? `${rotulo} · ${daFonte(xml?.proposta.origens[campo] ?? '')}` : rotulo);
   const xmlCls = (campo: CampoDoXml) => (xmlAmbar(campo) ? CAMPO_AMBAR : undefined);
+  /** os itens da nota para o "ver N itens ▸" (a conta = a sugerida por item, quando há) */
+  const itensParaVer: ItemParaVer[] = (itensDaNota?.lidos.itens ?? []).map((i) => ({ nItem: i.nItem, descricao: i.descricao, quantidade: i.quantidade,
+    unidade: i.unidade, liquidoCent: i.liquidoCent, conta: xml?.proposta.sugestaoDosItens?.itens.find((x) => x.nItem === i.nItem)?.subcentro ?? null }));
+  /** a forma veio do cadastro do fornecedor (a nota não disse) e segue a mesma: âmbar "do fornecedor" (some ao trocar) */
+  const formaDoFornecedorAmbar = !!xml && !xmlAmbar('forma') && !!formaDoFornecedor && formaParaGravar === formaDoFornecedor;
   /** As duplicatas do XML, enquanto o parcelamento da tela ainda e' o que elas descrevem. */
   const duplicatasNaGrade = xml && !livresAbertas && xmlAmbar('parcelamento') ? xml.proposta.duplicatas : null;
   /* PARC-LIVRES-01 — o recado da grade (a faixa de 18px, quando a soma fecha): de onde a lista veio e as parcelas × a NOTA. */
@@ -3432,8 +3474,9 @@ export function LancamentoV2Dialog({
                 </div>
               ) : (
                 <div className="col-span-6">
-                  <Label className={REGUA_ROTULO}>Conta origem *</Label>
+                  <Label className={cn(REGUA_ROTULO, 'flex items-center')}>Conta origem *<MarcaContaSugerida sugestao={sugestaoConta} contaId={contaOrigemId} /></Label>
                   <ContaBancariaSelect
+                    primeiros={sugestaoConta?.ordem}
                     value={contaOrigemId}
                     onValueChange={trocarContaOrigem}
                     contas={contas}
@@ -3460,16 +3503,19 @@ export function LancamentoV2Dialog({
                 Produto 40% · Fornecedor 60% (o campo ≈ 50% + o ✎ e o + de 28px, juntos); nome com mais de 45 letras: inteiro na linha de baixo */}
             <div className="grid grid-cols-10 gap-2">
               {/* Produto — PR-U2c-1A: <ProdutoAutocomplete /> (fonte única) */}
-              <ProdutoAutocomplete
-                value={descricao}
-                onChange={setDescricao}
-                clienteId={clienteAtual?.id}
-                label={xmlRotTexto('Produto / descrição *', 'descricao')}
-                className="col-span-4"
-                inputClassName={cn(fieldBg, 'h-7 text-[11px]', xmlCls('descricao'))}
-                tabIndex={5}
-                placeholder="Descrição do produto"
-              />
+              <div className="col-span-4 min-w-0">
+                <ProdutoAutocomplete
+                  value={descricao}
+                  onChange={setDescricao}
+                  clienteId={clienteAtual?.id}
+                  label={xmlRotTexto('Produto / descrição *', 'descricao')}
+                  inputClassName={cn(fieldBg, 'h-7 text-[11px]', xmlCls('descricao'))}
+                  tabIndex={5}
+                  placeholder="Descrição do produto"
+                />
+                {/* NF-CARTAO-SUGERE-01 · soma (07:27) — "ver N itens ▸": o minimodal dos itens, sem trocar de aba */}
+                {xml && itensParaVer.length > 0 && <VerItensDaNota itens={itensParaVer} aoAbrirItens={() => setAbaAtiva('itens')} className="mt-0.5" />}
+              </div>
               {/* Fornecedor — PR-U2c-1C: <FavorecidoSelect /> (fonte única) */}
               <div className="col-span-6" id={xml ? 'campo-fornecedor-financeiro' : undefined}>
                 <FavorecidoSelect
@@ -3481,6 +3527,7 @@ export function LancamentoV2Dialog({
                     if (f.tipo_recebimento && !contaPedeFormaDoCartao(contaOrigemId, tipoOperacao)) {
                       setModoPgto(modoPgtoEfetivo);
                       setFormaPgto(normalizarFormaDoCadastro(f.tipo_recebimento));
+                      setFormaDoFornecedor(normalizarFormaDoCadastro(f.tipo_recebimento));
                     }
                   }}
                   /* FORN-SELETOR-PADRAO-01 passo 1b — a lista é a do LEITOR ÚNICO (ativos com documento, paginado até o fim);
@@ -3713,12 +3760,16 @@ export function LancamentoV2Dialog({
               <div className={cn('grid grid-cols-[150px_minmax(0,1fr)] gap-x-2 gap-y-1.5', quemPaga === 'terceiro' && 'pointer-events-none opacity-45')}
                 aria-disabled={quemPaga === 'terceiro' || undefined} data-testid="pagamento-forma">
                 <div>
-                  <Label className={REGUA_ROTULO}>{xmlRot('Forma de pagamento', 'forma')}
+                  <Label className={REGUA_ROTULO}>{formaDoFornecedorAmbar
+                    ? <>Forma de pagamento{formaObrigatoria ? ' *' : ''}<span className="ml-1 text-[9.5px] text-amber-700" data-testid="origem-forma-fornecedor">do fornecedor</span></>
+                    : xmlRot(formaObrigatoria ? 'Forma de pagamento *' : 'Forma de pagamento', 'forma')}
                     </Label>
                   {/* FIN-FORMA-CARTAO-AUTO-01 (D1) — saída em conta de cartão: "Cartão de crédito", TRAVADO (o banco grava assim de qualquer jeito) */}
                   <Select value={formaParaGravar || FORMA_PAGAMENTO_V2_NENHUMA} onValueChange={handleFormaPgtoChange}
                     disabled={formaTravada}>
-                    <SelectTrigger tabIndex={13} className={cn("h-7 text-[11px]", fieldBg, xmlCls('forma'))}>
+                    <SelectTrigger tabIndex={13} data-testid="campo-forma-pagamento"
+                      className={cn("h-7 text-[11px]", fieldBg, xmlCls('forma') ?? (formaDoFornecedorAmbar ? CAMPO_AMBAR : undefined),
+                        validacao.faltaForma && 'border-destructive')}>
                       {/* P143 — a forma fora da lista: o gatilho mostra SÓ ela (o "· valor atual" fica na lista; na coluna de 150px cortava) */}
                       <SelectValue placeholder="Selecione">{formaForaDaLista(formaParaGravar) ? formaParaGravar : undefined}</SelectValue>
                     </SelectTrigger>
@@ -4130,6 +4181,7 @@ export function LancamentoV2Dialog({
               <button
                 type="button"
                 onClick={handleVerPendencia}
+                data-testid="ver-pendencia"
                 title={pendenciaMsg ?? undefined}
                 className="flex items-center gap-1 text-[10px] font-medium text-destructive hover:underline"
               >

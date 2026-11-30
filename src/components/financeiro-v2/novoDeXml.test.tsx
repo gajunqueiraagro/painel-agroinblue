@@ -468,6 +468,59 @@ describe('tela B — o Novo lançamento preenchido pela nota', () => {
     expect(m.onLancamentoCriado).toHaveBeenCalledTimes(1);
   });
 
+  /* ── NF-CARTAO-SUGERE-01 (mock v1 aprovado; somas 07:27 e 07:29) ─────────────────────────────────────────────────────── */
+  it('NF-CARTAO-SUGERE-01: nota paga no CARTÃO Visa → a conta já vem o cartão Visa mais usado na atividade, com "sugerido", ícones e o ⓘ', async () => {
+    const cartao = (id: string, nome: string): ContaBancariaV2 => ({ ...CONTAS[0], id, nome_conta: nome, nome_exibicao: nome, tipo_conta: 'cartao' });
+    const contas = [...CONTAS, cartao('ouro', 'Cartão X - Ouro Visa'), cartao('inf', 'Cartão X - Visa Premium'), cartao('lav', 'Cartão Coop Lavoura')];
+    banco.rpc.mockImplementation(async (nome: unknown) => (nome === 'fn_conta_sugerida_historico'
+      ? { data: { fornecedor: [], atividade: [{ conta_id: 'ouro', escopo: 'pecuaria', n: 30 }, { conta_id: 'inf', escopo: 'pecuaria', n: 3 }] }, error: null }
+      : { data: null, error: null }));
+    const bytes = utf8(montarNFe().replace(/<tPag>15<\/tPag>/, '<tPag>03</tPag>').replace(/<\/detPag>/, '<card><tBand>01</tBand><cAut>1</cAut></card></detPag>'));
+    const lido = lerNFe(bytes); if (lido.ok === false) throw new Error(lido.motivo);
+    const resolucao = resolverEmitente(lido.nota.emitente, [AGRO], null);
+    const p = proporLancamento({ nota: lido.nota, avisosDoLeitor: lido.avisos, fazendas: FAZ_IE, emitente: resolucao, favorecidoId: resolucao.propostoId, ultima: ULTIMA });
+    if (p.ok === false) throw new Error(p.frase);
+    const doXml: DoXml = { proposta: p.proposta, emitenteNome: lido.nota.emitente.nome, emitenteDocumento: lido.nota.emitente.documento, emitente: lido.nota.emitente,
+      resolucao, ocorrencias: [], arquivo: arquivoXmlDaNota(bytes, 'NFe-cartao.XML') };
+    montarModal({ prefill: prefillDaNota(doXml), contas });
+    const marca = await screen.findByTestId('conta-sugerida');
+    expect(within(marca).getByText('sugerido')).toBeTruthy();
+    expect(['bandeira', 'atividade'].every((m) => !!within(marca).queryByTestId(`conta-sugerida-motivo-${m}`))).toBe(true);
+    expect(screen.getAllByTestId('gatilho-valor').some((g) => g.textContent === 'Cartão X - Ouro Visa')).toBe(true);
+    fireEvent.click(within(marca).getByTestId('conta-sugerida-porque'));
+    const tabela = await screen.findByTestId('conta-sugerida-tabela');
+    expect(within(tabela).getAllByRole('row').slice(1).map((r) => r.textContent)).toEqual([
+      'Cartão X - Ouro Visa✓ Visa (pelo nome)––30 de 331º', 'Cartão X - Visa Premium✓ Visa (pelo nome)––3 de 332º', 'Cartão Coop Lavoura–––0 de 333º']);
+    banco.rpc.mockImplementation(async () => ({ data: null, error: null }));
+  });
+
+  it('NF-CARTAO-SUGERE-01 (07:27): a forma é OBRIGATÓRIA na nota — a nota sem forma traduzível (tPag 05) e o fornecedor sem cadastro: "Ver pendência" diz e leva à aba Pagamento', async () => {
+    const doXml = doXmlDe({}, [AGRO]);
+    const semForma = { ...doXml, proposta: { ...doXml.proposta, formaPagamento: '', origens: { ...doXml.proposta.origens, forma: undefined } } };
+    montarModal({ prefill: comConta(semForma) });
+    await screen.findByDisplayValue('16.238,00');
+    const pend = await screen.findByTestId('ver-pendencia');
+    expect(pend.textContent).toMatch(/Forma de pagamento obrigatória \(aba Pagamento\)/);
+    fireEvent.click(pend);
+    await waitFor(() => expect(screen.getByTestId('campo-forma-pagamento').className).toMatch(/border-destructive/));
+    expect(screen.getByTestId('pagamento-forma').textContent).toMatch(/Forma de pagamento \*/);
+  });
+
+  it('NF-CARTAO-SUGERE-01 (07:29): "ver N itens ▸" abre o minimodal dos itens (Nº · Descrição · Qtd · Valor · Conta, total) sem trocar de aba', async () => {
+    const d = doXmlDe({}, [AGRO]);
+    const bytes = utf8(montarNFe({}));
+    Object.defineProperty(d.arquivo, 'arrayBuffer', { value: async () => bytes });   // o jsdom não tem File.arrayBuffer
+    montarModal({ prefill: prefillDaNota(d) });
+    const link = await screen.findByTestId('ver-itens');
+    expect(link.textContent).toMatch(/^ver \d+ ite(m|ns) ▸$/);
+    fireEvent.click(link);
+    const mini = await screen.findByTestId('ver-itens-mini');
+    const n = Number(/ver (\d+)/.exec(link.textContent ?? '')?.[1]);
+    expect(within(mini).getAllByTestId('ver-itens-linha')).toHaveLength(n);
+    expect(within(mini).getByTestId('ver-itens-total').textContent).toMatch(/^Total \d{1,3}(\.\d{3})*,\d{2}$/);
+    expect(screen.getAllByRole('tab').find((t) => t.getAttribute('aria-selected') === 'true')?.textContent).toMatch(/Geral/);
+  });
+
   it('aba Pagamento: "Parcelada · 2x" em ambar, a grade em "Igual todo mês" com as duas duplicatas da nota e "= valor da nota"; a forma veio do XML', async () => {
     montarModal({ prefill: prefillDaNota(doXmlDe({}, [AGRO])) });
     await screen.findByDisplayValue('16.238,00');

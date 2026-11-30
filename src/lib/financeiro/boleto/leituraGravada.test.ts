@@ -94,7 +94,9 @@ function fechoDoLeitor(): string[] {
 const ASSINATURA: Record<string, string> = { 'caixa-1': '8591035d6c3d97bd2416cca1cab31c89', 'caixa-2': '2a52029f6bef4efdb2d5603281974aca',
   'caixa-3': '5bc9417f740e11bb8f85dfdb14150dbf',
   /* CAIXA-LEITURA-GUIA-01: o boleto do DARF leva o período de apuração (a competência da guia guardada) */
-  'caixa-4': '8ef46af8529213c33a3807326649f644' };
+  'caixa-4': '8ef46af8529213c33a3807326649f644',
+  /* NF-CARTAO-SUGERE-01 (D2, Code 5, 30/11): o lerNFe guarda o grupo `card` do pagamento (bandeira, credenciadora, cAut). As leituras caixa-4 se releem. */
+  'caixa-5': '064a9619cb2f19c660a90f8f176b3462' };
 
 describe('a versão do leitor', () => {
   it('o leitor de hoje tem a assinatura desta versão (mudou um arquivo do leitor = suba LEITOR_VERSAO)', () => {

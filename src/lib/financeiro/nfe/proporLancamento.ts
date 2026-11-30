@@ -154,6 +154,9 @@ export interface PropostaDeLancamento {
   /** NOTA-ITENS-SUGESTAO (Gabriel 27/11, lote 114360) — a sugestão POR ITEM (a escada do banco) e a frase da faixa da Classificação
    *  ("pelos itens (N): …", "último deste fornecedor …" ou o aviso "N itens em X classificações"). `null` = o caminho antigo (só o fornecedor). */
   sugestaoDosItens: SugestaoNaProposta | null;
+  /** NF-CARTAO-SUGERE-01 — o pagamento da nota para a CONTA SUGERIDA: as bandeiras (`tBand`) e o documento do destinatário (o titular).
+   *  Ausente = proposta que não veio de NF-e. */
+  pagamentoDaNota?: { bandeiras: string[]; destinatarioDocumento: string | null };
   /** Campo -> de onde veio, escrito pequeno ao lado do campo em ambar. */
   origens: Partial<Record<CampoDoXml, string>>;
   /** As frases de aviso, prontas, na ordem em que aparecem. */
@@ -382,6 +385,7 @@ export function proporLancamento(entrada: {
       parcelamento,
       duplicatas: semCompra ? [] : nota.duplicatas,
       formaPagamento,
+      pagamentoDaNota: { bandeiras: nota.pagamentos.map((p) => p.card?.tBand ?? '').filter(Boolean), destinatarioDocumento: nota.destinatario.documento ?? null },
       /* P164 (Gabriel 28/10 15:22) — o nº no lançamento é "000.009.952" (sem "NF": o tipo diz Nota Fiscal); a mesma regra do lote */
       numeroDocumento: formatNFNumber(nota.numero) || nota.numero,
       descricao: descricaoDaNota(nota),

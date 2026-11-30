@@ -414,8 +414,11 @@ export function SearchableSelect({
         {inexistente && !open
           ? <span data-testid="valor-inexistente" className="uma-linha-que-rola min-w-0 flex-1 text-left">{FRASE_VALOR_INEXISTENTE}</span>
           : (
-            <span className={nomeInteiro ? 'uma-linha-que-rola min-w-0 text-left flex-1' : 'truncate text-left flex-1'}>
-              {open ? '' : selectedLabel}
+            /* NF-CARTAO-SUGERE-01 (D3, Gabriel 30/11) — com a lista ABERTA o valor escolhido continua no gatilho, APAGADO (antes sumia: o
+               campo parecia vazio enquanto o Resumo dizia a conta). O mesmo texto, o mesmo lugar: nada se desloca ao abrir. */
+            <span className={cn(nomeInteiro ? 'uma-linha-que-rola min-w-0 text-left flex-1' : 'truncate text-left flex-1', open && 'opacity-40')}
+              data-testid="gatilho-valor">
+              {selectedLabel}
             </span>
           )}
         <span className="flex items-center gap-0">

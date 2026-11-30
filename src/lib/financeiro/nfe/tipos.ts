@@ -95,7 +95,10 @@ export interface NotaLida {
   duplicatas: DuplicataNFe[];
   somaDuplicatasCent: number;
   /** `pag/detPag`: o `tPag` cru (o mapa para a forma de pagamento do sistema e' de quem chama). */
-  pagamentos: { tPag: string; valorCent: number }[];
+  pagamentos: { tPag: string; valorCent: number;
+    /** NF-CARTAO-SUGERE-01 (D2) — o grupo `card` (pagamento no cartão): a bandeira (`tBand` cru), o CNPJ da credenciadora e o código de
+     *  autorização. Ausente = a nota não trouxe (ou veio do PDF). O XML nunca traz o final do cartão. */
+    card?: { tBand: string | null; credenciadora: string | null; autorizacao: string | null } }[];
   /** `det/prod`: `quantidade` e' o `qCom` como texto (ate' 4 casas no leiaute).
    *  FIN-NOTA-PDF-01 — `unitario` (o valor unitario escrito, em centavos) e `detalhe` (a linha de baixo do DANFE: lote, validade) so'
    *  existem na leitura do PDF; o XML nao os preenche (o contrato dele fica como estava). */

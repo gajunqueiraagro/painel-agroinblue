@@ -149,7 +149,11 @@ export function lerNFe(bytes: ArrayBuffer): ResultadoNFe {
     fatura: fat ? { origCent: cent(fat, 'vOrig'), descCent: cent(fat, 'vDesc'), liqCent: cent(fat, 'vLiq') } : null,
     duplicatas,
     somaDuplicatasCent,
-    pagamentos: filhos(filho(inf, 'pag'), 'detPag').map((p) => ({ tPag: texto(p, 'tPag') ?? '', valorCent: cent(p, 'vPag') })),
+    pagamentos: filhos(filho(inf, 'pag'), 'detPag').map((p) => {
+      const card = filho(p, 'card');
+      return { tPag: texto(p, 'tPag') ?? '', valorCent: cent(p, 'vPag'),
+        ...(card ? { card: { tBand: texto(card, 'tBand'), credenciadora: soDigitos(texto(card, 'CNPJ')), autorizacao: texto(card, 'cAut') } } : {}) };
+    }),
     informacoesComplementares: texto(inf, 'infAdic', 'infCpl'),
     cfops: filhos(inf, 'det').map((d) => texto(filho(d, 'prod'), 'CFOP') ?? '').filter(Boolean),
     itens: filhos(inf, 'det').map((d) => {

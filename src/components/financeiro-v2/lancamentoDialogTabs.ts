@@ -43,6 +43,10 @@ export interface ValidacaoModalInput {
   formaPagamentoParc: 'avista' | 'parcelada';
   numParcelas: number;
   parcelaRowsLength: number;
+  /** NF-CARTAO-SUGERE-01 (Chat 30/11 07:27) — a FORMA de pagamento é obrigatória no lançamento que nasce de uma NOTA (não na transferência
+   *  nem no pago por terceiro): vem da nota, da sugestão ou do operador. Ausente = como sempre (não cobra). */
+  formaObrigatoria?: boolean;
+  formaPagamento?: string;
 }
 
 export interface ValidacaoModalResult {
@@ -60,6 +64,8 @@ export interface ValidacaoModalResult {
   abasInvalidas: AbaFinanceira[];
   /** Primeira aba com pendência (ordem canônica) ou null se tudo válido. */
   primeiraAbaInvalida: AbaFinanceira | null;
+  /** a forma obrigatória (nota) está vazia — a pendência leva à aba Pagamento com o foco no campo */
+  faltaForma: boolean;
 }
 
 function contaSelecionada(id: string): boolean {
@@ -113,7 +119,8 @@ export function computeValidacaoModal(v: ValidacaoModalInput): ValidacaoModalRes
      morreu com o modo recorrente do modal: a recorrência virou regra própria,
      com validação na tela dela. Uma condição que sempre passa não é guarda, é
      ruído que o próximo leitor tenta entender. */
-  const pagamentoValido = parceladaValid;
+  const faltaForma = !!v.formaObrigatoria && !(v.formaPagamento ?? '').trim();
+  const pagamentoValido = parceladaValid && !faltaForma;
   const documentosValida = true; // sem obrigatório real hoje
 
   // canSave IDÊNTICO ao inline atual (documentosValida é no-op).
@@ -134,6 +141,7 @@ export function computeValidacaoModal(v: ValidacaoModalInput): ValidacaoModalRes
     classificacaoValida,
     pagamentoValido,
     documentosValida,
+    faltaForma,
     canSave,
     abasInvalidas,
     primeiraAbaInvalida,
