@@ -1399,7 +1399,7 @@ const CENARIOS = [
   })(),
   /* FECH-ROTACAO-01 fatia 2 — Cadastros › Pastos, modo "Grupos" (dado SINTÉTICO no `tela=pastos`): a lista dos grupos, com os
      inativos, o modal de editar (3 piquetes, a prévia "já está assim"), o novo grupo com o pasto de nome longo e área no milhar, a
-     prévia da desativação, e a etiqueta do grupo no cartão do modo "Ordem manual" */
+     prévia da desativação (a etiqueta no cartão do "Ordem manual" saiu com o modo, S2 29/11) */
   ...(() => {
     const T = [[750, 483], [1000, 600], [1126, 579], [1300, 704], [1366, 768], [1440, 800], [1750, 1000]];
     const URL = 'tela=pastos&barra=32';
@@ -1441,7 +1441,10 @@ const CENARIOS = [
         await p.waitForTimeout(700); } },
       { nome: 'pastos-grupo-desativar', url: URL, tamanhos: T, regiao: '[role="dialog"]', antes: async (p) => { await abrir('Terminação')(p);
         await p.locator('[data-testid="grupo-desativar"]').click(); await p.waitForTimeout(500); } },
-      { nome: 'pastos-manual-etiqueta', url: URL, tamanhos: T, antes: async (p) => { await p.locator('button', { hasText: /^Ordem manual$/ }).click(); await p.waitForTimeout(400); } },
+      /* S2 (piloto Fazendas e pastos, 29/11): o modo "Ordem manual" saiu — a ordem de campo (⠿) e o ⋯ da linha / da barra */
+      { nome: 'pastos-lista-ordem-de-campo', url: URL, tamanhos: T, antes: async (p) => { await p.locator('[data-testid="ordem-de-campo"]').click(); await p.waitForTimeout(400); } },
+      { nome: 'pastos-lista-mais-da-linha', url: URL, tamanhos: T, antes: async (p) => { await p.locator('[data-testid="mais-pasto"]').first().click(); await p.locator('[data-testid="pasto-ativo"]').waitFor(); await p.waitForTimeout(300); } },
+      { nome: 'pastos-mais-regenerar', url: URL, tamanhos: T, antes: async (p) => { await p.locator('[data-testid="pastos-mais"]').click(); await p.locator('[data-testid="pastos-regenerar"]').waitFor(); await p.waitForTimeout(300); } },
       /* PASTO-AREA-OFICIAL-01 — o modo "Áreas": a lista (oficial × mapa, a diferença, o travado, o sem polígono, a última mudança), os
          marcados, a prévia do "Usar área do mapa" (P13 com área no milhar e o nome longo), a prévia com recusa e o desfazer */
       ...(() => {
