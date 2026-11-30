@@ -60,7 +60,29 @@ export interface ValidacaoModalResult {
   abasInvalidas: AbaFinanceira[];
   /** Primeira aba com pendência (ordem canônica) ou null se tudo válido. */
   primeiraAbaInvalida: AbaFinanceira | null;
+  /** RESUMO-LANC-02 (D2, Gabriel 30/11): O QUE FALTA, campo a campo — as MESMAS condições acima, na ordem da tela. O "Ver pendência" diz o
+   *  1º; o Resumo do lançamento marca o bloco e a linha. Lista vazia ⇔ canSave. */
+  faltando: CampoPendente[];
 }
+
+/** Um campo obrigatório vazio: o campo, a aba dele, o bloco do Resumo e a frase curta ("escolha a fazenda"). */
+export type CampoFaltando = 'fazenda' | 'competencia' | 'pagamento' | 'descricao' | 'tipo' | 'status' | 'valor' | 'conta_origem'
+  | 'conta_destino' | 'subcentro' | 'parcelas';
+export type BlocoDoResumo = 'identificacao' | 'financeiro' | 'classificacao' | 'pagamento';
+export interface CampoPendente { campo: CampoFaltando; aba: AbaFinanceira; bloco: BlocoDoResumo; frase: string; curta: string }
+const PENDENTE: Record<CampoFaltando, Omit<CampoPendente, 'campo'>> = {
+  tipo: { aba: 'geral', bloco: 'identificacao', frase: 'escolha o tipo', curta: 'tipo' },
+  competencia: { aba: 'geral', bloco: 'identificacao', frase: 'informe a competência', curta: 'competência' },
+  descricao: { aba: 'geral', bloco: 'identificacao', frase: 'escreva a descrição', curta: 'descrição' },
+  fazenda: { aba: 'geral', bloco: 'identificacao', frase: 'escolha a fazenda', curta: 'fazenda' },
+  valor: { aba: 'geral', bloco: 'financeiro', frase: 'informe o valor', curta: 'valor' },
+  conta_origem: { aba: 'geral', bloco: 'financeiro', frase: 'escolha a conta de saída', curta: 'conta' },
+  conta_destino: { aba: 'geral', bloco: 'financeiro', frase: 'escolha a conta de entrada', curta: 'conta' },
+  subcentro: { aba: 'classificacao', bloco: 'classificacao', frase: 'escolha o subcentro', curta: 'subcentro' },
+  status: { aba: 'geral', bloco: 'pagamento', frase: 'escolha o status', curta: 'status' },
+  pagamento: { aba: 'geral', bloco: 'pagamento', frase: 'informe a data de pagamento (realizado)', curta: 'data de pagamento' },
+  parcelas: { aba: 'pagamento', bloco: 'pagamento', frase: 'confira as parcelas (2 a 24)', curta: 'parcelas' },
+};
 
 function contaSelecionada(id: string): boolean {
   return !!id && id !== '__none__';
@@ -129,6 +151,18 @@ export function computeValidacaoModal(v: ValidacaoModalInput): ValidacaoModalRes
   const abasInvalidas = ABAS_FINANCEIRAS.filter((aba) => !validaPorAba[aba]);
   const primeiraAbaInvalida = abasInvalidas.length > 0 ? abasInvalidas[0] : null;
 
+  /* RESUMO-LANC-02 — as MESMAS condições de `geralValida`/`classificacaoValida`/`pagamentoValido`, uma por campo (nenhuma regra nova) */
+  const isTransferencia = v.tipoOperacao === '3-Transferências';
+  const isEntrada = v.tipoOperacao === '1-Entradas';
+  const vazios: [CampoFaltando, boolean][] = [
+    ['tipo', !v.tipoOperacao], ['competencia', !v.dataCompetencia], ['descricao', !v.descricao], ['fazenda', !v.fazendaId],
+    ['valor', !(v.valorNum > 0)],
+    ['conta_origem', (isTransferencia || !isEntrada) && !contaSelecionada(v.contaOrigemId)],
+    ['conta_destino', (isTransferencia || isEntrada) && !contaSelecionada(v.contaDestinoId)],
+    ['subcentro', !v.subcentro], ['status', !v.statusTransacao], ['pagamento', !dataPagamentoOk], ['parcelas', !parceladaValid],
+  ];
+  const faltando = vazios.filter(([, falta]) => falta).map(([campo]) => ({ campo, ...PENDENTE[campo] }));
+
   return {
     geralValida,
     classificacaoValida,
@@ -137,5 +171,6 @@ export function computeValidacaoModal(v: ValidacaoModalInput): ValidacaoModalRes
     canSave,
     abasInvalidas,
     primeiraAbaInvalida,
+    faltando,
   };
 }

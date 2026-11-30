@@ -177,6 +177,7 @@ import {
   LINK_DO_CADASTRO_DAS_CONTAS, faturaDaCompra, formaPelaConta, porQueOVencimento, rotuloDaSugestao, statusNoCartao, vencimentoPelaFatura,
 } from '@/lib/financeiro/pagamentoNoCartao';
 import { SearchableSelect } from '@/components/ui/searchable-select';
+import { useSafraDaCompetencia } from '@/hooks/useSafraDaCompetencia';
 import {
   type OrigemOC, type CampoTravavelDoModal, lancarPeloModal, parcelasParaRpc, classificacoesDaDespesa, fraseAcimaDoSaldo,
   tituloDoModoOC, textoDoDreDaOC, AJUDA_DRE_DA_OC, MOTIVO_ITEM_OBRIGATORIO, MOTIVO_VENCIMENTO_OBRIGATORIO, MOTIVO_STATUS_TRAVADO_OC, MOTIVO_CLASSIFICACAO_DA_OC,
@@ -1954,6 +1955,10 @@ export function LancamentoV2Dialog({
   const resumoContaOrigem = (() => { const c = contas.find(x => x.id === contaOrigemId); return c ? (c.nome_exibicao ?? c.nome_conta) : null; })();
   const resumoContaDestino = (() => { const c = contas.find(x => x.id === contaDestinoId); return c ? (c.nome_exibicao ?? c.nome_conta) : null; })();
   const resumoSafra = (safras ?? []).find(s => s.id === safraId)?.nome ?? null;
+  /* RESUMO-LANC-02 (D1, Gabriel 30/11) — a safra da competência, no NOVO com o campo vazio: a MESMA pergunta do campo (`_fn_safra_da_competencia`,
+     resposta guardada na sessão: não volta ao banco), mostrada "sugerida" no Resumo. O banco grava a mesma ao salvar (P138). */
+  const safraDaCompetenciaId = useSafraDaCompetencia(clienteAtual?.id, atividade, dataCompetencia, !isEdit && !safraId && !ehAdministrativo);
+  const resumoSafraSugerida = safraDaCompetenciaId ? (safras ?? []).find(s => s.id === safraDaCompetenciaId)?.nome ?? null : null;
   const resumoTipoLabel = TIPOS_OPERACAO.find(t => t.value === tipoOperacao)?.label ?? tipoOperacao;
   // Cor semântica SÓ do valor do Tipo (categorias reais do form): saída=vermelho, entrada=azul, transferência=cinza.
   const resumoTipoCor = isTransferencia ? 'text-zinc-400' : isEntrada ? 'text-blue-500' : 'text-red-500';
@@ -2053,9 +2058,9 @@ export function LancamentoV2Dialog({
     return () => { vivo = false; clearTimeout(t); };
   }, [chaveDaSimulacaoOC, tipoDaOCDoModo]);
   // PR-FIN-V2-STATUS-01-AJUSTE item 2 — mensagem clara da pendência principal (regra/campo).
-  const pendenciaMsg = statusTransacao === 'realizado' && !dataPagamento
-    ? 'Data de pagamento obrigatória quando status = Realizado.'
-    : null;
+  /* RESUMO-LANC-02 (D2) — o "Ver pendência" diz o CAMPO: a 1ª falta da MESMA lista do Salvar e do Resumo (`validacao.faltando`) */
+  const primeiraFalta = validacao.faltando[0] ?? null;
+  const pendenciaMsg = primeiraFalta ? `Falta: ${primeiraFalta.frase}${validacao.faltando.length > 1 ? ` (+${validacao.faltando.length - 1})` : ''}` : null;
   // PR-FIN-MODAL-02E — a aba Classificação foi INCORPORADA à aba Geral. A validação
   // (helper puro/computeValidacaoModal) permanece IDÊNTICA — mesmas regras, mensagens e
   // critérios; muda apenas o DESTINO VISUAL: pendência de 'classificacao' aponta para
@@ -2063,7 +2068,8 @@ export function LancamentoV2Dialog({
   const abaVisual = (aba: AbaFinanceira): AbaFinanceira => (aba === 'classificacao' ? 'geral' : aba);
   const abaComErro = (aba: AbaVisual) => validacao.abasInvalidas.some(a => abaVisual(a) === aba);
   const handleVerPendencia = () => {
-    if (validacao.primeiraAbaInvalida) setAbaAtiva(abaVisual(validacao.primeiraAbaInvalida));
+    const aba = primeiraFalta?.aba ?? validacao.primeiraAbaInvalida;
+    if (aba) setAbaAtiva(abaVisual(aba));
   };
 
   /* `voltar` = o gesto "Voltar ao previsto" (REC-VALOR-DO-MES-MODAL-01): o MESMO salvar, com o valor e o vencimento da regra
@@ -4324,6 +4330,9 @@ export function LancamentoV2Dialog({
                   : isEntrada ? [{ rotulo: 'Conta', nome: resumoContaDestino }] : [{ rotulo: 'Conta', nome: resumoContaOrigem }]}
                 atividade={ATIVIDADES.find(a => a.valor === atividade)?.rotulo ?? null}
                 safra={resumoSafra}
+                safraSugerida={resumoSafraSugerida}
+                faseNaoSeAplica={atividade !== 'agricultura'}
+                faltando={validacao.faltando}
                 fase={fase || null}
                 centro={centroCusto || null}
                 subcentro={subcentro || null}
