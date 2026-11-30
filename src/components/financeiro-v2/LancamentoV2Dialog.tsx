@@ -69,7 +69,7 @@ import { Button } from '@/components/ui/button';
 import { Textarea } from '@/components/ui/textarea';
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@/components/ui/select';
 import { Tabs, TabsList, TabsTrigger, TabsContent } from '@/components/ui/tabs';
-import { computeValidacaoModal, type AbaFinanceira } from './lancamentoDialogTabs';
+import { computeValidacaoModal, faltaNaGeral, type AbaFinanceira } from './lancamentoDialogTabs';
 import { AbaAuditoriaLancamento } from '@/components/financeiro-v2/AbaAuditoriaLancamento';
 import { AlertCircle, AlertTriangle, Copy, RefreshCw, DollarSign, Beef, Repeat, Loader2, Link2, Unlink, FilePlus2 } from 'lucide-react';
 import { LancamentoZooModal } from '@/v2/components/edicao/LancamentoZooModal';
@@ -2058,9 +2058,13 @@ export function LancamentoV2Dialog({
     return () => { vivo = false; clearTimeout(t); };
   }, [chaveDaSimulacaoOC, tipoDaOCDoModo]);
   // PR-FIN-V2-STATUS-01-AJUSTE item 2 — mensagem clara da pendência principal (regra/campo).
-  /* RESUMO-LANC-02 (D2) — o "Ver pendência" diz o CAMPO: a 1ª falta da MESMA lista do Salvar e do Resumo (`validacao.faltando`) */
-  const primeiraFalta = validacao.faltando[0] ?? null;
-  const pendenciaMsg = primeiraFalta ? `Falta: ${primeiraFalta.frase}${validacao.faltando.length > 1 ? ` (+${validacao.faltando.length - 1})` : ''}` : null;
+  /* CLASSIFICAR-ITENS-NF481253 — a Geral diz QUAL campo falta (o 1º, na ordem da tela; a mesma regra do `canSave`) */
+  const faltaGeral = validacao.primeiraAbaInvalida === 'geral'
+    ? faltaNaGeral({ fazendaId, dataCompetencia, dataPagamento, descricao, tipoOperacao, statusTransacao, valorNum, contaOrigemId, contaDestinoId,
+        subcentro, formaPagamentoParc, numParcelas, parcelaRowsLength: parcelaRows.length })
+    : null;
+  /* a classificação mora na aba Geral (PR-FIN-MODAL-02E): sem ela, a frase diz a conta (o print da BRK, 08:54: "Ver pendência" sem dizer o quê) */
+  const pendenciaMsg = faltaGeral?.frase ?? (validacao.primeiraAbaInvalida === 'classificacao' ? 'Falta a conta (classificação).' : null);
   // PR-FIN-MODAL-02E — a aba Classificação foi INCORPORADA à aba Geral. A validação
   // (helper puro/computeValidacaoModal) permanece IDÊNTICA — mesmas regras, mensagens e
   // critérios; muda apenas o DESTINO VISUAL: pendência de 'classificacao' aponta para
@@ -2068,8 +2072,11 @@ export function LancamentoV2Dialog({
   const abaVisual = (aba: AbaFinanceira): AbaFinanceira => (aba === 'classificacao' ? 'geral' : aba);
   const abaComErro = (aba: AbaVisual) => validacao.abasInvalidas.some(a => abaVisual(a) === aba);
   const handleVerPendencia = () => {
-    const aba = primeiraFalta?.aba ?? validacao.primeiraAbaInvalida;
-    if (aba) setAbaAtiva(abaVisual(aba));
+    if (validacao.primeiraAbaInvalida) setAbaAtiva(abaVisual(validacao.primeiraAbaInvalida));
+    /* e o foco no campo que falta (depois de a aba trocar) */
+    const seletor = faltaGeral?.campo === 'fazenda' ? '#campo-fazenda-financeiro'
+      : faltaGeral?.campo === 'conta' ? '[data-campo-pendente="conta"] button' : null;
+    if (seletor) setTimeout(() => { const el = document.querySelector(seletor); if (el instanceof HTMLElement) el.focus(); }, 60);
   };
 
   /* `voltar` = o gesto "Voltar ao previsto" (REC-VALOR-DO-MES-MODAL-01): o MESMO salvar, com o valor e o vencimento da regra
@@ -3396,7 +3403,7 @@ export function LancamentoV2Dialog({
                   tipo_conta + dark/glass). Sentinela '__none__' preservada na semântica interna. */}
               {isTransferencia ? (
                 <>
-                  <div className="col-span-3">
+                  <div className="col-span-3" data-campo-pendente="conta">
                     <Label className={REGUA_ROTULO}>Conta origem *</Label>
                     <ContaBancariaSelect
                       value={contaOrigemId}
@@ -3424,7 +3431,7 @@ export function LancamentoV2Dialog({
                   </div>
                 </>
               ) : isEntrada ? (
-                <div className="col-span-6">
+                <div className="col-span-6" data-campo-pendente="conta">
                   <Label className={REGUA_ROTULO}>Conta destino *</Label>
                   <ContaBancariaSelect
                     value={contaDestinoId}
@@ -3437,7 +3444,7 @@ export function LancamentoV2Dialog({
                   />
                 </div>
               ) : (
-                <div className="col-span-6">
+                <div className="col-span-6" data-campo-pendente="conta">
                   <Label className={REGUA_ROTULO}>Conta origem *</Label>
                   <ContaBancariaSelect
                     value={contaOrigemId}

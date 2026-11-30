@@ -16,6 +16,9 @@
 > ⚠ Idem para **1035 Outras Receitas Pecuária** (PLANO-OUTRAS-RECEITAS-PEC-01, 28/11/2026, migration `20261028118970`, id fixo
 > `233f6353-f382-4b02-88ed-1e7e211627ed`): o incentivo de abate (PROAPE etc.), no vão a-z entre Arrendamento e Venda Ativos — conferido
 > no banco: ordem 1035, compõe DRE, bloco receita, fluxo "Receitas operacionais".
+> ⚠ Idem para as 9 de **investimento em infraestrutura** (PLANO-INVEST-INFRA-01, 30/11/2026, migration `20261028119380`): 9011–9016,
+> 9021, 9022 (Pecuária) e 22011 (Administrativo), centro Infraestrutura, no vão, sem renumerar — conferido no banco: 254 globais, compõe DRE,
+> bloco investimento, fluxo "Investimentos". ⚠ A ordem NÃO segue o a-z do subcentro dentro do centro (GO "como estão" da FASE 1).
 > ⚠ **3015, 5005 e 5006 saem de uso** pelo OC-CC-CLASSIFICACAO-01: o recebimento/pagamento da OC conta corrente fica no subcentro
 > da operação, fora do DRE pela parte da OC (ADR-2026-21, adendo). A migration de dado `20261027173100` devolve os 7 lançamentos
 > delas à conta da operação e as DESATIVA (não apaga, não renumera) — aplicada em 29/09/2026 (registrada `20260929105100`).
@@ -394,6 +397,7 @@ nula no banco, que aqui significa ausência de decisão, não `false`.
 | ordem | centro | subcentro | escopo | DRE | LCDPR | bloco | grupo VG | ativo | origem |
 |---:|---|---|---|:-:|:-:|---|---|:-:|---|
 | 22010 | Infraestrutura | Investimento Instalações Administrativo | administrativo | sim | — | investimento | Investimentos | sim | global |
+| 22011 | Infraestrutura | Investimento em Sede e Escritório Administrativo | administrativo | sim | — | investimento | Investimentos | sim | global |
 | 22020 | Máquinas | Investimento Equipamentos e Informática Administrativo | administrativo | sim | — | investimento | Investimentos | sim | global |
 | 22030 | Máquinas | Investimento Veículos Administrativo | administrativo | sim | — | investimento | Investimentos | sim | global |
 
@@ -416,7 +420,15 @@ nula no banco, que aqui significa ausência de decisão, não `false`.
 | ordem | centro | subcentro | escopo | DRE | LCDPR | bloco | grupo VG | ativo | origem |
 |---:|---|---|---|:-:|:-:|---|---|:-:|---|
 | 9010 | Infraestrutura | Investimento em Cercas Pecuária | pecuaria | sim | — | investimento | Investimentos | sim | global |
+| 9011 | Infraestrutura | Investimento em Casas de Funcionários Pecuária | pecuaria | sim | — | investimento | Investimentos | sim | global |
+| 9012 | Infraestrutura | Investimento em Galpões e Barracões Pecuária | pecuaria | sim | — | investimento | Investimentos | sim | global |
+| 9013 | Infraestrutura | Investimento em Curral, Brete e Balança Pecuária | pecuaria | sim | — | investimento | Investimentos | sim | global |
+| 9014 | Infraestrutura | Investimento em Cochos e Saleiros Pecuária | pecuaria | sim | — | investimento | Investimentos | sim | global |
+| 9015 | Infraestrutura | Investimento em Água - Poços, Represas e Bebedouros Pecuária | pecuaria | sim | — | investimento | Investimentos | sim | global |
+| 9016 | Infraestrutura | Investimento em Energia - Rede, Solar e Gerador Pecuária | pecuaria | sim | — | investimento | Investimentos | sim | global |
 | 9020 | Infraestrutura | Investimento em Instalações Pecuária | pecuaria | sim | — | investimento | Investimentos | sim | global |
+| 9021 | Infraestrutura | Investimento em Estradas, Pontes e Mata-burros Pecuária | pecuaria | sim | — | investimento | Investimentos | sim | global |
+| 9022 | Infraestrutura | Investimento em Regularização Ambiental Pecuária | pecuaria | sim | — | investimento | Investimentos | sim | global |
 | 9030 | Máquinas | Investimento Máquinas e Equip. Pecuária | pecuaria | sim | — | investimento | Investimentos | sim | global |
 | 9040 | Pastagem | Investimento Formação Pasto Pecuária | pecuaria | sim | — | investimento | Investimentos | sim | global |
 | 9050 | RH | Investimento Eventos e Capacitação Pecuária | pecuaria | sim | — | investimento | Investimentos | sim | global |

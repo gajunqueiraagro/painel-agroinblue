@@ -109,6 +109,29 @@ export function contaSimpleValid(
     : (contaOrigemValid && contaDestinoValid);
 }
 
+/**
+ * CLASSIFICAR-ITENS-NF481253 (Gabriel 30/11 07:01) — o "Ver pendência" dizia só "Ver pendência": levava à Geral e o operador não sabia o que
+ * faltava (NF 481.253: Fazenda e a conta de onde sai o pagamento vazias; ele achou que eram os itens). Aqui, o PRIMEIRO campo da Geral
+ * que falta, na ordem da tela, com a frase de 1 linha — as MESMAS condições do `geralValida` abaixo (nenhuma regra nova).
+ */
+export type CampoDaGeral = 'fazenda' | 'competencia' | 'pagamento' | 'descricao' | 'valor' | 'conta' | 'tipo' | 'status';
+/* RESUMO-LANC-02 (D2: o Ver pendência e o Resumo pelo MESMO helper) — o `faltaNaGeral` deixou de ter regra própria: é o 1º da aba Geral em
+   `computeValidacaoModal().faltando` (a mesma ordem da tela), com a frase do botão. As contas de origem/destino viram o campo 'conta'. */
+const FRASE_DO_BOTAO: Partial<Record<CampoFaltando, string>> = {
+  fazenda: 'Falta a Fazenda.', competencia: 'Falta a competência.', pagamento: 'Data de pagamento obrigatória quando status = Realizado.',
+  descricao: 'Falta a descrição.', valor: 'Falta o valor.', tipo: 'Falta o tipo.', status: 'Falta o status.',
+};
+export function faltaNaGeral(v: ValidacaoModalInput): { campo: CampoDaGeral; frase: string } | null {
+  const f = computeValidacaoModal(v).faltando.find((x) => x.aba === 'geral');
+  if (!f) return null;
+  if (f.campo === 'conta_origem' || f.campo === 'conta_destino') {
+    const frase = v.tipoOperacao === '3-Transferências' ? 'Faltam as contas de origem e de destino.'
+      : v.tipoOperacao === '1-Entradas' ? 'Falta a conta onde o dinheiro entra.' : 'Falta a conta de onde sai o pagamento.';
+    return { campo: 'conta', frase };
+  }
+  return f.campo === 'subcentro' || f.campo === 'parcelas' ? null : { campo: f.campo, frase: FRASE_DO_BOTAO[f.campo] ?? f.frase };
+}
+
 export function computeValidacaoModal(v: ValidacaoModalInput): ValidacaoModalResult {
   const contaOk = contaSimpleValid(v.tipoOperacao, v.contaOrigemId, v.contaDestinoId);
 
@@ -154,12 +177,14 @@ export function computeValidacaoModal(v: ValidacaoModalInput): ValidacaoModalRes
   /* RESUMO-LANC-02 — as MESMAS condições de `geralValida`/`classificacaoValida`/`pagamentoValido`, uma por campo (nenhuma regra nova) */
   const isTransferencia = v.tipoOperacao === '3-Transferências';
   const isEntrada = v.tipoOperacao === '1-Entradas';
+  /* a ORDEM DA TELA (a do Ver pendência do CLASSIFICAR-ITENS): Fazenda, competência, data de pagamento, descrição, valor, contas; depois tipo,
+     status, subcentro e parcelas */
   const vazios: [CampoFaltando, boolean][] = [
-    ['tipo', !v.tipoOperacao], ['competencia', !v.dataCompetencia], ['descricao', !v.descricao], ['fazenda', !v.fazendaId],
+    ['fazenda', !v.fazendaId], ['competencia', !v.dataCompetencia], ['pagamento', !dataPagamentoOk], ['descricao', !v.descricao],
     ['valor', !(v.valorNum > 0)],
     ['conta_origem', (isTransferencia || !isEntrada) && !contaSelecionada(v.contaOrigemId)],
     ['conta_destino', (isTransferencia || isEntrada) && !contaSelecionada(v.contaDestinoId)],
-    ['subcentro', !v.subcentro], ['status', !v.statusTransacao], ['pagamento', !dataPagamentoOk], ['parcelas', !parceladaValid],
+    ['tipo', !v.tipoOperacao], ['status', !v.statusTransacao], ['subcentro', !v.subcentro], ['parcelas', !parceladaValid],
   ];
   const faltando = vazios.filter(([, falta]) => falta).map(([campo]) => ({ campo, ...PENDENTE[campo] }));
 

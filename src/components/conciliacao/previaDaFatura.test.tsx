@@ -15,7 +15,9 @@ vi.mock('@/integrations/supabase/client', () => ({
     from: () => {
       let ehHistorico = false;
       const q: Record<string, unknown> = {};
-      for (const m of ['select', 'eq', 'gte', 'lte', 'not', 'limit']) q[m] = () => q;
+      for (const m of ['select', 'eq', 'gte', 'lte', 'not', 'limit', 'in', 'order']) q[m] = () => q;
+      /* CARTAO-FATURA-03 — a janela lê paginado (`range`): a 1ª página traz tudo; os cartões vêm como ids */
+      q.range = (de: number) => Promise.resolve(banco.falha ? { data: null, error: { message: 'falhou' } } : { data: de === 0 ? banco.existentes : [], error: null });
       q.select = (c: string) => { banco.colunas.push(c); return q; };
       q.or = (f: string) => { ehHistorico = true; banco.filtrosDoHistorico.push(f); return q; };
       for (const m of ['insert', 'update', 'delete', 'upsert']) q[m] = () => { banco.escritas += 1; return q; };
@@ -179,7 +181,7 @@ describe('CARTAO-FATURA-GRAVAR — gravar e desfazer pela prévia', () => {
     await waitFor(() => expect(l).toHaveBeenCalledTimes(2));
     expect(banco.escritas).toBe(0);
     /* o `lido_em` é o `updated_at` LIDO junto (a trava "mudou desde a leitura" do banco) e a fazenda do histórico (D1) */
-    expect(banco.colunas[0]).toMatch(/\bupdated_at\b.*\bfazenda_id\b/);
+    expect(banco.colunas.find((c) => c !== 'id')).toMatch(/\bupdated_at\b.*\bfazenda_id\b/);   // a 1ª é a dos cartões (só o id)
   });
 
   it('G2 a recusa vem NA LINHA (vermelho, a frase do banco) e a linha sai do pedido; as outras seguem para a confirmação', async () => {

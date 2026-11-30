@@ -1,6 +1,7 @@
 import { describe, it, expect } from 'vitest';
 import {
   computeValidacaoModal,
+  faltaNaGeral,
   contaSimpleValid,
   ABAS_FINANCEIRAS,
   type ValidacaoModalInput,
@@ -192,5 +193,40 @@ describe('RESUMO-LANC-02 — faltando (o campo que falta)', () => {
     expect(transf.faltando.map((f) => f.campo)).toEqual(['conta_origem', 'conta_destino']);
     const duas = computeValidacaoModal(baseValida({ fazendaId: '', contaOrigemId: '' }));
     expect(duas.faltando.map((f) => [f.campo, f.curta])).toEqual([['fazenda', 'fazenda'], ['conta_origem', 'conta']]);
+  });
+  /* RESUMO-LANC-02 (D2) — o `faltaNaGeral` (o Ver pendência) é DERIVADO do `faltando`: a mesma 1ª falta da Geral, nunca outra regra */
+  it('F3 o Ver pendência e o Resumo dizem a mesma falta', () => {
+    const nota = baseValida({ fazendaId: '', contaOrigemId: '' });
+    expect(faltaNaGeral(nota)?.campo).toBe('fazenda');
+    expect(computeValidacaoModal(nota).faltando[0].campo).toBe('fazenda');
+  });
+});
+
+/* CLASSIFICAR-ITENS-NF481253 (Gabriel 30/11 07:01) — o "Ver pendência" diz QUAL campo da Geral falta (o caso da nota: saída sem Fazenda e sem
+   a conta de onde sai o pagamento; os itens não entram). Dado SINTÉTICO. */
+describe('faltaNaGeral — a frase do 1º campo que falta', () => {
+  const base = {
+    fazendaId: 'f1', dataCompetencia: '2026-11-02', dataPagamento: '', descricao: 'Limonada', tipoOperacao: '2-Saídas',
+    statusTransacao: 'programado', valorNum: 285.33, contaOrigemId: 'c1', contaDestinoId: '', subcentro: 'x',
+    formaPagamentoParc: 'avista' as const, numParcelas: 1, parcelaRowsLength: 0,
+  };
+  it('tudo preenchido: nada falta (e a Geral vale)', () => {
+    expect(faltaNaGeral(base)).toBeNull();
+    expect(computeValidacaoModal(base).geralValida).toBe(true);
+  });
+  it('a nota do Gabriel: sem Fazenda e sem conta → a Fazenda primeiro; com a Fazenda → a conta de onde sai', () => {
+    const nota = { ...base, fazendaId: '', contaOrigemId: '' };
+    expect(faltaNaGeral(nota)).toEqual({ campo: 'fazenda', frase: 'Falta a Fazenda.' });
+    expect(faltaNaGeral({ ...nota, fazendaId: 'f1' })).toEqual({ campo: 'conta', frase: 'Falta a conta de onde sai o pagamento.' });
+    expect(faltaNaGeral({ ...nota, fazendaId: 'f1', contaOrigemId: '__none__' })?.campo).toBe('conta');
+  });
+  it('entrada pede a conta onde entra; realizado sem data diz a frase de sempre', () => {
+    expect(faltaNaGeral({ ...base, tipoOperacao: '1-Entradas', contaOrigemId: '' })?.frase).toBe('Falta a conta onde o dinheiro entra.');
+    expect(faltaNaGeral({ ...base, statusTransacao: 'realizado' })?.frase).toBe('Data de pagamento obrigatória quando status = Realizado.');
+  });
+  it('a frase existe EXATAMENTE quando a Geral é inválida (a mesma regra, nenhuma nova)', () => {
+    const casos = [base, { ...base, fazendaId: '' }, { ...base, descricao: '' }, { ...base, valorNum: 0 }, { ...base, dataCompetencia: '' },
+      { ...base, contaOrigemId: '' }, { ...base, tipoOperacao: '3-Transferências' }, { ...base, statusTransacao: 'realizado' }];
+    for (const c of casos) expect(faltaNaGeral(c) === null).toBe(computeValidacaoModal(c).geralValida);
   });
 });

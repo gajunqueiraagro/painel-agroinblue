@@ -15,7 +15,7 @@
  * Os fixtures de conta sem par passam por `comProprio` (o `proprio` = topo que o dono manda).
  */
 import { describe, it, expect, vi, beforeEach } from 'vitest';
-import { render, screen, waitFor } from '@testing-library/react';
+import { fireEvent, render, screen, waitFor } from '@testing-library/react';
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
 import { readFileSync, readdirSync, statSync } from 'node:fs';
 import { resolve, join } from 'node:path';
@@ -33,13 +33,15 @@ const B = vi.hoisted(() => ({
   lancamentos: [] as unknown[],
   rpcs: [] as string[],
   gerencial: { saldo: 155972.29 as number | null, saldoInicial: 30150.7, saldoData: '2026-09-30' as string | null },
+  /** OF-SALDO-AUTOMATICO-01: a origem do saldo do mês que o modal lê (`origem_saldo`) */
+  origem: null as string | null,
 }));
 
 vi.mock('@/integrations/supabase/client', () => {
   const tabela = (nome: string) => {
     const b: Record<string, unknown> = {};
     for (const m of ['select', 'eq', 'or', 'gte', 'lte', 'is', 'not', 'order', 'in', 'limit']) b[m] = () => b;
-    b.maybeSingle = () => Promise.resolve({ data: null, error: null });
+    b.maybeSingle = () => Promise.resolve({ data: nome === 'financeiro_saldos_bancarios_v2' && B.origem ? { origem_saldo: B.origem } : null, error: null });
     b.then = (ok: (x: { data: unknown[]; error: null }) => unknown) => Promise.resolve({
       data: nome === 'financeiro_contas_bancarias' ? B.internas : nome === 'financeiro_lancamentos_v2' ? B.lancamentos : [],
       error: null,
@@ -312,5 +314,26 @@ describe('T5 — ninguém mais importa a régua antiga', () => {
     expect(achados).toEqual([]);
     /* a busca sabe achar */
     expect(/\b(useSaldoSistemaNaPosicao|somarAtePosicao|useContasConsolidadasEm)\b/.test('const s = useContasConsolidadasEm(a, b);')).toBe(true);
+  });
+});
+
+/* OF-SALDO-AUTOMATICO-01 (Gabriel 30/11 08:15) — conta com Open Finance: o modal do saldo é CONFERÊNCIA (o do banco e a posição); digitar
+   outro é opcional ("Informar outro"); sem OF, o modal de sempre. */
+describe('OF-SALDO-AUTOMATICO-01 — o Saldo real com Open Finance', () => {
+  it('O1 origem openfinance: mostra o do banco, sem campo nem Remover; "Informar outro" abre o campo', async () => {
+    B.origem = 'openfinance';
+    try {
+      montarLapis('2026-09-30');
+      expect((await screen.findByTestId('saldo-real-do-of')).textContent).toContain('posição 30/09/2026');
+      expect(screen.queryByText('Saldo real')).toBeNull();
+      expect(screen.queryByRole('button', { name: /Remover/ })).toBeNull();
+      fireEvent.click(screen.getByTestId('saldo-real-informar-outro'));
+      expect(screen.getByText('Saldo real')).toBeTruthy();
+    } finally { B.origem = null; }
+  });
+  it('O2 sem OF: o modal de sempre (o campo e o Remover)', async () => {
+    montarLapis('2026-09-30');
+    expect(await screen.findByText('Saldo real')).toBeTruthy();
+    expect(screen.queryByTestId('saldo-real-do-of')).toBeNull();
   });
 });
