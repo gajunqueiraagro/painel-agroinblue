@@ -6,6 +6,7 @@ import { fireEvent, render, screen, within, waitFor } from '@testing-library/rea
 
 const b = vi.hoisted(() => ({
   global: true,
+  soAdm: false,
   upserts: [] as Record<string, unknown>[],
   erroNoUpsert: false,
   toastErro: vi.fn(),
@@ -68,11 +69,14 @@ const FAZ = [
   { id: 'f2', nome: 'Lagoa Seca', codigo: 'LGS', codigo_importacao: 'LGS', status_operacional: 'ativa', cliente_id: 'cli', owner_id: 'u' },
   { id: 'f3', nome: 'Administrativo', codigo: 'ADM', codigo_importacao: 'ADM', status_operacional: 'ativa', cliente_id: 'cli', owner_id: 'u' },
 ];
+/* NOVA-FAZENDA-01 — o cliente novo só com a ADM; objetos FIXOS (um novo a cada render reabriria o carregamento sem fim) */
+const SO_ADM = [{ ...FAZ[2], eh_administrativa: true }];
 const setFazendaAtual = vi.fn();
 vi.mock('@/contexts/FazendaContext', () => ({
   GLOBAL_FAZENDA: { id: '__global__', nome: 'Global', owner_id: '' },
   useFazenda: () => ({
-    fazendas: FAZ, fazendaAtual: b.global ? { id: '__global__', nome: 'Global' } : FAZ[0], isGlobal: b.global,
+    fazendas: b.soAdm ? SO_ADM : FAZ,
+    fazendaAtual: b.global ? { id: '__global__', nome: 'Global' } : b.soAdm ? SO_ADM[0] : FAZ[0], isGlobal: b.global,
     setFazendaAtual, reloadFazendas: vi.fn(async () => {}), criarFazenda: b.criar,
   }),
 }));
@@ -89,7 +93,7 @@ vi.mock('@/hooks/useStatusPilares', () => ({ useStatusPilares: () => ({ status: 
 
 import { V2Fazendas } from './V2Fazendas';
 
-beforeEach(() => { b.upserts = []; b.erroNoUpsert = false; b.toastErro.mockReset(); setFazendaAtual.mockReset(); b.criar.mockClear(); });
+beforeEach(() => { b.upserts = []; b.erroNoUpsert = false; b.toastErro.mockReset(); setFazendaAtual.mockReset(); b.criar.mockClear(); b.soAdm = false; });
 
 describe('FAZENDA-CADASTRO-01 · lista de fazendas', () => {
   beforeEach(() => { b.global = true; });
@@ -127,7 +131,7 @@ describe('FAZENDA-CADASTRO-01 · cadastro', () => {
     fireEvent.click(screen.getByTestId('cadastro-aba-identificacao'));
     await waitFor(() => expect(screen.getByTestId('cadastro-municipio')).toHaveProperty('value', 'Coxim'));
     expect(salvar).toBeDisabled();
-    expect(screen.getByTestId('cadastro-frase-salvar').textContent).toBe('Nada a salvar: o cadastro já está assim.');
+    expect(screen.getByTestId('cadastro-frase-salvar').textContent).toBe('');  /* NOVA-FAZENDA-01 (Gabriel 30/11): sem mudança, nada escrito */
     /* UI-PADRAO-01 (item 3) — o rótulo e a contagem em cinza ao lado (sem pílula); a regra do número no title da aba */
     expect(screen.getByTestId('cadastro-aba-pastos-conta').textContent).toBe('2');
     expect(screen.getByTestId('cadastro-aba-pastos').getAttribute('title')).toContain('VIGENTES');
@@ -219,5 +223,25 @@ describe('UI-PADRAO-01 · Fazendas e pastos abre na lista', () => {
     expect(screen.getByTestId('cadastro-lugar-salvar').className).not.toContain('invisible');
     fireEvent.click(abas[2]);
     expect(screen.getByTestId('cadastro-uso-da-area')).toBeTruthy();
+  });
+});
+
+/* NOVA-FAZENDA-01 (Gabriel 30/11 16:48) — cliente novo nasce só com a ADM e nunca entra no Global: o "+ Fazenda" fica no cabeçalho da ficha */
+describe('NOVA-FAZENDA-01 · criar a 2ª fazenda pela ficha', () => {
+  beforeEach(() => { b.global = false; });
+  it('cliente só com a ADM: o "+ Fazenda" está no cabeçalho e cria pelo mesmo diálogo; a ADM só cobra nome e código', async () => {
+    b.soAdm = true;
+    render(<V2Fazendas />);
+    fireEvent.click(await screen.findByTestId('nova-fazenda-abrir'));
+    fireEvent.change(await screen.findByPlaceholderText('Ex: Faz. 3 Muchachas'), { target: { value: 'Itaquera Sintetica' } });
+    fireEvent.change(screen.getByPlaceholderText('Ex: 3M, BG, ADM'), { target: { value: 'its' } });
+    fireEvent.click(screen.getByRole('button', { name: /Criar fazenda/ }));
+    await waitFor(() => expect(b.criar).toHaveBeenCalledWith('Itaquera Sintetica', 'its', false));
+    expect(screen.queryByTestId('cadastro-pendencias')).toBeNull();
+  });
+  it('com 2 ou mais fazendas a ficha não repete o botão (a lista tem o dela)', async () => {
+    render(<V2Fazendas abrirNaLista={false} />);
+    await screen.findByTestId('cadastro-salvar');
+    expect(screen.queryByTestId('nova-fazenda-abrir')).toBeNull();
   });
 });

@@ -1397,6 +1397,8 @@ const CENARIOS = [
       { nome: 'fazenda-cadastro-topo', url: 'tela=fazendas&f=cadastro', tamanhos: TAM, regiao: 'div.sticky', antes: async (p) => {
         await pronta('[data-testid="cadastro-tres-medidas"]')(p); await p.locator('[data-testid="cadastro-aba-identificacao"]').click();
         await p.locator('[data-testid="cadastro-ccir"]').fill('950.123.456.789-0'); await p.waitForTimeout(300); } },
+      /* NOVA-FAZENDA-01 (30/11) — o cliente novo só com a ADM: o "+ Fazenda" no cabeçalho da ficha, sem cortar o título */
+      { nome: 'fazenda-so-adm-topo', url: 'tela=fazendas&f=so-adm', tamanhos: TAM, regiao: 'div.sticky', antes: pronta('[data-testid="nova-fazenda-abrir"]') },
     ];
   })(),
   /* REBANHO-INICIAL-EDITAR-01 — o Editar do saldo inicial (dado SINTÉTICO, a lista chega depois do 1º render): abre em jan/2024 (nunca no
