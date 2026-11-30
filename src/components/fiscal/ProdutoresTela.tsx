@@ -360,7 +360,7 @@ function FichaDoProdutor({ titular, titulares, futura, clienteId, cliente, aoCri
 function AbaContabilidade({ clienteId, aoIr, api }: { clienteId: string; aoIr?: () => void; api?: ContabilApi }) {
   const c = useContabilidade(clienteId, api);
   const link = aoIr ? <button type="button" className="text-[10px] font-medium text-primary hover:underline" onClick={aoIr} data-testid="produtor-ir-contabilidade">editar em Cadastros › Contabilidade ↗</button> : null;
-  if (c.erro) return <p className="text-[11px] text-destructive">{c.erro}</p>;
-  if (!c.dados) return <p className="text-[11px] text-muted-foreground">Carregando…</p>;
+  if (c.erro) return <p className="text-[10px] text-destructive">{c.erro}</p>;
+  if (!c.dados) return <p className="text-[10px] text-muted-foreground">Carregando…</p>;
   return <QuadroDaContabilidade dados={c.dados} link={link} />;
 }

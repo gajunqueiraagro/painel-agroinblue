@@ -29,15 +29,15 @@ export function Contabilidade({ clienteId, clienteNome, api }: { clienteId: stri
   const c = useContabilidade(clienteId, api);
   const [editarEscritorio, setEditarEscritorio] = useState(false);
   const [contato, setContato] = useState<ContatoContabil | 'novo' | null>(null);
-  if (!clienteId) return <p className="p-4 text-[11px] text-muted-foreground">Escolha o cliente.</p>;
+  if (!clienteId) return <p className="p-4 text-[10px] text-muted-foreground">Escolha o cliente.</p>;
   return (
     <div className="flex h-full min-h-0 flex-col gap-2 p-2" data-testid="contabilidade">
       <div className="flex h-[40px] shrink-0 items-center gap-3 rounded-lg bg-primary px-3 text-primary-foreground">
-        <span className="text-[13px] font-semibold">Contabilidade</span>
+        <h1 className="text-[12px] font-semibold">Contabilidade</h1>
         <span className="min-w-0 flex-1 truncate text-[10px] opacity-80" title={clienteNome}>{clienteNome} · um escritório por cliente · serve à Declaração, às Notas, à Folha e ao LCDPR</span>
       </div>
-      {c.erro ? <p className="text-[11px] text-destructive" data-testid="contabilidade-erro">{c.erro}</p>
-        : !c.dados ? <p className="text-[11px] text-muted-foreground">Carregando…</p>
+      {c.erro ? <p className="text-[10px] text-destructive" data-testid="contabilidade-erro">{c.erro}</p>
+        : !c.dados ? <p className="text-[10px] text-muted-foreground">Carregando…</p>
         : <QuadroDaContabilidade dados={c.dados} aoEditarEscritorio={() => setEditarEscritorio(true)} aoContato={setContato} />}
       {c.dados && (
         <>
@@ -67,13 +67,13 @@ export function QuadroDaContabilidade({ dados, aoEditarEscritorio, aoContato, li
         <div className={cn(GRADE_FORMULARIO, 'grid-cols-[minmax(0,1.6fr)_minmax(0,1.2fr)_minmax(0,1fr)]')}>
           {camposDoEscritorio(e).map(([r, v]) => (
             <div key={r} className="min-w-0"><Rotulo texto={r} />
-              <p className="h-[26px] overflow-hidden break-words text-[11px] leading-[13px]" title={v ?? undefined}>{v && v !== '—' ? v : <span className="text-muted-foreground">—</span>}</p></div>
+              <p className="h-[26px] overflow-hidden break-words text-[10px] leading-[13px]" title={v ?? undefined}>{v && v !== '—' ? v : <span className="text-muted-foreground">—</span>}</p></div>
           ))}
         </div>
       </BlocoFormulario>
       <div className={cn(QUADRO_REGUA, 'flex-1')} data-testid="contabilidade-contatos">
         <div className="flex h-[28px] shrink-0 items-center gap-2 px-2.5">
-          <span className="text-[11px] font-semibold">Contatos por área</span>
+          <span className="text-[10px] font-semibold">Contatos por área</span>
           <span className="min-w-0 flex-1 truncate text-[10px] text-muted-foreground">
             {inativos ? `${inativos} inativo${inativos === 1 ? '' : 's'} (o histórico de envios continua dizendo para quem foi)` : 'cada envio já abre com o contato da área da tela'}
           </span>
@@ -127,7 +127,7 @@ function EscritorioDialog({ aberto, atual, ocupado, aoFechar, aoGravar }: {
   return (
     <Dialog open={aberto} onOpenChange={(o) => { if (!o) aoFechar(); }}>
       <DialogContent className="w-[600px] max-w-[95vw] gap-0 p-0 [&>button.absolute]:hidden" data-testid="modal-escritorio" aria-describedby={undefined}>
-        <div className="flex h-[40px] items-center bg-primary px-3.5 text-primary-foreground"><DialogTitle className="text-[12.5px] font-semibold">Escritório de contabilidade</DialogTitle></div>
+        <div className="flex h-[40px] items-center bg-primary px-3.5 text-primary-foreground"><DialogTitle className="text-[12px] font-semibold">Escritório de contabilidade</DialogTitle></div>
         <CorpoFormulario>
           <BlocoFormulario titulo="Dados" dica="o CNPJ é opcional (o LCDPR avisa quando faltar)">
             <div className={cn(GRADE_FORMULARIO, 'grid-cols-[minmax(0,1fr)_150px_100px]')}>{campo('nome', 'Nome')}{campo('documento', 'CNPJ', 'tabular-nums')}{campo('crc', 'CRC')}</div>
@@ -165,7 +165,7 @@ function ContatoDialog({ contato, areas, ocupado, aoFechar, aoGravar }: {
     <Dialog open={contato !== null} onOpenChange={(o) => { if (!o) aoFechar(); }}>
       <DialogContent className="w-[560px] max-w-[95vw] gap-0 p-0 [&>button.absolute]:hidden" data-testid="modal-contato" aria-describedby={undefined}>
         <div className="flex h-[40px] items-center bg-primary px-3.5 text-primary-foreground">
-          <DialogTitle className="text-[12.5px] font-semibold">{id ? `Contato — ${f.nome || '…'}` : 'Novo contato'}{ativo ? '' : ' (inativo)'}</DialogTitle>
+          <DialogTitle className="text-[12px] font-semibold">{id ? `Contato — ${f.nome || '…'}` : 'Novo contato'}{ativo ? '' : ' (inativo)'}</DialogTitle>
         </div>
         <CorpoFormulario>
           <BlocoFormulario titulo="Contato">
