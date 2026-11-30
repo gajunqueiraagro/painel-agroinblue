@@ -374,10 +374,10 @@ const CENARIOS = [
     antes: async (p) => { await p.locator('[data-testid="v3-linha"]').first().waitFor({ timeout: 20000 }); await p.waitForTimeout(300); } },
   /* MOBILE-01 · 1ª entrega — o bolso do dono a 390×844 (e 375×667, o iPhone pequeno), na RÉGUA DO TOQUE: as 5 abas e o vazio */
   ...[['bolso-inicio', null, 'bolso-inicio'], ['bolso-vencimentos', 'vencimentos', 'bolso-vencimentos'], ['bolso-resumo', 'resumo', 'bolso-resumo'],
-    ['bolso-mais', 'mais', 'bolso-mais']].map(([nome, aba, pronto]) => ({ nome, url: 'tela=bolso', tamanhos: [[390, 844], [375, 667]], reguaDoToque: true,
+    ['bolso-mais', 'mais', 'bolso-mais']].map(([nome, aba, pronto]) => ({ nome, url: 'tela=bolso&semlateral=1&barra=0', tamanhos: [[390, 844], [375, 667]], reguaDoToque: true,
     regiao: '[data-testid="bolso"]',
     antes: async (p) => { if (aba) await clicar(`[data-testid="bolso-aba-${aba}"]`)(p); await p.locator(`[data-testid="${pronto}"]`).waitFor({ timeout: 20000 }); await p.waitForTimeout(600); } })),
-  { nome: 'bolso-vazio', url: 'tela=bolso&v=vazio', tamanhos: [[390, 844]], reguaDoToque: true, regiao: '[data-testid="bolso"]',
+  { nome: 'bolso-vazio', url: 'tela=bolso&v=vazio&semlateral=1&barra=0', tamanhos: [[390, 844]], reguaDoToque: true, regiao: '[data-testid="bolso"]',
     antes: async (p) => { await p.locator('[data-testid="bolso-inicio"]').waitFor({ timeout: 20000 }); await p.waitForTimeout(600); } },
   { nome: 'aprovar-v3-celular', url: 'tela=aprovar-v3&semlateral=1&barra=0', tamanhos: [[390, 844], [750, 600]],
     antes: async (p) => { await p.locator('[data-testid="v3-cartao"]').first().waitFor({ timeout: 20000 }); await p.waitForTimeout(300); } },

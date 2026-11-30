@@ -33,8 +33,8 @@ const num = (v: number, casas = 0) => v.toLocaleString('pt-BR', { minimumFractio
 export function AppDoBolso({ onIrPara }: { onIrPara: (s: V2Section) => void }) {
   const [aba, setAba] = useState<AbaDoBolso | 'mais'>('inicio');
   return (
-    <div className="flex min-h-full flex-col bg-[#f3f5f8] text-[#1b2433]" data-testid="bolso">
-      <div className="min-h-0 flex-1 overflow-x-hidden px-4 pb-24 pt-3">
+    <div className="flex h-full min-h-0 flex-col bg-[#f3f5f8] text-[#1b2433]" data-testid="bolso">
+      <div className="min-h-0 flex-1 overflow-y-auto overflow-x-hidden px-4 pb-4 pt-3">
         {aba === 'inicio' && <InicioDoBolso onAba={setAba} />}
         {aba === 'aprovar' && <div className="-mx-4 -mt-3 h-full" data-testid="bolso-aprovar"><AprovarPagamentosV3 /></div>}
         {aba === 'vencimentos' && <VencimentosDoBolso />}
@@ -54,10 +54,12 @@ const ABAS: { id: AbaDoBolso | 'mais'; rotulo: string; Icone: typeof Home }[] = 
 
 function BarraDoBolso({ aba, onAba }: { aba: AbaDoBolso | 'mais'; onAba: (a: AbaDoBolso | 'mais') => void }) {
   return (
-    <nav className="fixed inset-x-0 bottom-0 z-50 flex h-16 border-t border-[#e3e7ee] bg-white" style={{ paddingBottom: 'env(safe-area-inset-bottom)' }} data-testid="bolso-barra">
+    <nav className="flex h-16 shrink-0 border-t border-[#e3e7ee] bg-white" style={{ paddingBottom: 'env(safe-area-inset-bottom)' }} data-testid="bolso-barra">
       {ABAS.map(({ id, rotulo, Icone }) => (
+        /* "Vencimentos" é o rótulo mais largo: a aba dele cresce 1,4× (a 375 px ele invadia o "Resumo") */
         <button key={id} type="button" onClick={() => onAba(id)} data-testid={`bolso-aba-${id}`} aria-current={aba === id ? 'page' : undefined}
-          className={cn('flex min-w-0 flex-1 flex-col items-center justify-center gap-0.5 text-[11px] font-semibold',
+          style={{ flex: `${id === 'vencimentos' ? 1.4 : 1} 1 0` }}
+          className={cn('flex min-w-0 flex-col items-center justify-center gap-0.5 text-[11px] font-semibold',
             aba === id ? 'text-[#0F1F3A]' : 'text-[#6b7585]')}>
           <Icone className="h-[22px] w-[22px]" aria-hidden />{rotulo}
         </button>
@@ -113,9 +115,10 @@ function InicioDoBolso({ onAba }: { onAba: (a: AbaDoBolso) => void }) {
   const total = caixa.data && caixa.data.ancoradas > 0 ? caixa.data.total : null;
   return (
     <div className="flex flex-col gap-2.5" data-testid="bolso-inicio">
-      <div className="flex h-9 items-center justify-between gap-2">
-        <span className="text-[17px] font-extrabold">{saudacao}</span>
-        <span className="min-w-0 truncate text-[12px] text-[#6b7585]" title={fazendaAtual?.nome}>{isGlobal ? 'Todas as fazendas' : fazendaAtual?.nome ?? ''}</span>
+      <div>
+        <div className="text-[17px] font-extrabold leading-tight">{saudacao}</div>
+        {/* fora de tabela nada de "…": o nome comprido da fazenda quebra na linha de baixo */}
+        <div className="text-[12px] text-[#6b7585] [overflow-wrap:anywhere]">{isGlobal ? 'Todas as fazendas' : fazendaAtual?.nome ?? ''}</div>
       </div>
       <Cartao testid="bolso-caixa">
         <div className="text-[12px] text-[#6b7585]">Caixa hoje{caixa.data ? ` · ${caixa.data.ancoradas} ${caixa.data.ancoradas === 1 ? 'conta' : 'contas'}` : ''}</div>
@@ -228,7 +231,8 @@ function ResumoDoMes() {
         <span className="text-[17px] font-extrabold">Resumo do mês</span>
         <span className="text-[12px] text-[#6b7585]">{MESES[mes - 1]} de {hoje.slice(0, 4)}</span>
       </div>
-      <Segmentado valor={lado} onEscolher={setLado} altura={44} fonte={14} className="w-full [&>*]:flex-1"
+      {/* 46 por fora = 44 de alvo por dentro (a borda do Segmentado come 1 px de cada lado) */}
+      <Segmentado valor={lado} onEscolher={setLado} altura={44} fonte={14} className="w-full !h-[46px] [&>*]:flex-1"
         opcoes={[{ valor: 'saida', rotulo: 'Saídas' }, { valor: 'entrada', rotulo: 'Entradas' }]} />
       {r.isError ? <Cartao><Falhou onTentar={() => void r.refetch()} /></Cartao> : (
         <>
