@@ -213,6 +213,9 @@ export function EstacaoConciliar({ movimento, aoFechar, aoMudar, contaBancariaId
       if (!ok) { toast.error(erro ?? 'O banco recusou o vínculo.'); return; }
       toast.success(`${pares.length} vínculo${pares.length === 1 ? '' : 's'} criado${pares.length === 1 ? '' : 's'}.`);
       setMarcados(new Map());
+      /* OF-VERA-ITAU (Gabriel 30/11 08:10: casou e o painel da conta seguia "1 só no banco") — casar/desfazer AVISA o canal que o resumo da conta
+       escuta (`inscreverEmLancamentos` → `invalidarDono`), como os outros gestos da Conciliação: o painel relê ao voltar. */
+      if (clienteAtual?.id) notificarLancamentosMudaram(clienteAtual.id);
       await recarregar();
       await recarregarCand();
       await aoMudar();
@@ -231,6 +234,7 @@ export function EstacaoConciliar({ movimento, aoFechar, aoMudar, contaBancariaId
       });
       if (error) { toast.error(error.message); return; }
       toast.success('Vínculo desfeito.');
+      if (clienteAtual?.id) notificarLancamentosMudaram(clienteAtual.id);
       await recarregar();
       await aoMudar();
     } finally {

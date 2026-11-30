@@ -13,6 +13,7 @@ import { SugestoesDoMovimento } from '@/components/conciliacao/SugestoesDoMovime
 import { TH_REGUA, TD_REGUA, TD_REGUA_TEXTO, TD_REGUA_NUM, TextoReservado } from '@/components/ui/regua-tabela';
 import { ThOrdenavel } from '@/components/ui/th-ordenavel';
 import { useOrdenacaoTabela, type ColunaOrdenavel } from '@/hooks/useOrdenacaoTabela';
+import { notificarLancamentosMudaram } from '@/hooks/useFinanceiroV2';
 import {
   buscarSugestoesDoMes, conciliarEmLote, fraseDoResultado, valorDoPar,
   type BaldeDoLote, type RespostaDoMotor, type ResultadoDoPar,
@@ -213,6 +214,9 @@ export function PalcoDoMes({ clienteId, contaId, contaNome, ano, mes, aoFechar, 
     setFraseLote(fraseDoResultado(r));
     setMarcados(new Set(r.filter(x => !x.ok).map(x => x.extratoId)));
     setGravando(null);
+    /* OF-VERA-ITAU (Gabriel 30/11 08:10: casou e o painel da conta seguia "1 só no banco") — casar/desfazer AVISA o canal que o resumo da conta
+       escuta (`inscreverEmLancamentos` → `invalidarDono`), como os outros gestos da Conciliação: o painel relê ao voltar. */
+    if (clienteId && r.some(x => x.ok)) notificarLancamentosMudaram(clienteId);
     await recarregar();
     await aoMudar?.();
   };
@@ -433,6 +437,7 @@ export function PalcoDoMes({ clienteId, contaId, contaNome, ano, mes, aoFechar, 
           aoFechar={() => setConciliando(null)}
           aoMudar={async () => {
             setConciliando(null);
+            if (clienteId) notificarLancamentosMudaram(clienteId);
             await recarregar();
             await aoMudar?.();
           }}
