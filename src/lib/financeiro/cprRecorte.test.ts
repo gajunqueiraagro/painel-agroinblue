@@ -289,7 +289,10 @@ describe('a tela só renderiza o dono (lido da fonte)', () => {
     expect(tela).toContain('conta: ${nomeConta(contaDaConta(l))}');   // a Conta saiu da grade: mora no `title` da Descrição
     expect(tela).not.toContain('nomeConta(l.conta_bancaria_id)');
     /* nenhuma consulta nova: a tela continua com as mesmas três chaves de cache */
-    expect(Array.from(new Set(Array.from(tela.matchAll(/queryKey: \['(cpr-[a-z]+)'/g)).map(m => m[1]))).sort())
+    /* MOBILE-01: `cpr-caixa` e `cpr-cartoes` foram MOVIDAS (verbatim) para `useCaixaDoCliente` — o Início do celular lê o mesmo; as chaves
+       contam a tela + o hook dela, e seguem as mesmas */
+    const telaEHook = tela + readFileSync(resolve(__dirname, '../../hooks/useCaixaDoCliente.ts'), 'utf8');
+    expect(Array.from(new Set(Array.from(telaEHook.matchAll(/queryKey: \['(cpr-[a-z]+)'/g)).map(m => m[1]))).sort())
       /* REC-VALOR-CERTO-02: entrou UMA leitura por cliente (`cpr-estimadas`, o conjunto dos lançamentos ainda estimados) — a view da
          lista não expõe `recorrencia_id` nem a marca do valor do mês. Continua sem consulta por linha. */
       /* P82: entrou `cpr-cartoes` (os cartões e o saldo deles, do banco: `fn_cpr_cartoes`), uma leitura por cliente */
