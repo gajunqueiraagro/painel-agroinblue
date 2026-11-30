@@ -404,7 +404,9 @@ export function lerCandidatos(dados: unknown): Map<string, CandidatoDaNota[]> | 
   return saida;
 }
 
-export type AbaDaReceita = 'lancar' | 'ciencia' | 'no_sistema' | 'vendas' | 'nao_financeiras' | 'canceladas' | 'ignoradas' | 'todas';
+export type AbaDaReceita = 'lancar' | 'ciencia' | 'no_sistema' | 'vendas' | 'nao_financeiras' | 'canceladas' | 'ignoradas' | 'todas'
+  /** NOTAS-MANIFESTACAO-90D-01: a lista vem de outra fonte (`fn_fiscal_a_manifestar`), não da lista das notas */
+  | 'a_manifestar';
 export const ABAS_DA_RECEITA: { valor: AbaDaReceita; rotulo: string; filtro: (n: NotaNaLista) => boolean }[] = [
   { valor: 'lancar', rotulo: 'A lançar', filtro: (n) => n.sit === 'nova' || n.sit === 'pode_estar' },
   { valor: 'ciencia', rotulo: 'Ciência pendente', filtro: (n) => n.sit === 'pede_ciencia' || n.sit === 'esperando_xml' || n.sit === 'fora_do_prazo' },

@@ -17,8 +17,10 @@ const PONTO: Record<EstadoDaReceita['tipo'], string> = {
 };
 const ACAO = 'shrink-0 font-semibold text-primary-foreground underline underline-offset-2 hover:opacity-80';
 
-export function CardDaReceita({ estado, podeCadastrar, onAbrir, onCadastrar }: {
+export function CardDaReceita({ estado, podeCadastrar, onAbrir, onCadastrar, manifestar }: {
   estado: EstadoDaReceita;
+  /** NOTAS-MANIFESTACAO-90D-01: o chip "N a manifestar" (âmbar) / "N vencem em 15 dias" (vermelho) — abre a aba "A manifestar" */
+  manifestar?: { texto: string; urgente: boolean; onAbrir: () => void } | null;
   /** Gestor, Proprietário ou admin (quem sobe o certificado): só eles veem "Cadastrar certificado" */
   podeCadastrar: boolean;
   onAbrir?: () => void;
@@ -55,6 +57,12 @@ export function CardDaReceita({ estado, podeCadastrar, onAbrir, onCadastrar }: {
           <button type="button" className={ACAO} onClick={() => setMotivoAberto(true)} data-testid="card-da-receita-motivo">ver motivo</button>
         )}
       </div>
+      {/* NOTAS-MANIFESTACAO-90D-01: o chip fica AO LADO do card (o card tem largura fixa de 360 e a frase dele nunca corta) */}
+      {manifestar && (
+        <button type="button" onClick={manifestar.onAbrir} data-testid="card-da-receita-manifestar" title="Abrir as notas a manifestar (prazo de 90 dias)"
+          className={cn('ml-1.5 h-[18px] shrink-0 whitespace-nowrap rounded-[3px] px-1.5 text-[10px] font-semibold leading-[18px]',
+            manifestar.urgente ? 'bg-red-500 text-white' : 'bg-amber-300 text-amber-950')}>{manifestar.texto}</button>
+      )}
       {parada && explicacao && (
         <Dialog open={motivoAberto} onOpenChange={setMotivoAberto}>
           <DialogContent className="w-[min(420px,calc(100vw-24px))] max-w-none gap-0 overflow-hidden p-0 [&>button:last-child]:hidden" data-testid="card-da-receita-minimodal">

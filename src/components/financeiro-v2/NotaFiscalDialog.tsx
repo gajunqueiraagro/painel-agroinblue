@@ -96,7 +96,7 @@ import { formatNFNumber } from '@/lib/financeiro/documentoHelper';
 import {
   camposQueOEmitenteCompleta, completarCadastroPeloXml, desfazerIeDaFazenda, fornecedorPeloDocumento, iePorFazenda, inscreverEmFazendas,
   atualizarCamposDoCadastro, cadastroParaComparar, desfazerCamposDoCadastro, notaJaLancada, usoDoFornecedor, type CadastroComODocumento,
-  type OcorrenciaDaNota, completarComANota, registrarNaOperacao, desfazerCompletar, cancelarCriados, cancelarComMotivo, comoEstaoHoje, historicoDaParticipacao, definirParticipacao, type ComoEstaHoje, type Consulta } from '@/lib/financeiro/nfeConsultas';
+  type OcorrenciaDaNota, completarComANota, registrarNaOperacao, desfazerCompletar, cancelarCriados, cancelarComMotivo, comoEstaoHoje, historicoDaParticipacao, definirParticipacao, outraNotaEhReal, type ComoEstaHoje, type Consulta } from '@/lib/financeiro/nfeConsultas';
 import { caixaDeTitulo, consultarCnpj, type DadosDoCnpj } from '@/lib/fornecedores/consultaCnpj';
 import type { CampoDoEmitente } from '@/lib/fornecedores/cadastroDoFornecedor';
 import type { ClassificacaoItem, ContaBancariaV2, FornecedorV2, LancamentoV2Form, Safra } from '@/hooks/useFinanceiroV2';
@@ -433,8 +433,9 @@ export function NotaFiscalDialog({
      'escolhido' e seguem o caminho de sempre (Parcelas × sistema, a ação Vincular, o Aplicar) */
   const [escolhidos, setEscolhidos] = useState<LancamentoJaLancado[]>([]);
   const [vendoOutros, setVendoOutros] = useState(false);
-  const jaLancada = useMemo(() => (achados ? casarJaLancados(parcelasDaBusca, comEscolhidos(achados, escolhidos), n.totais.notaCent) : null),
-    [achados, escolhidos, parcelasDaBusca, n.totais.notaCent]);
+  /* NF-121332 (Chat 30/11 07:18): o nº DESTA nota separa a compra de outra NF (nunca "É esta" para a parcela dela) */
+  const jaLancada = useMemo(() => (achados ? casarJaLancados(parcelasDaBusca, comEscolhidos(achados, escolhidos), n.totais.notaCent, p.numeroDocumento || n.numero) : null),
+    [achados, escolhidos, parcelasDaBusca, n.totais.notaCent, p.numeroDocumento, n.numero]);
   /* Caso 3 (Gabriel 29/10 11:33, a M2 NF 14.222) — a nota À VISTA no CARTÃO em N (1 duplicata; as achadas valem nota ÷ N): N é o da divisão
      (nunca o número achado); a POSIÇÃO de cada uma pela descrição ou pela ordem das faturas — discordam, a tela PERGUNTA (`leituraDoCartao`) e
      nada se grava antes; as que faltam nascem nas faturas (o mesmo dia, mês a mês). */
@@ -913,6 +914,23 @@ export function NotaFiscalDialog({
      = o Novo lançamento padrão já preenchido com a nota (não é a mesma nota: não pede motivo); "trocar" = o completar de sempre (o Nº passa a
      esta NF; os documentos da outra ficam) */
   const comOutraNota = modoJa ? achadoComOutraNota(jaLancada, n.numero) : null;
+  /* NF-98106 (Chat 30/11 09:16): a outra NF é uma nota REAL (XML/chave no sistema ou na Receita)? = duas compras → o recomendado é criar */
+  const chaveDaOutra = comOutraNota ? `${comOutraNota.lancamentos.map((l) => l.id).join(',')}|${comOutraNota.outras.join(',')}` : '';
+  const [outraReal, setOutraReal] = useState<{ chave: string; real: boolean } | null>(null);
+  useEffect(() => {
+    if (!comOutraNota || !clienteId) return;
+    let vivo = true;
+    const chave = chaveDaOutra;
+    void outraNotaEhReal(clienteId, comOutraNota.lancamentos.map((l) => l.id), comOutraNota.outras, n.emitente.documento ?? null).then((r) => {
+      if (!vivo) return;
+      const real = r.ok === true && r.valor;
+      setOutraReal({ chave, real });
+      if (real) setEscolhaOutra('criar');
+    });
+    return () => { vivo = false; };
+    // eslint-disable-next-line react-hooks/exhaustive-deps -- `chaveDaOutra` resume o achado
+  }, [chaveDaOutra, clienteId, n.emitente.documento]);
+  const outraEhReal = !!outraReal && outraReal.chave === chaveDaOutra && outraReal.real;
   const criarPelaOutra = !!comOutraNota && escolhaOutra === 'criar';
   const outrasFaladas = comOutraNota ? comOutraNota.outras.map(nfFalada) : [];
   const nfDaNotaFalada = nfFalada((n.numero ?? '').replace(/\D/g, '').replace(/^0+/, ''));
@@ -1656,7 +1674,9 @@ export function NotaFiscalDialog({
               </section>
             ) : modoJa && jaLancada ? (etapaAtual === 'sistema' ? (comOutraNota ? (
               <SecaoOutraNota nfDaNota={nfDaNotaFalada} outras={outrasFaladas} linhas={linhasDaOutra} faturamento={ehFaturamento}
-                escolha={escolhaOutra} onEscolher={setEscolhaOutra} onProcurar={() => setVendoOutros(true)} />
+                escolha={escolhaOutra} outraReal={outraEhReal} onProcurar={() => setVendoOutros(true)}
+                /* NF-98106 (3): "criar lançamento novo" abre JÁ o Novo lançamento padrão preenchido pela nota — sem Próximo, sem etapas 2–4 */
+                onEscolher={(e) => { setEscolhaOutra(e); if (e === 'criar') onAbrirNoLancamento(prefillDaNotaLida()); }} />
             ) : (
               /* P128a (NOTA-JA-LANCADA, mock aprovado 27/10) — ESTA NOTA JÁ ESTÁ NO SISTEMA: a frase do que foi achado, a TABELA SISTEMA × NOTA com todas
                  as parcelas (rola por dentro, cabeçalho preso; diferença em vermelho; nunca corrigida sozinha no realizado/conciliado) e os TRÊS
@@ -1664,7 +1684,9 @@ export function NotaFiscalDialog({
               <section className={cn(BLOCO, 'min-h-0 flex-1')} data-testid="nota-ja-lancada">
                 <TituloDoBloco nome="Esta nota já está no sistema" acao={<span className={CHIP_AVISO}>
                   {/* P167 — a outra compra do mesmo fornecedor fica de fora (nunca recebe a nota) e o chip diz */}
-                  {jaLancada.outraCompra.length ? <span data-testid="nota-outra-compra">{jaLancada.outraCompra.length} de outra compra (fica de fora)</span>
+                  {jaLancada.outraCompra.length ? <span data-testid="nota-outra-compra"
+                    title={jaLancada.nfDaOutraCompra.size ? `Parcelas da compra da NF ${[...new Set(jaLancada.nfDaOutraCompra.values())].join(', ')}: não são desta nota (as parcelas desta nota nascem com "Criar").` : undefined}>
+                    {jaLancada.outraCompra.length} {jaLancada.nfDaOutraCompra.size ? `da NF ${[...new Set(jaLancada.nfDaOutraCompra.values())].join(', ')}` : 'de outra compra'} (fica de fora)</span>
                     : jaLancada.outrosParecidos ? `+${jaLancada.outrosParecidos} parecido${jaLancada.outrosParecidos === 1 ? '' : 's'} (outra compra igual?)` : 'a ação em cada linha'}</span>} />
                 {/* a frase: 2 linhas reservadas (nada se desloca), o texto inteiro no title */}
                 {/* NOTA-ATUALIZA-PREVISTO-01 (texto curto, Gabriel 06/11 17:33) — os números em colunas, a frase inteira no title; o cartão segue
@@ -2098,7 +2120,8 @@ export function NotaFiscalDialog({
                     O lançamento novo abre no <b className="text-foreground">Novo lançamento</b> de sempre, já preenchido com a NF {nfDaNotaFalada}; só o Salvar dele grava.
                     O lançamento da NF {outrasFaladas.join(', ')} continua como está.</p>
                 )}
-                <div className={criarPelaOutra ? 'hidden' : 'contents'}>
+                {/* NF-98106 (4): com "criar", a prévia de VINCULAR não roda (sem alvo ela pedia ao banco uma prévia vazia: "Não consegui conferir agora") */}
+                {!criarPelaOutra && <div className="contents">
                 <PreviaCompletar embutida open onFechar={() => irParaAba('sistema')} clienteId={clienteId}
                   alvos={alvosDaPrevia} rotulos={rotulosDaPrevia} atualizarNaoPagas={caminho === 'atualizar'} juntar={juntarAgora} chave={n.chave || null} valorNotaCent={notaQueContaCent}
                   todasIniciais={{ descricaoBase: baseDaDescricao(p.descricao), favorecidoId: favorecidoId ?? null, fazendaId: fazendaId || null, contaId: contaEscolhida,
@@ -2106,7 +2129,7 @@ export function NotaFiscalDialog({
                     competencia: n.emissao || null, safraId: lavoura && safraId ? safraId : null }}
                   onConfirmar={completarComNota} opcoes={opcoesDaPrevia} semRodape aoMudarEstado={setEstadoDaPrevia}
                   diferenca={diferencaNaNota ? { d: diferencaNaNota, motivo: motivoDaDiferenca, escolha: escolhaDaDiferenca, onEscolher: setEscolhaDaDiferenca } : null} />
-                </div>
+                </div>}
               </div>
             )}
 
@@ -2116,7 +2139,15 @@ export function NotaFiscalDialog({
               <div className="flex h-[24px] shrink-0 items-center rounded border border-blue-200 bg-blue-50/60 px-2 text-[10.5px] text-muted-foreground" data-testid="nota-resultado-procurando">
                 <b className="mr-1.5 text-primary">Resultado:</b>procurando no sistema…</div>
             )}
-            {modoJa && jaLancada && (
+            {/* NF-98106 (5): com "criar", o Resultado é UMA frase: o que nasce e o que fica */}
+            {modoJa && jaLancada && criarPelaOutra && (
+              <div className="flex h-[24px] shrink-0 items-center gap-1.5 overflow-hidden whitespace-nowrap rounded border border-blue-200 bg-blue-50/60 px-2 text-[10px]" data-testid="nota-resultado-criar">
+                <b className="shrink-0 text-primary">Resultado:</b>
+                <span className="min-w-0 truncate" title={`vai criar 1 lançamento de R$ ${reais(n.totais.notaCent)} (NF ${nfDaNotaFalada}); o da NF ${outrasFaladas.join(', ')} fica como está`}>
+                  vai criar 1 lançamento de R$ {reais(n.totais.notaCent)} (NF {nfDaNotaFalada}); o da NF {outrasFaladas.join(', ')} fica como está</span>
+              </div>
+            )}
+            {modoJa && jaLancada && !criarPelaOutra && (
               /* Ajuste 29/10 14:02 (item 5) — o Resultado é UMA LINHA, altura fixa (a aba Itens ganha a altura): frases curtas, o detalhe no title —
                  "Resultado: 1 parcela · R$ 1.680,00 = nota · 1 vinculada · contas pelos itens · não junta (1 parcela) · DRE não muda" */
               <div className="flex h-[24px] shrink-0 items-center gap-1.5 overflow-hidden whitespace-nowrap rounded border border-blue-200 bg-blue-50/60 px-2 text-[10.5px]"

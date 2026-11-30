@@ -13,7 +13,7 @@ import { FOLGA_DE_VALOR, JANELA_DIAS, type LancamentoParaVincular, type LidoPara
 // eslint-disable-next-line @typescript-eslint/no-explicit-any -- tabelas fora dos tipos gerados (e o join nomeado)
 const db = () => supabase as any;
 const LIMITE = 300;
-const COLUNAS = 'id, descricao, valor, data_vencimento, data_pagamento, status_transacao, conta_bancaria_id, numero_documento, favorecido_id, '
+const COLUNAS = 'id, descricao, valor, data_vencimento, data_pagamento, data_competencia, financiamento_id, status_transacao, conta_bancaria_id, numero_documento, favorecido_id, '
   + 'favorecido:financeiro_fornecedores!fk_flv2_favorecido_tenant(nome, cpf_cnpj)';
 const DIA = 86_400_000;
 const somaDias = (iso: string, n: number) => new Date(Date.parse(`${iso.slice(0, 10)}T12:00:00Z`) + n * DIA).toISOString().slice(0, 10);
@@ -41,6 +41,7 @@ function paraLancamento(x: unknown, contas: Map<string, string>): LancamentoPara
   return {
     id, descricao: txt(x, 'descricao'), fornecedor: txt(f, 'nome'), documento: txt(f, 'cpf_cnpj'), valor,
     vencimento: txt(x, 'data_vencimento'), pagamento: txt(x, 'data_pagamento'), status: txt(x, 'status_transacao') ?? '', numeroDocumento: txt(x, 'numero_documento'), fornecedorId: txt(x, 'favorecido_id'),
+    competencia: txt(x, 'data_competencia'), financiamentoId: txt(x, 'financiamento_id'), nf: null, parcela: null,
     conta: conta ? contas.get(conta) || null : null,
   };
 }
@@ -80,18 +81,64 @@ export async function lancamentosParaVincular(clienteId: string, f: { de: string
     if (r.error) return { ok: false, motivo: motivoDoErro(r.error) };
     const achados = (Array.isArray(r.data) ? r.data : []).map((x: unknown) => paraLancamento(x, contas)).filter((x: LancamentoParaVincular | null): x is LancamentoParaVincular => !!x);
     const porNumero = await porNumeroDoDocumento(clienteId, f.numeroDoc ?? null, contas);
-    return { ok: true, valor: [...porNumero.filter((p) => !achados.some((a: LancamentoParaVincular) => a.id === p.id)), ...achados] };
+    return { ok: true, valor: await comACompra(clienteId, [...porNumero.filter((p) => !achados.some((a: LancamentoParaVincular) => a.id === p.id)), ...achados]) };
   } catch (e) { return { ok: false, motivo: motivoDoErro(e) }; }
 }
 
-/** os lançamentos com o MESMO nº de documento ("19954" acha "000.019.954" e "19954"), vivos, do cliente inteiro */
+const semZeros = (s: string | null | undefined) => (s ?? '').replace(/\D/g, '').replace(/^0+/, '');
+/** os lançamentos com o MESMO nº de documento ("19954" acha "000.019.954" e "19954"), vivos, do cliente inteiro — no nº do lançamento E nos
+ *  documentos anexados (Chat 30/11 07:37: a NF 763.364 está só no documento da 1/5) e as IRMÃS da compra deles (as N parcelas) */
 async function porNumeroDoDocumento(clienteId: string, numero: string | null, contas: Map<string, string>): Promise<LancamentoParaVincular[]> {
-  const d = (numero ?? '').replace(/\D/g, '').replace(/^0+/, '');
+  const d = semZeros(numero);
   if (d.length < 3) return [];
   const comPontos = d.replace(/\B(?=(\d{3})+(?!\d))/g, '.');
-  const r = await base(clienteId).or(`numero_documento.ilike.%${d},numero_documento.ilike.%${comPontos}`).limit(20);
-  return (Array.isArray(r.data) ? r.data : []).map((x: unknown) => paraLancamento(x, contas))
-    .filter((x: LancamentoParaVincular | null): x is LancamentoParaVincular => !!x && (x.numeroDocumento ?? '').replace(/\D/g, '').replace(/^0+/, '') === d);
+  const [r, docs] = await Promise.all([
+    base(clienteId).or(`numero_documento.ilike.%${d},numero_documento.ilike.%${comPontos}`).limit(20),
+    db().from('financeiro_lancamento_documentos').select('lancamento_id, numero').eq('cliente_id', clienteId).eq('cancelado', false)
+      .or(`numero.ilike.%${d},numero.ilike.%${comPontos}`).limit(20),
+  ]);
+  const ids = [...new Set((Array.isArray(docs.data) ? docs.data : []).filter((x: unknown) => semZeros(txt(x, 'numero')) === d)
+    .map((x: unknown) => txt(x, 'lancamento_id')).filter((x: string | null): x is string => !!x))];
+  const pelosDocs = ids.length ? await base(clienteId).in('id', ids).limit(20) : { data: [] };
+  const fins = [...new Set((Array.isArray(pelosDocs.data) ? pelosDocs.data : []).map((x: unknown) => txt(x, 'financiamento_id')).filter((x: string | null): x is string => !!x))];
+  const irmas = fins.length ? await base(clienteId).in('financiamento_id', fins).limit(72) : { data: [] };
+  const vistos = new Set<string>();
+  return [...(Array.isArray(r.data) ? r.data : []), ...(Array.isArray(pelosDocs.data) ? pelosDocs.data : []), ...(Array.isArray(irmas.data) ? irmas.data : [])]
+    .map((x: unknown) => paraLancamento(x, contas))
+    .filter((x: LancamentoParaVincular | null): x is LancamentoParaVincular => {
+      if (!x || vistos.has(x.id)) return false;
+      const ok = semZeros(x.numeroDocumento) === d || ids.includes(x.id) || (!!x.financiamentoId && fins.includes(x.financiamentoId));
+      if (ok) vistos.add(x.id);
+      return ok;
+    });
+}
+
+/** Chat 30/11 07:37 — cada lançamento com a NF DA COMPRA (o nº do lançamento, ou o de QUALQUER irmã, ou o de um documento NF anexado a elas) e a
+ *  parcela k/N (pelo vencimento) com a soma das N. Falhou a leitura extra = os lançamentos como vieram (sem NF/parcela), nunca vazio. */
+export async function comACompra(clienteId: string, ls: LancamentoParaVincular[]): Promise<LancamentoParaVincular[]> {
+  const fins = [...new Set(ls.map((l) => l.financiamentoId).filter((x): x is string => !!x))];
+  try {
+    const irmas = fins.length ? await db().from('financeiro_lancamentos_v2').select('id, financiamento_id, numero_documento, valor, data_vencimento')
+      .eq('cliente_id', clienteId).in('financiamento_id', fins).or('cancelado.is.null,cancelado.eq.false') : { data: [] };
+    const lista = (Array.isArray(irmas.data) ? irmas.data : []).map((x: unknown) => ({ id: txt(x, 'id') ?? '', fin: txt(x, 'financiamento_id') ?? '',
+      nf: semZeros(txt(x, 'numero_documento')), valor: Math.abs(Number(Reflect.get(Object(x), 'valor')) || 0), venc: txt(x, 'data_vencimento') ?? '' }));
+    const todosIds = [...new Set([...lista.map((x) => x.id), ...ls.map((l) => l.id)])].filter(Boolean);
+    const docs = todosIds.length ? await db().from('financeiro_lancamento_documentos').select('lancamento_id, numero').eq('cliente_id', clienteId)
+      .eq('especie', 'nf').eq('cancelado', false).in('lancamento_id', todosIds) : { data: [] };
+    const nfDoDoc = new Map<string, string>();
+    for (const x of Array.isArray(docs.data) ? docs.data : []) { const id = txt(x, 'lancamento_id'); const n = semZeros(txt(x, 'numero')); if (id && n && !nfDoDoc.has(id)) nfDoDoc.set(id, n); }
+    const nfDaCompra = new Map<string, string>();
+    for (const x of lista) { const n = x.nf || nfDoDoc.get(x.id) || ''; if (n && !nfDaCompra.has(x.fin)) nfDaCompra.set(x.fin, n); }
+    const comPontos = (n: string) => n.replace(/\B(?=(\d{3})+(?!\d))/g, '.');
+    return ls.map((l) => {
+      const proprio = semZeros(l.numeroDocumento) || nfDoDoc.get(l.id) || '';
+      const daCompra = l.financiamentoId ? nfDaCompra.get(l.financiamentoId) ?? '' : '';
+      const ps = l.financiamentoId ? lista.filter((x) => x.fin === l.financiamentoId).sort((a, b) => a.venc.localeCompare(b.venc) || a.id.localeCompare(b.id)) : [];
+      const k = ps.findIndex((x) => x.id === l.id) + 1;
+      return { ...l, nf: proprio || daCompra ? comPontos(proprio || daCompra) : null,
+        parcela: ps.length >= 2 && k > 0 ? { k, n: ps.length, soma: Math.round(ps.reduce((s, x) => s + x.valor, 0) * 100) / 100 } : null };
+    });
+  } catch (e) { console.error('[vincular] a compra', e); return ls; }
 }
 
 /** as linhas da Caixa: UMA leitura com a janela de cada linha (±10 dias, valor ±10%) */
@@ -111,7 +158,7 @@ export async function lancamentosPerto(clienteId: string, lidos: readonly LidoPa
     const achados = (Array.isArray(r.data) ? r.data : []).map((x: unknown) => paraLancamento(x, contas)).filter((x: LancamentoParaVincular | null): x is LancamentoParaVincular => !!x);
     /* Chat 10:30: o lançamento com o MESMO nº de documento do arquivo (o boleto escaneado não tem valor nem vencimento lidos) */
     for (const n of numeros) for (const p of await porNumeroDoDocumento(clienteId, n, contas)) if (!achados.some((a: LancamentoParaVincular) => a.id === p.id)) achados.push(p);
-    return { ok: true, valor: achados };
+    return { ok: true, valor: await comACompra(clienteId, achados) };
   } catch (e) { return { ok: false, motivo: motivoDoErro(e) }; }
 }
 

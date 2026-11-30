@@ -1550,6 +1550,10 @@ const CENARIOS = [
     return [
       { nome: 'notas-receita', url: 'tela=notas-receita', tamanhos: T, regiao: R },
       { nome: 'notas-receita-a-lancar', url: 'tela=notas-receita', tamanhos: T, regiao: R, antes: aba(/^A lançar/) },
+      /* NOTAS-MANIFESTACAO-90D-01 — a aba "A manifestar" (as 3 situações, valor no teto, nome comprido) e o "Registrar decisão" */
+      { nome: 'notas-receita-a-manifestar', url: 'tela=notas-receita&aba=a_manifestar', tamanhos: T, regiao: R },
+      { nome: 'notas-receita-manifestar-decisao', url: 'tela=notas-receita&aba=a_manifestar', tamanhos: T, regiao: '[data-testid="registrar-decisao"]',
+        antes: async (p) => { await p.locator('[data-testid="manifestar-registrar"]').first().click(); await p.waitForTimeout(400); } },
       { nome: 'notas-receita-ciencia', url: 'tela=notas-receita', tamanhos: T, regiao: R, antes: aba(/^Ciência pendente/) },
       /* NOTAS-RECEITA-SEM-LANCAMENTO-01 — as classes pela nota: as abas novas, o ⓘ aberto e o "Registrar bem" (prévia) */
       { nome: 'notas-receita-nao-geram', url: 'tela=notas-receita', tamanhos: T, regiao: R, antes: aba(/^Não geram lançamento/) },
@@ -2173,6 +2177,9 @@ const CENARIOS = [
   /* NOTAS-RECEITA-CARD-SEMPRE-01 — o card da Receita nos 5 estados (mock aprovado 27/11): nunca some, nada corta, a faixa não pula */
   ...['sem_certificado', 'sem_busca', 'sem_novas', 'com_notas', 'parada', 'pausada'].map((e) => ({ nome: `novo-da-nota-receita-${e}`, url: `tela=novo-da-nota&receita=${e}`,
     regiao: '[data-testid="card-da-receita"]', tamanhos: [[1126, 579], [1280, 720]] })),
+  /* NOTAS-MANIFESTACAO-90D-01 — o chip do card (âmbar / vermelho) com o texto mais longo, nos estados de texto mais longo */
+  ...['com_notas', 'parada'].flatMap((e) => ['amb', 'verm'].map((m) => ({ nome: `novo-da-nota-receita-${e}-manifestar-${m}`, url: `tela=novo-da-nota&receita=${e}&manifestar=${m}`,
+    regiao: '[data-testid="novo-de-xml"]', tamanhos: [[1126, 579], [1280, 720]] }))),
   { nome: 'novo-da-nota-receita-motivo', url: 'tela=novo-da-nota&receita=parada', regiao: '[data-testid="card-da-receita-minimodal"]',
     tamanhos: [[1126, 579], [1280, 720]], antes: clicar('[data-testid="card-da-receita-motivo"]') },
   /* NOTA-NOVA-MODAL-REAL (Gabriel 30/10) — a nota que NÃO está no sistema abre DIRETO o Novo lançamento: o PDF (4 duplicatas), só a chave
@@ -2311,6 +2318,9 @@ const CENARIOS = [
     antes: async (p) => { await clicarTexto('Pagamento')(p); await p.locator('[data-testid="parcelas-no-pagamento"]').waitFor(); await p.waitForTimeout(500); } },
   { nome: 'lancamento-parcelar-confirmar', url: 'tela=lancamento&m=editar&v=salcartao', tamanhos: TAMANHOS_DO_CONTRATO, regiao: '[role="alertdialog"]',
     antes: async (p) => { await parcelarEm4(p); await p.locator('[data-testid="parcelar-este-confirmar"]').click(); await p.waitForTimeout(500); } },
+  /* NF-121332 (Chat 30/11 07:18) — a compra de OUTRA NF fica de fora na etapa 1 (o chip diz o nº; as parcelas desta nota: Criar) */
+  { nome: 'nota-outra-compra-etapa1', url: 'tela=nota-pdf&v=outracompra', tamanhos: TAMANHOS_DO_CONSORCIO,
+    antes: async (p) => { await p.locator('[data-testid="nota-outra-compra"]').waitFor({ timeout: 8000 }); await p.waitForTimeout(300); } },
   /* NOTA-ENTREGA-FUTURA-01 (3) — o achado com OUTRA NF: a etapa 1 (seção própria, "O que fazer") e o Confirmar nas duas escolhas */
   ...[['etapa1', null, false], ['confirmar-trocar', 'trocar', true], ['confirmar-criar', 'criar', true]].map(([nome, escolha, confirmar]) => ({
     nome: `nota-outra-nf-${nome}`, url: 'tela=nota-pdf&v=outranota', tamanhos: TAMANHOS_DO_CONSORCIO,

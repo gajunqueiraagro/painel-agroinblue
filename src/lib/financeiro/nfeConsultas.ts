@@ -651,3 +651,26 @@ export async function liberacoesDiretasDoFornecedor(clienteId: string, documento
     return deu(rows.map((r) => ({ id: r.id, data: r.data, valorCent: Math.round(Math.abs(Number(r.valor)) * 100), contrato: contratos.get(r.financiamento_id) ?? null })));
   } catch (e) { return falhou(e); }
 }
+
+/** NF-98106 (Chat 30/11 09:16) — a OUTRA NF do achado é uma nota REAL? (um documento NF com chave anexado ao lançamento, ou a nota com esse nº
+ *  do mesmo emitente nas notas da Receita). Real = DUAS compras (mesmo fornecedor e valor): o recomendado é criar, nunca trocar. Falha = `{ ok: false }`. */
+export async function outraNotaEhReal(clienteId: string, lancamentoIds: readonly string[], outras: readonly string[], emitenteDocumento: string | null): Promise<Consulta<boolean>> {
+  try {
+    // eslint-disable-next-line @typescript-eslint/no-explicit-any -- idioma documentado
+    const db = supabase as any;
+    if (lancamentoIds.length) {
+      const d = await db.from('financeiro_lancamento_documentos').select('id', { count: 'exact', head: true }).eq('cliente_id', clienteId)
+        .in('lancamento_id', [...lancamentoIds]).eq('especie', 'nf').eq('cancelado', false).not('chave_acesso', 'is', null);
+      if (d.error) return falhou(d.error);
+      if ((d.count ?? 0) > 0) return deu(true);
+    }
+    const cnpj = (emitenteDocumento ?? '').replace(/\D/g, '');
+    const nums = outras.map((n) => n.replace(/\D/g, '').replace(/^0+/, '')).filter(Boolean);
+    if (cnpj.length !== 14 || !nums.length) return deu(false);
+    /* a chave: 2 UF + 4 AAMM, posições 7–20 = CNPJ do emitente, 21–25 = modelo + série, 26–34 = o nº com 9 dígitos */
+    const r = await db.from('fiscal_dfe_recebidos').select('chave').eq('cliente_id', clienteId).in('tipo', ['nfe', 'resNFe'])
+      .or(nums.map((n) => `chave.like.______${cnpj}_____${n.padStart(9, '0')}%`).join(',')).limit(1);
+    if (r.error) return falhou(r.error);
+    return deu(Array.isArray(r.data) && r.data.length > 0);
+  } catch (e) { return falhou(e); }
+}
