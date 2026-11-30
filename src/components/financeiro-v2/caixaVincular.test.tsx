@@ -149,7 +149,7 @@ describe('CAIXA-VINCULAR-01 — a linha diz para onde vai; nada escolhido sozinh
     await waitFor(() => expect(within(m).getAllByTestId('vincular-candidato').length).toBe(2), { timeout: 4000 });
     /* PADRAO-UI seção 3 (Gabriel 10:25): a ordem das colunas */
     expect(within(m).getAllByRole('columnheader').map((h) => (h.textContent ?? '').trim()).filter(Boolean))
-      .toEqual(['Venc.', 'Pgto.', 'Descrição', 'Fornecedor', 'Conta', 'Valor', 'Situação', 'Δ valor', 'Por quê i']);
+      .toEqual(['Comp.', 'Venc.', 'Pgto.', 'Descrição', 'Fornecedor', 'Conta', 'NF', 'Parc.', 'Valor', 'Situação', 'Δ valor', 'Por quê i']);
     expect(within(m).getAllByTestId('vincular-candidato').map((c) => c.getAttribute('aria-checked'))).toEqual(['false', 'false']);
     expect(within(m).getByTestId('vincular-anexar').hasAttribute('disabled')).toBe(true);
     fireEvent.click(within(m).getAllByTestId('vincular-candidato').find((c) => c.getAttribute('data-id') === 'lX') ?? m);

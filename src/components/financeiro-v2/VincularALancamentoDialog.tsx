@@ -109,12 +109,15 @@ export function VincularALancamentoDialog({ clienteId, lido, aoFechar, aoEscolhe
         data-perto={c.id === perto || undefined}
         role="radio" aria-checked={marcado} data-testid="vincular-candidato" data-id={c.id}>
         <td className={TD}><span className={cn('inline-block h-[10px] w-[10px] rounded-full border align-middle', marcado ? 'border-[3px] border-primary' : 'border-muted-foreground')} /></td>
-        {/* PADRAO-UI seção 3 (Gabriel 10:25): Venc. · Pgto. · Descrição · Fornecedor · Conta · Valor · Situação · Δ · Por quê */}
+        {/* PADRAO-UI §3 (ordem fixa, Chat 30/11 07:37): Comp. · Venc. · Pgto. · Descrição · Fornecedor · Conta · NF · Parc. · Valor · Situação · Δ · Por quê */}
+        <td className={cn(TD, 'tabular-nums')}>{dataBR(c.competencia ?? null)}</td>
         <td className={cn(TD, 'tabular-nums')}>{dataBR(c.vencimento)}</td>
         <td className={cn(TD, 'tabular-nums')}>{pago ? dataBR(c.pagamento) : '—'}</td>
         <td className={TD} title={c.descricao ?? undefined}>{c.descricao ?? '—'}</td>
         <td className={TD} title={c.fornecedor ?? undefined}>{c.fornecedor ?? '—'}</td>
         <td className={TD} title={c.conta ?? undefined}>{c.conta ?? '—'}</td>
+        <td className={cn(TD, 'tabular-nums', c.porDocumento && 'font-semibold text-emerald-700')} title={c.nf ? `NF ${c.nf}${c.parcela ? ' (da compra)' : ''}` : 'sem NF'}>{c.nf ?? '—'}</td>
+        <td className={cn(TD, 'tabular-nums')} title={c.parcela ? `parcela ${c.parcela.k} de ${c.parcela.n} · a compra soma ${valorBR(c.parcela.soma)}` : 'à vista'}>{c.parcela ? `${c.parcela.k}/${c.parcela.n}` : '—'}</td>
         <td className={cn(TD, NUM)}>{valorBR(Math.abs(c.valor))}</td>
         <td className={TD}>{ROTULO_STATUS[c.status] ?? c.status}</td>
         <td className={cn(TD, NUM, c.difValor && Math.abs(c.difValor) > 0.005 ? 'text-amber-700' : '')}>
@@ -128,7 +131,7 @@ export function VincularALancamentoDialog({ clienteId, lido, aoFechar, aoEscolhe
   return (
     <Dialog open onOpenChange={(v) => { if (!v && !gravando) aoFechar(); }}>
       <DialogContent onOpenAutoFocus={(e) => { if (naoLido) { e.preventDefault(); buscaRef.current?.focus(); } }}
-        className="grid h-[min(520px,calc(100vh-16px))] w-[min(1040px,calc(100vw-16px))] max-w-none grid-rows-[30px_44px_56px_1fr_40px] gap-0 overflow-hidden p-0 [&>button:last-child]:hidden"
+        className="grid h-[min(520px,calc(100vh-16px))] w-[min(1180px,calc(100vw-16px))] max-w-none grid-rows-[30px_44px_56px_1fr_40px] gap-0 overflow-hidden p-0 [&>button:last-child]:hidden"
         data-testid="vincular-a-lancamento">
         <div className="flex items-center justify-between gap-2 bg-primary px-3 text-primary-foreground">
           <DialogTitle className="truncate text-[12px] font-semibold leading-none">Vincular a um lançamento</DialogTitle>
@@ -171,33 +174,34 @@ export function VincularALancamentoDialog({ clienteId, lido, aoFechar, aoEscolhe
             size="compact" prependItems={[{ value: '', label: 'Conta: todas' }]} className="col-span-2" />
         </div>
         <div ref={corpoRef} className="min-h-0 overflow-auto px-3 pb-1.5" data-testid="vincular-corpo">
-          <table className="w-full table-fixed border-collapse">
-            <colgroup><col style={{ width: 22 }} /><col style={{ width: 70 }} /><col style={{ width: 70 }} /><col /><col style={{ width: 120 }} />
-              <col style={{ width: 100 }} /><col style={{ width: 90 }} /><col style={{ width: 72 }} /><col style={{ width: 86 }} /><col style={{ width: 156 }} /></colgroup>
+          <table className="w-full min-w-[1000px] table-fixed border-collapse">
+            {/* Chat 30/11 07:37 (PADRÃO-UI §3, ordem fixa): Comp. · Venc. · Pgto. · Descrição · Fornecedor · Conta · NF · Parc. · Valor · Situação · Δ · Por quê */}
+            <colgroup><col style={{ width: 22 }} /><col style={{ width: 66 }} /><col style={{ width: 66 }} /><col style={{ width: 66 }} /><col /><col style={{ width: 110 }} />
+              <col style={{ width: 84 }} /><col style={{ width: 64 }} /><col style={{ width: 38 }} /><col style={{ width: 82 }} /><col style={{ width: 70 }} /><col style={{ width: 70 }} /><col style={{ width: 100 }} /></colgroup>
             <thead><tr>
-              <th className={TH} /><th className={TH}>Venc.</th><th className={TH}>Pgto.</th><th className={TH}>Descrição</th><th className={TH}>Fornecedor</th>
-              <th className={TH}>Conta</th><th className={cn(TH, NUM)}>Valor</th><th className={TH}>Situação</th><th className={cn(TH, NUM)}>Δ valor</th><th className={TH}>Por quê <Ajuda titulo="Por quê (os ícones)" className="ml-0.5 align-middle" oQueE={LEGENDA_DOS_MOTIVOS}
+              <th className={TH} /><th className={TH}>Comp.</th><th className={TH}>Venc.</th><th className={TH}>Pgto.</th><th className={TH}>Descrição</th><th className={TH}>Fornecedor</th>
+              <th className={TH}>Conta</th><th className={TH}>NF</th><th className={TH}>Parc.</th><th className={cn(TH, NUM)}>Valor</th><th className={TH}>Situação</th><th className={cn(TH, NUM)}>Δ valor</th><th className={TH}>Por quê <Ajuda titulo="Por quê (os ícones)" className="ml-0.5 align-middle" oQueE={LEGENDA_DOS_MOTIVOS}
                 porQue="Cada ícone é um motivo da linha; a frase inteira aparece ao passar o mouse." comoFazer="Verde bate, âmbar difere: confira os âmbar antes de ligar." /></th>
             </tr></thead>
             <tbody>
-              {!resposta && <tr><td colSpan={10} className={cn(TD, 'text-center text-muted-foreground')}>Procurando…</td></tr>}
+              {!resposta && <tr><td colSpan={13} className={cn(TD, 'text-center text-muted-foreground')}>Procurando…</td></tr>}
               {resposta?.ok === false && (
-                <tr><td colSpan={10} className={cn(TD, 'text-center text-red-700')} data-testid="vincular-falhou">
+                <tr><td colSpan={13} className={cn(TD, 'text-center text-red-700')} data-testid="vincular-falhou">
                   Não consegui ler os lançamentos ({resposta.motivo}).{' '}
                   <button type="button" className="underline" onClick={() => setTentativa((n) => n + 1)}>Tentar de novo</button>
                 </td></tr>
               )}
               {resposta?.ok === true && (
                 <>
-                  <tr><td colSpan={10} className={cn(TD, 'bg-muted/60 text-[9.5px] font-semibold text-primary')}>
+                  <tr><td colSpan={13} className={cn(TD, 'bg-muted/60 text-[9.5px] font-semibold text-primary')}>
                     Mais prováveis ({maisProvaveis.length})
                     <Ajuda titulo="Mais prováveis" className="ml-1 align-middle"
                       oQueE="Os lançamentos que batem com o arquivo: mesmo fornecedor e valor perto, o nº do documento, ou o valor exato com o fornecedor que você digitou; o vencimento mais perto primeiro."
                       porQue="Para achar rápido o lançamento certo." comoFazer="Clique numa linha e em Continuar: nada é ligado sem o Confirmar." /></td></tr>
                   {maisProvaveis.map(linha)}
-                  <tr><td colSpan={10} className={cn(TD, 'bg-muted/60 text-[9.5px] font-semibold text-primary')}>Os outros do filtro ({outros.length})</td></tr>
+                  <tr><td colSpan={13} className={cn(TD, 'bg-muted/60 text-[9.5px] font-semibold text-primary')}>Os outros do filtro ({outros.length})</td></tr>
                   {outros.map(linha)}
-                  {todos.length === 0 && <tr><td colSpan={10} className={cn(TD, 'text-center text-muted-foreground')}>Nenhum lançamento no filtro: abra o período ou o valor.</td></tr>}
+                  {todos.length === 0 && <tr><td colSpan={13} className={cn(TD, 'text-center text-muted-foreground')}>Nenhum lançamento no filtro: abra o período ou o valor.</td></tr>}
                 </>
               )}
             </tbody>

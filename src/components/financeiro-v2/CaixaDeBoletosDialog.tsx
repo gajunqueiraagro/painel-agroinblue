@@ -49,7 +49,7 @@ import { textoDaChegada, textoDoAtualizar } from '@/lib/financeiro/boleto/chegad
 import { fraseDaSugestao, numeroDoNomeDoArquivo, virouDoVinculado } from '@/lib/financeiro/boleto/vincularDaCaixa';
 import { lancamentosParaVincular, lancamentosPerto } from '@/lib/financeiro/boleto/vincularApi';
 import { casaNaCaixa, filtrarGrupos, termoDaCaixa, textoDeNDeM } from '@/lib/financeiro/boleto/buscaDaCaixa';
-import { useSugestoesDeVinculo, lidoDaLinha, type SugestaoDaLinha } from '@/hooks/useSugestoesDeVinculo';
+import { useSugestoesDeVinculo, lidoDaLinha, numeroDoArquivoDaLinha, type SugestaoDaLinha } from '@/hooks/useSugestoesDeVinculo';
 import { VincularALancamentoDialog } from '@/components/financeiro-v2/VincularALancamentoDialog';
 import { ConfirmarAlvoDialog, MinicardDoAlvo, type LidoDaLinha, type OpcoesDoConfirmar, type PedidoDeConfirmacao } from '@/components/financeiro-v2/AlvoDaCaixa';
 import { documentoDaLinha, oQueFaltou } from '@/lib/financeiro/boleto/documentoLido';
@@ -847,7 +847,7 @@ export function CaixaDeBoletosDialog({ clienteId, clienteNome, aoFechar, api, pa
         <VincularALancamentoDialog clienteId={clienteId} carregar={vincular?.lista}
           lido={{ arquivo: vinculando.arquivo, ...lidoDaLinha(vinculando, caixa.beneficiarioDaFonte(vinculando.fontes[0] ?? '')),
             motivoSemLeitura: /escanead|imagem/i.test(vinculando.noSistema.texto) ? 'PDF escaneado' : null,
-            numeroDoc: numeroDoNomeDoArquivo(vinculando.arquivoTitulo || vinculando.arquivo) }}
+            numeroDoc: numeroDoArquivoDaLinha(vinculando) }}
           aoFechar={() => setVinculando(null)}
           /* CAIXA-VINCULAR-01 (Gabriel 09:18): o modal FECHA depois do gesto e a frase vai ao rodapé da Caixa — o aviso que voltava como "erro"
              deixava o modal aberto e o 2º clique batia em "já está ligado" */
