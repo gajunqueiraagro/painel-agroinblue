@@ -91,14 +91,21 @@ export function linhasDaFatura(f: FaturaLida, contaDaFatura: string, existentes:
       }
       /* a parcela lançada SOLTA, sem k/N (ex.: "Parcela 4 - hilux", "-"): o mesmo valor ao centavo E o vencimento desta fatura OU a
          competência = a data da compra (nunca uma janela de dias) */
+      /* CARTAO-FATURA-03 (Gabriel 30/11 08:44): TODAS as parcelas da série têm a competência = a data da compra — o desempate é o
+         VENCIMENTO DESTA FATURA (antes pegava a primeira, a de 16/09, e dizia "diferença só de vencimento" com a de 16/10 lançada) */
       const solta = livres().filter(e => !parcelaDe(e) && e.valorCent === l.valorCent && (e.vencimento === f.vencimento || e.competencia === l.dataCompra))
-        .sort((a, b) => Number(b.contaId === contaDaFatura) - Number(a.contaId === contaDaFatura))[0];
+        .sort((a, b) => Number(b.contaId === contaDaFatura) - Number(a.contaId === contaDaFatura)
+          || Number(b.vencimento === f.vencimento) - Number(a.vencimento === f.vencimento)
+          || Math.abs(Date.parse(`${a.vencimento ?? '1900-01-01'}T00:00:00Z`) - Date.parse(`${f.vencimento}T00:00:00Z`))
+            - Math.abs(Date.parse(`${b.vencimento ?? '1900-01-01'}T00:00:00Z`) - Date.parse(`${f.vencimento}T00:00:00Z`)))[0];
       if (solta) {
         usados.add(solta.id);
+        /* neste cartão, nesta fatura, mesmo valor = a parcela CASA (o "sem k/N no sistema" é só um aviso no ⓘ, nada a fazer) */
+        const casa = solta.contaId === contaDaFatura && solta.vencimento === f.vencimento;
         const d = ['sem k/N no sistema'];
         if (solta.contaId !== contaDaFatura) d.push('outra conta');
         if (solta.vencimento !== f.vencimento) d.push(`vencimento ${solta.vencimento ?? '—'}`);
-        out.push({ linha: l, decisao: 'parcela_diferenca', existente: solta, diferencas: d });
+        out.push({ linha: l, decisao: casa ? 'parcela' : 'parcela_diferenca', existente: solta, diferencas: casa ? [] : d });
         continue;
       }
       out.push({ linha: l, decisao: 'lanca', existente: null, diferencas: [] });
