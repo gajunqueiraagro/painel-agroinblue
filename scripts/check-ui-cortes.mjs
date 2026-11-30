@@ -3381,7 +3381,8 @@ async function medirDicasDoMapa(p, cfg, prefixoDaFoto) {
   return achados;
 }
 /* MAPA-ZOOM-E-PAINEL-01 — `semReenquadrar` (opcional, por cenário; roda DEPOIS do `antes`, com P_01 selecionado): o `data-enquadramento` não muda
-   (1) ao clicar de novo no MESMO polígono na lista, (2) ao fechar a barra (✕), (3) em Vértices, ao clicar no polígono no mapa. */
+   (1) ao clicar de novo no MESMO polígono na lista, (2) ao fechar a barra (✕), (3) em Vértices, ao clicar no polígono no mapa; MAPA-ZOOM-EDICAO-01:
+   (4) ao arrastar um vértice, (5) Desfazer, (6) Cancelar — com o zoom além do nativo do fundo. */
 async function medirSemReenquadrar(p) {
   const achados = [];
   const ler = async () => { await p.waitForTimeout(1200); return p.locator('.leaflet-container').first().getAttribute('data-enquadramento'); };
@@ -3401,7 +3402,32 @@ async function medirSemReenquadrar(p) {
     const b0 = await ler();
     await p.mouse.click(centro[0], centro[1]); const b1 = await ler();
     if (b1 !== b0) achados.push({ regra: 'reenquadra', texto: `clicar no poligono em Vertices reenquadrou (${b0} -> ${b1})` });
-  } catch (e) { achados.push({ regra: 'erro', texto: `semReenquadrar: ${String(e).slice(0, 100)}` }); }
+    /* MAPA-ZOOM-EDICAO-01 (Gabriel 29/11 11:29: "ao arrastar um ponto a tela dá zoom automático") — DURANTE a edição o mapa nunca muda zoom
+       nem centro sozinho: (4) ARRASTAR um vértice, (5) Desfazer, (6) Cancelar (descartar). Antes, o operador aproxima ALÉM do zoom nativo do
+       fundo (o caso do print: lados de 25 m), que é onde a volta ao nativo apareceria. */
+    for (let k = 0; k < 3; k += 1) { await p.locator('.leaflet-control-zoom-in').first().click(); await p.waitForTimeout(350); }
+    const c0 = await ler();
+    const vertice = p.locator('.leaflet-marker-icon.marker-icon:not(.marker-icon-middle)').first();
+    const vc = await vertice.boundingBox();
+    if (!vc) achados.push({ regra: 'reenquadra', texto: 'sem vertice visivel para arrastar' });
+    else {
+      await p.mouse.move(vc.x + vc.width / 2, vc.y + vc.height / 2); await p.mouse.down();
+      await p.mouse.move(vc.x + vc.width / 2 + 24, vc.y + vc.height / 2 + 16, { steps: 6 }); await p.mouse.up();
+      const c1 = await ler();
+      if (c1 !== c0) achados.push({ regra: 'reenquadra', texto: `arrastar um vertice mudou a vista (${c0} -> ${c1})` });
+      /* o arrasto só vira passo quando pegou o vértice (com o zoom alto, o 1º pode ficar sob a barra): sem passo, o Desfazer fica desabilitado */
+      const desfazer = p.locator('[data-testid="edicao-desfazer-passo"]');
+      if (await desfazer.isEnabled()) {
+        await desfazer.click(); const c2 = await ler();
+        if (c2 !== c0) achados.push({ regra: 'reenquadra', texto: `Desfazer mudou a vista (${c0} -> ${c2})` });
+      }
+    }
+    await p.locator('[data-testid="edicao-cancelar"]').click();
+    const sim = p.locator('[data-testid="edicao-cancelar-sim"]');
+    if (await sim.count()) await sim.click();
+    const c3 = await ler();
+    if (c3 !== c0) achados.push({ regra: 'reenquadra', texto: `Cancelar a edicao mudou a vista (${c0} -> ${c3})` });
+  } catch (e) { achados.push({ regra: 'erro', texto: `semReenquadrar: ${String(e).replace(/\s+/g, ' ').slice(0, 240)}` }); }
   return achados;
 }
 /* MAPA-LISTA-SEM-PULO-01 (UI-ESPACO-RESERVADO) — `listaSemPulo` (opcional, por cenário; página já na Validação): MARCAR a caixa de um polígono não
