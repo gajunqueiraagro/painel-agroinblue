@@ -433,8 +433,9 @@ export function NotaFiscalDialog({
      'escolhido' e seguem o caminho de sempre (Parcelas × sistema, a ação Vincular, o Aplicar) */
   const [escolhidos, setEscolhidos] = useState<LancamentoJaLancado[]>([]);
   const [vendoOutros, setVendoOutros] = useState(false);
-  const jaLancada = useMemo(() => (achados ? casarJaLancados(parcelasDaBusca, comEscolhidos(achados, escolhidos), n.totais.notaCent) : null),
-    [achados, escolhidos, parcelasDaBusca, n.totais.notaCent]);
+  /* NF-121332 (Chat 30/11 07:18): o nº DESTA nota separa a compra de outra NF (nunca "É esta" para a parcela dela) */
+  const jaLancada = useMemo(() => (achados ? casarJaLancados(parcelasDaBusca, comEscolhidos(achados, escolhidos), n.totais.notaCent, p.numeroDocumento || n.numero) : null),
+    [achados, escolhidos, parcelasDaBusca, n.totais.notaCent, p.numeroDocumento, n.numero]);
   /* Caso 3 (Gabriel 29/10 11:33, a M2 NF 14.222) — a nota À VISTA no CARTÃO em N (1 duplicata; as achadas valem nota ÷ N): N é o da divisão
      (nunca o número achado); a POSIÇÃO de cada uma pela descrição ou pela ordem das faturas — discordam, a tela PERGUNTA (`leituraDoCartao`) e
      nada se grava antes; as que faltam nascem nas faturas (o mesmo dia, mês a mês). */
@@ -1664,7 +1665,9 @@ export function NotaFiscalDialog({
               <section className={cn(BLOCO, 'min-h-0 flex-1')} data-testid="nota-ja-lancada">
                 <TituloDoBloco nome="Esta nota já está no sistema" acao={<span className={CHIP_AVISO}>
                   {/* P167 — a outra compra do mesmo fornecedor fica de fora (nunca recebe a nota) e o chip diz */}
-                  {jaLancada.outraCompra.length ? <span data-testid="nota-outra-compra">{jaLancada.outraCompra.length} de outra compra (fica de fora)</span>
+                  {jaLancada.outraCompra.length ? <span data-testid="nota-outra-compra"
+                    title={jaLancada.nfDaOutraCompra.size ? `Parcelas da compra da NF ${[...new Set(jaLancada.nfDaOutraCompra.values())].join(', ')}: não são desta nota (as parcelas desta nota nascem com "Criar").` : undefined}>
+                    {jaLancada.outraCompra.length} {jaLancada.nfDaOutraCompra.size ? `da NF ${[...new Set(jaLancada.nfDaOutraCompra.values())].join(', ')}` : 'de outra compra'} (fica de fora)</span>
                     : jaLancada.outrosParecidos ? `+${jaLancada.outrosParecidos} parecido${jaLancada.outrosParecidos === 1 ? '' : 's'} (outra compra igual?)` : 'a ação em cada linha'}</span>} />
                 {/* a frase: 2 linhas reservadas (nada se desloca), o texto inteiro no title */}
                 {/* NOTA-ATUALIZA-PREVISTO-01 (texto curto, Gabriel 06/11 17:33) — os números em colunas, a frase inteira no title; o cartão segue

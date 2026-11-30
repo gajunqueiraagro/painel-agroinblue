@@ -2442,6 +2442,12 @@ if (tela === 'mesclar') {
         : fn === 'fn_nota_ja_lancada' && v === 'socancelados' ? CANCELADOS_DA_NOTA
         /* NOTA-ENTREGA-FUTURA-01 (3) — `v=outranota`: o achado do mesmo fornecedor e valor JÁ COM OUTRA NF (o molde Pastoforma: a NF desta nota entra;
            o lançamento está com a remessa, NF 30.436). Nomes compridos para o pior caso. SINTÉTICOS. */
+        /* NF-121332 (Chat 30/11 07:18) — `v=outracompra`: a compra de OUTRA NF do mesmo fornecedor (o nº só na 1/3; a 3/3 bate em valor e data com a
+           parcela 1 desta nota): fica de fora, dita com o nº; as parcelas desta nota nascem com "Criar". SINTÉTICAS. */
+        : fn === 'fn_nota_ja_lancada' && v === 'outracompra' ? [1, 2, 3].map((k) => ({ id: `jl-oc-${k}`, vencimento: `2026-${String(9 + k).padStart(2, '0')}-10`, pagamento: k === 1 ? '2026-10-13' : null,
+            competencia: '2026-09-03', descricao: `Suplemento Sintetico Adensado com descricao comprida ${k}/3`, valor_cent: 210000, status: k === 1 ? 'realizado' : 'programado',
+            conciliado: k === 1, financiamento_id: 'fin-outra-compra', numero_documento: k === 1 ? '119238' : null, fornecedor_id: 'agro-s', fornecedor_nome: 'Agro Sintetica Insumos Agropecuarios Ltda',
+            fornecedor_por: 'cnpj', parcelas: k === 3 ? [{ n: 1, dif_cent: 0, dif_dias: 0 }] : [], por: k === 3 ? ['valor', 'soma'] : ['soma'] }))
         : fn === 'fn_nota_ja_lancada' && v === 'outranota' ? [{ id: 'jl-outra', vencimento: '2026-10-20', pagamento: null, competencia: '2026-09-15',
           descricao: 'Medicamentos Bovinos Sinteticos com descricao bem comprida para o pior caso da remessa', valor_cent: 49164, status: 'programado',
           conciliado: false, financiamento_id: null, numero_documento: '000.030.436', fornecedor_id: 'agro-s', fornecedor_nome: 'Agro Sintetica Insumos Agropecuarios Ltda',
