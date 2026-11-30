@@ -41,6 +41,8 @@ export type V2Section =
   | 'patrimonio'
   // cadastros — produtores (FISCAL onda 1: titulares, IE, participação na fazenda, acordos de rateio)
   | 'produtores'
+  // cadastros — CONTADOR-CONTATOS-01: o escritório de contabilidade do cliente e os contatos por área
+  | 'contabilidade'
   // financeiro — análise
   | 'analise-trimestral' | 'financeiro-caixa' | 'fluxo-anual'
   // planejamento (IDs legados preservados)
@@ -400,6 +402,8 @@ export const NAV_GRUPOS: NavGrupo[] = [
           /* FISCAL onda 1 (Gabriel 09/11 10:36) — quem responde pelo imposto: titulares, IE, % por fazenda, acordos de rateio. Sem a marca
              `liberadaClientes`: só o admin abre até o Gabriel liberar para gestor/financeiro. */
           { id: 'produtores',        label: 'Produtores',          status: 'ready', liberadaClientes: true },
+          /* CONTADOR-CONTATOS-01 (Gabriel 29/11 12:04) — o escritório de contabilidade (um por cliente) e os contatos por área */
+          { id: 'contabilidade',     label: 'Contabilidade',       status: 'ready', liberadaClientes: true },
           { id: 'safras',            label: 'Safras',              status: 'ready', liberadaClientes: true },
           /* ⚠ ELE FICA EM CADASTROS, NÃO EM AGRICULTURA, e a diferença é o que o item É: um local
              de estoque é identidade que o resto referencia — como Fazendas e Fornecedores —, não
@@ -505,6 +509,7 @@ export const SECTION_TO_GROUP: Partial<Record<V2Section, string>> = {
   'locais-estoque':    'cadastros',
   'patrimonio':        'cadastros',
   'produtores':        'cadastros',
+  'contabilidade':     'cadastros',
   'rateio-admin':      'cadastros',
   'subcentro-aliases': 'cadastros',
   'dividendos':        'cadastros',
