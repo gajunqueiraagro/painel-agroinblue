@@ -29,7 +29,7 @@ describe('CasarComBancoModal com o modelo do histórico', () => {
     await waitFor(() => expect(M.criar.length).toBeGreaterThan(0));
     const criar = M.criar[M.criar.length - 1];
     expect(criar).toMatchObject({ modelo: MODELO, semVinculo: false });
-    await act(async () => { await criar.aoCriado?.('novo-1'); });
+    await act(async () => { await criar.aoCriado?.(null); });   /* o Criar da linha não devolve o id (já casou) */
     expect(onClose).toHaveBeenCalled();
     expect(onConciliado).toHaveBeenCalled();
   });
