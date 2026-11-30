@@ -26,6 +26,12 @@ const fixture = vi.hoisted(() => ({
   chamadas: [] as Array<{ fn: string; args: unknown }>,
 }));
 
+/* CONC-CONFERENCIA-MES-01 — os leitores do Tipo e da NF (parcelas, OC, documentos, NF das irmãs) ficam vazios aqui: esta prova é a régua
+   da mesa (colunas, alturas, fontes); o Tipo e a NF têm a prova deles (`tipoENfDaConferencia.test.ts`). */
+vi.mock('@/hooks/useParcelasDosLancamentos', () => ({ useParcelasDosLancamentos: () => ({ data: new Map() }) }));
+vi.mock('@/hooks/useDocumentosDoCliente', () => ({ useDocumentosDoCliente: () => ({ data: new Map() }) }));
+vi.mock('@/hooks/useNfDasIrmas', () => ({ useNfDasIrmas: () => ({ data: new Map() }) }));
+vi.mock('@/hooks/useLancamentosComOC', async (orig) => ({ ...(await orig<typeof import('@/hooks/useLancamentosComOC')>()), useLancamentosComOC: () => new Map() }));
 vi.mock('@/integrations/supabase/client', () => {
   const vazio = (tabela: string) => {
     const b: Record<string, unknown> = {};
@@ -209,11 +215,12 @@ describe('a sub-aba inicial e o modal', () => {
 });
 
 describe('a mesa dentro do modal — uma régua só', () => {
-  it('o fechamento: "diferença -134.613,84 (1 sem par)" INTEIRA, nas 4 colunas do sistema, numa célula que não corta; o saldo do banco no fim do dia', async () => {
+  /* CONC-CONFERENCIA-MES-01: o sistema ganhou Tipo e NF — a diferença cobre as 6 colunas do sistema (Tipo · Descrição · Favorecido · Subcentro · NF · ⋯) */
+  it('o fechamento: "diferença -134.613,84 (1 sem par)" INTEIRA, nas 6 colunas do sistema, numa célula que não corta; o saldo do banco no fim do dia', async () => {
     const modal = await abrirConferencia();
     const dif = within(modal).getByText('diferença -134.613,84 (1 sem par)');
     const td = dif.closest('td')!;
-    expect(td.colSpan).toBe(4);
+    expect(td.colSpan).toBe(6);
     expect(td.className).toContain('whitespace-nowrap');
     expect(td.className).not.toContain('text-ellipsis');
     /* 05/09: inicial 177.290,71 − 6.648,50 (04/09) − 134.613,84 = 36.028,37 — lido da Evolução do saldo, nada somado aqui */
@@ -223,17 +230,19 @@ describe('a mesa dentro do modal — uma régua só', () => {
 
   /* P159e (Gabriel 29/10): a régua PADRÃO — toda linha 19px (o dia e o fechamento também; eram 20), corpo 10px (era 10,5); o EXTRATO é a
      coluna que fica com o resto e o sistema cede (Descrição 180 · Favorecido 140 · Subcentro 140) */
-  it('8 colunas em toda linha, linha de 18px (o dia e o fechamento 22, negrito), 10px; o extrato com o resto; abaixo de 9,5 só o selo', async () => {
+  /* CONC-CONFERENCIA-MES-01 (mock aprovado): + Tipo (30) depois do Sistema e NF (72) depois do Subcentro = 10 colunas; o piso sobe 102 */
+  it('10 colunas em toda linha, linha de 18px (o dia e o fechamento 22, negrito), 10px; o extrato com o resto; abaixo de 9,5 só o selo', async () => {
     const modal = await abrirConferencia();
     const tabela = tabelaDaMesa(modal);
-    expect([...tabela.querySelectorAll('col')].map((c) => c.style.width)).toEqual(['', '96px', '20px', '96px', '180px', '140px', '140px', '22px']);
-    expect(tabela.style.minWidth).toBe('944px');
+    expect([...tabela.querySelectorAll('col')].map((c) => c.style.width)).toEqual(['', '96px', '20px', '96px', '30px', '180px', '140px', '140px', '72px', '22px']);
+    expect(tabela.style.minWidth).toBe('1046px');
+    expect([...tabela.querySelectorAll('thead th')].map((th) => th.textContent)).toEqual(['Nome do extrato', 'Valor', '', 'Sistema', 'Tipo', 'Descrição', 'Favorecido', 'Subcentro', 'NF', '']);
     expect(tabela.className).toContain('text-[10px]');
     expect(tabela.querySelector('thead th')?.textContent).toBe('Nome do extrato');
     const linhas = [...tabela.querySelectorAll('tbody tr')];
     expect(linhas.length).toBeGreaterThanOrEqual(6); // 2 dias + fechamentos, extrato sem par, casada, candidato
     for (const tr of linhas) {
-      expect([...tr.children].reduce((a, c) => a + (c instanceof HTMLTableCellElement ? c.colSpan || 1 : 1), 0)).toBe(8);
+      expect([...tr.children].reduce((a, c) => a + (c instanceof HTMLTableCellElement ? c.colSpan || 1 : 1), 0)).toBe(10);
       const destaque = tr.hasAttribute('data-dia') || tr.hasAttribute('data-fechamento');
       for (const td of [...tr.children]) expect(String(td.className)).toMatch(destaque ? /h-\[22px\]/ : /h-\[18px\]/);
     }
@@ -754,5 +763,25 @@ describe('P159b — a Evolução abre a Conferência no dia', () => {
     fireEvent.click(await screen.findByTestId('evolucao-ver-dia'));
     await screen.findByTestId('modal-conferencia');
     await waitFor(() => expect(rolados).toContain('2026-09-05'));
+  });
+});
+
+/* CONC-CONFERENCIA-MES-01 (D3) — ‹ › no cabeçalho pulam um mês pelo estado da PÁGINA (a Conciliação atrás acompanha); sem o trocador, sem setas */
+describe('CONC-CONFERENCIA-MES-01 — navegar por mês', () => {
+  it('‹ = o mês anterior; › = o seguinte; o title diz para onde', async () => {
+    const trocar = vi.fn();
+    montar({ onTrocarMes: trocar });
+    await screen.findByTestId('resumo-espelho');
+    fireEvent.click(botaoSubAba('Conferência'));
+    const modal = await screen.findByTestId('modal-conferencia');
+    expect(within(modal).getByTestId('conf-mes-anterior').getAttribute('title')).toBe('ir para ago/2026');
+    fireEvent.click(within(modal).getByTestId('conf-mes-anterior'));
+    expect(trocar).toHaveBeenLastCalledWith('2026', '08');
+    fireEvent.click(within(modal).getByTestId('conf-mes-seguinte'));
+    expect(trocar).toHaveBeenLastCalledWith('2026', '10');
+  });
+  it('sem o trocador (outra tela), sem as setas', async () => {
+    const modal = await abrirConferencia();
+    expect(within(modal).queryByTestId('conf-navegar-mes')).toBeNull();
   });
 });

@@ -25,6 +25,14 @@ export interface EspSis {
   /** CONC-TRANSF-DUAS-PONTAS-01 — so' na transferencia entre contas: cada ponta concilia no extrato da sua conta; a frase pronta
    *  ("conciliado no Banco Bradesco · falta o Banco do Brasil") vem do banco (`_fn_conc_transf_pontas`). */
   pontas?: { origem: boolean; destino: boolean; frase: string } | null;
+  /** CONC-CONFERENCIA-MES-01 (lote 118810) — as colunas CRUAS do lançamento para o Tipo e a NF da Conferência; a regra é a da tela de
+   *  Lançamentos (`vinculosDaLinha`, `docDaLinha`). Opcionais: a RPC antiga não as tinha. */
+  recorrencia_id?: string | null;
+  numero_documento?: string | null;
+  tipo_documento?: string | null;
+  financiamento_id?: string | null;
+  origem_tipo?: string | null;
+  eh_folha?: boolean | null;
 }
 /**
  * UM CANDIDATO DO SISTEMA — PR-ESPELHO-CANDIDATOS-FRONT-01 (Etapa 1 do Espelho evoluído).
