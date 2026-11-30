@@ -9,6 +9,7 @@ import type { TotaisDaListaV2 } from '@/lib/financeiro/totaisDaListaV2';
 import type { ModoSemCaixa, NivelClassificacao } from '@/lib/financeiro/colunasDaListaV2';
 import { reservaDeNumero } from '@/components/ui/regua-tabela';
 import { lerResumoPronto, type FiltroPronto, type ResumoPronto } from '@/lib/financeiro/prontoParaPagar';
+import type { FiltroDoLivro } from '@/lib/financeiro/livroCaixa';
 
 /** O estado dos filtros da tela, como ela o guarda (sentinela `__all__` = Todos). */
 export interface FiltrosDaTelaV2 {
@@ -22,6 +23,8 @@ export interface FiltrosDaTelaV2 {
   prontoPagar?: FiltroPronto;
   /** LANC-FILTROS-02a: o PERÍODO do seletor (por dia, os dois inclusivos); vindo, vai como `de`/`ate` e MANDA — anos/meses não vão */
   periodo?: { de: string; ate: string } | null;
+  /** LIVRO CAIXA F1: o seletor "Livro caixa" (ausente/'todos' = não vai; o banco filtra pela `vw_fin_livro_caixa`) */
+  livro?: FiltroDoLivro;
 }
 
 const valor = (v: string) => (v && v !== '__all__' ? v : undefined);
@@ -47,6 +50,7 @@ export function filtrosDaPaginaV2(f: FiltrosDaTelaV2): Record<string, unknown> {
   if (f.status.length) out.status = [...f.status];
   if (f.fornecedores && f.fornecedores.length > 1) out.fornecedor_ids = [...f.fornecedores];
   if (f.prontoPagar && f.prontoPagar !== 'todos') out.pronto_pagar = f.prontoPagar;
+  if (f.livro && f.livro !== 'todos') out.livro = f.livro;
   return out;
 }
 

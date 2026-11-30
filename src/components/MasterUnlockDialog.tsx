@@ -56,6 +56,8 @@ export function MasterUnlockDialog({ open, onOpenChange, anoMes, onUnlock }: Pro
           <Input
             id="master-pass"
             type="password"
+            autoComplete="new-password"
+            name="senha-master"
             autoFocus
             value={senha}
             onChange={(e) => setSenha(e.target.value)}

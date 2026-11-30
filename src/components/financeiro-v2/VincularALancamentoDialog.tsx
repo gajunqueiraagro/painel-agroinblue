@@ -13,6 +13,7 @@ import { CampoMoeda } from '@/components/ui/campo-moeda';
 import { DatePicker } from '@/components/ui/date-picker';
 import { Segmentado } from '@/components/ui/segmentado';
 import { Ajuda } from '@/components/ui/ajuda';
+import { LEGENDA_DOS_MOTIVOS, MotivosEmIcones } from '@/components/shared/MotivosEmIcones';
 import { ContaBancariaSelect } from '@/components/shared/ContaBancariaSelect';
 import { useContasBancariasLeves } from '@/hooks/useContasBancariasLeves';
 import { cn } from '@/lib/utils';
@@ -20,7 +21,7 @@ import type { Consulta } from '@/lib/financeiro/nfeConsultas';
 import { lancamentosParaVincular } from '@/lib/financeiro/boleto/vincularApi';
 import { hojeLocal } from '@/lib/datas/hojeLocal';
 import {
-  dataBR, filtrarNaTela, filtrosIniciais, ordenarCandidatos, pelaProximidade, semLeitura, situacaoDe,
+  dataBR, filtrarNaTela, filtrosIniciais, ordenarCandidatos, maisPertoDe, motivosDoCandidato, semLeitura, situacaoDe,
   type Candidato, type FiltrosDoVincular, type LancamentoParaVincular, type LidoParaVincular,
 } from '@/lib/financeiro/boleto/vincularDaCaixa';
 
@@ -74,9 +75,19 @@ export function VincularALancamentoDialog({ clienteId, lido, aoFechar, aoEscolhe
     if (!resposta || resposta.ok === false) return { maisProvaveis: [], outros: [] };
     /* o texto já foi ao banco; na tela fica só a situação (o nº do documento casado entra mesmo de outra situação) */
     const o = ordenarCandidatos(lido, resposta.valor.filter((l) => f.situacao === 'todos' || situacaoDe(l.status) === f.situacao
-      || (lido.numeroDoc && (l.numeroDocumento ?? '').replace(/\D/g, '').replace(/^0+/, '') === lido.numeroDoc)));
-    return { maisProvaveis: o.maisProvaveis, outros: pelaProximidade(o.outros, lido, hojeLocal()) };
-  }, [resposta, lido, f]);
+      || (lido.numeroDoc && (l.numeroDocumento ?? '').replace(/\D/g, '').replace(/^0+/, '') === lido.numeroDoc)), termo, hojeLocal());
+    return { maisProvaveis: o.maisProvaveis, outros: o.outros };
+  }, [resposta, lido, f, termo]);
+  /* Chat 11:16 (1): a lista abre rolada até a linha de vencimento mais perto (do documento ou de hoje), destacada */
+  const perto = useMemo(() => maisPertoDe(outros, lido.vencimento ?? hojeLocal()), [outros, lido.vencimento]);
+  const corpoRef = useRef<HTMLDivElement>(null);
+  const rolouPara = useRef<string | null>(null);
+  useEffect(() => {
+    if (!perto || rolouPara.current === perto) return;
+    rolouPara.current = perto;
+    const el = corpoRef.current?.querySelector(`[data-id="${perto}"]`);
+    if (el && 'scrollIntoView' in el) el.scrollIntoView({ block: 'center' });
+  }, [perto]);
   const naoLido = semLeitura(lido);
   const buscaRef = useRef<HTMLInputElement>(null);
   const todos = [...maisProvaveis, ...outros];
@@ -94,7 +105,8 @@ export function VincularALancamentoDialog({ clienteId, lido, aoFechar, aoEscolhe
     const marcado = escolhidoVisivel === c.id;
     const pago = situacaoDe(c.status) === 'pago';
     return (
-      <tr key={c.id} className={cn('cursor-pointer hover:bg-muted/50', marcado && 'bg-blue-50')} onClick={() => setEscolhido(c.id)}
+      <tr key={c.id} className={cn('cursor-pointer hover:bg-muted/50', marcado ? 'bg-blue-50' : c.id === perto && 'bg-amber-50')} onClick={() => setEscolhido(c.id)}
+        data-perto={c.id === perto || undefined}
         role="radio" aria-checked={marcado} data-testid="vincular-candidato" data-id={c.id}>
         <td className={TD}><span className={cn('inline-block h-[10px] w-[10px] rounded-full border align-middle', marcado ? 'border-[3px] border-primary' : 'border-muted-foreground')} /></td>
         {/* PADRAO-UI seção 3 (Gabriel 10:25): Venc. · Pgto. · Descrição · Fornecedor · Conta · Valor · Situação · Δ · Por quê */}
@@ -108,7 +120,7 @@ export function VincularALancamentoDialog({ clienteId, lido, aoFechar, aoEscolhe
         <td className={cn(TD, NUM, c.difValor && Math.abs(c.difValor) > 0.005 ? 'text-amber-700' : '')}>
           {c.difValor == null ? '—' : `${c.difValor > 0.005 ? '+' : ''}${valorBR(c.difValor)}`}
         </td>
-        <td className={cn(TD, c.provavel ? 'text-emerald-700' : 'text-muted-foreground')} title={c.porque}>{c.porque}</td>
+        <td className={TD}><MotivosEmIcones motivos={motivosDoCandidato(c, lido)} testid="vincular-porque" /></td>
       </tr>
     );
   };
@@ -158,13 +170,14 @@ export function VincularALancamentoDialog({ clienteId, lido, aoFechar, aoEscolhe
           <ContaBancariaSelect value={f.contaId} onValueChange={(v) => setF((x) => ({ ...x, contaId: v || null }))} contas={contas} placeholder="Conta: todas"
             size="compact" prependItems={[{ value: '', label: 'Conta: todas' }]} className="col-span-2" />
         </div>
-        <div className="min-h-0 overflow-auto px-3 pb-1.5" data-testid="vincular-corpo">
+        <div ref={corpoRef} className="min-h-0 overflow-auto px-3 pb-1.5" data-testid="vincular-corpo">
           <table className="w-full table-fixed border-collapse">
             <colgroup><col style={{ width: 22 }} /><col style={{ width: 70 }} /><col style={{ width: 70 }} /><col /><col style={{ width: 120 }} />
               <col style={{ width: 100 }} /><col style={{ width: 90 }} /><col style={{ width: 72 }} /><col style={{ width: 86 }} /><col style={{ width: 156 }} /></colgroup>
             <thead><tr>
               <th className={TH} /><th className={TH}>Venc.</th><th className={TH}>Pgto.</th><th className={TH}>Descrição</th><th className={TH}>Fornecedor</th>
-              <th className={TH}>Conta</th><th className={cn(TH, NUM)}>Valor</th><th className={TH}>Situação</th><th className={cn(TH, NUM)}>Δ valor</th><th className={TH}>Por quê</th>
+              <th className={TH}>Conta</th><th className={cn(TH, NUM)}>Valor</th><th className={TH}>Situação</th><th className={cn(TH, NUM)}>Δ valor</th><th className={TH}>Por quê <Ajuda titulo="Por quê (os ícones)" className="ml-0.5 align-middle" oQueE={LEGENDA_DOS_MOTIVOS}
+                porQue="Cada ícone é um motivo da linha; a frase inteira aparece ao passar o mouse." comoFazer="Verde bate, âmbar difere: confira os âmbar antes de ligar." /></th>
             </tr></thead>
             <tbody>
               {!resposta && <tr><td colSpan={10} className={cn(TD, 'text-center text-muted-foreground')}>Procurando…</td></tr>}
@@ -177,7 +190,10 @@ export function VincularALancamentoDialog({ clienteId, lido, aoFechar, aoEscolhe
               {resposta?.ok === true && (
                 <>
                   <tr><td colSpan={10} className={cn(TD, 'bg-muted/60 text-[9.5px] font-semibold text-primary')}>
-                    Mais prováveis ({maisProvaveis.length}) · nenhum escolhido sozinho</td></tr>
+                    Mais prováveis ({maisProvaveis.length})
+                    <Ajuda titulo="Mais prováveis" className="ml-1 align-middle"
+                      oQueE="Os lançamentos que batem com o arquivo: mesmo fornecedor e valor perto, o nº do documento, ou o valor exato com o fornecedor que você digitou; o vencimento mais perto primeiro."
+                      porQue="Para achar rápido o lançamento certo." comoFazer="Clique numa linha e em Continuar: nada é ligado sem o Confirmar." /></td></tr>
                   {maisProvaveis.map(linha)}
                   <tr><td colSpan={10} className={cn(TD, 'bg-muted/60 text-[9.5px] font-semibold text-primary')}>Os outros do filtro ({outros.length})</td></tr>
                   {outros.map(linha)}

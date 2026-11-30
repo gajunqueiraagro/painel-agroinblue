@@ -18,6 +18,12 @@
  * R7 as explicações da Dif. que o sistema conhece: (b) ajuste de contagem lançado; (c) movimento sem eGTA; (d) troca de sexo depois de
  *    declarado; (a) morte/consumo não declarado. O resto: "sem explicação no sistema".
  * Uma faixa NUNCA fica negativa: o editado que passa mais do que há vira a frase de recusa.
+ * R8 (Gabriel 29/11 10:46, "evolução sobre saldos que não temos") — onde o MAPA JUNTA faixas, a R2 empurrava tudo para a faixa mais velha
+ *    (só fica quem tem nascimento registrado; a novilha comprada não tem). Agora: a faixa que o mapa conta SEPARADA fica como era (é dado);
+ *    DENTRO de um grupo de faixas juntas a troca segue o TEMPO — por semestre passa `evolucaoPorSemestre`% do saldo anterior da faixa
+ *    (padrão 50, regra da UF), só para a seguinte, nunca mais do que há; a faixa MAIS VELHA do grupo (se não for a 37+) passa o que faz o
+ *    grupo FECHAR com o mapa (entre 0 e o que há — o que não fecha fica na Dif., nunca escondido). A troca sem número da R2 (antes do 1º
+ *    nascimento lançado) usa a mesma regra. Toda troca assim é ESTIMADA (`estimado`: 'tempo' | 'mapa'), marcada na tela e no PDF.
  */
 import { FAIXAS, faixaNaData, indiceDoMes, zeros, type Faixa, type PorFaixa, type PorSexo, type Sexo } from './tipos';
 
@@ -49,6 +55,8 @@ export interface EntradaDaProposta {
   /** as mortes e consumos lançados depois de `desde` */
   mortesConsumo: MorteOuConsumo[];
   ajustes: AjusteLancado[];
+  /** R8: % do saldo anterior de cada faixa que passa para a seguinte por semestre, onde o mapa junta as faixas (regra da UF; padrão 50) */
+  evolucaoPorSemestre?: number;
   /** o que o usuário editou (fica amarelo com ↺); a conta usa o editado no lugar do sugerido */
   editados?: Record<string, Partial<Record<Sexo, { nascimentos?: number; mortes?: Partial<Record<Faixa, number>>; consumo?: Partial<Record<Faixa, number>>;
     /** legado (antes de 28/11: mortes e consumo juntos) */ mortesConsumo?: Partial<Record<Faixa, number>>; passa?: Partial<Record<0 | 1 | 2, number>> }>>>;
@@ -68,6 +76,10 @@ export interface LinhaDaProposta {
   passa: number | null;
   entra: number;
   proposto: number | null;
+  /** R8: a troca de faixa (passa) foi ESTIMADA — pelo tempo, ou para o grupo fechar com o mapa; ausente = do sistema ou editada */
+  estimado?: 'tempo' | 'mapa';
+  /** o saldo a declarar depende de uma troca estimada (a desta faixa ou a que entra de baixo) */
+  saldoEstimado?: boolean;
   /** os valores que a conta sugeriu (para o ↺) */
   sugerido: { nascimentos: number | null; mortesConsumo: number; mortes: number; consumo: number; passa: number | null };
 }
@@ -228,34 +240,7 @@ export function propostaDaDeclaracao(e: EntradaDaProposta): { fazendas: Proposta
       const out = saida[i];
       const nascSug = f.iagro ? novos.filter((n) => n.fazendaId === f.id && n.sexo === s).reduce((a, n) => a + n.cab, 0) : null;
       const linhas: LinhaDaProposta[] = [];
-      let entra = 0;
-      for (const k of FAIXAS) {
-        const nascimentos = k === 0 ? (ed?.nascimentos ?? nascSug) : null;
-        const mcSug = mc[f.id][s][k];
-        const mSug = mcMorte[f.id][s][k]; const cSug = mcConsumo[f.id][s][k];
-        /* o editado legado (mortes e consumo juntos) se reparte: o consumo sugerido primeiro, o resto é morte */
-        const legado = ed?.mortes?.[k] === undefined && ed?.consumo?.[k] === undefined ? ed?.mortesConsumo?.[k] : undefined;
-        const consumo = ed?.consumo?.[k] ?? (legado !== undefined ? Math.min(legado, cSug) : cSug);
-        const mortes = ed?.mortes?.[k] ?? (legado !== undefined ? legado - Math.min(legado, cSug) : mSug);
-        const mortesConsumo = mortes + consumo;
-        const sugPassa = k < 3 ? passaSug[f.id][k] : null;
-        const passa = k < 3 ? (ed?.passa?.[k as 0 | 1 | 2] ?? sugPassa) : null;
-        const iagro = f.iagro ? f.iagro[s][k] : null;
-        const disponivel = iagro === null ? null : iagro + (nascimentos ?? 0) - mortesConsumo + entra;
-        const proposto = disponivel === null ? null : disponivel - (passa ?? 0);
-        /* NENHUMA FAIXA FICA NEGATIVA (Gabriel 28/11): mortes, consumo e o que passa não podem passar do que há na faixa (órgão + nasc. + entra) */
-        if (disponivel !== null && proposto !== null && proposto < 0) {
-          const ha = iagro === null ? 0 : iagro + (nascimentos ?? 0) + entra;
-          out.recusas.push(disponivel < 0
-            ? `${NOME[s]} ${ROT[k]}: mortes e consumo (${mortesConsumo}) passam do que há — só há ${ha} na faixa.`
-            : `${NOME[s]} ${ROT[k]}: passa ${passa ?? 0}, mas só há ${disponivel} na faixa.`);
-        }
-        linhas.push({ faixa: k, iagro, nascimentos, mortesConsumo, mortes, consumo, passa, entra, proposto,
-          sugerido: { nascimentos: k === 0 ? nascSug : null, mortesConsumo: mcSug, mortes: mSug, consumo: cSug, passa: sugPassa } });
-        entra = passa ?? 0;
-      }
-      out.linhas[s] = linhas;
-      /* o sistema hoje por grupo */
+      /* o sistema hoje por grupo (R5) — vem ANTES das linhas: a R8 precisa saber quais faixas o mapa junta */
       const zero = Math.max(cat(f, mam), Math.min(capJovem[f.id], jovensFicam[f.id]));
       const desmamaVelha = capJovem[f.id] - zero;
       const ate36 = s === 'F' ? cat(f, 'novilhas') : cat(f, 'garrotes');
@@ -266,11 +251,59 @@ export function propostaDaDeclaracao(e: EntradaDaProposta): { fazendas: Proposta
       const grupos: { de: Faixa; ate: Faixa; cab: number }[] = naoSepara
         ? [{ de: 0, ate: 0, cab: zero }, { de: 1, ate: 3, cab: desmamaVelha + acima36 }]
         : [{ de: 0, ate: 0, cab: zero }, { de: 1, ate: 2, cab: desmamaVelha + ate36 }, { de: 3, ate: 3, cab: acima36 }];
+      const pct = Math.min(100, Math.max(0, e.evolucaoPorSemestre ?? 50));
+      let entra = 0;
+      let entraEstimado = false;
+      for (const k of FAIXAS) {
+        const nascimentos = k === 0 ? (ed?.nascimentos ?? nascSug) : null;
+        const mcSug = mc[f.id][s][k];
+        const mSug = mcMorte[f.id][s][k]; const cSug = mcConsumo[f.id][s][k];
+        /* o editado legado (mortes e consumo juntos) se reparte: o consumo sugerido primeiro, o resto é morte */
+        const legado = ed?.mortes?.[k] === undefined && ed?.consumo?.[k] === undefined ? ed?.mortesConsumo?.[k] : undefined;
+        const consumo = ed?.consumo?.[k] ?? (legado !== undefined ? Math.min(legado, cSug) : cSug);
+        const mortes = ed?.mortes?.[k] ?? (legado !== undefined ? legado - Math.min(legado, cSug) : mSug);
+        const mortesConsumo = mortes + consumo;
+        const iagro = f.iagro ? f.iagro[s][k] : null;
+        const disponivel = iagro === null ? null : iagro + (nascimentos ?? 0) - mortesConsumo + entra;
+        let sugPassa = k < 3 ? passaSug[f.id][k] : null;
+        let estimado: 'tempo' | 'mapa' | undefined;
+        const grupo = grupos.find((g) => k >= g.de && k <= g.ate);
+        if (k < 3 && grupo && iagro !== null && disponivel !== null && (grupo.de < grupo.ate || sugPassa === null)) {
+          const cabe = (x: number) => Math.min(Math.max(0, disponivel), Math.max(0, x));
+          if (grupo.ate === k) {
+            /* a mais velha do grupo: passa o que faz o grupo fechar com o mapa (as de baixo do grupo já estão nas linhas) */
+            const jaNoGrupo = linhas.filter((l) => l.faixa >= grupo.de).reduce((a, l) => a + (l.proposto ?? 0), 0);
+            sugPassa = cabe(jaNoGrupo + disponivel - grupo.cab); estimado = 'mapa';
+          } else { sugPassa = cabe(Math.floor((iagro * pct) / 100)); estimado = 'tempo'; }
+        }
+        const editadoPassa = k < 3 ? ed?.passa?.[k as 0 | 1 | 2] : undefined;
+        if (editadoPassa !== undefined) estimado = undefined;
+        const passa = k < 3 ? (editadoPassa ?? sugPassa) : null;
+        const proposto = disponivel === null ? null : disponivel - (passa ?? 0);
+        /* NENHUMA FAIXA FICA NEGATIVA (Gabriel 28/11): mortes, consumo e o que passa não podem passar do que há na faixa (órgão + nasc. + entra) */
+        if (disponivel !== null && proposto !== null && proposto < 0) {
+          const ha = iagro === null ? 0 : iagro + (nascimentos ?? 0) + entra;
+          out.recusas.push(disponivel < 0
+            ? `${NOME[s]} ${ROT[k]}: mortes e consumo (${mortesConsumo}) passam do que há — só há ${ha} na faixa.`
+            : `${NOME[s]} ${ROT[k]}: passa ${passa ?? 0}, mas só há ${disponivel} na faixa.`);
+        }
+        linhas.push({ faixa: k, iagro, nascimentos, mortesConsumo, mortes, consumo, passa, entra, proposto,
+          ...(estimado ? { estimado } : {}), ...(estimado || entraEstimado ? { saldoEstimado: true } : {}),
+          sugerido: { nascimentos: k === 0 ? nascSug : null, mortesConsumo: mcSug, mortes: mSug, consumo: cSug, passa: sugPassa } });
+        entra = passa ?? 0;
+        entraEstimado = !!estimado;
+      }
+      out.linhas[s] = linhas;
       out.sistema[s] = grupos.map((g) => {
         const props = linhas.filter((l) => l.faixa >= g.de && l.faixa <= g.ate).map((l) => l.proposto);
         const proposto = props.some((p) => p === null) ? null : props.reduce<number>((a, p) => a + (p ?? 0), 0);
         return { ...g, proposto, dif: proposto === null ? null : g.cab - proposto };
       });
+      /* R8: grupo com troca estimada que NÃO fecha com o mapa — diz (nunca faz bater escondido) */
+      for (const g of out.sistema[s]) {
+        if (!g.dif || !linhas.some((l) => l.faixa >= g.de && l.faixa <= g.ate && l.estimado)) continue;
+        out.avisos.push(`${NOME[s]} ${ROT[g.de]}${g.de < g.ate ? ` a ${ROT[g.ate]}` : ''}: com a troca estimada o órgão fica ${g.proposto ?? '—'} e o mapa tem ${g.cab} — a diferença (${g.dif > 0 ? '+' : ''}${g.dif}) fica à vista, confira.`);
+      }
       if (linhas.some((l) => l.passa === null && l.faixa < 3 && f.iagro)) {
         out.avisos.push(`${NOME[s]}: a troca de faixa sem nascimento lançado (antes de ${primeiroMes ?? '—'}) fica em branco — preencha.`);
       }

@@ -39,6 +39,7 @@ import { ResumoDoLancamento } from '@/components/financeiro-v2/ResumoDoLancament
 import { useEntregasDoLancamento } from '@/hooks/useEntregasDoLancamento';
 import { xmlDaCaixaDaReceita } from '@/lib/fiscal/danfeDasNotasGuardadas';
 import { fraseDasEntregas } from '@/lib/financeiro/entregasDoLancamento';
+import { MarcaDoLivroCaixa } from '@/components/financeiro-v2/MarcaDoLivroCaixa';
 import { CaixaDeBoletosDialog } from '@/components/financeiro-v2/CaixaDeBoletosDialog';
 import { boletoDoResumo, seloDoBoleto, type BoletoDoResumo } from '@/lib/financeiro/boleto/boletoDaParcela';
 import {
@@ -3660,6 +3661,9 @@ export function LancamentoV2Dialog({
                 : null;
               if (!mostraDre && !aviso) return null;
               const label = cd === true ? '✔ Sim' : cd === false ? 'Não' : '—';
+              /* LIVRO CAIXA F1 (NOTAS-ITENS-LIVRO-CAIXA-01 fatia 2, mock 05/11) — a marca do livro caixa, irmã do "Compõe DRE" (as duas
+                 saem da conta): na MESMA faixa. OC e transferência não levam a marca. */
+              const mostraLivro = mostraDre && !modoOC && !isTransferencia;
               return (
                 <div className="flex flex-wrap items-center gap-x-2 gap-y-0.5 text-[10px] leading-snug">
                   {aviso && <span className={aviso.classe}>{aviso.texto}</span>}
@@ -3676,6 +3680,10 @@ export function LancamentoV2Dialog({
                       <span className={cn('font-medium', cd === true ? 'text-success' : 'text-muted-foreground')}>{label}</span>
                       {usaPlano && cd != null && <span className="ml-1">ao salvar</span>}
                     </span>
+                  )}
+                  {mostraLivro && (
+                    <MarcaDoLivroCaixa clienteId={clienteAtual?.id ?? null} lancamentoId={lancamento?.id ?? null} planoContaId={planoContaId ?? null}
+                      contaMudou={usaPlano && isEdit} />
                   )}
                 </div>
               );

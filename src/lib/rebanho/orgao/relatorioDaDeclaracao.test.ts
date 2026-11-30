@@ -57,6 +57,13 @@ describe('o PDF mock v4 (Gabriel 29/11 09:37: o chassi da Folha, fundo branco)',
     expect(bloco).toMatchObject({ content: '554\n3 faixas juntas no mapa', rowSpan: 3 });
     expect(corpo[2].some((c) => c.tipo === 'rl')).toBe(false);          // coberta pelo bloco
   });
+  it('R8 (Chat 29/11 10:48): a troca estimada sai em ITÁLICO — a Mudança de faixa e o Saldo atual da linha com saldo estimado; o resto não', () => {
+    const est = linhasDoPdf({ ...P, linhas: { ...P.linhas, F: [P.linhas.F[0], L(1, 12, 6, { passa: 6, estimado: 'tempo', saldoEstimado: true }), P.linhas.F[2], P.linhas.F[3]] } });
+    const linha13 = est[1];
+    expect(linha13.filter((c) => c.estimado).map((c) => c.tipo)).toEqual(['num', 'dec']);   // -6 e 6
+    expect(linha13.find((c) => c.tipo === 'dec')?.content).toBe('6');
+    expect(est[0].some((c) => c.estimado)).toBe(false);
+  });
   it('as colunas e as cores: órgão cinza, a declarar azul, contado bege, Nascim. hachurado fora de 0-12, zero = "—" claro, Dif. verde/vermelha', () => {
     expect(corpo[0].map((c) => c.tipo)).toEqual(['sexo', 'faixa', 'og', 'num', 'zero', 'zero', 'zero', 'dec', 'zero', 'gap', 'rl', 'bad']);
     expect(corpo[1][2].tipo).toBe('x');                                 // Nascim. da 13-24

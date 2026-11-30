@@ -143,8 +143,8 @@ describe('CAIXA-VINCULAR-01 — a linha diz para onde vai; nada escolhido sozinh
     fireEvent.click(within(m).getByRole('button', { name: 'Todos' }));
     await waitFor(() => expect(within(m).getAllByTestId('vincular-candidato').length).toBe(2), { timeout: 4000 });
     /* PADRAO-UI seção 3 (Gabriel 10:25): a ordem das colunas */
-    expect(within(m).getAllByRole('columnheader').map((h) => h.textContent).filter(Boolean))
-      .toEqual(['Venc.', 'Pgto.', 'Descrição', 'Fornecedor', 'Conta', 'Valor', 'Situação', 'Δ valor', 'Por quê']);
+    expect(within(m).getAllByRole('columnheader').map((h) => (h.textContent ?? '').trim()).filter(Boolean))
+      .toEqual(['Venc.', 'Pgto.', 'Descrição', 'Fornecedor', 'Conta', 'Valor', 'Situação', 'Δ valor', 'Por quê i']);
     expect(within(m).getAllByTestId('vincular-candidato').map((c) => c.getAttribute('aria-checked'))).toEqual(['false', 'false']);
     expect(within(m).getByTestId('vincular-anexar').hasAttribute('disabled')).toBe(true);
     fireEvent.click(within(m).getAllByTestId('vincular-candidato').find((c) => c.getAttribute('data-id') === 'lX') ?? m);
@@ -220,8 +220,11 @@ describe('CAIXA-VINCULAR-01 — a linha diz para onde vai; nada escolhido sozinh
     await waitFor(() => expect(within(linhaCom(/boleto-antigo/) ?? document.body).getByTestId('acao-anexar')).toBeTruthy(), { timeout: 4000 });
     fireEvent.click(within(linhaCom(/boleto-antigo/) ?? document.body).getByTestId('acao-anexar'));
     const c = await screen.findByTestId('confirmar-alvo');
-    expect(within(c).getByTestId('confirmar-lido').textContent).toContain('boleto-antigo.pdf');
-    await waitFor(() => expect(within(c).getByTestId('confirmar-sistema').textContent).toContain('Lançamento de teste'));
+    /* Chat 11:03 (1): UMA tabela campo a campo, as linhas na ordem fixa */
+    await waitFor(() => expect(within(c).getAllByTestId('confirmar-sistema').map((x) => x.textContent).join('|')).toContain('Lançamento de teste'));
+    expect(within(c).getAllByTestId('confirmar-lido').map((x) => x.textContent).join('|')).toContain('boleto-antigo.pdf');
+    expect(within(c).getAllByTestId('linha-confirmar').map((x) => x.firstChild?.textContent))
+      .toEqual(['Documento / nº', 'Emitente / Fornecedor', 'Vencimento', 'Valor', 'Fazenda', 'Status', 'Descrição']);
     expect(parcela.ligar).not.toHaveBeenCalled();
     expect(api.entrar).not.toHaveBeenCalledWith('cli', expect.anything(), false);
     await confirmarNaCaixa();
@@ -300,6 +303,20 @@ describe('CAIXA-VINCULAR-01 — a linha diz para onde vai; nada escolhido sozinh
     expect(api.registrarDocumento).toHaveBeenCalledWith('cli', 'lE', expect.objectContaining({ especie: 'nf', numero: '296520', serie: '002',
       chaveAcesso: '50261115413826000150660020202965201051064877', emitenteDocumento: '15413826000150', valorDocumento: 61.29 }));
     expect(api.registrarDocumento.mock.invocationCallOrder[0]).toBeLessThan(vinculo.aplicarDocumento.mock.invocationCallOrder[0]);
+  });
+
+  it('S3 (Chat 11:05) a busca: o cursor já está nela; "folha" deixa só o que casou e diz "1 de N"; limpar volta tudo', async () => {
+    montar();
+    await pronto();
+    const campo = await screen.findByTestId('caixa-busca');
+    await waitFor(() => expect(document.activeElement).toBe(campo));
+    await waitFor(() => expect(linhaCom(/folha analitica/)).toBeTruthy(), { timeout: 4000 });
+    const antes = within(screen.getByTestId('tabela-a-resolver')).getAllByTestId('linha-da-caixa').length;
+    fireEvent.change(campo, { target: { value: 'analitica' } });
+    await waitFor(() => expect(within(screen.getByTestId('tabela-a-resolver')).getAllByTestId('linha-da-caixa')).toHaveLength(1));
+    expect(screen.getByTestId('caixa-busca-n-de-m').textContent).toBe(`1 de ${antes}`);
+    fireEvent.change(campo, { target: { value: '' } });
+    await waitFor(() => expect(within(screen.getByTestId('tabela-a-resolver')).getAllByTestId('linha-da-caixa')).toHaveLength(antes));
   });
 });
 

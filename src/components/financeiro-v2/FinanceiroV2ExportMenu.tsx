@@ -16,6 +16,7 @@ import { normalizarAtividade } from '@/lib/financeiro/filtrosListaV2';
 import { contasExibidasDoLancamento, type ContasExibidas } from '@/lib/financeiro/contaPayload';
 import { ErroConjuntoIncompleto } from '@/lib/financeiro/listaPaginadaV2';
 import { normalizarErro } from '@/lib/erroOperacional';
+import { livroParaExportar } from '@/lib/financeiro/livroCaixa';
 
 interface FornecedorMap {
   id: string;
@@ -115,6 +116,8 @@ interface Props {
   fazendaNome?: string;
   totalCount: number;
   dimensao: DimensaoDataFinanceiro;   // PR-FIN-GRADE-DATAS-03 — dimensão usada; identificada no arquivo
+  /** LIVRO CAIXA F1 — a coluna "Livro caixa" depois do Valor (só com produtor rural no cliente, como na lista). Obrigatória: o menu é montado 2×. */
+  livroCaixa: boolean;
 }
 
 function fmtDate(d: string | null) {
@@ -171,6 +174,8 @@ function buildRows(
          lancamento e "1 de 2 contas" / "dividido em 2 contas". Sem divisao, vazio (nunca "-"). */
       totalLancamento: typeof Reflect.get(l, 'total_lancamento') === 'number' ? Math.abs(Number(Reflect.get(l, 'total_lancamento'))) : '',
       divisao: String(Reflect.get(l, 'divisao') ?? ''),
+      /* LIVRO CAIXA F1 — o lado do livro que a RPC da lista já traz (`livro`); sem marca, vazio */
+      livro: livroParaExportar(Reflect.get(l, 'livro')),
     };
   });
 }
@@ -179,6 +184,7 @@ function exportExcel(
   lancamentos: LancamentoV2[], fornecedores: FornecedorMap[], ano: string,
   dimensao: DimensaoDataFinanceiro, fazendaNome?: string,
   cadastros: { fazendas?: readonly NomePorId[]; contas?: readonly NomePorId[]; safras?: readonly NomePorId[] } = {},
+  livroCaixa = false,
 ) {
   const rows = buildRows(lancamentos, fornecedores, cadastros);
   /* ⚠ AS COLUNAS SAÍRAM DE 11 PARA 17 — PR-EXPORT-FINANCEIRO-01. O que faltava não era
@@ -200,6 +206,7 @@ function exportExcel(
        abre a planilha para fechar custo quer o total. Aplicado SÓ aqui: o `buildRows`
        continua devolvendo o valor com sinal, que é o que o PDF usa. */
     'Valor': Math.abs(r.valor),
+    ...(livroCaixa ? { 'Livro caixa': r.livro } : {}),
     'Tipo': r.tipo,
     'Tipo de documento': r.tipoDocumento,
     'Número documento': r.numeroDocumento,
@@ -225,6 +232,7 @@ function exportExcel(
         cols: [
           { wch: 12 }, { wch: 12 }, { wch: 12 },   // Comp. · Venc. · Pgto.
           { wch: 30 }, { wch: 25 }, { wch: 14 },   // Descrição · Fornecedor · Valor
+          ...(livroCaixa ? [{ wch: 26 }] : []),    // Livro caixa (LIVRO CAIXA F1)
           { wch: 16 }, { wch: 18 }, { wch: 18 },   // Tipo · Tipo de documento · Número documento
           { wch: 12 }, { wch: 14 }, { wch: 16 },   // Status · Atividade · Safra
           { wch: 22 }, { wch: 24 },                // Fazenda · Conta bancária
@@ -309,7 +317,7 @@ async function exportPDF(lancamentos: LancamentoV2[], fornecedores: FornecedorMa
   doc.save(`financeiro_v2_${ano}${faz}.pdf`);
 }
 
-export function FinanceiroV2ExportMenu({ carregarConjunto, fornecedores, ano, fazendaNome, totalCount, dimensao, fazendas, contas, safras }: Props) {
+export function FinanceiroV2ExportMenu({ carregarConjunto, fornecedores, ano, fazendaNome, totalCount, dimensao, fazendas, contas, safras, livroCaixa }: Props) {
   const [open, setOpen] = useState(false);
   const [exporting, setExporting] = useState(false);
 
@@ -335,7 +343,7 @@ export function FinanceiroV2ExportMenu({ carregarConjunto, fornecedores, ano, fa
         return;
       }
       if (type === 'excel') {
-        exportExcel(lancamentos, fornecedores, ano, dimensao, fazendaNome, { fazendas, contas, safras });
+        exportExcel(lancamentos, fornecedores, ano, dimensao, fazendaNome, { fazendas, contas, safras }, livroCaixa);
         toast.success(`Excel exportado! (${lancamentos.length} lançamentos)`);
       } else {
         await exportPDF(lancamentos, fornecedores, ano, dimensao, fazendaNome);

@@ -11,7 +11,9 @@
 import { FAIXAS, type Faixa, type Sexo } from './tipos';
 
 export type DestinoDoEnvio = 'contador' | 'orgao';
-export interface Fluxo { registrada?: { em: string; versao: number }; enviada?: { em: string; destino: DestinoDoEnvio } }
+/** enviada.para (CONTADOR-CONTATOS-01): para quem foi (nome + e-mail no momento); via 'manual' = pelo programa de e-mail do usuário */
+export interface Fluxo { registrada?: { em: string; versao: number };
+  enviada?: { em: string; destino: DestinoDoEnvio; para?: { nome: string | null; email: string }[]; via?: 'manual' } }
 export type EstadoDoFluxo = 'a_declarar' | 'registrada' | 'enviada' | 'declarada';
 
 const ehObj = (x: unknown): x is Record<string, unknown> => typeof x === 'object' && x !== null && !Array.isArray(x);
@@ -24,7 +26,10 @@ export function fluxoDe(editados: unknown): Fluxo {
     out.registrada = { em: f.registrada.em, versao: f.registrada.versao };
   }
   if (ehObj(f.enviada) && typeof f.enviada.em === 'string' && (f.enviada.destino === 'contador' || f.enviada.destino === 'orgao')) {
-    out.enviada = { em: f.enviada.em, destino: f.enviada.destino };
+    const para = Array.isArray(f.enviada.para)
+      ? f.enviada.para.flatMap((d) => (ehObj(d) && typeof d.email === 'string' ? [{ nome: typeof d.nome === 'string' ? d.nome : null, email: d.email }] : []))
+      : [];
+    out.enviada = { em: f.enviada.em, destino: f.enviada.destino, ...(para.length ? { para } : {}), ...(f.enviada.via === 'manual' ? { via: 'manual' } : {}) };
   }
   return out;
 }

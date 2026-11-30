@@ -47,3 +47,11 @@ describe('o documento manda — fatura NF3e da Energisa (Santa Rita, R$ 61,29)',
     expect(oQueFaltou(linha({ fatura: FATURA }))).toEqual([]);
   });
 });
+
+import { rotulosDosDocumentos } from './vincularApi';
+describe('documentos do lançamento (Chat 11:03, 4)', () => {
+  it('D5 XML + PDF da NF 000.763.360 = 1 documento com 2 arquivos; dois "outro" sem nº seguem dois', () => {
+    expect(rotulosDosDocumentos(new Map([['NF 000.763.360', 2], ['outro', 2], ['boleto 19954', 1]])))
+      .toEqual(['NF 000.763.360 · 2 arquivos', 'outro', 'outro', 'boleto 19954']);
+  });
+});

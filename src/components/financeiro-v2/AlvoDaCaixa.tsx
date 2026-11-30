@@ -16,6 +16,9 @@ import { lerAlvos, type AlvoDoVinculo } from '@/lib/financeiro/boleto/vincularAp
 import { dataBR, diferencasDoAlvo, type LidoParaVincular } from '@/lib/financeiro/boleto/vincularDaCaixa';
 import { Segmentado } from '@/components/ui/segmentado';
 import { ROTULO_DA_ESPECIE, mudancasDoDocumento, type DocumentoLido, type EspecieDoDocumento } from '@/lib/financeiro/boleto/documentoLido';
+import { linhasDaConfirmacao, notaDoParcelamento, type Marca } from '@/lib/financeiro/boleto/confirmacaoDaCaixa';
+
+const MARCA: Record<Exclude<Marca, null>, { texto: string; cls: string }> = { ok: { texto: '✓', cls: 'text-emerald-700' }, difere: { texto: '≠', cls: 'text-amber-600' } };
 
 export type LidoDaLinha = LidoParaVincular & { arquivo: string };
 const valorBR = (v: number | null | undefined) => (v == null ? '—' : Math.abs(v).toLocaleString('pt-BR', { minimumFractionDigits: 2, maximumFractionDigits: 2 }));
@@ -80,6 +83,8 @@ export interface PedidoDeConfirmacao {
   rotulo: string; ids: string[]; lido: LidoDaLinha;
   /** Chat 10:33 · o documento manda: o que foi lido (a tabela "o que muda") ou, sem leitura, o que faltou (o operador escolhe o tipo) */
   documento?: DocumentoLido | null; faltou?: string[];
+  /** a linha é uma NOTA (a NF manda nas parcelas): a confirmação oferece ligar a todas */
+  notaSoberana?: boolean;
 }
 export interface OpcoesDoConfirmar { especie?: EspecieDoDocumento; fornecedorSemCnpj?: string | null }
 
@@ -98,6 +103,9 @@ export function ConfirmarAlvoDialog({ clienteId, pedido, aoConfirmar, aoEscolher
   const pronto = semAlvo || (r?.ok === true && alvos.length === pedido.ids.length);
   const l = pedido.lido;
   const [especie, setEspecie] = useState<EspecieDoDocumento>('outro');
+  /* a NF é o total das N parcelas do alvo (um alvo só): ela fica NA COMPRA e vale para as N (o banco guarda a NF uma vez por compra, P167) */
+  const parcelada = alvos.length === 1 && notaDoParcelamento(l, alvos[0]) && !!pedido.notaSoberana;
+  const linhasAlinhadas = linhasDaConfirmacao(l, pedido.documento ?? null, alvos);
   const semDocumento = !!pedido.faltou?.length;
   const confirmar = async () => {
     setGravando(true); setErro(null);
@@ -114,37 +122,46 @@ export function ConfirmarAlvoDialog({ clienteId, pedido, aoConfirmar, aoEscolher
           <DialogTitle className="truncate text-[12px] font-semibold leading-none text-primary-foreground">Confirmar: {pedido.rotulo}</DialogTitle>
         </div>
         <DialogDescription className="sr-only">O arquivo lido e o lançamento a que ele vai ser ligado, lado a lado.</DialogDescription>
-        <div className={cn('grid gap-3 px-3 py-2.5', semAlvo ? 'grid-cols-1' : 'grid-cols-2')}>
-          <div className="min-w-0" data-testid="confirmar-lido">
-            <div className="mb-1 text-[10px] font-semibold text-primary">No arquivo</div>
-            <table className="w-full table-fixed border-collapse text-[10px] leading-[15px]">
-              <colgroup><col style={{ width: 78 }} /><col /></colgroup>
+        {/* Chat 11:03 (1) · PADRÃO-UI §4: UMA tabela Campo · No arquivo · No sistema · ✓/≠, as linhas sempre na mesma ordem */}
+        <div className="px-3 py-2.5">
+          {!semAlvo && !r && <div className="text-[10px] text-muted-foreground">Lendo o lançamento…</div>}
+          {!semAlvo && r?.ok === false && <div className="text-[10px] text-red-700">Não consegui ler o lançamento ({r.motivo}): nada será ligado.</div>}
+          {(semAlvo || alvos.length > 0) && (
+            <table className="w-full table-fixed border-collapse text-[10px] leading-[16px]" data-testid="confirmar-tabela">
+              <colgroup><col style={{ width: 112 }} /><col />{alvos.map((a) => [<col key={`${a.id}-t`} />, <col key={`${a.id}-m`} style={{ width: 18 }} />])}</colgroup>
+              <thead><tr className="border-b border-border text-muted-foreground">
+                <th className="text-left font-medium">Campo</th><th className="text-left font-medium" data-testid="confirmar-lido-titulo">No arquivo</th>
+                {alvos.map((a, i) => [
+                  <th key={`${a.id}-t`} className="text-left font-medium">
+                    {titulos?.[i] ? <span className="font-semibold text-amber-700" data-testid="titulo-do-alvo">{titulos[i]}</span> : `No sistema${alvos.length > 1 ? ` (${i + 1})` : ''}`}
+                  </th>, <th key={`${a.id}-m`} />])}
+              </tr></thead>
               <tbody>
-                <tr><td className="text-muted-foreground">Arquivo</td><td className="break-words">{l.arquivo}</td></tr>
-                <tr><td className="text-muted-foreground">Emitente</td><td className="break-words">{l.nome ?? '—'}</td></tr>
-                <tr><td className="text-muted-foreground">Vencimento</td><td>{dataBR(l.vencimento)}</td></tr>
-                <tr><td className="text-muted-foreground">Valor</td><td>{valorBR(l.valor)}</td></tr>
+                {(semAlvo ? linhasDaConfirmacao(l, pedido.documento ?? null, []) : linhasAlinhadas).map((x) => (
+                  <tr key={x.campo} className="border-b border-border/50" data-testid="linha-confirmar">
+                    <td className="align-top text-muted-foreground">{x.campo}</td>
+                    <td className="break-words align-top" data-testid="confirmar-lido">{x.arquivo}</td>
+                    {x.sistema.map((c, i) => [
+                      <td key={`${i}-t`} className={cn('break-words align-top', c.marca === 'difere' && 'font-semibold text-amber-700')} title={c.titulo} data-testid="confirmar-sistema">{c.texto}</td>,
+                      <td key={`${i}-m`} className={cn('text-center align-top font-semibold', c.marca && MARCA[c.marca].cls)} title={c.titulo} data-testid="marca">{c.marca ? MARCA[c.marca].texto : ''}</td>])}
+                  </tr>
+                ))}
               </tbody>
             </table>
-          </div>
-          {!semAlvo && (
-            <div className="min-w-0" data-testid="confirmar-sistema">
-              <div className="mb-1 text-[10px] font-semibold text-primary">No sistema ({pedido.ids.length > 1 ? `${pedido.ids.length} lançamentos` : 'o lançamento'})</div>
-              {!r && <div className="text-[10px] text-muted-foreground">Lendo o lançamento…</div>}
-              {r?.ok === false && <div className="text-[10px] text-red-700">Não consegui ler o lançamento ({r.motivo}): nada será ligado.</div>}
-              {alvos.map((a, i) => (
-                <div key={a.id} className="border-t border-border/60 pt-1 first:border-t-0 first:pt-0">
-                  {titulos?.[i] && <div className="text-[10px] font-semibold text-amber-700" data-testid="titulo-do-alvo">{titulos[i]}</div>}
-                  <LinhasDoAlvo a={a} />
-                  {diferencasDoAlvo(l, a).map((d) => <div key={d} className="mt-0.5 text-[10px] font-semibold text-amber-700" data-testid="diferenca-do-alvo">{d}</div>)}
-                  {/* Chat 10:30 (Berrante): o alvo já tem anexo — pode ser o mesmo arquivo */}
-                  {a.documentos.length > 0 && (
-                    <div className="mt-0.5 text-[10px] font-semibold text-amber-700" data-testid="alvo-ja-tem-anexo">
-                      Este lançamento já tem {a.documentos.length === 1 ? '1 anexo' : `${a.documentos.length} anexos`} ({a.documentos.join(' · ')}): é o mesmo arquivo?
-                    </div>
-                  )}
-                </div>
-              ))}
+          )}
+          {alvos.some((a) => a.documentos.length > 0) && !parcelada && (
+            <div className="mt-1 text-[10px] font-semibold text-amber-700" data-testid="alvo-ja-tem-anexo">
+              {alvos.length === 1 ? 'Este lançamento' : 'Um dos lançamentos'} já tem documento ({alvos.flatMap((a) => a.documentos).join(' · ')}): é o mesmo arquivo?
+            </div>
+          )}
+          {parcelada && alvos[0].parcelamento && (
+            <div className="mt-1 text-[10px] font-semibold text-emerald-700" data-testid="nota-parcelada">
+              A NF é o total da compra ({alvos[0].parcelamento.n} parcelas; esta é a {alvos[0].parcelamento.k}/{alvos[0].parcelamento.n}): ela fica na compra e vale para as {alvos[0].parcelamento.n}.
+            </div>
+          )}
+          {alvos.length === 1 && !notaDoParcelamento(l, alvos[0]) && alvos[0].parcelamento && l.valor != null && Math.abs(alvos[0].parcelamento.soma - l.valor) > 0.01 && pedido.notaSoberana && (
+            <div className="mt-1 text-[10px] font-semibold text-amber-700" data-testid="parcelas-nao-fecham">
+              A soma das {alvos[0].parcelamento.n} parcelas ({valorBR(alvos[0].parcelamento.soma)}) não é a NF ({valorBR(l.valor)}): falta ou sobra parcela no sistema — confira no cadastro da compra.
             </div>
           )}
         </div>
@@ -180,7 +197,7 @@ export function ConfirmarAlvoDialog({ clienteId, pedido, aoConfirmar, aoEscolher
               data-testid="escolher-outro">Escolher outro…</Button>
           )}
           <Button type="button" className="h-[26px] px-3 text-[11px]" disabled={!pronto || gravando} onClick={() => void confirmar()}
-            data-testid="confirmar">{gravando ? 'Gravando…' : rotuloConfirmar}</Button>
+            data-testid="confirmar">{gravando ? 'Gravando…' : parcelada && alvos[0].parcelamento ? 'Ligar à compra' : rotuloConfirmar}</Button>
         </div>
       </DialogContent>
     </Dialog>

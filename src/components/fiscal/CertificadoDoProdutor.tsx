@@ -136,7 +136,7 @@ export function CertificadoDoProdutor({ titularId }: { titularId: string }) {
             convite="Arraste o arquivo ou clique" detalhe=".pfx ou .p12 · até 64 KB" fixo={arquivo?.name} onRemover={arquivo ? () => setArquivo(null) : undefined} testId="certificado-arquivo" />
           <div className={cn(GRADE_FORMULARIO, 'grid-cols-[200px_auto_1fr] items-end')}>
             <div><Rotulo texto="Senha do certificado" />
-              <Input type="password" autoComplete="off" value={senha} onChange={(e) => { setSenha(e.target.value); setRecado(null); }} className={REGUA_CAMPO}
+              <Input type="password" autoComplete="new-password" name="senha-do-certificado" value={senha} onChange={(e) => { setSenha(e.target.value); setRecado(null); }} className={REGUA_CAMPO}
                 data-testid="certificado-senha" /></div>
             <Button size="sm" className="h-[28px]" disabled={enviando} onClick={() => void subir()} data-testid="certificado-subir">
               {enviando ? 'Enviando…' : 'Subir certificado'}</Button>

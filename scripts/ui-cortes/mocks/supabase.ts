@@ -12,10 +12,15 @@ const anotar = (tipo: 'from' | 'rpc', nome: string) => {
     .map((m) => `${m![1]}:${m![2]}`).filter((f) => !f.startsWith('integrations/'));
   (g.__pedidosBancada ??= []).push({ tipo, nome, ms: performance.now(), quem });
 };
+/* UI-ATUALIZANDO-01 fatia 1 — `&lendo=<rpc ou tabela>[,<outra>]`: esse pedido NUNCA responde (a tela fica no "carregando" segurado: o véu da marca
+   na área que carrega). O `check-ui-desloca` compara esse estado com o carregado — nada se desloca. Sem o parâmetro, nada muda. */
+const lendo = (nome: string) => typeof location !== 'undefined' && (new URLSearchParams(location.search).get('lendo') ?? '').split(',').includes(nome);
+const nunca = () => new Promise<never>(() => {});
 const cadeia = (tabela: string) => {
   const e: Estado = { eq: {}, in: {}, is: {}, range: null, um: false };
   const p: any = new Proxy(() => undefined, { get: (_a, nome: string) => {
     if (nome === 'then') return (ok: any, falha?: any) => {
+      if (lendo(tabela)) return nunca().then(ok, falha);
       let linhas = (banco().from?.(tabela, e) ?? []) as unknown[];
       const total = linhas.length;
       if (e.range) linhas = linhas.slice(e.range[0], e.range[1] + 1);
@@ -40,6 +45,7 @@ export const supabase: any = {
      `__codigo` (o SQLSTATE, ex. 'P0001') e `__hint` (ex. 'fechamento:2026-10') a recusa leva os dois, como o PostgREST */
   rpc: (fn: string, a: Record<string, unknown>) => {
     anotar('rpc', fn);
+    if (lendo(fn)) return nunca();
     const r: any = banco().rpc?.(fn, a ?? {}) ?? null;
     const resposta = r && typeof r === 'object' && '__erro' in r
       ? { data: null, error: { code: r.__codigo ?? 'CBLOC', message: r.__erro, ...(r.__hint ? { hint: r.__hint } : {}) } } : { data: r, error: null };

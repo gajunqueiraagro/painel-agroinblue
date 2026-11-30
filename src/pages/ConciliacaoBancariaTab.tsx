@@ -51,6 +51,7 @@ import { mesUnico } from '@/v2/lib/periodo';
 import { estadoDoSlotOfx, TITULO_OFX_COM_SALDO, TITULO_OFX_SEM_SALDO, type EstadoDoSlotOfx } from '@/lib/conciliacao/slotOfx';
 import { contasComComprovante, type ComprovanteDoMes } from '@/lib/conciliacao/arquivosDoMes';
 import { lerComprovantesDoAno } from '@/hooks/useArquivosDoMes';
+import { VeuDoCarregando } from '@/components/marca/Atualizando';
 // PR-MOS-2 — LotesExcelTab (Referências Operacionais antigas) desacoplado da aba Enriquecer (legado).
 
 /* ── Types ── */
@@ -1051,11 +1052,13 @@ export function ConciliacaoBancariaTab({ onNavigateToLancamentos, onBack, initia
           cujos cards desceriam 8px sem ninguém ter pedido. O `pt-2` foi para o wrapper de cada
           aba com seletor — quatro lugares, nenhum compartilhado. */}
       {/* UI-MESES-PADRAO-01: o corpo é o `--corpo` (#D9DFE8) da casa; os cards (saldos, resumo) seguem brancos */}
-      <div className="px-3 pb-3 bg-corpo md:flex-1 md:min-h-0 md:flex md:flex-col md:min-w-0">
+      <div className="relative px-3 pb-3 bg-corpo md:flex-1 md:min-h-0 md:flex md:flex-col md:min-w-0">
 
         {/* A Conciliação não espera os lançamentos do ano (PR-CONC-SALDO-UMA-REGUA-02): ela desenha o dono, e a lista do
-            mês só alimenta os contadores do rodapé do Resumo e as pendências — que dizem "…" enquanto chegam. */}
-        {loading && vistaExtrato !== 'conciliacao' && <div className="text-center text-xs text-muted-foreground py-8">Carregando...</div>}
+            mês só alimenta os contadores do rodapé do Resumo e as pendências — que dizem "…" enquanto chegam.
+            UI-ATUALIZANDO-01 fatia 1 — nas outras abas, o "Carregando..." em texto (um bloco de 32px no fluxo, que empurrava o corpo e sumia)
+            virou o véu da marca POR CIMA do corpo: camada, nada se desloca. */}
+        <VeuDoCarregando ativo={loading && vistaExtrato !== 'conciliacao'} testid="veu-conciliacao" />
 
         {/* ─── IMPORTAR BANCO — clone da aba "Importar Extrato" do Financas ────
             ⚠ O CONTEUDO LEGADO SAIU: era um texto explicando o que a propria

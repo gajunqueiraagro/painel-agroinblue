@@ -28,7 +28,7 @@ import { useSoltarArquivo } from '@/lib/arquivo/useSoltarArquivo';
 import { CampoNumeroComConta } from '@/components/ui/campo-numero-com-conta';
 import { ConfirmarComMotivo } from '@/components/ui/confirmar-com-motivo';
 import { Dialog, DialogContent, DialogTitle } from '@/components/ui/dialog';
-import { DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuTrigger } from '@/components/ui/dropdown-menu';
+import { DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuSeparator, DropdownMenuTrigger } from '@/components/ui/dropdown-menu';
 import { TD_REGUA, TD_REGUA_NUM, TH_REGUA } from '@/components/ui/regua-tabela';
 import { cn } from '@/lib/utils';
 import { hojeLocal } from '@/lib/datas/hojeLocal';
@@ -41,6 +41,8 @@ import type { Explicacao, GrupoDoSistema, LinhaDaProposta } from '@/lib/rebanho/
 import { diasAte, prazoDaEtapa, type CelulaEditavel } from '@/lib/rebanho/orgao/montarDeclaracao';
 import { ROTULO_DO_STATUS, type StatusDaFazenda } from '@/lib/rebanho/orgao/etapaDaTela';
 import { abrirRelatorioPdf, baixarRelatorioExcel, baixarRelatorioPdf, type Relatorio } from '@/lib/rebanho/orgao/relatorioDaDeclaracao';
+import { EnviarArquivoDialog } from '@/components/envio/EnviarArquivoDialog';
+import { AREA_DA_TELA, type Destinatario } from '@/lib/envio/envioDeArquivo';
 import { ROTULO_DO_FLUXO, type EstadoDoFluxo } from '@/lib/rebanho/orgao/fluxoDaDeclaracao';
 import { acimaDoIndice, type RegrasDoOrgao } from '@/lib/rebanho/orgao/regrasDoOrgao';
 
@@ -92,6 +94,8 @@ export function DeclaracaoOrgao(props: { clienteId: string | null; clienteNome: 
   const d = useDeclaracaoOrgao({ clienteId, hoje, api: props.api, lerPdf: props.lerPdf ?? lerPdfDoApp });
   const [escolhida, setEscolhida] = useState<string | null>(null);
   const [frase, setFrase] = useState<string | null>(null);
+  /* CONTADOR-CONTATOS-01: o modal único de envio (Exportar ▾ › Enviar ao contador / Enviar para…; o "ao contador" do passo 4 é o mesmo) */
+  const [envio, setEnvio] = useState<'contador' | 'outro' | null>(null);
   const [causa, setCausa] = useState<{ s: Sexo; g: GrupoDoSistema } | null>(null);
   const atual = d.porFazenda.find((f) => f.fazenda.id === escolhida) ?? d.porFazenda.find((f) => f.status === 'a_declarar') ?? d.porFazenda[0] ?? null;
   /* arrastar o PDF sobre o corpo da tela (antes de qualquer retorno: é hook) */
@@ -119,14 +123,25 @@ export function DeclaracaoOrgao(props: { clienteId: string | null; clienteNome: 
   /* Gabriel 28/11: sem "Sugestão" no nome */
   const nomeDoArquivo = `Evolucao_rebanho_${mm}_${clienteNome.replace(/[^\p{L}\p{N}]+/gu, '_')}`;
   /* REGISTRAR a evolução: grava esta versão e ABRE o PDF desta fazenda (sem baixar) */
-  const registrarEAbrir = (fazendaId: string) => {
+  const registrarEAbrir = (fazendaId: string) => {   // registra ESTA fazenda; o PDF leva todas
     setFrase(null);
     void d.registrar(fazendaId).then(async (fr) => {
       setFrase(fr);
       if (fr) return;
-      await abrirRelatorioPdf(`${nomeDoArquivo}.pdf`, relatorioDe(fazendaId))
+      /* Chat 29/11 10:48: o PDF é o do mock v4 — as fazendas do cliente juntas numa página (a registrada não sai sozinha) */
+      await abrirRelatorioPdf(`${nomeDoArquivo}.pdf`, relatorioDe())
         .catch((e: unknown) => { console.error('[declaração ao órgão] pdf', e); setFrase('Registrada. Não consegui abrir o PDF: use Exportar ▾ PDF.'); });
     });
+  };
+  /* o texto padrão do envio (editável no modal): a etapa, o cliente, as fazendas do PDF e o prazo */
+  const comProposta = d.porFazenda.filter((f) => f.proposta);
+  const nFazendas = comProposta.length;
+  const textoDoEnvio = (para: readonly Destinatario[]) => {
+    const nomes = para.map((x) => x.nome?.trim()).filter((x): x is string => !!x);
+    return [`Olá${nomes.length ? `, ${nomes.join(' e ')}` : ''}.`, '',
+      `Segue a evolução do rebanho da etapa de ${rotuloEtapa} (${orgao}) de ${clienteNome} — ${comProposta.map((f) => f.fazenda.nome).join(', ') || '—'}${prazo ? ` — para a declaração até ${dataBR(prazo)}` : ''}.`,
+      'As trocas de faixa em itálico foram estimadas pelo tempo (o mapa não separa aquelas faixas).', '',
+      'Qualquer dúvida, é só responder este e-mail.'].join('\n');
   };
   const exportar = (tipo: 'excel' | 'pdf') => {
     const r = relatorioDe();
@@ -184,8 +199,22 @@ export function DeclaracaoOrgao(props: { clienteId: string | null; clienteNome: 
             <DropdownMenuItem onSelect={() => exportar('pdf')} data-testid="exportar-pdf">
               <span className="flex flex-col"><span>Relatório de sugestão · PDF</span><span className="opacity-75">para o contador ou o declarante</span></span>
             </DropdownMenuItem>
+            <DropdownMenuSeparator />
+            <DropdownMenuItem onSelect={() => setEnvio('contador')} data-testid="exportar-enviar-contador">
+              <span className="flex flex-col"><span>Enviar ao contador…</span><span className="opacity-75">o PDF, para o contato de Rebanho do escritório</span></span>
+            </DropdownMenuItem>
+            <DropdownMenuItem onSelect={() => setEnvio('outro')} data-testid="exportar-enviar-outro">
+              <span className="flex flex-col"><span>Enviar para…</span><span className="opacity-75">outro contato ou um e-mail digitado</span></span>
+            </DropdownMenuItem>
           </DropdownMenuContent>
         </DropdownMenu>
+        <EnviarArquivoDialog aberto={envio !== null} aoFechar={() => setEnvio(null)} modo={envio ?? 'contador'} area={AREA_DA_TELA['declaracao-orgao']}
+          contatos={[]} escritorio={null}
+          assunto={`Evolução do rebanho ${rotuloEtapa} — ${clienteNome} · ${nFazendas} ${nFazendas === 1 ? 'fazenda' : 'fazendas'}`}
+          texto={(para: readonly Destinatario[]) => textoDoEnvio(para)}
+          arquivo={{ nome: `${nomeDoArquivo}.pdf`, descricao: `Evolução do rebanho ${rotuloEtapa}`, baixar: () => baixarRelatorioPdf(`${nomeDoArquivo}.pdf`, relatorioDe()) }}
+          aoMarcarEnviada={(para) => d.marcarEnviada(para)}
+          motivoSemMarcar={d.encerrada ? 'etapa encerrada' : d.porFazenda.some((f) => f.fluxo === 'registrada' || f.fluxo === 'enviada') ? null : 'registre a evolução antes'} />
       </div>
 
       {!etapa || !atual ? <Vazio texto={!etapa ? `Sem etapa de ${rotuloEtapa} no calendário de ${d.uf}.` : `Nenhuma fazenda em ${d.uf}.`} /> : (
@@ -195,7 +224,7 @@ export function DeclaracaoOrgao(props: { clienteId: string | null; clienteNome: 
           <div className="flex h-[28px] shrink-0 items-center gap-2">
             <Passos f={atual} encerrada={d.encerrada} semDesde={!d.desde.data}
               fluxo={<FluxoDaEtapa f={atual} ocupado={!!d.ocupado} aoRegistrar={() => registrarEAbrir(atual.fazenda.id)}
-                aoEnviar={(destino) => agir(d.enviar(atual.fazenda.id, destino))}
+                aoEnviar={(destino) => { if (destino === 'contador') setEnvio('contador'); else agir(d.enviar(atual.fazenda.id, destino)); }}
                 aoImportar={(arq) => agir(d.soltarPdf(atual.fazenda.id, arq))} />} />
             {/* a data da última declaração (o "desde"): sozinha pela ordem da regra, ou digitada; vazia = âmbar "informe a data" */}
             <div className="flex h-[28px] shrink-0 items-center gap-1.5" data-testid="ultima-declaracao"
@@ -354,7 +383,7 @@ function Passo({ n, estado, titulo, detalhe, testid }: { n: number; estado: 'ok'
 /* "ⓘ Como fazer" (Gabriel 29/11 09:42): o guia da UF vem da tabela `orgao_regras` (nunca texto fixo no código); o admin edita aqui (prévia + trilha) */
 function ComoFazer({ regras, admin, ocupado, aoGravar }: { regras: RegrasDoOrgao | null; admin: boolean; ocupado: boolean; aoGravar: (c: Record<string, unknown>) => void }) {
   const [aberto, setAberto] = useState(false);
-  const [rascunho, setRascunho] = useState<{ texto: string; fonte: string; ate12: number | null; adulto: number | null } | null>(null);
+  const [rascunho, setRascunho] = useState<{ texto: string; fonte: string; ate12: number | null; adulto: number | null; evolucao: number | null } | null>(null);
   if (!regras) return null;
   return (
     <>
@@ -366,13 +395,14 @@ function ComoFazer({ regras, admin, ocupado, aoGravar }: { regras: RegrasDoOrgao
             <DialogTitle className="min-w-0 flex-1 text-[12.5px] font-semibold">Como fazer a evolução do rebanho — {regras.orgao} ({regras.uf})</DialogTitle>
             {admin && !rascunho && (
               <Button size="sm" variant="outline" className="h-[24px] px-2 text-[10px] text-foreground" data-testid="editar-regras"
-                onClick={() => setRascunho({ texto: regras.guiaTexto, fonte: regras.guiaFonte ?? '', ate12: regras.indiceAte12, adulto: regras.indiceAdulto })}>Editar</Button>
+                onClick={() => setRascunho({ texto: regras.guiaTexto, fonte: regras.guiaFonte ?? '', ate12: regras.indiceAte12, adulto: regras.indiceAdulto, evolucao: regras.evolucaoPct })}>Editar</Button>
             )}
           </div>
           {!rascunho ? (
             <div className="flex max-h-[60vh] flex-col gap-2 overflow-y-auto px-3.5 py-3">
               <p className="whitespace-pre-wrap text-[11px] leading-snug" data-testid="guia-texto">{regras.guiaTexto}</p>
               <p className="text-[9.5px] text-muted-foreground">Índice de mortes + consumo no semestre (acima dele a tela avisa e pede o laudo): até 12 meses {regras.indiceAte12.toLocaleString('pt-BR')}% · adultos {regras.indiceAdulto.toLocaleString('pt-BR')}%</p>
+              <p className="text-[9.5px] text-muted-foreground">Onde o mapa junta faixas, a troca de faixa é estimada pelo tempo: por semestre passa {regras.evolucaoPct.toLocaleString('pt-BR')}% do saldo anterior de cada faixa, só para a seguinte (em itálico na tabela e no PDF).</p>
               {regras.guiaFonte && <p className="text-[9.5px] text-muted-foreground">Fonte: {regras.guiaFonte}</p>}
             </div>
           ) : (
@@ -389,14 +419,18 @@ function ComoFazer({ regras, admin, ocupado, aoGravar }: { regras: RegrasDoOrgao
                 <span className="shrink-0">adultos (%)</span>
                 <div className="w-[64px]"><CampoNumeroComConta valor={rascunho.adulto} casas={2} onChange={(v) => setRascunho({ ...rascunho, adulto: v })} className="h-[24px] text-[10.5px]" /></div>
               </div>
+              <div className="flex items-center gap-2 text-[10.5px]">
+                <span className="shrink-0">Troca de faixa estimada: passa por semestre (% do saldo anterior)</span>
+                <div className="w-[64px]" data-testid="regras-evolucao"><CampoNumeroComConta valor={rascunho.evolucao} casas={0} onChange={(v) => setRascunho({ ...rascunho, evolucao: v })} className="h-[24px] text-[10.5px]" /></div>
+              </div>
             </div>
           )}
           <div className="flex h-[46px] items-center justify-end gap-2 border-t px-3.5">
             {rascunho ? (
               <>
                 <Button variant="outline" size="sm" onClick={() => setRascunho(null)}>Voltar</Button>
-                <Button size="sm" disabled={ocupado || !rascunho.texto.trim() || rascunho.ate12 === null || rascunho.adulto === null} data-testid="salvar-regras"
-                  onClick={() => { aoGravar({ guia_texto: rascunho.texto, guia_fonte: rascunho.fonte, indice_morte_ate12: rascunho.ate12, indice_morte_adulto: rascunho.adulto }); setRascunho(null); }}>Salvar</Button>
+                <Button size="sm" disabled={ocupado || !rascunho.texto.trim() || rascunho.ate12 === null || rascunho.adulto === null || rascunho.evolucao === null} data-testid="salvar-regras"
+                  onClick={() => { aoGravar({ guia_texto: rascunho.texto, guia_fonte: rascunho.fonte, indice_morte_ate12: rascunho.ate12, indice_morte_adulto: rascunho.adulto, evolucao_pct_semestre: rascunho.evolucao }); setRascunho(null); }}>Salvar</Button>
               </>
             ) : <Button variant="outline" size="sm" onClick={() => setAberto(false)}>Fechar</Button>}
           </div>
@@ -405,6 +439,13 @@ function ComoFazer({ regras, admin, ocupado, aoGravar }: { regras: RegrasDoOrgao
     </>
   );
 }
+
+/* R8 (Gabriel 29/11 10:48): a troca de faixa ESTIMADA é marcada (itálico + o porquê no title), na tela e no PDF */
+const TITULO_ESTIMADO = 'estimado pelo tempo: o mapa não separa estas faixas — confira antes de declarar';
+const TITULO_ESTIMADO_DE: Record<'tempo' | 'mapa', string> = {
+  tempo: 'estimado pelo tempo: o mapa não separa estas faixas (passa a parte do saldo anterior da regra da UF, só para a faixa seguinte)',
+  mapa: 'estimado para o grupo fechar com o mapa (a faixa mais velha das que o mapa junta) — o que não fecha fica na Dif.',
+};
 
 const COR_DO_FLUXO: Record<EstadoDoFluxo, string> = {
   a_declarar: 'bg-amber-100 text-amber-900', registrada: 'bg-sky-100 text-sky-900', enviada: 'bg-indigo-100 text-indigo-900', declarada: 'bg-emerald-100 text-emerald-800',
@@ -552,7 +593,10 @@ function Quadro({ f, encerrada, semDesde, ocupado, aoEditar, aoCausa, regras }: 
       <div className="h-[16px] shrink-0 whitespace-nowrap px-2.5 text-[9.5px] text-muted-foreground" data-testid="frase-do-fechamento">
         {p ? <>mapa de {mapaDe}: <b className="text-foreground">{n0(totalSistema)}</b> · órgão {dataCurta}: <b className="text-foreground">{n0(total((l) => l.iagro))}</b>
           {' · a declarar: '}+{n0(total((l) => (l.faixa === 0 ? l.nascimentos : 0)))} nasc. · −{n0(total((l) => l.mortes))} mortes · −{n0(total((l) => l.consumo))} consumo
-          {' → '}<b className="text-foreground">{n0(total((l) => l.proposto))}</b></> : ''}
+          {' → '}<b className="text-foreground">{n0(total((l) => l.proposto))}</b>
+          {[...p.linhas.F, ...p.linhas.M].some((l) => l.estimado) && (
+            <span className="ml-1 cursor-help font-semibold text-amber-700" data-testid="legenda-estimado" title={`itálico = ${TITULO_ESTIMADO}`}>ⓘ</span>
+          )}</> : ''}
       </div>
       {/* sem rolagem: a altura é a das linhas fixas (o vazio ocupa o mesmo lugar: nada se desloca) */}
       <div className="min-h-[275px]" data-testid="tabela-sem-rolagem">
@@ -609,13 +653,15 @@ function Quadro({ f, encerrada, semDesde, ocupado, aoEditar, aoCausa, regras }: 
                         <td className={cn(NUM, 'border-b border-border/40', fundo)}>
                           <CelulaEditada valor={l.consumo} sugerido={l.sugerido.consumo} editavel={editavel} testid={`consumo-${s}-${k}`}
                             aoMudar={(v) => aoEditar({ sexo: s, campo: 'consumo', faixa: k }, v)} /></td>
-                        <td className={cn(NUM, 'border-b border-border/40', fundo)}>{k === 3 ? '—' : (
+                        <td className={cn(NUM, 'border-b border-border/40', fundo, l.estimado && 'italic')} data-estimado={l.estimado}
+                          title={l.estimado ? TITULO_ESTIMADO_DE[l.estimado] : undefined}>{k === 3 ? '—' : (
                           <CelulaEditada valor={l.passa} sugerido={l.sugerido.passa} editavel={editavel} testid={`passa-${s}-${k}`}
                             aoMudar={(v) => aoEditar({ sexo: s, campo: 'passa', faixa: k === 0 ? 0 : k === 1 ? 1 : 2 }, v)} />)}</td>
                         <td className={cn(NUM, 'border-b border-border/40', fundo)}>{k === 0 ? '—' : n0(l.entra)}</td>
                         <td className={cn(NUM, 'border-b border-border/40 font-semibold', naoFecha ? 'bg-red-100/70' : 'bg-blue-50',
-                          l.proposto !== null && l.proposto < 0 && 'bg-red-200 text-red-800')} data-testid={`sugerido-${s}-${k}`}
-                          title={l.proposto !== null && l.proposto < 0 ? 'nenhuma faixa pode ficar negativa: corrija mortes, consumo ou o que passa' : undefined}>{n0(l.proposto)}</td>
+                          l.proposto !== null && l.proposto < 0 && 'bg-red-200 text-red-800', l.saldoEstimado && 'italic')} data-testid={`sugerido-${s}-${k}`}
+                          data-estimado={l.saldoEstimado ? 'sim' : undefined}
+                          title={l.proposto !== null && l.proposto < 0 ? 'nenhuma faixa pode ficar negativa: corrija mortes, consumo ou o que passa' : l.saldoEstimado ? TITULO_ESTIMADO : undefined}>{n0(l.proposto)}</td>
                         {(!g || primeira) && (
                           <td rowSpan={g ? alt : 1} className={cn(NUM, 'border-b border-border/40', fundo, alt > 1 && 'border-l bg-slate-50')}
                             title={g ? composicaoDoBloco(s, g) : undefined}

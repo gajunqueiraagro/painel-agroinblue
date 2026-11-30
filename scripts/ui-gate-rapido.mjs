@@ -186,7 +186,19 @@ export function telasDaReguaDeFonte(base = 'origin/proto') {
   const linhas = arquivos.includes('scripts/ui-cortes/telas.tsx') ? linhasMudadasDoTelas(mb) : [];
   let testids = [];
   try { testids = testidsDasLinhas(linhasAcrescentadasDeSrc(base)); } catch { /* sem o diff das linhas: nenhum elemento é do diff (só relatório) */ }
-  return { ...telasDaReguaPelosArquivos(arquivos, linhas), testids, aviso: null };
+  let antigos = new Set();
+  try { antigos = testidsLiteraisDaBase(mb); } catch { /* sem a base: o curinga segue como antes (reprova a mais, nunca a menos) */ }
+  return { ...telasDaReguaPelosArquivos(arquivos, linhas), testids, antigos, aviso: null };
+}
+
+/**
+ * PERIODO-MESES-ANOS-01 / UI-TABELA-ROLA-01 (Code 3, 29/11) — o curinga do template (`${testid}-quadro`, `${testid}-meses`) casava testids
+ * ANTIGOS escritos por extenso no código de antes (`lote-quadro`, `seletor-periodo-meses`) e a régua reprovava elemento já aprovado. Os
+ * testids LITERAIS da base (src/ no merge-base, testes fora): um curinga não os reclama; o testid escrito igual numa linha do diff, sim.
+ */
+export function testidsLiteraisDaBase(mb) {
+  const out = git('grep', '-h', '-o', '-E', `data-testid=("[^"$]+"|'[^'$]+')`, mb, '--', 'src', ':!*.test.ts', ':!*.test.tsx');
+  return new Set(out.split('\n').map((l) => l.replace(/^data-testid=["']|["']$/g, '')).filter(Boolean));
 }
 
 /**
@@ -198,7 +210,11 @@ export function telasDaReguaDeFonte(base = 'origin/proto') {
  */
 export function testidsDasLinhas(linhas) {
   const saida = [];
-  const comoRegex = (t) => new RegExp(`^${t.replace(/[.*+?^()|[\]\\]/g, '\\$&').replace(/\$\{[^}]*\}/g, '[\\w.:-]+').replace(/[{}]/g, '')}$`);
+  const comoRegex = (t) => {
+    const re = new RegExp(`^${t.replace(/[.*+?^()|[\]\\]/g, '\\$&').replace(/\$\{[^}]*\}/g, '[\\w.:-]+').replace(/[{}]/g, '')}$`);
+    /* o template (com `${…}`) é curinga: não reclama testid antigo escrito por extenso (`elementoDoDiff`, `antigos`) */
+    return Object.assign(re, { curinga: /\$\{/.test(t) });
+  };
   /* o miolo de `{…}` contando as chaves (o `${…}` do template fica dentro) */
   const miolo = (l, i) => { let n = 0; for (let j = i; j < l.length; j++) { if (l[j] === '{') n++; else if (l[j] === '}' && --n === 0) return l.slice(i + 1, j); } return l.slice(i + 1); };
   for (const l of linhas) {
@@ -211,9 +227,9 @@ export function testidsDasLinhas(linhas) {
 }
 
 /** o achado da régua é de um elemento do diff? (o testid do `tag[testid] "texto"`; sem testid, não) */
-export function elementoDoDiff(elemento, testids) {
+export function elementoDoDiff(elemento, testids, antigos = new Set()) {
   const m = /^[a-z0-9-]+\[([^\]]+)\]/i.exec(String(elemento ?? ''));
-  return !!m && testids.some((re) => re.test(m[1]));
+  return !!m && testids.some((re) => re.test(m[1]) && !(re.curinga && antigos.has(m[1])));
 }
 
 /** as linhas acrescentadas/alteradas de `src/` contra a base (o arquivo novo, inteiro); testes fora */

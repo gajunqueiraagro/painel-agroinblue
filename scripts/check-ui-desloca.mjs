@@ -138,6 +138,13 @@ const CENARIOS = [
          (Anterior/Próxima, "Por pág.") fica no mesmo lugar */
       ...[6, 1, 0].map((n) => [`filtro com ${n} lancamento(s)`, { url: `tela=financeiro&v=volume&n=450&linhas=${n}` }]),
     ] },
+  /* LIVRO CAIXA F1 (L1 = (a), Gabriel 25/11) — o seletor "Livro caixa" (Entra · Fora · Pendente · Todos) não move nada: a coluna LC tem
+     22px fixos e as larguras não dependem do que o filtro acha */
+  { nome: 'financeiro-livro-caixa', url: 'tela=financeiro&v=volume&n=450&livro=1', antes: async (p) => {
+      await p.locator('[data-testid="celula-livro-caixa"]').first().waitFor(); await p.locator('[data-testid="rodape-lancamentos"]').waitFor(); await espera(p, 900); },
+    /* sobre o LANC-FILTROS-02a (D6): no desktop o seletor mora no "Exibir ▾" (abre, clica, fecha) */
+    estados: ['Entra', 'Fora', 'Pendente', 'Todos'].map((rot) => [`Livro caixa ${rot}`, noTopo(naExibir(async (p) => {
+      await p.locator('[data-testid="filtro-livro-caixa"]').getByRole('button', { name: new RegExp(`^${rot}$`) }).click(); await espera(p, 700); }))]) },
   /* P94 — os avisos da conferência e os chips do que veio da OC têm LUGAR RESERVADO na faixa dos totais: fechar um aviso, tirar um chip e
      a tela sem aviso nenhum (o mesmo recorte) não movem a barra, os totais nem a tabela */
   { nome: 'financeiro-fantasma', url: 'tela=financeiro&fantasma=1', antes: async (p) => { await p.locator('[data-testid="aviso-do-filtro"]').first().waitFor(); await espera(p, 600); },
@@ -483,6 +490,16 @@ const CENARIOS = [
       ['fechar', async (p) => { await p.keyboard.press('Escape'); await espera(p, 600); }]] },
   /* FECH-TOPO-COMPACTO-01 → FECH-TOPO-02 — o topo do Fechamento (`v=topo`, todos os botões): trocar de mês e abrir/fechar o Ajustar não
      movem os meses (com o ano à esquerda), os botões em 2 colunas à direita da tabela, o aviso, o "Fechar Mês" nem a tabela de conferência */
+  /* UI-ATUALIZANDO-01 fatia 1 — carregando (o pedido segurado por `&lendo=`, o véu da marca na área) → carregado: nada se desloca */
+  { nome: 'carregando-lancamentos', url: 'tela=financeiro&lendo=fn_fin_v2_lista_pagina', tamanhos: [[1126, 579], [1366, 768]],
+    antes: async (p) => { await p.locator('[data-testid="veu-lancamentos"]').waitFor(); },
+    estados: [['carregado', { url: 'tela=financeiro' }]] },
+  { nome: 'carregando-dre', url: 'tela=dre&barra=32&f_de=2026-01&f_ate=2026-09&safra=s1&lendo=fn_dre_pecuaria', tamanhos: [[1126, 579], [1366, 768]],
+    antes: async (p) => { await p.locator('[data-testid="veu-dre-pec"]').waitFor(); },
+    estados: [['carregado', { url: 'tela=dre&barra=32&f_de=2026-01&f_ate=2026-09&safra=s1' }]] },
+  { nome: 'carregando-fechamento', url: 'tela=fechamento-grupo&v=topo&barra=32&lendo=fechamento_pastos', tamanhos: [[1240, 700], [1024, 600]],
+    antes: async (p) => { await p.locator('[data-testid="veu-fechamento"]').waitFor(); },
+    estados: [['carregado', { url: 'tela=fechamento-grupo&v=topo&barra=32' }]] },
   { nome: 'fechamento-topo', url: 'tela=fechamento-grupo&v=topo&barra=32', tamanhos: [[1240, 700], [1024, 600], [919, 519]],
     regiao: '.sticky.top-0', antes: async (p) => { await p.locator('[data-testid="botoes-do-topo"]').waitFor(); await espera(p, 900); },
     estados: [['mês Set', botao(/^Set/)], ['mês Out', botao(/^Out/)],
@@ -577,25 +594,27 @@ const CENARIOS = [
   /* LIMPEZA-TELAS-01 C5 (Gabriel 16/11) — trocar Cadastro ↔ Pastos ↔ Rebanho inicial não move o cabeçalho nem as abas (a barra dos Pastos
      entra pelo portal numa faixa de altura fixa, `data-desloca-livre`), e o miolo das 3 abas começa na MESMA régua (esquerda e topo) */
   { nome: 'fazenda-abas', url: 'tela=fazendas&f=cadastro', tamanhos: [[918, 516], [1126, 579], [1366, 768]], regiao: 'div.sticky',
-    antes: noTopo(async (p) => { await p.locator('[data-testid="cadastro-historico"]').waitFor(); await espera(p, 600); }),
+    antes: noTopo(async (p) => { await p.locator('[data-testid="cadastro-tres-medidas"]').waitFor(); await espera(p, 600); }),
     estados: (() => {
       const regua = async (p) => p.locator('[data-aba-miolo]').first().evaluate((e) => { const r = e.getBoundingClientRect(); return `${Math.round(r.left)},${Math.round(r.top + window.scrollY)}`; });
       let daCadastro = null;
       const aba = (k) => noTopo(async (p) => {
         await clicar(`[data-testid="cadastro-aba-${k}"]`)(p); await espera(p, 500);
         const r = await regua(p);
-        if (k === 'area') daCadastro = r; else if (daCadastro && r !== daCadastro) throw new Error(`o miolo da aba ${k} começa em ${r}; o do Cadastro em ${daCadastro}`);
+        if (k === 'resumo') daCadastro = r; else if (daCadastro && r !== daCadastro) throw new Error(`o miolo da aba ${k} começa em ${r}; o do Resumo em ${daCadastro}`);
       });
-      return [['Cadastro', aba('area')], ['Pastos', aba('pastos')], ['Rebanho inicial', aba('rebanho')], ['Cadastro de volta', aba('area')]];
+      /* UI-PADRAO-01 piloto — as 6 abas da ficha: trocar não move o cabeçalho nem as abas, e todo miolo começa na mesma régua */
+      return [['Resumo', aba('resumo')], ['Identificação', aba('identificacao')], ['Áreas e uso', aba('areas')], ['Pastos', aba('pastos')],
+        ['Rebanho inicial', aba('rebanho')], ['Localização', aba('localizacao')], ['Resumo de volta', aba('resumo')]];
     })() },
   { nome: 'fazenda-cadastro-salvar', url: 'tela=fazendas&f=cadastro', tamanhos: [[1126, 579], [1366, 768]], regiao: '#root',
-    antes: noTopo(async (p) => { await p.locator('[data-testid="cadastro-historico"]').waitFor(); await espera(p, 600); }),
+    antes: noTopo(async (p) => { await p.locator('[data-testid="cadastro-tres-medidas"]').waitFor(); await clicar('[data-testid="cadastro-aba-identificacao"]')(p);
+      await p.locator('[data-testid="cadastro-ccir"]').waitFor(); await espera(p, 600); }),
     estados: (() => {
       /* a página do cadastro rola (é mais alta que a janela): o foco no campo rola até ele — mede-se o LUGAR das coisas, com a rolagem no topo */
       const digitar = (sel, t) => noTopo(async (p) => { await p.locator(sel).fill(t); await espera(p); });
       return [
         ['CCIR digitado', digitar('[data-testid="cadastro-ccir"]', '950.123.456.789-0')], ['Cancelar', noTopo(clicar('[data-testid="cadastro-cancelar"]'))],
-        ['roteiro', digitar('[data-testid="cadastro-roteiro"]', 'BR-163, km 720, entrada à direita depois do posto')],
         ['nome vazio', digitar('[data-testid="cadastro-nome"]', '')], ['Salvar com erro', noTopo(clicar('[data-testid="cadastro-salvar"]'))],
         ['nome de volta', digitar('[data-testid="cadastro-nome"]', 'Santa Clara')],
       ];
@@ -857,9 +876,21 @@ const CENARIOS = [
   { nome: 'periodo', url: 'tela=periodo&abrir=1&modo=datas&ativ=duas', antes: async (p) => { await p.locator('[data-testid="seletor-de-periodo-popup"]').waitFor(); await espera(p, 300); }, estados: [
     ['clique num dia (início)', clicar('[data-testid="seletor-de-periodo-cal-inicio"] [data-dia="2026-10-10"]')],
     ['mês seguinte no calendário', clicar('[data-testid="seletor-de-periodo-cal-fim"] [aria-label="próximo mês"]')],
-    ['atalho Esta safra · Lavoura', clicar('[data-atalho="esta-safra-agricultura"]')],
+    ['atalho Safra · Lavoura', clicar('[data-atalho="esta-safra-agricultura"]')],
     ['atalho Últimos 12 meses', clicar('[data-atalho="ultimos-12"]')],
-    ['Selecionar o ano', clicar('[data-atalho="selecionar-ano"]')]] },
+    /* PERIODO-MESES-ANOS-01 — trocar de vista não move nada (o corpo tem altura fixa) */
+    ['vista Meses', clicar('[data-vista="meses"]')],
+    ['vista Anos', clicar('[data-vista="anos"]')],
+    ['vista Safras', clicar('[data-vista="safras"]')],
+    ['vista Dias', clicar('[data-vista="dias"]')]] },
+  /* PERIODO-MESES-ANOS-01 — o compacto do Financeiro (420 px, 8 atalhos numa linha, o "Todos"): nada se desloca entre as vistas e os atalhos */
+  { nome: 'periodo-fin', url: 'tela=periodo&abrir=1&modo=datas&ativ=duas&fin=1', antes: async (p) => { await p.locator('[data-testid="seletor-de-periodo-popup"]').waitFor(); await espera(p, 300); }, estados: [
+    ['vista Meses + 2 meses', async (p) => { await clicar('[data-vista="meses"]')(p); await clicar('[data-mes="2026-3"]')(p); await clicar('[data-mes="2026-9"]')(p); }],
+    ['vista Anos', clicar('[data-vista="anos"]')],
+    ['vista Safras + 1 safra', async (p) => { await clicar('[data-vista="safras"]')(p); await clicar('[data-safra="24/25"]')(p); }],
+    ['atalho Todos', clicar('[data-atalho="todos"]')],
+    ['atalho Próximo mês', clicar('[data-atalho="proximo-mes"]')],
+    ['vista Dias', clicar('[data-vista="dias"]')]] },
   { nome: 'visao-geral-02', url: 'tela=visao-geral-02', antes: (p) => espera(p, 2500), estados: [
     /* `noTopo`: as pílulas e o link ficam abaixo da dobra e o clique rola a página até eles; a medida volta ao topo para comparar
        o LUGAR das coisas, não a rolagem (a área dos blocos guarda a altura de "Todas": filtrar não encolhe a página) */
