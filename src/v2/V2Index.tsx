@@ -83,6 +83,7 @@ import { CadastroLocaisEstoqueTab } from '@/pages/CadastroLocaisEstoqueTab';
 import { PatrimonioTela } from '@/components/patrimonio/PatrimonioTela';
 import { FolhaTela, type EntradaDaFolha } from '@/components/folha/FolhaTela';
 import { ProdutoresTela } from '@/components/fiscal/ProdutoresTela';
+import { ContabilidadeTela } from '@/components/contabil/ContabilidadeTela';
 import { FinV2RateioAdminTab } from '@/pages/FinV2RateioAdminTab';
 import type { AbaDaReceita } from '@/lib/fiscal/notasDaReceita';
 import { AgriDreLavouraTab } from '@/pages/AgriDreLavouraTab';
@@ -1210,7 +1211,9 @@ export default function V2Index() {
     /* Cadastros › Patrimônio — os bens ligados aos lançamentos de Investimento (PATR-01). */
     if (section === 'patrimonio') return <PatrimonioTela />;
     /* Cadastros › Produtores — os titulares fiscais do cliente (FISCAL onda 1). */
-    if (section === 'produtores') return <ProdutoresTela />;
+    if (section === 'produtores') return <ProdutoresTela onIrParaContabilidade={() => setSection('contabilidade')} />;
+    /* Cadastros › Contabilidade — o escritório e os contatos por área (CONTADOR-CONTATOS-01). */
+    if (section === 'contabilidade') return <ContabilidadeTela />;
     if (section === 'rateio-admin') return (
       <FinV2RateioAdminTab />
     );
@@ -1856,6 +1859,8 @@ export default function V2Index() {
     'folha-pagamento',
     /* FISCAL onda 1 — a lista e a ficha dos produtores vão até o fim da tela (a altura vem do pai) */
     'produtores',
+    /* CONTADOR-CONTATOS-01 — os contatos vão até o fim da tela (a altura vem do pai) */
+    'contabilidade',
     /* BPO-NOMES-LARGURA-01 — Aprovar pagamentos usa a área inteira, como Lançamentos: a altura vem do pai e a lista vai até o fim */
     'aprovar-pagamentos',
     /* REBANHO-ORGAO-01 F3 (Gabriel 28/11 12:31: "a tela ainda rola") — a Declaração tem a linha dos passos, a tabela que rola por dentro

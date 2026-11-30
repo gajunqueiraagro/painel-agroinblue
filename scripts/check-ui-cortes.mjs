@@ -1460,6 +1460,20 @@ const CENARIOS = [
       })(),
     ];
   })(),
+  /* CONTADOR-CONTATOS-01 — Cadastros › Contabilidade (SINTÉTICO, `contabilFicticio.ts`, pior caso: nome do escritório, do contato e e-mail
+     longos, contato com 4 áreas, um sem e-mail, um inativo) + os modais do escritório e do contato */
+  ...(() => {
+    const T = [[918, 516], [1126, 579], [1168, 640], [1280, 720], [1440, 800], [1920, 1080]];
+    const URL = 'tela=contabilidade&barra=32';
+    const pronto = async (p) => { await p.locator('[data-testid="contabilidade-contatos"]').waitFor({ timeout: 20000 }); await p.waitForTimeout(500); };
+    return [
+      { nome: 'contabilidade', url: URL, tamanhos: T, antes: pronto },
+      { nome: 'contabilidade-escritorio', url: URL, tamanhos: T, regiao: '[data-testid="modal-escritorio"]', antes: async (p) => {
+        await pronto(p); await p.locator('[data-testid="contabilidade-editar-escritorio"]').click(); await p.waitForTimeout(400); } },
+      { nome: 'contabilidade-contato', url: URL, tamanhos: T, regiao: '[data-testid="modal-contato"]', antes: async (p) => {
+        await pronto(p); await p.locator('[data-testid="contabilidade-editar-contato"]').first().click(); await p.waitForTimeout(400); } },
+    ];
+  })(),
   /* FISCAL onda 1 (a) — Cadastros › Produtores (dado SINTÉTICO, `dados/produtores.ts`, com pior caso: nome, fazenda e acordo longos, valor no
      teto): a lista + a ficha em cada aba (o produtor PF, o terceiro, a PJ, o NOVO), os diálogos de composição, acordo e grupo, e a prévia */
   ...(() => {
@@ -1474,6 +1488,8 @@ const CENARIOS = [
       { nome: 'produtores-fazendas', url: URL, tamanhos: T, antes: aba('Fazendas') },
       { nome: 'produtores-fiscal', url: URL, tamanhos: T, antes: aba('Fiscal') },
       { nome: 'produtores-contas', url: URL, tamanhos: T, antes: aba('Contas') },
+      /* CONTADOR-CONTATOS-01 — a aba Contabilidade do produtor (o quadro do escritório, só leitura + link) */
+      { nome: 'produtores-contabilidade', url: URL, tamanhos: [...T, [1168, 640]], antes: aba('Contab') },
       { nome: 'produtores-certificado', url: URL, tamanhos: T, antes: aba('Certificado') },
       /* NOTAS-RECEITA-A1-01 F2 — o certificado ativo (aviso de validade) visto pelo gestor, e a recusa de não-A1 escrita junto do botão;
          + 1126 e 1168 (as larguras do Gabriel) */

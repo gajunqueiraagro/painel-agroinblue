@@ -4,7 +4,7 @@
  *   mostrada é o TEXTO DO BANCO. Aqui só se diz em que aba e em que campo cada texto mora (o atalho) — nada é calculado na tela.
  * ⚠ Texto do banco que esta tabela não conhece: aparece na lista assim mesmo, sem atalho (nunca some).
  */
-export type AbaDaFicha = 'identificacao' | 'fazendas' | 'fiscal' | 'contas' | 'certificado' | 'grupo';
+export type AbaDaFicha = 'identificacao' | 'fazendas' | 'fiscal' | 'contas' | 'contabilidade' | 'certificado' | 'grupo';
 export type CampoPendente = 'ies' | 'nascimento' | 'email_fiscal' | 'endereco' | 'regime_ir' | 'condicao_ibs' | 'fazendas';
 
 /** Os textos EXATOS do `_fn_fiscal_titular_pendencias` (117290) e onde cada um se resolve. */

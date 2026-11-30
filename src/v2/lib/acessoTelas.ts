@@ -104,7 +104,7 @@ export const TELAS_DO_GESTOR: readonly V2Section[] = [
      zoo (o "Lançar meta" cria sem consultar a trava) entram quando a respeitarem */
   'planejamento-home', 'lancamentos-meta-fin',
   'fechamento-periodo', 'indicadores-zoot',
-  'config-fazendas', 'produtores', 'safras', 'locais-estoque', 'dividendos',
+  'config-fazendas', 'produtores', 'contabilidade', 'safras', 'locais-estoque', 'dividendos',
   /* REBANHO-ORGAO-01 F3 v3 (D3, Gabriel 27/11: "o gestor do cliente vê e edita"): a Declaração ao órgão — só o gestor (e o proprietário) */
   'declaracao-orgao',
 ];

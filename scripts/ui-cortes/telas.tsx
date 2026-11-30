@@ -2737,7 +2737,8 @@ if (tela === 'mesclar') {
   const montarDeclaracao = async () => {
     const { DeclaracaoOrgao } = await import('@/components/rebanho/orgao/DeclaracaoOrgaoTab');
     const { apiDaDeclaracao, LER_PDF_DA_BANCADA, HOJE_DA_DECLARACAO } = await import('./dados/declaracaoOrgao');
-    montar(<DeclaracaoOrgao clienteId="cli" clienteNome="Cliente Bancada" api={apiDaDeclaracao(q.get('v') === 'vazia')} lerPdf={LER_PDF_DA_BANCADA}
+    const { contabilEmMemoria, CONTABIL_DA_BANCADA } = await import('@/lib/contabil/contabilFicticio');
+    montar(<DeclaracaoOrgao clienteId="cli" clienteNome="Cliente Bancada" api={apiDaDeclaracao(q.get('v') === 'vazia')} lerPdf={LER_PDF_DA_BANCADA} contabil={contabilEmMemoria(CONTABIL_DA_BANCADA)}
       hoje={HOJE_DA_DECLARACAO} />);
   };
   void montarDeclaracao();
@@ -2781,6 +2782,13 @@ if (tela === 'mesclar') {
     }
   };
   void montarReceita();
+} else if (tela === 'contabilidade') {
+  /* CONTADOR-CONTATOS-01 — Cadastros › Contabilidade com o banco em memória (SINTÉTICO): escritório + 4 contatos (1 inativo, 1 sem e-mail) */
+  void (async () => {
+    const { Contabilidade } = await import('@/components/contabil/ContabilidadeTela');
+    const { contabilEmMemoria, CONTABIL_DA_BANCADA } = await import('@/lib/contabil/contabilFicticio');
+    montar(<Contabilidade clienteId="cli" clienteNome="Cliente Bancada" api={contabilEmMemoria(CONTABIL_DA_BANCADA)} />);
+  })();
 } else if (tela === 'produtores') {
   /* FISCAL onda 1 (a) — Cadastros › Produtores: a tela real com a API em memória (`dados/produtores.ts`, SINTÉTICO); a prévia de cada
      gravação se monta a partir do pedido e nada grava */
@@ -2805,7 +2813,8 @@ if (tela === 'mesclar') {
           frase: 'Este arquivo não é um certificado A1: não traz a chave. Certificado em cartão ou token (A3) não funciona aqui: é preciso um A1 (arquivo .pfx ou .p12).' }), { status: 422 }) } }),
       };
     }
-    montar(<ProdutoresApiProvider api={API_PRODUTORES}><ProdutoresTela /></ProdutoresApiProvider>);
+    const { contabilEmMemoria, CONTABIL_DA_BANCADA } = await import('@/lib/contabil/contabilFicticio');
+    montar(<ProdutoresApiProvider api={API_PRODUTORES}><ProdutoresTela contabil={contabilEmMemoria(CONTABIL_DA_BANCADA)} /></ProdutoresApiProvider>);
   };
   void montarProdutores();
 } else if (tela === 'lcdpr-conferencia') {
