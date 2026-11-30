@@ -124,6 +124,8 @@ import { TooltipProvider } from '@/components/ui/tooltip';
 import { ConciliarDiferencaModal } from '@/components/conciliacao/ConciliarDiferencaModal';
 import { lerSimulacao } from '@/lib/conciliacao/conciliarDiferenca';
 import { PlanejamentoFinanceiroTab } from '@/pages/PlanejamentoFinanceiroTab';
+import { UnifiedTable } from '@/pages/FinanceiroTab';
+import { ValorDaMovimentacao } from '@/components/rebanho/ValorDaMovimentacao';
 import { PainelConsultorTab } from '@/pages/PainelConsultorTab';
 import { V2PlanejamentoVisaoGeral } from '@/v2/pages/V2PlanejamentoVisaoGeral';
 import V2FechamentoPeriodo from '@/v2/pages/V2FechamentoPeriodo';
@@ -608,6 +610,40 @@ if (tela === 'mesclar') {
   montar(<FornecedorFormDialog open onClose={() => {}} editing={linha as any} allFornecedores={[]} fazendas={[{ id: 'f1', nome: 'Faz. Exemplo' }] as any} clienteId="cli" onSaved={() => {}}
     lerCadastro={async () => []} lerLinha={async () => linha}
     lerUso={async () => ({ cadastradoEm: '2026-01-05T10:00:00Z', lancamentos: 6, comprasParceladas: 1, documentos: 4, ultimoLancamento: '2026-09-30' } as any)} />);
+} else if (tela === 'valor-mov') {
+  /* CONSUMO-VALOR-KG-ARROBA-01 (mock aprovado 30/11 16:31) — o VALOR DA MOVIMENTAÇÃO no painel de 300 px do modal (`v=padrao` com preço de
+     estoque, `sugestao` sem preço com a sugestão e a fonte, `edicao` com o total gravado, `teto` valores no teto) e a lista Saídas › Cons.
+     (`v=lista`: 13 consumos SINTÉTICOS, 4 com valor — o rodapé com "13 cab.", "9 sem valor" e as médias). */
+  const painel = (el: React.ReactNode) => (
+    <div className="flex h-full items-start justify-center bg-muted p-6">
+      <div className="w-[300px] rounded-md border border-border bg-card p-2.5" data-testid="valor-mov-painel">
+        <div className="mb-1.5 border-b border-border pb-1 text-[10px] font-semibold text-primary">VALOR DO CONSUMO</div>{el}
+      </div>
+    </div>
+  );
+  if (v === 'lista') {
+    const L = (k: number, data: string, cat: string, peso: number, valor?: number) => ({ id: `c${k}`, data, tipo: 'consumo', categoria: cat, quantidade: 1,
+      cenario: 'realizado', statusOperacional: 'realizado', pesoMedioKg: peso, valorTotal: valor, observacao: k % 4 === 0 ? 'Doação ao asilo da cidade vizinha' : 'Consumo Interno' });
+    const LS = [L(1, '2026-01-22', 'vacas', 450), L(2, '2026-03-04', 'bois', 430), L(3, '2026-04-17', 'vacas', 480), L(4, '2026-04-20', 'desmama_f', 200),
+      L(5, '2026-04-30', 'desmama_f', 140), L(6, '2026-06-09', 'novilhas', 380), L(7, '2026-06-09', 'bois', 380), L(8, '2026-08-14', 'novilhas', 500),
+      L(9, '2026-09-11', 'bois', 450, 4000), L(10, '2026-10-09', 'vacas', 480, 5000), L(11, '2026-11-06', 'vacas', 350, 4025), L(12, '2026-11-12', 'vacas', 490, 5635),
+      L(13, '2026-11-20', 'vacas', 499.99, 999999.99)];
+    montar(<div className="h-full overflow-auto bg-card p-2" data-testid="valor-mov-lista"><UnifiedTable lancamentos={LS} onEdit={() => {}} subTipo="consumo" /></div>);
+  } else {
+    const Painel = () => {
+      const [, setTotal] = React.useState<number | null>(null);
+      return v === 'sugestao'
+        ? <ValorDaMovimentacao qtd={1} pesoKgCab={350} onTotal={setTotal} padraoKg={null}
+            avisoSemPadrao="Sem preço de estoque para Desmama fêmea em 11/2026. Informe o valor."
+            sugestao={{ precoKg: 12, fonte: { tipo: 'valor_rebanho', anoMes: '2026-10' } }}
+            notas={<p className="leading-tight text-muted-foreground">Entra na DRE como receita interna (Consumo Interno e Doações) e sai do estoque. Não movimenta caixa nem conta bancária.</p>} />
+        : v === 'edicao' ? <ValorDaMovimentacao qtd={1} pesoKgCab={350} onTotal={setTotal} totalInicial={4025} padraoKg={12} fontePadrao="Vacas, 11/2026" />
+        : v === 'teto' ? <ValorDaMovimentacao qtd={999} pesoKgCab={999.99} onTotal={setTotal} padraoKg={99.99} fontePadrao="Desmama fêmea, 11/2026" />
+        : <ValorDaMovimentacao qtd={1} pesoKgCab={480} onTotal={setTotal} padraoKg={12} fontePadrao="Vacas, 10/2026"
+            notas={<p className="leading-tight text-muted-foreground">Entra na DRE como receita interna (Consumo Interno e Doações) e sai do estoque. Não movimenta caixa nem conta bancária.</p>} />;
+    };
+    montar(painel(<Painel />));
+  }
 } else if (tela === 'morte') {
   /* UI-SELETOR-PADRAO-01 (mock aprovado 28/11 09:40) — o modal Morte na régua (sem o bloco grande de cima): `v=` '' o formulário,
      `outro` o "Outro" com o motivo digitado (o campo aparece embaixo). Categorias e fazenda SINTÉTICAS, nome de fazenda longo. */

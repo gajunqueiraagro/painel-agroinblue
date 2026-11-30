@@ -175,10 +175,13 @@ export function isReclassificacao(tipo: TipoMovimentacao): boolean {
   return tipo === 'reclassificacao';
 }
 
+/** A @ viva do sistema: 30 kg. A ÚNICA constante — `kgToArrobas`/`arrobasToKg` e o valor da movimentação (CONSUMO-VALOR-KG-ARROBA-01) a usam. */
+export const KG_POR_ARROBA = 30;
+
 export function kgToArrobas(kg: number): number {
-  return Number((kg / 30).toFixed(2));
+  return Number((kg / KG_POR_ARROBA).toFixed(2));
 }
 
 export function arrobasToKg(arrobas: number): number {
-  return Number((arrobas * 30).toFixed(2));
+  return Number((arrobas * KG_POR_ARROBA).toFixed(2));
 }
