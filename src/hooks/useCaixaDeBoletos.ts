@@ -33,7 +33,7 @@ import { hojeLocal } from '@/lib/datas/hojeLocal';
 import { importarDoApp } from '@/lib/app/falhaDeVersao';
 import { FRASE_PDF_IMAGEM, lerDaCaixa, type LerArquivoDaCaixa, type LeituraDaCaixa } from '@/lib/financeiro/boleto/lerDaCaixa';
 const lerBoletoDaImagemSobDemanda = async (bytes: ArrayBuffer): Promise<LeituraDaCaixa> =>
-  (await import('@/lib/financeiro/boleto/boletoDaImagem')).lerBoletoDaImagem(bytes);
+  (await importarDoApp(() => import('@/lib/financeiro/boleto/boletoDaImagem'))).lerBoletoDaImagem(bytes);
 import { daGravada, gravadaAtual, paraGravar } from '@/lib/financeiro/boleto/leituraGravada';
 import { novosEmails, ultimaChegada, ultimoArrastado, type ResultadoDoAtualizar } from '@/lib/financeiro/boleto/chegadasDaCaixa';
 import { aplicarDocumento, cancelarDocumento, desfazerDocumento, documentoDoArquivo, preencherCnpjDoFornecedor } from '@/lib/financeiro/boleto/vincularApi';
