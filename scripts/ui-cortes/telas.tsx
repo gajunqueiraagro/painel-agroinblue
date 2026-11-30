@@ -2442,6 +2442,12 @@ if (tela === 'mesclar') {
         : fn === 'fn_nota_ja_lancada' && v === 'socancelados' ? CANCELADOS_DA_NOTA
         /* NOTA-ENTREGA-FUTURA-01 (3) — `v=outranota`: o achado do mesmo fornecedor e valor JÁ COM OUTRA NF (o molde Pastoforma: a NF desta nota entra;
            o lançamento está com a remessa, NF 30.436). Nomes compridos para o pior caso. SINTÉTICOS. */
+        /* NF-121332 (Chat 30/11 07:18) — `v=outracompra`: a compra de OUTRA NF do mesmo fornecedor (o nº só na 1/3; a 3/3 bate em valor e data com a
+           parcela 1 desta nota): fica de fora, dita com o nº; as parcelas desta nota nascem com "Criar". SINTÉTICAS. */
+        : fn === 'fn_nota_ja_lancada' && v === 'outracompra' ? [1, 2, 3].map((k) => ({ id: `jl-oc-${k}`, vencimento: `2026-${String(9 + k).padStart(2, '0')}-10`, pagamento: k === 1 ? '2026-10-13' : null,
+            competencia: '2026-09-03', descricao: `Suplemento Sintetico Adensado com descricao comprida ${k}/3`, valor_cent: 210000, status: k === 1 ? 'realizado' : 'programado',
+            conciliado: k === 1, financiamento_id: 'fin-outra-compra', numero_documento: k === 1 ? '119238' : null, fornecedor_id: 'agro-s', fornecedor_nome: 'Agro Sintetica Insumos Agropecuarios Ltda',
+            fornecedor_por: 'cnpj', parcelas: k === 3 ? [{ n: 1, dif_cent: 0, dif_dias: 0 }] : [], por: k === 3 ? ['valor', 'soma'] : ['soma'] }))
         : fn === 'fn_nota_ja_lancada' && v === 'outranota' ? [{ id: 'jl-outra', vencimento: '2026-10-20', pagamento: null, competencia: '2026-09-15',
           descricao: 'Medicamentos Bovinos Sinteticos com descricao bem comprida para o pior caso da remessa', valor_cent: 49164, status: 'programado',
           conciliado: false, financiamento_id: null, numero_documento: '000.030.436', fornecedor_id: 'agro-s', fornecedor_nome: 'Agro Sintetica Insumos Agropecuarios Ltda',
@@ -2564,7 +2570,10 @@ if (tela === 'mesclar') {
     };
     montar(<NovoDeXmlDialog open onClose={() => {}} clienteId="cli" fazendas={[{ id: 'f-pur', nome: 'Faz. Sintetica' }]} fornecedores={[forn]}
       onAbrirLancamento={() => {}} onAbrirNota={() => {}} lancadas={new Set()} linhasIniciais={linhas} avisoInicial={`${fraseJaNaLista(LONGO)} ${fraseJaNaLista('46.995.pdf')}`}
-      estadoReceita={estadoPedido ? estados[estadoPedido] : undefined} podeCadastrarCertificado onCadastrarCertificado={() => {}} onNotasDaReceita={() => {}} />);
+      estadoReceita={estadoPedido ? estados[estadoPedido] : undefined} podeCadastrarCertificado onCadastrarCertificado={() => {}} onNotasDaReceita={() => {}}
+      /* NOTAS-MANIFESTACAO-90D-01 — `&manifestar=amb|verm`: o chip do card (âmbar / vermelho), com o maior texto possível */
+      manifestarReceita={q.get('manifestar') === 'amb' ? { texto: '999 a manifestar', urgente: false, onAbrir: () => {} }
+        : q.get('manifestar') === 'verm' ? { texto: '999 vencem em 15 dias', urgente: true, onAbrir: () => {} } : null} />);
   };
   void montarNovoDaNota();
 } else if (tela === 'regra-fazenda') {
@@ -2774,6 +2783,15 @@ if (tela === 'mesclar') {
   };
   void montarAnexar();
 } else if (tela === 'notas-receita' || tela === 'notas-receita-menu' || tela === 'notas-receita-casar') {
+  const notaM = (o: Partial<import('@/lib/fiscal/manifestacao').NotaAManifestar>): import('@/lib/fiscal/manifestacao').NotaAManifestar => ({ chave: '1'.repeat(44), titularId: null,
+    numero: '12345', emitente: 'Agropecuária Modelo Comércio de Insumos e Defensivos Agrícolas Ltda', valor: 21900, emissao: '2026-11-05', prazo: '2027-02-03', faltam: 13,
+    decisao: null, decisaoEm: null, observacao: null, situacao: 'sem_decisao', ...o });
+  const MANIFESTACAO_BANCADA: import('@/lib/fiscal/manifestacao').ManifestacaoApi = {
+    ler: async () => ({ ok: true, valor: { quem: null, notas: [notaM({}),
+      notaM({ chave: '2'.repeat(44), numero: '8801', emitente: 'Posto Rodovia Ltda', valor: 1243.73, emissao: '2026-11-18', prazo: '2027-02-16', faltam: 80, situacao: 'decidida_no_sistema', decisao: 'nao_realizada', observacao: 'contador avisado' }),
+      notaM({ chave: '3'.repeat(44), numero: '3110', emitente: 'Cooperativa Exemplo', valor: 9999999.99, emissao: '2026-11-21', prazo: '2027-02-19', faltam: 83 })] } }),
+    registrar: async () => null, desfazer: async () => null, gravarQuem: async () => null,
+  };
   /* NOTAS-RECEITA-A1-01 F3.4 MÍNIMA — a lista "Notas da Receita" (o modal real com dados SINTÉTICOS, `dados/notasReceita.ts`) e o "+ Novo ▾"
      com o selo de boletos + notas (D2) */
   const montarReceita = async () => {
@@ -2789,6 +2807,8 @@ if (tela === 'mesclar') {
       aoLancar={() => {}} aoVincular={async () => null} lerXml={async () => '<nfeProc/>'}
       /* NOTA-IGNORAR-01 — ignorar/desfazer sintéticos (nada grava) */
       ignorar={{ ignorar: async () => null, desfazer: async () => null }}
+      /* NOTAS-MANIFESTACAO-90D-01 — a aba "A manifestar" com a api SINTÉTICA (nome comprido, valor no teto, as 3 situações; nada grava) */
+      manifestacao={{ clienteId: 'cli', api: MANIFESTACAO_BANCADA }} abaInicial={q.get('aba') === 'a_manifestar' ? 'a_manifestar' : undefined}
       /* NOTAS-RECEITA-SEM-LANCAMENTO-01 — a prévia SINTÉTICA do "Registrar bem" (2 itens, nome comprido, valor no teto) */
       registrarBem={async () => ({ ok: true, motivo: 'comodato', fornecedor: 'Distribuidora de Combustível Exemplo de Nome Comprido Ltda', nf: '117573',
         data: '2026-11-02', total: 99999999.99, itens: [{ n: 1, descricao: 'BOMBA DE ABASTECIMENTO COMUM COM BICO AUTOMÁTICO E MEDIDOR DIGITAL', quantidade: 2, valor: 7000 },

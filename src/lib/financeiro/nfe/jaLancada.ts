@@ -4,7 +4,7 @@
  * MAIS PROXIMO (menos centavos de diferenca, depois menos dias), cada lancamento uma vez so'. O que sobra pelo valor conta como
  * "parecidos a mais" (outra compra igual?); o que bateu so' pelo numero ou pela chave entra junto (e' a mesma nota).
  */
-import { reais } from '@/lib/financeiro/nfe/formatos';
+import { reais, soDigitos } from '@/lib/financeiro/nfe/formatos';
 
 export interface LancamentoJaLancado {
   id: string;
@@ -82,6 +82,8 @@ export interface NotaJaLancada {
   cancelados: LancamentoJaLancado[];
   /** P167 — os achados de OUTRA compra (outro parcelamento do mesmo fornecedor): aparecem na frase, nunca recebem a nota */
   outraCompra: LancamentoJaLancado[];
+  /** NF-121332 (Chat 30/11 07:18) — a compra (financiamento) que já é de OUTRA NF → o nº dela ("119.238"): nunca se sugere "É esta" */
+  nfDaOutraCompra: ReadonlyMap<string, string>;
   /** P167 — duas compras com a MESMA evidência (nenhuma âncora, nem nº, chave, documento ou parcela que as separe): nada se grava */
   compraAmbigua: boolean;
   /** NOTA-PAGA-A-VISTA-01 — a nota de 2+ duplicatas paga À VISTA: o achado (do fornecedor da busca) com o valor da NOTA INTEIRA (± 5 centavos).
@@ -196,13 +198,35 @@ export function parcelasQueFaltamNoCartao(achadas: readonly Pick<LancamentoJaLan
   return faltam;
 }
 
-export function casarJaLancados(parcelas: readonly ParcelaDaNotaParaCasar[], todos: readonly LancamentoJaLancado[], notaCent = 0): NotaJaLancada | null {
+/** NF-121332 (Chat 30/11 07:18, NJ: a 3/3 da compra da NF 119.238 sugerida como "É esta" da NF 121.332; o bloqueio só vinha na etapa 4) —
+ *  a compra cujas parcelas trazem o nº de OUTRA nota (em qualquer irmã: o nº vive só na 1/3) é dessa outra nota: financiamento → nº dela. */
+export function comprasDeOutraNota(vivos: readonly LancamentoJaLancado[], numeroDaNota: string | null | undefined): Map<string, string> {
+  const daNota = soDigitos(numeroDaNota).replace(/^0+/, '');
+  const out = new Map<string, string>();
+  if (!daNota) return out;
+  for (const l of vivos) {
+    const nl = soDigitos(l.numeroDocumento).replace(/^0+/, '');
+    if (!l.financiamentoId || !nl || nl === daNota || l.por.includes('escolhido')) continue;
+    if (!out.has(l.financiamentoId)) out.set(l.financiamentoId, nl.replace(/\B(?=(\d{3})+(?!\d))/g, '.'));
+  }
+  /* a compra que também traz o nº DESTA nota (ou a chave dela) não é de outra */
+  for (const l of vivos) {
+    if (l.financiamentoId && (soDigitos(l.numeroDocumento).replace(/^0+/, '') === daNota || l.por.includes('chave') || l.temEstaNota)) out.delete(l.financiamentoId);
+  }
+  return out;
+}
+
+export function casarJaLancados(parcelas: readonly ParcelaDaNotaParaCasar[], todos: readonly LancamentoJaLancado[], notaCent = 0,
+  numeroDaNota?: string | null): NotaJaLancada | null {
   /* D — o cancelado nunca casa parcela, nunca e' alvo e sozinho nao faz a nota "ja' lancada" */
-  const vivos = todos.filter((l) => !l.cancelado);
+  const vivosTodos = todos.filter((l) => !l.cancelado);
+  /* NF-121332 — a compra de OUTRA nota nunca entra no casamento: vai para a "outra compra", dita na etapa 1 com o nº dela */
+  const nfDaOutraCompra = comprasDeOutraNota(vivosTodos, numeroDaNota);
+  const vivos = vivosTodos.filter((l) => !l.financiamentoId || !nfDaOutraCompra.has(l.financiamentoId));
   /* P167 — UMA COMPRA SÓ: daqui para baixo só a compra da nota (e as soltas); a outra compra fica de fora, dita na frase */
   const compra = compraDaNota(vivos);
   const achados = vivos.filter((l) => !l.financiamentoId || l.financiamentoId === compra.grupo);
-  const outraCompra = vivos.filter((l) => !achados.includes(l));
+  const outraCompra = vivosTodos.filter((l) => !achados.includes(l));
   /* NOTA-PAGA-A-VISTA-01 — a nota inteira num lançamento solto do fornecedor (o critério da busca: `fornecedorPor`): fora do casamento por
      parcela (sem isto o P128a o punha na 1/3 pela data e "criava" as outras: a soma passava da nota). O irmão só do parcelamento não conta. */
   const candidatosAVista = parcelas.length > 1 && notaCent > 0
@@ -258,7 +282,7 @@ export function casarJaLancados(parcelas: readonly ParcelaDaNotaParaCasar[], tod
   /* P128a — tambem achada PELA SOMA (o parcelamento do emitente que soma exatamente a nota): a "que falta" seria a nota inteira em dobro */
   const emParcelas = parcelas.length === 1 && (fracoes.size > 0 || pelaNota.some((l) => l.por.includes('soma')));
   return {
-    porParcela, pelaNota, outrosParecidos, fracoes, emParcelas, cancelados: canceladosDaNota(todos), outraCompra, compraAmbigua: compra.ambigua, aVista,
+    porParcela, pelaNota, outrosParecidos, fracoes, emParcelas, cancelados: canceladosDaNota(todos), outraCompra, nfDaOutraCompra, compraAmbigua: compra.ambigua, aVista,
     /* P128a — o irmão achado SÓ por ser do mesmo parcelamento ("só no sistema", a parcela que sobra) nunca recebe a nota: ele não é dela */
     alvos: [...(aVista ? [aVista] : []), ...porParcela.flatMap((x) => (x.lancamento ? [x.lancamento] : [])), ...pelaNota.filter((l) => l.por.some((x) => x !== 'parcelamento'))],
     /* P167 — ambígua: nada se cria (a que "falta" pode ser a outra compra). NOTA-PAGTO-PARCELADO-01 P1 — com lançamentos ESCOLHIDOS pelo

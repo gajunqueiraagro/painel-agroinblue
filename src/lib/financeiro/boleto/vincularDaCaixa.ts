@@ -38,6 +38,11 @@ export interface LancamentoParaVincular {
   numeroDocumento?: string | null;
   /** o fornecedor (o "ganha o CNPJ" do documento manda) */
   fornecedorId?: string | null;
+  /** Chat 30/11 07:37 (NF 763.364): a competência, a NF DA COMPRA (de qualquer irmã do parcelamento; a mesma fonte do bd155255) e a parcela k/N */
+  competencia?: string | null;
+  financiamentoId?: string | null;
+  nf?: string | null;
+  parcela?: { k: number; n: number; soma: number } | null;
 }
 export type Beneficiario = 'cnpj' | 'raiz' | 'nome' | null;
 export interface Candidato extends LancamentoParaVincular {
@@ -91,22 +96,30 @@ export function mesmoBeneficiario(lido: LidoParaVincular, l: LancamentoParaVincu
 
 const ROTULO_DO_BENEFICIARIO: Record<Exclude<Beneficiario, null>, string> = { cnpj: 'mesmo CNPJ', raiz: 'mesma raiz do CNPJ', nome: 'mesmo nome' };
 
+/** a nota do arquivo é a compra INTEIRA deste lançamento: o valor lido = a soma das N parcelas (1 centavo de folga por parcela) */
+export function notaDaCompraInteira(lido: Pick<LidoParaVincular, 'valor'>, l: Pick<LancamentoParaVincular, 'parcela'>): boolean {
+  return !!l.parcela && l.parcela.n > 1 && lido.valor != null && Math.abs(l.parcela.soma - lido.valor) <= 0.01 * l.parcela.n + MEIO_CENTAVO;
+}
 export function avaliar(lido: LidoParaVincular, l: LancamentoParaVincular, termo?: string | null): Candidato {
   const beneficiario = mesmoBeneficiario(lido, l);
-  const difValor = lido.valor == null ? null : Math.round((Math.abs(l.valor) - lido.valor) * 100) / 100;
+  /* Chat 30/11 07:37 (NF 763.364 = 5 × 330,40): a NOTA INTEIRA se compara com a SOMA das parcelas da compra, nunca com a parcela sozinha */
+  const daCompraInteira = notaDaCompraInteira(lido, l);
+  const difValor = lido.valor == null ? null : daCompraInteira ? 0 : Math.round((Math.abs(l.valor) - lido.valor) * 100) / 100;
   const difDias = lido.vencimento && l.vencimento ? dias(l.vencimento, lido.vencimento) : null;
   const valorExato = difValor != null && Math.abs(difValor) <= MEIO_CENTAVO;
   const valorPerto = difValor != null && lido.valor != null && lido.valor > 0 && Math.abs(difValor) <= lido.valor * FOLGA_DE_VALOR + MEIO_CENTAVO;
   const naJanela = difDias != null && Math.abs(difDias) <= JANELA_DIAS;
   const exato = !!beneficiario && valorExato && naJanela;
   /* o nº do documento do arquivo = o nº do documento do lançamento (sem zeros e pontos): provável mesmo sem a leitura do valor */
-  const porDocumento = mesmoNumero(lido.numeroDoc, l.numeroDocumento);
+  /* o nº da NF da COMPRA (de qualquer irmã) também confere — e vale mais que valor e data */
+  const porDocumento = mesmoNumero(lido.numeroDoc, l.numeroDocumento) || mesmoNumero(lido.numeroDoc, l.nf);
   /* Chat 11:16 (2): VALOR EXATO + o fornecedor/descrição que bate com o que o operador digitou (a guia da Vivo sem CNPJ lido) também é provável */
   const casaTermo = !!termo && normalizarParaBusca(termo).split(' ').filter((p) => p.length >= 3)
     .some((p) => normalizarParaBusca(`${l.fornecedor ?? ''} ${l.descricao ?? ''}`).includes(p));
   const provavel = (!!beneficiario && valorPerto && naJanela) || porDocumento || (valorExato && casaTermo);
   const partes: string[] = [];
-  if (porDocumento) partes.push(`nº do documento ${soDigitos(lido.numeroDoc).replace(/^0+/, '')} = ${l.numeroDocumento}`);
+  if (porDocumento) partes.push(`nº do documento ${soDigitos(lido.numeroDoc).replace(/^0+/, '')} = ${l.nf ?? l.numeroDocumento}`);
+  if (daCompraInteira && l.parcela) partes.push(`NF = ${l.parcela.n} × ${valorBR(Math.abs(l.valor))}`);
   /* Chat 11:16 (3): sem o CNPJ lido NÃO é "outro fornecedor" — é "fornecedor não lido no documento"; "outro" só com o CNPJ lido diferente */
   partes.push(beneficiario ? ROTULO_DO_BENEFICIARIO[beneficiario]
     : !soDigitos(lido.documento) ? 'fornecedor não lido no documento' : soDigitos(l.documento) ? 'outro CNPJ' : 'outro fornecedor');
@@ -251,6 +264,10 @@ export function motivosDoCandidato(c: Candidato, lido: LidoParaVincular): Motivo
     out.push({ chave: 'nao_lido', tom: 'neutro', frase: 'fornecedor não lido no documento' });
     if (c.porque.includes('fornecedor da busca')) out.push({ chave: 'fornecedor', tom: 'bate', frase: 'fornecedor da busca' });
   } else out.push({ chave: 'outro_fornecedor', tom: 'difere', frase: soDigitos(c.documento) ? 'outro CNPJ' : 'outro fornecedor' });
+  if (c.parcela) {
+    const inteira = notaDaCompraInteira(lido, c);
+    out.push({ chave: 'parcela', tom: inteira ? 'bate' : 'neutro', frase: inteira ? `parcela ${c.parcela.k}/${c.parcela.n} · NF = ${c.parcela.n} × ${valorBR(Math.abs(c.valor))}` : `parcela ${c.parcela.k}/${c.parcela.n}` });
+  }
   if (c.difValor != null) {
     const exato = Math.abs(c.difValor) <= MEIO_CENTAVO;
     out.push({ chave: 'valor', tom: exato ? 'bate' : 'difere', frase: exato ? 'valor exato' : `valor ${c.difValor > 0 ? '+' : '−'}${valorBR(Math.abs(c.difValor))}` });

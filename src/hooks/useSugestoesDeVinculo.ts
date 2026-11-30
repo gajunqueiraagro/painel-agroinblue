@@ -14,7 +14,12 @@ export interface SugestaoDaLinha { lido: LidoParaVincular; melhor: Candidato | n
 export function lidoDaLinha(l: LinhaDaCaixa, beneficiario: { documento: string | null; nome: string | null } | null): LidoParaVincular {
   return { valor: l.valor, vencimento: l.vencimento, documento: beneficiario?.documento ?? null, nome: beneficiario?.nome ?? l.emitente,
     /* Chat 10:30 (Berrante): o nº que o nome do arquivo traz casa com o nº do documento do lançamento */
-    numeroDoc: numeroDoNomeDoArquivo(l.arquivoTitulo || l.arquivo) };
+    numeroDoc: numeroDoArquivoDaLinha(l) };
+}
+/** Chat 30/11 07:37: a NOTA lida traz o nº dela (NF 763.364); sem nota, o nº que o nome do arquivo traz */
+export function numeroDoArquivoDaLinha(l: LinhaDaCaixa): string | null {
+  const daNota = (l.nota?.numero ?? '').replace(/\D/g, '').replace(/^0+/, '');
+  return daNota || numeroDoNomeDoArquivo(l.arquivoTitulo || l.arquivo);
 }
 
 export function useSugestoesDeVinculo(clienteId: string | null, linhas: readonly LinhaDaCaixa[],

@@ -215,7 +215,7 @@
  "src/components/financeiro-v2/RematchOnDemandPanel.tsx": 8,
  "src/components/financeiro-v2/ResumoDaListaV2.tsx": 1,
  "src/components/financeiro-v2/ResumoDoLancamento.tsx": 9,
- "src/components/financeiro-v2/SecaoOutraNota.tsx": 7,
+ "src/components/financeiro-v2/SecaoOutraNota.tsx": 1,
  "src/components/financeiro-v2/SecaoSemCaixa.tsx": 1,
  "src/components/financeiro-v2/SemNfDialog.tsx": 11,
  "src/components/financeiro-v2/SituacaoFechamentoPanel.tsx": 3,
