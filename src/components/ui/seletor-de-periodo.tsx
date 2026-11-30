@@ -38,6 +38,8 @@ const DIAS_DA_SEMANA = ['seg', 'ter', 'qua', 'qui', 'sex', 'sáb', 'dom'];
 /* régua de fonte (UI-FONTES-REGUA-01): o chip do atalho a 11 px (era 12; o gate da combinada de 29/11 o cobrou ao ir para a linha nova).
    RÉGUA COMPACTA (D1, Chat 30/11 07:12) + Gabriel 07:38 ("o 'Todos' saindo da caixa"): fonte 10, altura 22, padding 6 — os 8 atalhos
    cabem NUMA linha dos 481 px, sem quebrar nem sair (o gate prende: `botoesDentro` na fileira) */
+/* o compacto (420 px, chip 18 a 9,5 — o do Financeiro) leva os 8 atalhos NUMA linha; com 9+ (duas atividades), 2 linhas fixas. O de 481 px
+   (chip 22 a 10, rótulos longos) tem SEMPRE 2 linhas fixas — era flex-wrap de altura variável; numa linha só o 'Safra' saía da fileira */
 const ATALHOS_NUMA_LINHA = 8;
 const CHIP = 'inline-flex h-[22px] flex-none items-center whitespace-nowrap rounded-full border px-[6px] text-[10px] leading-none';
 const CHIP_LIGADO = 'border-primary bg-primary text-primary-foreground';
@@ -278,9 +280,9 @@ export function SeletorDePeriodo({
         )}
         {/* 8 atalhos cabem numa linha dos 481 px; com 9+ (duas atividades: "Safra · Pecuária" e "Safra · Lavoura") a fileira tem DUAS linhas de
             altura FIXA — decidido pela configuração da tela, nunca pelo estado (nada se desloca), e nenhum chip sai da caixa (`botoesDentro`) */}
-        <div className={cn('flex gap-1 border-b border-border', atalhos.length + (todos ? 1 : 0) > ATALHOS_NUMA_LINHA
-          ? (compacto ? 'h-[46px] flex-wrap content-center items-center gap-[2px] px-1.5' : 'h-[54px] flex-wrap content-center items-center gap-[3px] px-2')
-          : (compacto ? 'h-[26px] flex-nowrap items-center gap-[2px] px-1.5' : 'h-[30px] flex-nowrap items-center gap-[3px] px-2'))}
+        <div className={cn('flex gap-1 border-b border-border', !compacto ? 'h-[54px] flex-wrap content-center items-center gap-[3px] px-2'
+          : atalhos.length + (todos ? 1 : 0) > ATALHOS_NUMA_LINHA ? 'h-[46px] flex-wrap content-center items-center gap-[2px] px-1.5'
+          : 'h-[26px] flex-nowrap items-center gap-[2px] px-1.5')}
           data-testid={`${testid}-atalhos`}>
           {atalhos.map((a) => (
             <button key={a.id} type="button" title={a.titulo ?? (compacto && ROTULO_CURTO[a.id] ? (NOME_INTEIRO[a.id] ?? a.rotulo) : undefined)} data-atalho={a.id}

@@ -882,6 +882,7 @@ const CENARIOS = [
   /* UI-PERIODO-01 — o componente único de período aberto (popup com os atalhos e os dois calendários; os modos mês e ano; a CPR) */
   ...[['periodo-datas', 'modo=datas&ativ=pec'], ['periodo-duas-atividades', 'modo=datas&ativ=duas'], ['periodo-mes', 'modo=mes'],
     ['periodo-ano', 'modo=ano'], ['periodo-cpr', 'modo=datas&cpr=1'], ['periodo-dre-compacto', 'modo=datas&ativ=pec&dre=1']].map(([nome, q]) => ({ nome, url: `tela=periodo&abrir=1&${q}`,
+    /* 30/11: todo atalho INTEIRO dentro da fileira (a de 2 atividades tem 2 linhas fixas) */ botoesDentro: '[data-testid="seletor-de-periodo-atalhos"]',
     antes: async (p) => { await p.locator('[data-testid="seletor-de-periodo-popup"]').waitFor(); await p.waitForTimeout(300); } })),
   { nome: 'painel-periodo', url: 'tela=painel-periodo' },
   { nome: 'painel-periodo-aberto', url: 'tela=painel-periodo&abrir=1', antes: async (p) => { await p.locator('[data-testid="painel-periodo-popup"]').waitFor(); await p.waitForTimeout(300); } },

@@ -147,11 +147,12 @@ describe('CALENDARIO-ANOS-LIVRES / "Todos" na caixa — o componente', () => {
   });
   it('o chip do atalho na régua compacta (10 px, 22 de altura) e a fileira numa linha só (sem flex-wrap)', () => {
     expect(src).toMatch(/const CHIP = '[^']*h-\[22px\][^']*text-\[10px\]/);
-    expect(src).not.toMatch(/'flex-wrap px-2 py-1\.5'/);  });
-  it('com 9+ atalhos (duas atividades) a fileira tem DUAS linhas de altura fixa; com até 8, uma linha (pela configuração, nunca pelo estado)', () => {
+    expect(src).not.toMatch(/'flex-wrap px-2 py-1\.5'/); /* a de altura variável saiu */  });
+  it('o compacto (Financeiro): até 8 atalhos numa linha, 9+ em 2 linhas fixas; o de 481 px SEMPRE 2 linhas fixas (pela configuração, nunca pelo estado)', () => {
     expect(src).toMatch(/const ATALHOS_NUMA_LINHA = 8;/);
-    expect(src).toMatch(/atalhos\.length \+ \(todos \? 1 : 0\) > ATALHOS_NUMA_LINHA\s*\? \(compacto \? 'h-\[46px\] flex-wrap[^:]*: 'h-\[54px\] flex-wrap/);
-    expect(src).toMatch(/: \(compacto \? 'h-\[26px\] flex-nowrap[^:]*: 'h-\[30px\] flex-nowrap/);
+    expect(src).toMatch(/!compacto \? 'h-\[54px\] flex-wrap/);
+    expect(src).toMatch(/> ATALHOS_NUMA_LINHA \? 'h-\[46px\] flex-wrap/);
+    expect(src).toMatch(/: 'h-\[26px\] flex-nowrap items-center gap-\[2px\] px-1\.5'\)/);
     expect(src).toMatch(/const CHIP_C = '[^']*px-\[4px\]/);
   });
 });
