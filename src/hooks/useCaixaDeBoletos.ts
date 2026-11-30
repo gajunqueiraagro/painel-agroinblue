@@ -31,7 +31,9 @@ import {
 } from '@/lib/financeiro/boleto/caixaPorEmail';
 import { hojeLocal } from '@/lib/datas/hojeLocal';
 import { importarDoApp } from '@/lib/app/falhaDeVersao';
-import { lerDaCaixa, type LerArquivoDaCaixa, type LeituraDaCaixa } from '@/lib/financeiro/boleto/lerDaCaixa';
+import { FRASE_PDF_IMAGEM, lerDaCaixa, type LerArquivoDaCaixa, type LeituraDaCaixa } from '@/lib/financeiro/boleto/lerDaCaixa';
+const lerBoletoDaImagemSobDemanda = async (bytes: ArrayBuffer): Promise<LeituraDaCaixa> =>
+  (await import('@/lib/financeiro/boleto/boletoDaImagem')).lerBoletoDaImagem(bytes);
 import { daGravada, gravadaAtual, paraGravar } from '@/lib/financeiro/boleto/leituraGravada';
 import { novosEmails, ultimaChegada, ultimoArrastado, type ResultadoDoAtualizar } from '@/lib/financeiro/boleto/chegadasDaCaixa';
 import { aplicarDocumento, cancelarDocumento, desfazerDocumento, documentoDoArquivo, preencherCnpjDoFornecedor } from '@/lib/financeiro/boleto/vincularApi';
@@ -70,6 +72,8 @@ const SEM_PARTE: ParteDoBoleto = { documento: null, nome: null, confira: false }
 
 export function useCaixaDeBoletos(clienteId: string | null, opcoes: {
   api?: CaixaApi; parcela?: ParcelaApi; ler?: LerArquivoDaCaixa; entrada?: EntradaEmailApi; hoje?: string; podeLancar?: boolean;
+  /** OCR-BOLETO-IMAGEM-01 (Chat 11:14; função do Code 6): o PDF-imagem passa pelo OCR da casa (o motor da NPR) */
+  lerImagem?: (bytes: ArrayBuffer) => Promise<LeituraDaCaixa>;
   /** CAIXA-ATUALIZAR-01: de quanto em quanto a Caixa aberta pergunta se chegou algo (padrão 30 s; o teste passa curto; 0 = não pergunta) */
   intervaloMs?: number;
   /** CAIXA-VINCULAR-01: achar e cancelar o anexo no Desfazer do 'vinculado' (o teste passa um falso) */
@@ -80,6 +84,8 @@ export function useCaixaDeBoletos(clienteId: string | null, opcoes: {
   const parcela = opcoes.parcela ?? parcelaApiDoBanco;
   const entradaApi = opcoes.entrada ?? entradaEmailApiDoBanco;
   const ler = opcoes.ler ?? lerDaCaixa;
+  /* o motor de OCR é pesado: só carrega quando um PDF-imagem aparece */
+  const lerImagem = opcoes.lerImagem ?? lerBoletoDaImagemSobDemanda;
   const hoje = opcoes.hoje ?? hojeLocal();
   const podeLancar = opcoes.podeLancar ?? false;
 
@@ -205,13 +211,18 @@ export function useCaixaDeBoletos(clienteId: string | null, opcoes: {
     if (typeof o === 'string') { setLidos((x) => ({ ...x, [chave]: { k: 'erro', frase: o } })); return; }
     let r: LeituraDaCaixa;
     try { r = await ler(o.bytes.slice(0), tipo, senha, o.nome); } catch (e) { console.error('[caixa] leitura', e); r = { k: 'erro', frase: 'Não consegui ler este arquivo.' }; }
+    /* Chat 11:14 (BOLETO19954 do Berrante): o PDF-IMAGEM (escaneado) passa pelo OCR — a linha digitável lida dá valor e vencimento.
+       Só o boleto ACHADO troca a leitura; o OCR que não acha (ou falha) deixa a linha como era ("O PDF é uma imagem…", Escolher outro…) */
+    if (tipo === 'pdf' && r.k === 'nada' && r.frase === FRASE_PDF_IMAGEM) {
+      try { const ocr = await lerImagem(o.bytes.slice(0)); if (ocr.k === 'boletos') r = ocr; } catch (e) { console.error('[caixa] ocr', e); }
+    }
     if (!vivo.current) return;
     aplicarLeitura(chave, o.nome, tipo, o.bytes, r);
     const g = guardarEm && !senha ? paraGravar(r) : null;
     if (g && guardarEm && entradaApi.guardarLeitura) {
       void entradaApi.guardarLeitura(guardarEm, g).then((x) => { if (x.ok === false) console.error('[caixa] guardar a leitura', x.erro); });
     }
-  }, [ler, aplicarLeitura, entradaApi]);
+  }, [ler, lerImagem, aplicarLeitura, entradaApi]);
 
   const baixarDoEmail = useCallback((e: EntradaDoEmail) => async (): Promise<{ bytes: ArrayBuffer; nome: string } | string> => {
     if (!e.storagePath) return 'Esta linha não tem arquivo.';

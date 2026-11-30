@@ -13,7 +13,7 @@ import { CaixaDeBoletosDialog } from './CaixaDeBoletosDialog';
 import { respostaDeEntrar, listaDaCaixa, type CaixaApi } from '@/lib/financeiro/boleto/caixaApi';
 import type { ParcelaApi } from '@/lib/financeiro/boleto/boletoDaParcela';
 import { entradaDaLinha, type EntradaEmailApi } from '@/lib/financeiro/boleto/entradaEmailApi';
-import { MOTIVO_DO_VINCULO_DESFEITO, type LerArquivoDaCaixa, type VinculoApi } from '@/hooks/useCaixaDeBoletos';
+import { FRASE_PDF_IMAGEM, MOTIVO_DO_VINCULO_DESFEITO, type LeituraDaCaixa, type LerArquivoDaCaixa, type VinculoApi } from '@/hooks/useCaixaDeBoletos';
 import type { LancamentoParaVincular } from '@/lib/financeiro/boleto/vincularDaCaixa';
 import { alvosFalsos, confirmarNaCaixa } from '@/test/confirmarNaCaixa';
 
@@ -31,8 +31,13 @@ const ler = vi.fn<LerArquivoDaCaixa>(async (bytes) => {
       numero: '296520', serie: '002', referencia: '2026-11', vencimento: '2026-12-16', valor: 61.29, uc: null, medidor: null, titular: null, endereco: null,
       consumoKwh: null, leitura: null, debitoAutomatico: null, linhaDigitavel: '83600000000-0 61290000000-1' } };
   }
+  if (nome === 'BOLETO19954.PDF') return { k: 'nada', frase: FRASE_PDF_IMAGEM };
   return { k: 'nada', frase: 'Sem linha digitável nem chave de nota.' };
 });
+/* OCR-BOLETO-IMAGEM-01: o OCR falso lê o boleto escaneado do Berrante (19954, R$ 85,07, venc 24/12/2026) */
+const lerImagem = vi.fn(async (): Promise<LeituraDaCaixa> => ({ k: 'boletos',
+  boletos: [{ ok: true, codigo_barras: '8'.repeat(44), linha: '8'.repeat(47), tipo: 'bancario', banco: '001', valor: 85.07, vencimento: '2026-12-24' }],
+  beneficiario: { nome: 'Berrante', documento: null, confira: true }, pagador: { nome: null, documento: null, confira: false } }));
 const lanc = (o: Partial<LancamentoParaVincular>): LancamentoParaVincular => ({
   id: 'l1', descricao: 'Locação de copiadora jan/25', fornecedor: 'ST Repro', documento: CNPJ, valor: 550, vencimento: '2025-01-03',
   pagamento: '2025-01-03', status: 'realizado', conta: 'Sicredi', ...o,
@@ -97,7 +102,7 @@ beforeEach(() => {
   }
 });
 
-const montar = (aoAbrirLancamento?: (id: string) => void) => render(<CaixaDeBoletosDialog clienteId="cli" clienteNome="Cliente Teste" api={api} parcela={parcela} ler={ler} entrada={entrada}
+const montar = (aoAbrirLancamento?: (id: string) => void) => render(<CaixaDeBoletosDialog clienteId="cli" clienteNome="Cliente Teste" api={api} parcela={parcela} ler={ler} lerImagem={lerImagem} entrada={entrada}
   hoje="2026-11-28" aoFechar={() => {}} intervaloMs={0}
   vincular={{ perto: async () => ({ ok: true, valor: perto }), lista, vinculo, alvos: alvosFalsos }} aoAbrirLancamento={aoAbrirLancamento} />);
 const linhaCom = (t: RegExp) => screen.getAllByTestId('linha-da-caixa').find((x) => t.test(x.textContent ?? ''));
@@ -317,6 +322,18 @@ describe('CAIXA-VINCULAR-01 — a linha diz para onde vai; nada escolhido sozinh
     expect(screen.getByTestId('caixa-busca-n-de-m').textContent).toBe(`1 de ${antes}`);
     fireEvent.change(campo, { target: { value: '' } });
     await waitFor(() => expect(within(screen.getByTestId('tabela-a-resolver')).getAllByTestId('linha-da-caixa')).toHaveLength(antes));
+  });
+
+  it('O5 (Chat 11:14, Berrante) o PDF-IMAGEM passa pelo OCR: a linha mostra o boleto lido (85,07 · 24/12/2026); o PDF com texto nunca chama o OCR', async () => {
+    const img = entradaDaLinha({ id: 'e4', mensagem_id: '<m4@x>', remetente: 'Berrante <b@x.com>', assunto: 'Boleto', recebido_em: '2026-11-27T16:00:00Z',
+      tipo: 'pdf', tamanho_bytes: 10, storage_path: 'cli/entrada/e4', arquivo_nome: 'BOLETO19954.PDF', estado: 'a_ler' });
+    entrada.todas.mockImplementation(async () => ({ ok: true, dados: [emailBoleto(), emailFolha(), img] }));
+    entrada.baixar.mockImplementation(async (c) => ({ ok: true, dados: new Blob([c.endsWith('e1') ? 'boleto-antigo.pdf' : c.endsWith('e4') ? 'BOLETO19954.PDF' : 'folha.pdf']) }));
+    lerImagem.mockClear();
+    montar();
+    await pronto();
+    await waitFor(() => { const x = linhaCom(/BOLETO19954/); expect(x?.textContent).toContain('85,07'); expect(x?.textContent).toContain('24/12/2026'); }, { timeout: 4000 });
+    expect(lerImagem).toHaveBeenCalledTimes(1);
   });
 });
 

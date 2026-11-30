@@ -34,7 +34,7 @@ import { TAMANHO_MAXIMO } from '@/hooks/useLancamentoDocumentos';
 import { useLarguraDaJanela } from '@/hooks/useLarguraDaJanela';
 import { fraseDeFormatoNaoAceito, type RegraDeAceite } from '@/lib/arquivo/aceitarArquivo';
 import { cn } from '@/lib/utils';
-import { useCaixaDeBoletos, type LerArquivoDaCaixa, type VinculoApi } from '@/hooks/useCaixaDeBoletos';
+import { useCaixaDeBoletos, type LeituraDaCaixa, type LerArquivoDaCaixa, type VinculoApi } from '@/hooks/useCaixaDeBoletos';
 import { FolhaDaCaixaDialog } from './FolhaDaCaixaDialog';
 import { ResumoDoContadorDialog } from './ResumoDoContadorDialog';
 import type { EntradaDoResumo } from '@/hooks/useResumoDaCaixa';
@@ -468,10 +468,12 @@ function LinhaIgnorada({ tipo, arquivo, de, chegou, motivo, em, ocupado, selecio
 const motivoSugerido = (ls: readonly LinhaDaCaixa[]): MotivoDeIgnorar | null =>
   ls.every((l) => l.antigo) ? 'antigo' : ls.every((l) => l.tipo === 'nada' || l.tipo === 'sem_anexo' || l.tipo === 'gmail') ? 'nao_e_documento' : null;
 
-export function CaixaDeBoletosDialog({ clienteId, clienteNome, aoFechar, api, parcela, ler, entrada, hoje, aoLancarNota, folha, intervaloMs, vincular, aoAbrirLancamento, arquivosIniciais }: {
+export function CaixaDeBoletosDialog({ clienteId, clienteNome, aoFechar, api, parcela, ler, lerImagem, entrada, hoje, aoLancarNota, folha, intervaloMs, vincular, aoAbrirLancamento, arquivosIniciais }: {
   clienteId: string; clienteNome?: string | null; aoFechar: () => void;
   /** a bancada sintética injeta a API e o leitor; a tela de verdade usa os do banco e do pdfjs */
   api?: CaixaApi; parcela?: ParcelaApi; ler?: LerArquivoDaCaixa; entrada?: EntradaEmailApi; hoje?: string;
+  /** o OCR do PDF-imagem (os testes passam um falso) */
+  lerImagem?: (bytes: ArrayBuffer) => Promise<LeituraDaCaixa>;
   /** D3 — a tela de Lançamentos recebe o arquivo da nota e abre a prévia do "+ Da nota". Sem ele, a nota só se ignora daqui. */
   aoLancarNota?: (arquivo: File) => void;
   /** CAIXA-ATUALIZAR-01: a pergunta automática "chegou algo?" (padrão 30 s; a bancada passa 0) */
@@ -485,7 +487,7 @@ export function CaixaDeBoletosDialog({ clienteId, clienteNome, aoFechar, api, pa
   /** FOLHA-FONTE-UNICA-01: o "Arrastar" da Folha do mês abre a Caixa com os arquivos — o MESMO caminho (entrada arrastada, leitor, pacote) */
   arquivosIniciais?: readonly File[];
 }) {
-  const caixa = useCaixaDeBoletos(clienteId, { api, parcela, ler, entrada, hoje, podeLancar: !!aoLancarNota, intervaloMs, vinculo: vincular?.vinculo });
+  const caixa = useCaixaDeBoletos(clienteId, { api, parcela, ler, lerImagem, entrada, hoje, podeLancar: !!aoLancarNota, intervaloMs, vinculo: vincular?.vinculo });
   const recebeuIniciais = useRef(false);
   useEffect(() => {
     if (recebeuIniciais.current || !arquivosIniciais || arquivosIniciais.length === 0) return;
