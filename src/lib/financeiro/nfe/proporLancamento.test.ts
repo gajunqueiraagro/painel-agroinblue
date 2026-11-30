@@ -81,6 +81,8 @@ describe('proporLancamento — F1, a nota inteira', () => {
       parcelamento: { tipo: 'parcelado', parcelas: 2, primeiroVencimento: '2026-11-05' },
       duplicatas: [{ numero: '001', vencimento: '2026-11-05', valorCent: 811900 }, { numero: '002', vencimento: '2026-12-05', valorCent: 811900 }],
       formaPagamento: 'Boleto',
+      /* NF-CARTAO-SUGERE-01 — o pagamento da nota para a conta sugerida (boleto: sem bandeira; o destinatário é o titular) */
+      pagamentoDaNota: { bandeiras: [], destinatarioDocumento: '11144477735' },
       numeroDocumento: '000.012.345',
       descricao: 'SAL MINERAL 80 P SC 30KG, RACAO ENGORDA 18% SC 40KG · 6 itens',
       /* NOTA-PDF-REGRESSAO-01 (12/11) — a NF-e abre com a descrição sugerida pelo 1o item (antes, 30/10, vazia) */

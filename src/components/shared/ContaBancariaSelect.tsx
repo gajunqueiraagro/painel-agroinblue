@@ -101,6 +101,9 @@ interface Props {
   valorInexistente?: boolean;
   /** P102 — o nome da conta inteiro no gatilho, rolando no lugar (nunca "…"; `SearchableSelect`). Ausente = nada muda. */
   nomeInteiro?: boolean;
+  /** NF-CARTAO-SUGERE-01 (caso E) — as contas mais prováveis primeiro DENTRO do grupo (a ordem da conta sugerida); as outras seguem por nome.
+   *  Ausente = só por nome (como sempre). */
+  primeiros?: readonly string[];
 }
 
 /**
@@ -200,7 +203,9 @@ export function ContaBancariaSelect({
   comBusca = true,
   valorInexistente = false,
   nomeInteiro = false,
+  primeiros,
 }: Props) {
+  const posicao = (id: string) => { const i = primeiros?.indexOf(id) ?? -1; return i < 0 ? Number.MAX_SAFE_INTEGER : i; };
   // Excluir IDs (transferência: origem ≠ destino).
   const excl = new Set(excluirIds ?? []);
   const visiveis = contas.filter((c) => !excl.has(c.id));
@@ -215,7 +220,7 @@ export function ContaBancariaSelect({
          com tipo novo simplesmente não apareceria em grupo nenhum. */
       .filter((c) => grupoDaConta(c.tipo_conta ?? 'cc') === tipo)
       .map((c) => ({ conta: c, label: buildLabel(c, showBankDetails) }))
-      .sort((a, b) => a.label.localeCompare(b.label, 'pt-BR')),
+      .sort((a, b) => posicao(a.conta.id) - posicao(b.conta.id) || a.label.localeCompare(b.label, 'pt-BR')),
   })).filter((g) => g.items.length > 0);
 
   // Caller controla a sentinela via `prependItems`. Componente passa o valor
