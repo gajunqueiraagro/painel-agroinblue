@@ -4085,6 +4085,11 @@ if (tela === 'mesclar') {
       avisos: ['Tem boleto ligado: confirme que o terceiro pagou esse boleto.'],
       efeitos: ['sai de "a pagar", da aprovação, dos vencidos e da procura no extrato', 'a despesa continua no DRE com a mesma conta', 'Livro Caixa: fora (sem movimento de caixa) até o contador definir'] }
     : fn === '_fn_safra_da_competencia' ? (SAFRAS.find((s: any) => s.escopo_negocio === a?.p_escopo && a?.p_data >= s.data_inicio && a?.p_data <= s.data_fim)?.id ?? null)
+    /* RODAPE-MODAL-01 — `&casado=1`: o lançamento casado com o extrato (o 2º motivo do 🔒 do rodapé, junto da parcela paga) */
+    : q.get('casado') === '1' && fn === 'fn_lancamento_casado_com_extrato' ? true
+    /* RODAPE-MODAL-01 (Gabriel 01/12 16:16, Vera › Uniformes-EPI 1/2) — `&caso=epi`: o cliente TEM a folha, para provar que o "ligar a um
+       funcionário…" NÃO aparece numa conta de investimento (sem a folha a peça some de qualquer jeito e a cena não provaria nada) */
+    : q.get('caso') === 'epi' && fn === 'folha_ok' ? true
     : PARCELA_DA_COMPRA && fn === 'fn_financiamento_situacao' ? SITUACAO_DA_COMPRA
     /* P143 — a prévia do "Juntar num parcelamento" das 6 soltas (SINTÉTICO) */
     : v === 'salsolta' && fn === 'fn_parcelamento_juntar_lancamentos' ? { ok: true, simulado: true, parcelas: 6, soma: 3724.97,
@@ -4144,6 +4149,11 @@ if (m === 'editar') props.lancamento = (v === 'sal') ? SAL : MILHO;
 /* P74b — `salparcela`: a parcela 1/4 de uma compra parcelada (a volta para à vista); `salparcelapaga`: a mesma, com a 2/4 paga */
 if (m === 'editar' && (v === 'salparcela' || v === 'salparcelapaga')) props.lancamento = { ...SAL, conta_bancaria_id: 'elo', valor: 821.22, data_competencia: '2026-08-10',
   data_vencimento: '2026-09-10', descricao: `${DESC_LONGA} 1/4`, financiamento_id: 'fin-sint', origem_tipo: 'parcela_principal' };
+/* RODAPE-MODAL-01 — `&caso=epi` (com `&pp=2&casado=1`): o caso do print do Gabriel 01/12 16:16 — a parcela 1/2 de uma compra de uniformes e EPI
+   numa conta de INVESTIMENTO, casada com o extrato e paga (SINTÉTICO) */
+if (m === 'editar' && (v === 'salparcela' || v === 'salparcelapaga') && q.get('caso') === 'epi') props.lancamento = { ...props.lancamento,
+  descricao: 'Uniformes e EPI sintéticos da equipe de campo 1/2', macro_custo: 'Investimento na Fazenda', grupo_custo: 'Investimento Pecuária',
+  centro_custo: 'RH', subcentro: 'Investimento em Uniformes e EPI Pecuária', status_transacao: 'realizado', data_pagamento: '2026-09-10' };
 if (m === 'editar' && v === 'salparcela' && q.get('nota') === '11') props.lancamento = { ...props.lancamento, numero_documento: null, tipo_documento: null,
   descricao: 'Ração sintética para engorda 2/5' };
 /* P104 — `salsolta`: a parcela 6/6 lançada solta (o bloco não oferece parcelar) */

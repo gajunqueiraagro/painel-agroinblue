@@ -19,7 +19,8 @@ export async function lerContratoDaParcela(lancamentoId: string): Promise<Contra
       .select('natureza, status').eq('id', parcela.financiamento_id).maybeSingle();
     if (!contrato || contrato.natureza !== 'parcelamento' || contrato.status === 'cancelado') return null;
     const { data, error } = await (supabase as any).rpc('fn_financiamento_situacao', {
-      p_financiamento_id: parcela.financiamento_id, p_hoje: hojeLocal(),
+      /* RODAPE-MODAL-01 (Gabriel 30/11 09:28): com o detalhe a parcela traz a CONTA do lançamento (a tabela do Parcelamento mostrava "—") */
+      p_financiamento_id: parcela.financiamento_id, p_hoje: hojeLocal(), p_detalhe: true,
     });
     if (error) return null;
     const situacao = lerSituacaoDoContrato(data);

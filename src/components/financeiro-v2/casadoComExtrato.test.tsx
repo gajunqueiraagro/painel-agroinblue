@@ -90,7 +90,8 @@ const campoConta = (rotulo: string) => {
   /* PASSO 8 do FIN-FINANC-28: a conta e' o seletor da casa COM BUSCA — o gatilho e' o primeiro botao do campo. */
   return label?.parentElement?.querySelector('button') as HTMLButtonElement | null;
 };
-const frase = () => screen.queryByTestId('casado-com-extrato');
+/* RODAPE-MODAL-01 (Gabriel 30/11 09:28): no rodapé, UM 🔒 (as frases no ⓘ dele) — nunca a frase longa */
+const frase = () => screen.queryByTestId('travas-do-lancamento');
 const assentar = () => act(async () => { await new Promise((r) => setTimeout(r, 60)); });
 async function aberto(valor: string) {
   await waitFor(() => expect(campoValor().value).toBe(valor));
@@ -162,10 +163,13 @@ describe('o modal — lançamento CASADO', () => {
     await aberto('500,00');
     await waitFor(() => expect(frase()).not.toBeNull());
     /* NOTA-ITENS-CLASSIF-01 (3): o rodapé diz o que fica em leitura E que a classificação muda (nunca só "desfaça para alterar") */
-    expect(frase()?.textContent).toBe(FRASE_CASADO_NO_RODAPE);
-    expect(frase()?.textContent).toContain('a classificação muda');
     expect(frase()?.getAttribute('title')).toBe(TITLE_CASADO_NO_RODAPE);
-    expect(frase()?.className).toContain('truncate');
+    expect(frase()?.textContent).not.toContain(FRASE_CASADO_NO_RODAPE);   // o rodapé só tem o 🔒 e o ⓘ
+    fireEvent.click(screen.getByRole('button', { name: 'Ajuda: Campos em leitura' }));
+    const noI = await screen.findByTestId('casado-com-extrato');
+    expect(noI.textContent).toBe(FRASE_CASADO_NO_RODAPE);
+    expect(noI.textContent).toContain('a classificação muda');
+    expect(noI.getAttribute('title')).toBe(TITLE_CASADO_NO_RODAPE);
     expect(campoStatus().disabled).toBe(true);
     expect(campoPagamento().disabled).toBe(true);
     expect(campoValor().disabled).toBe(true);

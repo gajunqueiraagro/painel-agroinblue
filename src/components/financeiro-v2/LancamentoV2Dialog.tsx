@@ -28,7 +28,7 @@ import { GestoDeOperacao } from '@/components/financeiro-v2/GestoDeOperacao';
 import { FinanciamentoDoLancamento } from '@/components/financiamentos/FinanciamentoDoLancamento';
 import { PatrimonioDoLancamento } from '@/components/patrimonio/PatrimonioDoLancamento';
 import { FuncionarioDoLancamento } from '@/components/folha/FuncionarioDoLancamento';
-import { contaPedeFinanciamento } from '@/lib/patrimonio/patrimonioDoLancamento';
+import { contaPedeFinanciamento, contaPedeFuncionario } from '@/lib/patrimonio/patrimonioDoLancamento';
 import { assinarDocumento, useLancamentoDocumentos } from '@/hooks/useLancamentoDocumentos';
 import { AbaDocumentosLancamento } from '@/components/financeiro-v2/AbaDocumentosLancamento';
 import { AreaDeArquivo } from '@/components/ui/area-de-arquivo';
@@ -71,7 +71,7 @@ import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@
 import { Tabs, TabsList, TabsTrigger, TabsContent } from '@/components/ui/tabs';
 import { computeValidacaoModal, faltaNaGeral, type AbaFinanceira } from './lancamentoDialogTabs';
 import { AbaAuditoriaLancamento } from '@/components/financeiro-v2/AbaAuditoriaLancamento';
-import { AlertCircle, AlertTriangle, Copy, RefreshCw, DollarSign, Beef, Repeat, Loader2, Link2, Unlink, FilePlus2 } from 'lucide-react';
+import { AlertCircle, AlertTriangle, Copy, RefreshCw, DollarSign, Beef, Repeat, Loader2, Link2, Unlink, FilePlus2, Lock } from 'lucide-react';
 import { LancamentoZooModal } from '@/v2/components/edicao/LancamentoZooModal';
 import { toast } from 'sonner';
 
@@ -4152,17 +4152,25 @@ export function LancamentoV2Dialog({
                 motivo de valor e vencimento estarem em leitura; valor mudado = o total novo da compra, ANTES de salvar. */}
             {/* FIN-CONCILIADO-NAO-REBAIXA-01 — o lançamento casado com o extrato diz AQUI por que status, pagamento, valor e
                 conta estão em leitura (uma linha, altura do rodapé; os campos não mudam de tamanho nem de lugar). */}
-            {casadoComExtrato && (
-              <span className="min-w-0 truncate whitespace-nowrap text-[10px] leading-tight text-amber-700 dark:text-amber-400"
-                title={TITLE_CASADO_NO_RODAPE} data-testid="casado-com-extrato">
-                {FRASE_CASADO_NO_RODAPE}
+            {/* RODAPE-MODAL-01 (Gabriel 30/11 09:28, print do Reparo Máquinas 4/4: 5 coisas sobrepostas): os avisos de TRAVA (casado com o
+                extrato · parcela paga) viram UM 🔒 de largura fixa, com as frases no ⓘ — nunca frase longa no rodapé */}
+            {(casadoComExtrato || edicaoParcela?.paga) && (
+              <span className="flex flex-none items-center gap-0.5 text-amber-700 dark:text-amber-400" data-testid="travas-do-lancamento"
+                title={[casadoComExtrato ? TITLE_CASADO_NO_RODAPE : null, edicaoParcela?.paga ? MOTIVO_PARCELA_PAGA : null].filter(Boolean).join(' · ')}>
+                <Lock className="h-3 w-3" aria-label="Campos em leitura" />
+                <Ajuda titulo="Campos em leitura" lado="top" className="text-amber-700"
+                  oQueE={<>
+                    {casadoComExtrato && <span className="block" title={TITLE_CASADO_NO_RODAPE} data-testid="casado-com-extrato">{FRASE_CASADO_NO_RODAPE}</span>}
+                    {edicaoParcela?.paga && <span className="block" data-testid="parcela-do-contrato" data-estado="paga">{MOTIVO_PARCELA_PAGA}</span>}
+                  </>}
+                  porQue="O banco (no casado) e a parcela já paga decidem esses campos; o resto do lançamento continua editável."
+                  comoFazer="Para mudar: desfaça a conciliação no Espelho, ou o pagamento da parcela — depois edite aqui." />
               </span>
             )}
-            {edicaoParcela && (edicaoParcela.paga || edicaoParcela.frase) && (
+            {edicaoParcela && !edicaoParcela.paga && edicaoParcela.frase && (
               <span className="min-w-0 truncate whitespace-nowrap text-[10px] leading-tight text-amber-700 dark:text-amber-400"
-                title={edicaoParcela.paga ? MOTIVO_PARCELA_PAGA : (edicaoParcela.frase ?? undefined)} data-testid="parcela-do-contrato"
-                data-estado={edicaoParcela.paga ? 'paga' : 'total-novo'}>
-                {edicaoParcela.paga ? MOTIVO_PARCELA_PAGA : edicaoParcela.frase}
+                title={edicaoParcela.frase} data-testid="parcela-do-contrato" data-estado="total-novo">
+                {edicaoParcela.frase}
               </span>
             )}
             {partesValorDoMes && (
@@ -4203,7 +4211,7 @@ export function LancamentoV2Dialog({
             )}
             {/* FOLHA-01 · PR B (D3/D4) — "Funcionário ↗" / "ligar a um funcionário…": só para quem tem a folha (a peça confere o `folha_ok`) */}
             {isEdit && lancamento && clienteAtual?.id && !lancamento.cancelado && (
-              <FuncionarioDoLancamento lancamentoId={lancamento.id} clienteId={clienteAtual.id} onAntesDeSair={onClose}
+              <FuncionarioDoLancamento lancamentoId={lancamento.id} clienteId={clienteAtual.id} onAntesDeSair={onClose} podeLigar={contaPedeFuncionario(lancamento.subcentro)}
                 onAbrirFuncionario={onAbrirFuncionario ? (id) => { onClose(); onAbrirFuncionario(id); } : undefined} />
             )}
             {isEdit && lancamento && clienteAtual?.id && !lancamento.cancelado && parteOCLida && !parteOCViva && (
