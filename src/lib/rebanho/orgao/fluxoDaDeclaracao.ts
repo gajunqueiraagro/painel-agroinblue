@@ -111,6 +111,13 @@ export function lerDeclaracaoAprovada(linhas: readonly string[]): LeituraDaAprov
 export const ehDaEtapa = (a: DeclaracaoAprovada, etapaFim: string): boolean =>
   !!a.campanha && a.campanha.ano === Number(etapaFim.slice(0, 4)) && a.campanha.mes === Number(etapaFim.slice(5, 7));
 
+/** IAGRO-ENCERRADA-COMPROVANTE (Chat 01/12 08:00): a declaração gravada diz que o comprovante do órgão é de DEPOIS do prazo da etapa? */
+export const declaradaForaDoPrazo = (proposta: unknown): boolean => {
+  if (!proposta || typeof proposta !== 'object' || !('declarado_no_orgao' in proposta)) return false;
+  const d = proposta.declarado_no_orgao;
+  return !!d && typeof d === 'object' && 'fora_do_prazo' in d && d.fora_do_prazo === true;
+};
+
 /** As faixas em que o declarado no órgão difere do registrado (o Sugerido da tela). */
 export function mudancasDoAprovado(registrado: Record<Sexo, ({ faixa: Faixa; proposto: number | null })[]>, a: DeclaracaoAprovada):
   { sexo: Sexo; faixa: Faixa; registrado: number | null; declarado: number }[] {

@@ -46,7 +46,7 @@ import { useContabilidade } from '@/hooks/useContabilidade';
 import { contatosDoEnvio } from '@/lib/contabil/contabil';
 import type { ContabilApi } from '@/lib/contabil/contabilApi';
 import { AREA_DA_TELA, type Destinatario } from '@/lib/envio/envioDeArquivo';
-import { ROTULO_DO_FLUXO, type EstadoDoFluxo } from '@/lib/rebanho/orgao/fluxoDaDeclaracao';
+import { declaradaForaDoPrazo, ROTULO_DO_FLUXO, type EstadoDoFluxo } from '@/lib/rebanho/orgao/fluxoDaDeclaracao';
 import { acimaDoIndice, type RegrasDoOrgao } from '@/lib/rebanho/orgao/regrasDoOrgao';
 
 const REGRA_DO_PDF: RegraDeAceite = { tipos: ['pdf'], tamanhoMaxBytes: 10 * 1024 * 1024 };
@@ -103,9 +103,12 @@ export function DeclaracaoOrgao(props: { clienteId: string | null; clienteNome: 
   const [envio, setEnvio] = useState<'contador' | 'outro' | null>(null);
   const [causa, setCausa] = useState<{ s: Sexo; g: GrupoDoSistema } | null>(null);
   const atual = d.porFazenda.find((f) => f.fazenda.id === escolhida) ?? d.porFazenda.find((f) => f.status === 'a_declarar') ?? d.porFazenda[0] ?? null;
+  /* IAGRO-ENCERRADA-COMPROVANTE (Chat 01/12 08:00): na etapa encerrada, a fazenda ainda não declarada ACEITA o comprovante da declaração
+     feita no órgão (registro do que já aconteceu); declarar pelo sistema segue bloqueado */
+  const aceitaComprovante = !!atual && (!atual.soLeitura || (d.encerrada && atual.declaracao?.status !== 'declarada'));
   /* arrastar o PDF sobre o corpo da tela (antes de qualquer retorno: é hook) */
   const soltarNaTela = useSoltarArquivo({ regra: REGRA_DO_PDF, desabilitado: !!d.ocupado,
-    onArquivos: (arqs) => { if (arqs[0] && atual && !atual.soLeitura) { setFrase(null); void d.soltarPdf(atual.fazenda.id, arqs[0]).then(setFrase); } } });
+    onArquivos: (arqs) => { if (arqs[0] && atual && aceitaComprovante) { setFrase(null); void d.soltarPdf(atual.fazenda.id, arqs[0]).then(setFrase); } } });
 
   if (!clienteId) return <Vazio texto="Escolha o cliente." />;
   if (d.erro) return <Vazio texto={d.erro} />;
@@ -245,7 +248,7 @@ export function DeclaracaoOrgao(props: { clienteId: string | null; clienteNome: 
               ocupado={!!d.ocupado} bytesDe={d.bytesDoPdf} aoFrase={setFrase}
               aoDesfazer={(q, caminho) => agir(d.desfazerPdf(atual.fazenda.id, q, caminho))}
               aoAnexarLaudo={atual.soLeitura ? undefined : (arq) => agir(d.anexarLaudo(atual.fazenda.id, arq))} />
-            {atual.soLeitura ? (
+            {atual.soLeitura && !aceitaComprovante ? (
               <div className="flex h-[28px] w-[180px] shrink-0 items-center gap-2 rounded-md border bg-slate-100 px-2 text-[10px]" data-testid="faixa-so-leitura"
                 title={declarada ? `declarada em ${dataBR(atual.declaracao?.declaradaEm?.slice(0, 10))} · os números desta etapa estão congelados`
                   : `etapa encerrada em ${dataBR(prazo)} · sem declaração marcada no sistema para ${atual.fazenda.nome}`}>
@@ -258,14 +261,14 @@ export function DeclaracaoOrgao(props: { clienteId: string | null; clienteNome: 
               </div>
             ) : (
               <AreaDeArquivo regra={REGRA_DO_PDF} className="h-[28px] w-[180px] shrink-0" testId="soltar-pdf-orgao" inputTestId="input-pdf-orgao"
-                convite="Soltar PDF" detalhe=""
+                convite={atual.soLeitura ? 'Soltar comprovante' : 'Soltar PDF'} detalhe=""
                 desabilitado={!!d.ocupado} motivoDesabilitado="Gravando…"
                 onArquivos={(arqs) => { if (arqs[0]) agir(d.soltarPdf(atual.fazenda.id, arqs[0])); }} />
             )}
           </div>
           {/* arrastar o PDF sobre a tabela ou os cards também vale (o gesto do sistema, `useSoltarArquivo`; fora da área pequena, sem repetir) */}
           <div className={cn('grid min-h-0 flex-1 grid-cols-[minmax(0,1fr)_300px] gap-3 rounded-lg', soltarNaTela.sobre && 'ring-2 ring-emerald-500')}
-            data-testid="corpo-solta-pdf" {...(atual.soLeitura ? {} : soltarNaTela.alvo)}>
+            data-testid="corpo-solta-pdf" {...(aceitaComprovante ? soltarNaTela.alvo : {})}>
             {/* Gabriel 29/11 09:35: a TABELA NÃO ROLA — as linhas são fixas (2 sexos × 4 faixas + subtotais + Total): a altura é a do conteúdo.
                 À direita: o "A declarar", a Brucelose (2 linhas) e as Diferenças (a lista rola dentro do card dela, se precisar) */}
             <div className="flex min-h-0 min-w-0 flex-col">
@@ -464,7 +467,7 @@ function FluxoDaEtapa({ f, ocupado, aoRegistrar, aoEnviar, aoImportar }: {
   if (f.fluxo === 'declarada') {
     return <div className="flex h-[28px] min-w-0 flex-1 items-center justify-center rounded-md border bg-emerald-50 text-[10.5px] font-semibold text-emerald-800"
       data-testid="fluxo" data-estado="declarada" title="encerrada com a declaração aprovada no órgão; a próxima etapa parte dela">
-      declarada ✓ {dataBR(f.declaracao?.declaradaEm?.slice(0, 10))}</div>;
+      declarada ✓ {dataBR(f.declaracao?.declaradaEm?.slice(0, 10))}{declaradaForaDoPrazo(f.declaracao?.proposta) ? ' · fora do prazo' : ''}</div>;
   }
   const por = f.soLeitura ? 'etapa encerrada' : !f.declaracao || !f.proposta ? 'solte o Comprovante de Saldo antes' : f.proposta.recusas.length ? f.proposta.recusas[0] : null;
   return (
