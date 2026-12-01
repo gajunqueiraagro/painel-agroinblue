@@ -63,7 +63,7 @@ export interface ResumoDoLancamentoProps {
   faltando?: readonly CampoPendente[];
   /** RESUMO-LANC-02 (D1): a safra da competência (`_fn_safra_da_competencia`) quando o campo está vazio no NOVO — mostrada "sugerida". */
   safraSugerida?: string | null;
-  /** RESUMO-LANC-02 (D3): a fase só vale na lavoura; fora dela, "não se aplica". */
+  /** RESUMO-LANC-02 (D3): a fase só vale na PECUÁRIA (cria/recria/engorda); fora dela, "não se aplica". */
   faseNaoSeAplica?: boolean;
 }
 

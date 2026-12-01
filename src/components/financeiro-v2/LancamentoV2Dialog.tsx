@@ -4392,7 +4392,9 @@ export function LancamentoV2Dialog({
                 atividade={ATIVIDADES.find(a => a.valor === atividade)?.rotulo ?? null}
                 safra={resumoSafra}
                 safraSugerida={resumoSafraSugerida}
-                faseNaoSeAplica={atividade !== 'agricultura'}
+                /* a FASE (cria/recria/engorda) só existe na PECUÁRIA (`FASES`, o CHECK do banco; o campo só aparece nela): fora dela, "não se aplica".
+                   O resumo do D3 dizia "fora da lavoura" — trocado: na pecuária o campo mostra "Todas (rateia)" e o Resumo dizia "não se aplica". */
+                faseNaoSeAplica={atividade !== 'pecuaria'}
                 faltando={validacao.faltando}
                 fase={fase || null}
                 centro={centroCusto || null}
