@@ -169,6 +169,47 @@ describe('ordem canônica das abas', () => {
   });
 });
 
+/* RESUMO-LANC-02 (D2, Gabriel 30/11) — `faltando`: o que falta, campo a campo, pelas MESMAS condições. Vazia ⇔ canSave, em TODA combinação. */
+describe('RESUMO-LANC-02 — faltando (o campo que falta)', () => {
+  it('F1 vazia ⇔ canSave, varrendo cada campo vazio nos três tipos e nos status', () => {
+    const vazios: Partial<ValidacaoModalInput>[] = [{}, { fazendaId: '' }, { dataCompetencia: '' }, { dataPagamento: '' }, { descricao: '' },
+      { tipoOperacao: '' }, { statusTransacao: '' }, { valorNum: 0 }, { contaOrigemId: '' }, { contaOrigemId: '__none__' }, { contaDestinoId: '' },
+      { subcentro: '' }, { formaPagamentoParc: 'parcelada', numParcelas: 1 }, { formaPagamentoParc: 'parcelada', numParcelas: 3, parcelaRowsLength: 3 },
+      /* merge NF-CARTAO-SUGERE-01: a forma obrigatória da nota (vazia = falta; preenchida = não) */
+      { formaObrigatoria: true, formaPagamento: '' }];
+    let n = 0;
+    for (const tipo of ['1-Entradas', '2-Saídas', '3-Transferências']) for (const status of ['realizado', 'programado']) for (const v of vazios) {
+      const r = computeValidacaoModal(baseValida({ tipoOperacao: tipo, statusTransacao: status, contaDestinoId: 'conta-2', ...v }));
+      expect(r.faltando.length === 0).toBe(r.canSave);
+      expect(new Set(r.faltando.map((f) => f.aba))).toEqual(new Set(r.abasInvalidas));
+      n += 1;
+    }
+    expect(n).toBe(90);
+  });
+  it('F1b a forma obrigatória da nota vazia entra no "o que falta" (aba e bloco Pagamento); preenchida, sai', () => {
+    const sem = computeValidacaoModal(baseValida({ formaObrigatoria: true, formaPagamento: ' ' }));
+    expect([sem.canSave, sem.faltaForma, sem.faltando.map((f) => [f.campo, f.aba, f.bloco, f.frase])])
+      .toEqual([false, true, [['forma', 'pagamento', 'pagamento', 'escolha a forma de pagamento']]]);
+    expect(computeValidacaoModal(baseValida({ formaObrigatoria: true, formaPagamento: 'Pix' })).faltando).toEqual([]);
+  });
+  it('F2 a conta certa por tipo, e a frase', () => {
+    const saida = computeValidacaoModal(baseValida({ contaOrigemId: '' }));
+    expect(saida.faltando.map((f) => [f.campo, f.bloco, f.frase])).toEqual([['conta_origem', 'financeiro', 'escolha a conta de saída']]);
+    const entrada = computeValidacaoModal(baseValida({ tipoOperacao: '1-Entradas', contaOrigemId: '', contaDestinoId: '' }));
+    expect(entrada.faltando.map((f) => f.campo)).toEqual(['conta_destino']);
+    const transf = computeValidacaoModal(baseValida({ tipoOperacao: '3-Transferências', contaOrigemId: '', contaDestinoId: '' }));
+    expect(transf.faltando.map((f) => f.campo)).toEqual(['conta_origem', 'conta_destino']);
+    const duas = computeValidacaoModal(baseValida({ fazendaId: '', contaOrigemId: '' }));
+    expect(duas.faltando.map((f) => [f.campo, f.curta])).toEqual([['fazenda', 'fazenda'], ['conta_origem', 'conta']]);
+  });
+  /* RESUMO-LANC-02 (D2) — o `faltaNaGeral` (o Ver pendência) é DERIVADO do `faltando`: a mesma 1ª falta da Geral, nunca outra regra */
+  it('F3 o Ver pendência e o Resumo dizem a mesma falta', () => {
+    const nota = baseValida({ fazendaId: '', contaOrigemId: '' });
+    expect(faltaNaGeral(nota)?.campo).toBe('fazenda');
+    expect(computeValidacaoModal(nota).faltando[0].campo).toBe('fazenda');
+  });
+});
+
 /* CLASSIFICAR-ITENS-NF481253 (Gabriel 30/11 07:01) — o "Ver pendência" diz QUAL campo da Geral falta (o caso da nota: saída sem Fazenda e sem
    a conta de onde sai o pagamento; os itens não entram). Dado SINTÉTICO. */
 describe('faltaNaGeral — a frase do 1º campo que falta', () => {

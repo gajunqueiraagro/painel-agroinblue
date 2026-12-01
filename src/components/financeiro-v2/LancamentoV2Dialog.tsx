@@ -181,6 +181,7 @@ import {
   LINK_DO_CADASTRO_DAS_CONTAS, faturaDaCompra, formaPelaConta, porQueOVencimento, rotuloDaSugestao, statusNoCartao, vencimentoPelaFatura,
 } from '@/lib/financeiro/pagamentoNoCartao';
 import { SearchableSelect } from '@/components/ui/searchable-select';
+import { useSafraDaCompetencia } from '@/hooks/useSafraDaCompetencia';
 import {
   type OrigemOC, type CampoTravavelDoModal, lancarPeloModal, parcelasParaRpc, classificacoesDaDespesa, fraseAcimaDoSaldo,
   tituloDoModoOC, textoDoDreDaOC, AJUDA_DRE_DA_OC, MOTIVO_ITEM_OBRIGATORIO, MOTIVO_VENCIMENTO_OBRIGATORIO, MOTIVO_STATUS_TRAVADO_OC, MOTIVO_CLASSIFICACAO_DA_OC,
@@ -1961,6 +1962,10 @@ export function LancamentoV2Dialog({
   const resumoContaOrigem = (() => { const c = contas.find(x => x.id === contaOrigemId); return c ? (c.nome_exibicao ?? c.nome_conta) : null; })();
   const resumoContaDestino = (() => { const c = contas.find(x => x.id === contaDestinoId); return c ? (c.nome_exibicao ?? c.nome_conta) : null; })();
   const resumoSafra = (safras ?? []).find(s => s.id === safraId)?.nome ?? null;
+  /* RESUMO-LANC-02 (D1, Gabriel 30/11) — a safra da competência, no NOVO com o campo vazio: a MESMA pergunta do campo (`_fn_safra_da_competencia`,
+     resposta guardada na sessão: não volta ao banco), mostrada "sugerida" no Resumo. O banco grava a mesma ao salvar (P138). */
+  const safraDaCompetenciaId = useSafraDaCompetencia(clienteAtual?.id, atividade, dataCompetencia, !isEdit && !safraId && !ehAdministrativo);
+  const resumoSafraSugerida = safraDaCompetenciaId ? (safras ?? []).find(s => s.id === safraDaCompetenciaId)?.nome ?? null : null;
   const resumoTipoLabel = TIPOS_OPERACAO.find(t => t.value === tipoOperacao)?.label ?? tipoOperacao;
   // Cor semântica SÓ do valor do Tipo (categorias reais do form): saída=vermelho, entrada=azul, transferência=cinza.
   const resumoTipoCor = isTransferencia ? 'text-zinc-400' : isEntrada ? 'text-blue-500' : 'text-red-500';
@@ -4386,6 +4391,9 @@ export function LancamentoV2Dialog({
                   : isEntrada ? [{ rotulo: 'Conta', nome: resumoContaDestino }] : [{ rotulo: 'Conta', nome: resumoContaOrigem }]}
                 atividade={ATIVIDADES.find(a => a.valor === atividade)?.rotulo ?? null}
                 safra={resumoSafra}
+                safraSugerida={resumoSafraSugerida}
+                faseNaoSeAplica={atividade !== 'agricultura'}
+                faltando={validacao.faltando}
                 fase={fase || null}
                 centro={centroCusto || null}
                 subcentro={subcentro || null}

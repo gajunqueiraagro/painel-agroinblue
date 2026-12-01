@@ -7,6 +7,7 @@
 import { describe, it, expect } from 'vitest';
 import { render, screen } from '@testing-library/react';
 import { ResumoDoLancamento, type ResumoDoLancamentoProps } from './ResumoDoLancamento';
+import { computeValidacaoModal } from './lancamentoDialogTabs';
 
 const BASE: ResumoDoLancamentoProps = {
   tipo: { rotulo: 'Saídas', cor: 'text-red-500' }, competencia: '16/10/2026', favorecido: 'Elos Comercio de Materiais de Construcao Ltda',
@@ -49,8 +50,9 @@ describe('P121 — o Resumo do lançamento, os 3 casos do mock', () => {
     expect(screen.getByTestId('resumo-nota').textContent).toBe('NF 000.544.330');
     expect(screen.getByTestId('resumo-valor').textContent).toBe('R$ 804,40');
     expect(screen.getByTestId('resumo-valor').className).toContain('text-destructive');
-    expect(celulas('classificacao').map((c) => c[0])).toEqual(['Pecuária', 'Safra 26/27 Pecuária', 'Todas (rateia)', 'Manutenção Fazenda',
-      'Ferramentas e Equipamentos Pecuária']);
+    /* RESUMO-LANC-02: o Centro entra na linha do Subcentro ("Centro › Subcentro", até 2 linhas) */
+    expect(celulas('classificacao').map((c) => c[0])).toEqual(['Pecuária', 'Safra 26/27 Pecuária', 'Todas (rateia)',
+      'Manutenção Fazenda › Ferramentas e Equipamentos Pecuária']);
     expect(screen.getByTestId('resumo-subcentro').className).toContain('font-semibold');
   });
   it('Alvorada: o pagamento em pares (Status/Forma, Venc./Pgto., Modalid./Parcelas) e o status com a cor recebida', () => {
@@ -124,5 +126,39 @@ describe('RESUMO-LATERAL-FORMA-01 — a Forma curta, inteira no title', () => {
     const curta = esqueleto(container); unmount();
     const r2 = montar({ ...ALVORADA, forma: 'PIX/Transferência Bancária' });
     expect(esqueleto(r2.container)).toBe(curta);
+  });
+});
+
+/* RESUMO-LANC-02 (mock aprovado 30/11 07:37) — bater o olho: o selo soma, o bloco diz ✓ / "! falta X", a falta em âmbar NA linha; a safra
+   sugerida (D1) e a fase "não se aplica" (D3). A lista é a do Salvar (`computeValidacaoModal().faltando`). */
+describe('RESUMO-LANC-02 — o Resumo de bater o olho', () => {
+  const VALIDO = { fazendaId: 'f', dataCompetencia: '2026-11-01', dataPagamento: '', descricao: 'x', tipoOperacao: '2-Saídas',
+    statusTransacao: 'programado', valorNum: 145.82, contaOrigemId: 'c', contaDestinoId: '', subcentro: 's', formaPagamentoParc: 'avista' as const,
+    numParcelas: 2, parcelaRowsLength: 0 };
+  it('R1 tudo certo: "✓ pronto" e ✓ em cada bloco', () => {
+    montar({ ...BASE, faltando: computeValidacaoModal(VALIDO).faltando });
+    expect(screen.getByTestId('resumo-selo').textContent).toBe('✓ pronto');
+    for (const b of ['identificacao', 'financeiro', 'classificacao', 'pagamento', 'documento'])
+      expect(screen.getByTestId(`resumo-${b}-estado`).textContent).toBe('✓');
+  });
+  it('R2 faltando conta e fazenda: "! 2 pendências", o bloco diz o que falta e a linha a frase em âmbar', () => {
+    montar({ ...BASE, fazenda: null, conta: [{ rotulo: 'Conta', nome: null }],
+      faltando: computeValidacaoModal({ ...VALIDO, fazendaId: '', contaOrigemId: '' }).faltando });
+    expect(screen.getByTestId('resumo-selo').textContent).toBe('! 2 pendências');
+    expect(screen.getByTestId('resumo-identificacao-estado').textContent).toBe('! falta fazenda');
+    expect(screen.getByTestId('resumo-financeiro-estado').textContent).toBe('! falta conta');
+    expect(screen.getByTestId('resumo-classificacao-estado').textContent).toBe('✓');
+    expect(celulas('identificacao')[4][0]).toBe('escolha a fazenda');
+    expect(celulas('financeiro')[0][0]).toBe('escolha a conta de saída');
+  });
+  it('R3 safra vazia com a da competência: "sugerida"; fora da lavoura a fase "não se aplica"', () => {
+    montar({ ...BASE, safra: null, safraSugerida: 'Safra 26/27 Pecuária', fase: null, faseNaoSeAplica: true });
+    expect(screen.getByTestId('resumo-safra').textContent).toBe('Safra 26/27 Pecuáriasugerida');
+    expect(screen.getByTestId('resumo-fase').textContent).toBe('não se aplica');
+  });
+  it('R4 sem a lista (outro chamador): nada de selo nem de estado — o Resumo de antes', () => {
+    montar(BASE);
+    expect(screen.queryByTestId('resumo-selo')).toBeNull();
+    expect(screen.getByTestId('resumo-financeiro-estado').textContent).toBe('');
   });
 });

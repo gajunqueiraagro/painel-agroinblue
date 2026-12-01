@@ -15,7 +15,7 @@
  * ⚠ SEÇÃO MOVIDA, NÃO REESCRITA. `AbaOfxReal`, `AbaSistemaReal` e a Evolução do saldo vieram
  * de `AuditoriaBancariaSoberana` byte a byte — o que mudou foi a casa e a Conferência.
  */
-import React, { useEffect, useMemo, useState, type ReactNode } from 'react';
+import React, { createContext, useContext, useEffect, useMemo, useState, type ReactNode } from 'react';
 import { fechaAoCentavo, TOLERANCIA_CONCILIACAO } from '@/lib/conciliacao/tolerancia';
 import { DndContext, DragOverlay, useDraggable, useDroppable, PointerSensor, useSensor, useSensors, type DragEndEvent } from '@dnd-kit/core';
 import { useQuery } from '@tanstack/react-query';
@@ -26,6 +26,13 @@ import { desfazerVinculo, desfazerGrupo } from '@/hooks/useConciliacaoDoMes';
 import { LancamentoV2Dialog } from '@/components/financeiro-v2/LancamentoV2Dialog';
 import { useFinanceiroV2, notificarLancamentosMudaram, type LancamentoV2 } from '@/hooks/useFinanceiroV2';
 import { useFazenda } from '@/contexts/FazendaContext';
+import { tipoDaLinha, nfDaLinha, type TipoDaLinha, type NfDaLinha } from '@/lib/conciliacao/tipoENfDaConferencia';
+import { useParcelasDosLancamentos } from '@/hooks/useParcelasDosLancamentos';
+import { useLancamentosComOC, rotuloOrigemOC } from '@/hooks/useLancamentosComOC';
+import { useDocumentosDoCliente } from '@/hooks/useDocumentosDoCliente';
+import { useNfDasIrmas } from '@/hooks/useNfDasIrmas';
+import { quantasLinhasDoClipe } from '@/lib/financeiro/notaDosDocumentos';
+import { ClipeDaLinha } from '@/components/financeiro-v2/ClipeDaLinha';
 import {
   CasarComBancoModal, CasarN1Modal, CasarBlocoModal, fraseDaRecusa,
   type ExtratoAlvo, type LevadoInicial, type RegraBloco,
@@ -584,9 +591,11 @@ export function textosDosAvisos(a: AvisosVinculo): { tipo: 'sobre-aplicado' | 'l
 /* P159e (Gabriel 29/10 08:17, URGENTE): o EXTRATO é a coluna que fica com o resto (como antes do P159a, quando era a flexível) — o
    nome do extrato inteiro de 1366px para cima; o lado do sistema cede (Descrição 180 · Favorecido 140 · Subcentro 140, que cortam com
    "…" + title antes do nome do banco). Valor 96 e Sistema 96 (o teto), o sinal 20, as ações 22. */
-export const LARGURAS_CONFERENCIA: readonly (number | null)[] = [null, 96, 20, 96, 180, 140, 140, 22];
+/* CONC-CONFERENCIA-MES-01 (mock aprovado; D1/D4): o lado Sistema ganha TIPO (30, o selo "3/10" a 9,5px) antes da Descrição e NF (72, "NF 99.999.999"
+   a 10px tabular) depois do Subcentro — a ordem do mock: Sistema · Tipo · Descrição · Favorecido · Subcentro · NF. */
+export const LARGURAS_CONFERENCIA: readonly (number | null)[] = [null, 96, 20, 96, 30, 180, 140, 140, 72, 22];
 /* a soma das fixas (694) + 250 de piso para o extrato: abaixo disso a mesa rola na horizontal dentro do modal */
-const PISO_DA_MESA = 944;
+const PISO_DA_MESA = 1046;
 /* P159e (mock `mock-casar-abas-v1.html`): a LINHA de movimento 18px a 10px (era 19 a 10,5 desde o P159a); o dia e o fechamento 22px (`TDC_DESTAQUE`) */
 const TDC = 'h-[18px] px-[5px] py-0 text-[10px] leading-[17px] whitespace-nowrap overflow-hidden text-ellipsis';
 const TDC_NUM = cn(TDC, 'text-right tabular-nums');
@@ -662,16 +671,52 @@ function CelHistorico({ historico, data, marcar, nota, apagado }: {
   );
 }
 
+/** CONC-CONFERENCIA-MES-01 — o Tipo e a NF de cada linha do sistema, das MESMAS fontes da lista de Lançamentos (parcelas, OC pela parte viva,
+ *  documentos e a NF das irmãs), lidas UMA vez por mês em `AbaConferencia` e entregues às linhas por contexto. */
+interface TipoENf { tipo: (s: EspSis) => TipoDaLinha; nf: (s: EspSis) => NfDaLinha & { qtd: number; resumo: string }; clienteId: string }
+const TipoENfCtx = createContext<TipoENf | null>(null);
+const COR_DO_TIPO: Record<string, string> = {
+  F: 'border-violet-300 text-violet-700', R: 'border-purple-300 text-purple-700', P: 'border-sky-300 text-sky-700',
+  O: 'border-emerald-300 text-emerald-700', '⇄': 'border-slate-300 text-slate-600', FP: 'border-amber-300 text-amber-700', '—': 'border-transparent text-muted-foreground',
+};
+function CelTipo({ sis }: { sis?: EspSis | null }) {
+  const ctx = useContext(TipoENfCtx);
+  if (!sis || !ctx) return <td className={TDC_MEIO} />;
+  const t = ctx.tipo(sis);
+  return (
+    <td className={TDC_MEIO} title={t.titulo} data-testid="conf-tipo" data-tipo={t.simbolo}>
+      <span className={cn('inline-flex h-[13px] min-w-[13px] items-center justify-center rounded-[3px] border px-[2px] text-[9.5px] font-semibold leading-none tabular-nums',
+        COR_DO_TIPO[t.simbolo])}>{t.texto}</span>
+    </td>
+  );
+}
+function CelNf({ sis }: { sis?: EspSis | null }) {
+  const ctx = useContext(TipoENfCtx);
+  if (!sis || !ctx) return <td className={TDC} />;
+  const n = ctx.nf(sis);
+  if (!n.rotulo) return <td className={cn(TDC, 'text-muted-foreground')} data-testid="conf-nf">—</td>;
+  return (
+    <td className={cn(TDC, 'tabular-nums')} title={n.titulo} data-testid="conf-nf">
+      {n.clicavel
+        ? <ClipeDaLinha clienteId={ctx.clienteId} lancamentoId={sis.lancamento_id} qtd={n.qtd} resumo={n.resumo} texto={n.rotulo} />
+        : <span className="text-muted-foreground">{n.rotulo}</span>}
+    </td>
+  );
+}
+
 /** As três colunas de texto do sistema: Descrição ([marcação] pedaços… [chips]) · Favorecido · Subcentro (+ o selo do não conciliado). */
-function CelulasDoSistema({ marcar, pedacos, detalhe, fornecedor, subcentro, selo, chips, apagado }: {
+function CelulasDoSistema({ marcar, pedacos, detalhe, fornecedor, subcentro, selo, chips, apagado, sis }: {
   marcar?: ReactNode; pedacos: readonly Pedaco[];
   /** o que mais vai no `title` da Descrição (a frase inteira dos avisos, o documento…) */
   detalhe?: string | null;
   fornecedor: string | null | undefined; subcentro: string | null | undefined;
   selo?: ReactNode; chips?: ReactNode; apagado?: boolean;
+  /** CONC-CONFERENCIA-MES-01: a linha do sistema (o Tipo e a NF); sem ela (candidato, desconto, parte), as duas células ficam vazias */
+  sis?: EspSis | null;
 }) {
   const texto = textoDe(pedacos);
   return (<>
+    <CelTipo sis={sis} />
     <td className={cn(TDC, apagado && 'text-muted-foreground')} title={[texto, detalhe].filter(Boolean).join('\n') || undefined} data-testid="conf-descricao">
       <span className="flex min-w-0 items-center gap-[3px]">
         {marcar}
@@ -686,6 +731,7 @@ function CelulasDoSistema({ marcar, pedacos, detalhe, fornecedor, subcentro, sel
         {selo}
       </span>
     </td>
+    <CelNf sis={sis} />
   </>);
 }
 
@@ -723,7 +769,7 @@ function LinhaExtratoSemPar({ e, marcado, onMarcar, onCriar, onIgnorar, nSugesto
         ? <td className={cn(TDC_MEIO, 'text-[9.5px] font-medium text-primary')} title={porqueDaSugestao(transf)} data-testid="selo-transf">⇄?</td>
         : <td className={cn(TDC_MEIO, 'text-muted-foreground')} title="sem correspondência">○</td>}
       <td className={cn(TDC, SEP)} />
-      <td colSpan={2} className={cn(TDC, 'text-[#d97706]')} data-testid="conf-sem-lancamento">
+      <td colSpan={3} className={cn(TDC, 'text-[#d97706]')} data-testid="conf-sem-lancamento">
         {estado
           ? <EstadoDoSemPar estado={estado} onSugestoes={onSugestoes} onCriar={onCriar} onCasar={() => onCasarExata?.()} />
           : (
@@ -732,6 +778,7 @@ function LinhaExtratoSemPar({ e, marcado, onMarcar, onCriar, onIgnorar, nSugesto
             </span>
           )}
       </td>
+      <td className={TDC} />
       <td className={TDC} />
       {/* ⚠ "Criar" ABRE O MODAL COM A LISTA VAZIA, e não um formulário à parte: o caminho é o
           mesmo do "criar pela diferença", só que a diferença é o valor inteiro.
@@ -761,7 +808,7 @@ function LinhaLancSemPar({ s, mesDoRecorte, marcado, onMarcar, onAbrir }: {
       <td className={TDC} />
       <td className={cn(TDC_MEIO, 'font-semibold text-destructive')} title="sem par no banco">!</td>
       <td className={cn(TDC_NUM, SEP, 'font-medium', corVal(s.valor_assinado))}>{fmtBRL(s.valor_assinado)}</td>
-      <CelulasDoSistema pedacos={pedacosDoLancamento(s, mesDoRecorte, true)} detalhe={tituloLancamento(s)}
+      <CelulasDoSistema sis={s} pedacos={pedacosDoLancamento(s, mesDoRecorte, true)} detalhe={tituloLancamento(s)}
         marcar={<Marcar marcado={marcado} onMarcar={onMarcar} rotulo="Marcar lançamento" alcaId={`dragLan:${s.lancamento_id}`} />}
         fornecedor={s.fornecedor} subcentro={s.subcentro} selo={<SeloStatus status="realizado" />} />
       <CelAcoes itens={[
@@ -1066,6 +1113,26 @@ function AbaConferencia({ data, dias, anoMes, nomeConta, clienteId, contaId, onA
     if (el instanceof HTMLElement) el.scrollIntoView({ block: 'start' });
     onDiaFocado?.();
   }, [diaFoco, dias, onDiaFocado]);
+  /* CONC-CONFERENCIA-MES-01 — o Tipo e a NF: parcelas, OC (parte viva) e documentos do cliente (os MESMOS leitores e caches da lista de
+     Lançamentos) + a NF das irmãs dos parcelamentos do mês sem nº */
+  const parcelasQ = useParcelasDosLancamentos(clienteId);
+  const ocs = useLancamentosComOC(clienteId);
+  const docsQ = useDocumentosDoCliente(clienteId);
+  const semNumero = useMemo(() => data.sistema_completo
+    .filter((x) => x.financiamento_id && !(x.numero_documento ?? '').trim()).map((x) => x.financiamento_id ?? ''), [data]);
+  const irmasQ = useNfDasIrmas(clienteId, semNumero);
+  const tipoENf = useMemo<TipoENf>(() => ({
+    clienteId,
+    tipo: (x) => {
+      const oc = ocs.get(x.lancamento_id);
+      return tipoDaLinha(x, { parcela: parcelasQ.data?.get(x.lancamento_id) ?? null, oc: oc ? rotuloOrigemOC(oc) : null });
+    },
+    nf: (x) => {
+      const docs = docsQ.data?.get(x.lancamento_id);
+      const n = nfDaLinha(x, docs, x.financiamento_id ? irmasQ.data?.get(x.financiamento_id) : null);
+      return { ...n, qtd: n.clicavel ? Math.max(1, quantasLinhasDoClipe(docs)) : 0, resumo: n.titulo };
+    },
+  }), [clienteId, ocs, parcelasQ.data, docsQ.data, irmasQ.data]);
   const [sel, setSel] = useState<EstadoSelecao>({ extratos: new Set(), lancamentos: new Set() });
   const [erro, setErro] = useState<string | null>(null);
   const [gravando, setGravando] = useState(false);
@@ -1510,7 +1577,7 @@ function AbaConferencia({ data, dias, anoMes, nomeConta, clienteId, contaId, onA
             {fmtBRL(somaAssinada)}
           </td>
           <CelulasDoSistema pedacos={pedacos} detalhe={detalhe}
-            fornecedor={agrupado ? null : unica?.sis?.fornecedor} subcentro={agrupado ? null : unica?.sis?.subcentro}
+            sis={agrupado ? null : unica?.sis} fornecedor={agrupado ? null : unica?.sis?.fornecedor} subcentro={agrupado ? null : unica?.sis?.subcentro}
             selo={falta != null ? <SeloStatus status="parcial" /> : null} />
           <CelAcoes itens={[
             { rotulo: 'Abrir',
@@ -1545,7 +1612,7 @@ function AbaConferencia({ data, dias, anoMes, nomeConta, clienteId, contaId, onA
               <td className={TDC} />
               <td className={cn(TDC_MEIO, 'text-muted-foreground')}>↳</td>
               <td className={cn(TDC_NUM, SEP, corVal(v))}>{fmtBRL(v)}</td>
-              <CelulasDoSistema apagado pedacos={[...pedacosDosAvisos(av), { t: f.sis?.descricao ?? '—' }]}
+              <CelulasDoSistema apagado sis={f.sis} pedacos={[...pedacosDosAvisos(av), { t: f.sis?.descricao ?? '—' }]}
                 detalhe={[...tituloAvisos(av), tituloLancamento(f.sis)].filter(Boolean).join(' · ')}
                 fornecedor={f.sis?.fornecedor} subcentro={f.sis?.subcentro}
                 chips={faltaF == null ? null : <ChipParcial falta={faltaF} />} />
@@ -1577,7 +1644,7 @@ function AbaConferencia({ data, dias, anoMes, nomeConta, clienteId, contaId, onA
           </td>
           <td className={cn(TDC_MEIO, 'font-bold', SINAL_CASADO.cor)} title={SINAL_CASADO.titulo}>{SINAL_CASADO.simbolo}</td>
           <td className={cn(TDC_NUM, SEP, 'font-medium', corVal(g.sis.valor_assinado))}>{fmtBRL(g.sis.valor_assinado)}</td>
-          <CelulasDoSistema
+          <CelulasDoSistema sis={g.sis}
             pedacos={[...pedacosDosAvisos(av), ...pedacosDoLancamento(g.sis, mesDoRecorte),
               { t: ` · ${g.extratos.length} extratos`, cls: 'text-muted-foreground' }, ...pedacoDaOrigem('agrupamento_manual')]}
             detalhe={[...tituloAvisos(av), tituloLancamento(g.sis)].filter(Boolean).join(' · ')}
@@ -1658,7 +1725,7 @@ function AbaConferencia({ data, dias, anoMes, nomeConta, clienteId, contaId, onA
             <td className={TDC} />
             <td className={cn(TDC_MEIO, 'text-muted-foreground')} title="transferência com conta interna">⇄</td>
             <td className={cn(TDC_NUM, SEP, 'font-medium text-muted-foreground')}>{fmtBRL(si.valor_assinado)}</td>
-            <CelulasDoSistema apagado detalhe={tituloLancamento(si)}
+            <CelulasDoSistema apagado sis={si} detalhe={tituloLancamento(si)}
               pedacos={[{ t: si.descricao ?? '—', cls: 'font-medium' }, { t: ' · transferência interna · fora do extrato' }]}
               fornecedor={si.fornecedor} subcentro={si.subcentro} selo={<SeloStatus status="realizado" />} />
             <CelAcoes itens={[
@@ -1686,7 +1753,7 @@ function AbaConferencia({ data, dias, anoMes, nomeConta, clienteId, contaId, onA
             <td className={TDC} />
             <td className={cn(TDC_MEIO, 'font-semibold text-destructive')} title="parte do lançamento sem extrato">!</td>
             <td className={cn(TDC_NUM, SEP, 'font-medium', corVal(v))}>{fmtBRL(v)}</td>
-            <CelulasDoSistema
+            <CelulasDoSistema sis={r.sis}
               pedacos={[{ t: 'aplicado abaixo do lançamento · ', cls: 'text-amber-600', aviso: 'sub-aplicado' },
                 { t: `resto de ${fmtBRL(r.sis.valor_assinado)} · `, cls: 'text-muted-foreground' }, ...pedacosDoLancamento(r.sis, mesDoRecorte)]}
               detalhe={`aplicado abaixo do lançamento: o lançamento vale ${fmtBRL(r.sis.valor_assinado)} e os extratos desta conta aplicam ${fmtBRL(r.aplicado)}; falta ${fmtBRL(r.resto)} · ${tituloLancamento(r.sis) ?? ''}`}
@@ -1725,6 +1792,7 @@ function AbaConferencia({ data, dias, anoMes, nomeConta, clienteId, contaId, onA
             soma das fixas (694) mais 250 para o extrato: abaixo dele a mesa rola na horizontal dentro do modal. */}
         {/* ⚠ A FONTE E A ALTURA DA LINHA SÃO DA TABELA: célula que não declara (a do "⋯") herdaria os 16/24px da página e esticaria a
             linha de 19 para 25px (medido 28/10). */}
+        <TipoENfCtx.Provider value={tipoENf}>
         <table className="w-full border-collapse text-[10px] leading-[18px]" style={{ tableLayout: 'fixed', minWidth: PISO_DA_MESA }}>
           <colgroup>{LARGURAS_CONFERENCIA.map((w, i) => <col key={i} style={w ? { width: w } : undefined} />)}</colgroup>
           <thead className="sticky top-0 z-10 bg-primary">
@@ -1734,9 +1802,11 @@ function AbaConferencia({ data, dias, anoMes, nomeConta, clienteId, contaId, onA
               <th className={cn(TH_REGUA, 'px-0')} />
               {/* A divisória atravessa o cabeçalho também — em branco, porque o fundo é navy. */}
               <th className={cn(TH_REGUA, 'border-l-2 border-l-primary-foreground/60 px-[5px] text-right')}>Sistema</th>
+              <th className={cn(TH_REGUA, 'px-0 text-center')}>Tipo</th>
               <th className={cn(TH_REGUA, 'px-[5px] text-left')}>Descrição</th>
               <th className={cn(TH_REGUA, 'px-[5px] text-left')}>Favorecido</th>
               <th className={cn(TH_REGUA, 'px-[5px] text-left')}>Subcentro</th>
+              <th className={cn(TH_REGUA, 'px-[5px] text-left')}>NF</th>
               <th className={cn(TH_REGUA, 'px-0')} />
             </tr>
           </thead>
@@ -1745,7 +1815,7 @@ function AbaConferencia({ data, dias, anoMes, nomeConta, clienteId, contaId, onA
                 P159a: quem os abre é o chip "Vencidos de meses anteriores (N)" do cabeçalho do modal (era a faixa amarela daqui). */}
             {mostrarVencidos && vencidos.length > 0 && (<>
               <tr className="bg-amber-50 dark:bg-amber-950/20" data-vencidos="">
-                <td colSpan={8} className="h-[22px] px-[5px] py-0 text-[10px] font-bold text-amber-900 dark:text-amber-200">
+                <td colSpan={10} className="h-[22px] px-[5px] py-0 text-[10px] font-bold text-amber-900 dark:text-amber-200">
                   Vencidos de meses anteriores <span className="font-normal opacity-80">· {vencidos.length} em aberto</span>
                 </td>
               </tr>
@@ -1773,7 +1843,7 @@ function AbaConferencia({ data, dias, anoMes, nomeConta, clienteId, contaId, onA
                   {/* P159d (cor): o DIA é a faixa cinza-azulada; o respiro em cima é uma sombra interna branca (não ocupa lugar).
                       P159e (mock): 22px a 10px em negrito — mais alto que as linhas, de propósito (era 20px a 10,5) */}
                   <tr className="bg-[#e4e9f0] dark:bg-muted" data-dia={d.data ?? undefined}>
-                    <td colSpan={8} className="h-[22px] whitespace-nowrap px-[5px] py-0 text-[10px] font-bold text-foreground/90 shadow-[inset_0_2px_0_hsl(var(--background))]">
+                    <td colSpan={10} className="h-[22px] whitespace-nowrap px-[5px] py-0 text-[10px] font-bold text-foreground/90 shadow-[inset_0_2px_0_hsl(var(--background))]">
                       {rotuloDoDia(d.data)}
                       <span className="font-normal text-muted-foreground">
                         {' · '}{conta.movimentos} movimento{conta.movimentos === 1 ? '' : 's'}{conta.semPar > 0 ? ` · ${conta.semPar} sem par` : ''}
@@ -1799,7 +1869,7 @@ function AbaConferencia({ data, dias, anoMes, nomeConta, clienteId, contaId, onA
                       <td className={cn(TDC_MEIO, 'h-[22px]')} />
                       <td className={cn(TDC_NUM, SEP, 'h-[22px] font-bold')}>{fmtBRL(d.sistema)}</td>
                       {/* a diferença é número: nunca corta (sem "…"); as 4 colunas (340px+) a cabem inteira */}
-                      <td colSpan={4} className="h-[22px] whitespace-nowrap px-[5px] py-0 text-[10px] font-bold leading-[18px]" data-testid="fechamento-diferenca">
+                      <td colSpan={6} className="h-[22px] whitespace-nowrap px-[5px] py-0 text-[10px] font-bold leading-[18px]" data-testid="fechamento-diferenca">
                         {/* ⚠ TOLERÂNCIA ZERO — PR-CONCILIACAO-TOLERANCIA-ZERO-02. */}
                         {saldoConfere(dif)
                           ? <span className="text-emerald-600">confere</span>
@@ -1812,6 +1882,7 @@ function AbaConferencia({ data, dias, anoMes, nomeConta, clienteId, contaId, onA
             })}
           </tbody>
         </table>
+        </TipoENfCtx.Provider>
       </div>
 
       {/* P159a — o rodapé: a legenda curta; os outros sinais e as origens (B, ↻, ✓ enriquecido, M…) no "?". */}
@@ -2086,6 +2157,9 @@ interface Props {
    * com diferença" (`irParaConferencia`). Sem a prop, este componente abre a própria Conferência no dia.
    */
   onVerDiaNaConferencia?: (dia: string) => void;
+  /** CONC-CONFERENCIA-MES-01 (D3, Gabriel 25/11): ‹ › no cabeçalho pulam um mês — e o mês da Conciliação atrás acompanha (quem passa
+   *  é a página, com o MESMO estado dela). Ausente = sem as setas. */
+  onTrocarMes?: (ano: string, mes: string) => void;
 }
 
 /** As quatro visões do mês, na ordem em que se lê o extrato. */
@@ -2120,7 +2194,7 @@ export const ABAS_ESPELHO: readonly { key: AbaEspelho; label: string }[] = [
 ] as const;
 
 export function EspelhoConciliacaoTab({ clienteId, contaId, ano, mes, mostrarCandidatos = true, soConferencia = false, aba: abaDeFora, onAbaChange,
-  diaFoco: diaFocoDeFora = null, onDiaFocado: onDiaFocadoDeFora, onVerDiaNaConferencia }: Props) {
+  diaFoco: diaFocoDeFora = null, onDiaFocado: onDiaFocadoDeFora, onVerDiaNaConferencia, onTrocarMes }: Props) {
   /* P159b — o dia pedido pela Evolução quando ninguém de fora governa (`onVerDiaNaConferencia` ausente) */
   const [diaFocoInterno, setDiaFocoInterno] = useState<string | null>(null);
   const diaFoco = diaFocoDeFora ?? diaFocoInterno;
@@ -2265,6 +2339,10 @@ export function EspelhoConciliacaoTab({ clienteId, contaId, ano, mes, mostrarCan
   const fmtOu = (v: number | null | undefined) => (v == null ? '—' : fmtBRL(v));
   const retidoTopo = linhaDono ? fraseDoRetido(linhaDono.retido_em_depositos) : null;
   const tituloConferencia = ['Conferência', data.escopo.nome_conta, `${MESES_CURTOS[Number(mes) - 1] ?? mes}/${ano}`].filter(Boolean).join(' · ');
+  /* CONC-CONFERENCIA-MES-01 (D3) — pular um mês: o anterior / o seguinte (vira o ano), pelo estado da página */
+  const mesVizinho = (passo: -1 | 1) => { const d = new Date(Number(ano), Number(mes) - 1 + passo, 1); return { ano: String(d.getFullYear()), mes: String(d.getMonth() + 1).padStart(2, '0') }; };
+  const rotuloMes = (x: { ano: string; mes: string }) => `${MESES_CURTOS[Number(x.mes) - 1] ?? x.mes}/${x.ano}`;
+  const pular = (passo: -1 | 1) => { if (!onTrocarMes) return; const v = mesVizinho(passo); onTrocarMes(v.ano, v.mes); };
 
   /* O mesmo elemento vai inline (`soConferencia`) ou dentro do Dialog — um só, nunca dois. */
   /* CONC-SEM-F5-01 — TODO gesto da Conferência (casar 1:1 e N:1, bloco, desfazer bloco, desconciliar, ignorar, reverter) cai
@@ -2354,6 +2432,16 @@ export function EspelhoConciliacaoTab({ clienteId, contaId, ano, mes, mostrarCan
               <DialogTitle className="min-w-0 truncate whitespace-nowrap text-[12px] font-semibold" title={tituloConferencia} data-reticencias-com-title="">
                 {tituloConferencia}
               </DialogTitle>
+              {/* CONC-CONFERENCIA-MES-01 (mock aprovado, D3): ‹ › pulam um mês (← → no teclado); a Conciliação atrás vai junto */}
+              {onTrocarMes && (
+                <span className="flex shrink-0 items-center gap-0.5" data-testid="conf-navegar-mes"
+                  onKeyDown={(e) => { if (e.key === 'ArrowLeft') pular(-1); if (e.key === 'ArrowRight') pular(1); }}>
+                  <button type="button" className="h-[17px] w-[17px] rounded border border-primary-foreground/35 text-[10px] leading-[15px] hover:bg-primary-foreground/10"
+                    title={`ir para ${rotuloMes(mesVizinho(-1))}`} aria-label="Mês anterior" data-testid="conf-mes-anterior" onClick={() => pular(-1)}>‹</button>
+                  <button type="button" className="h-[17px] w-[17px] rounded border border-primary-foreground/35 text-[10px] leading-[15px] hover:bg-primary-foreground/10"
+                    title={`ir para ${rotuloMes(mesVizinho(1))}`} aria-label="Próximo mês" data-testid="conf-mes-seguinte" onClick={() => pular(1)}>›</button>
+                </span>
+              )}
               {/* ⚠ CHIPS CLAROS, E NÃO O `Segmentado` (PR-CONC-SUGESTOES-CASAR-01): o segmentado marca a escolha em navy, e aqui o fundo
                   JÁ é navy. O escolhido é o branco. Todos com o MESMO peso: trocar de chip não desloca os outros. Os números são da mesa
                   que a tabela desenha (`contagensDaMesa`). */}

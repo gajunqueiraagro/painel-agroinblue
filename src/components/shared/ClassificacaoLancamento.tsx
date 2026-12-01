@@ -258,6 +258,7 @@ export function ClassificacaoLancamento({
      Salvar a gravava sem o operador decidir. Agora o campo mostra o GRAVADO; a da competência vem de `_fn_safra_da_competencia` e aparece
      embaixo — na criação, "ao salvar: <safra>" (o banco a grava); na edição, "sugestão: <safra> · Usar". */
   const safraDaCompetencia = useSafraDaCompetencia(clienteId, atividade, dataCompetencia, !ocultarLinhaDaSafra && !ehAdministrativo && !safraId);
+  const sugeridaNoCampo = !!novo && !safraId && !!safraDaCompetencia && !ehAdministrativo;
   return (
     <>
             {/* ── LINHA 4 — Classificação INCORPORADA: Safra + Subcentro ──
@@ -420,13 +421,20 @@ export function ClassificacaoLancamento({
                   {/* ⚠ 12px E `truncate` COM `title` — o nome inteiro cabe nesta largura
                       (medido: "Safra 26/27 Amendoim" pede 132,9px e a coluna dá 216,7),
                       mas nomes futuros podem não caber, e aí o title é quem responde. */}
+                  {/* RESUMO-LANC-02 (D1, Gabriel 30/11) — no NOVO com o campo vazio, a safra da competência aparece NO CAMPO (fundo âmbar + "sugerida"):
+                      é o que o banco grava ao salvar (P138: o estado segue vazio; a tela só mostra). Escolher outra vale a escolhida. */}
                   <SelectTrigger
-                    title={safraId ? safraNome(safraId) : undefined}
-                    className={cn(alturaCampo, '[&>span]:truncate', fieldBg,
+                    title={safraId ? safraNome(safraId) : sugeridaNoCampo ? `${safraNome(safraDaCompetencia)} · sugerida pela competência` : undefined}
+                    data-sugerida={sugeridaNoCampo || undefined}
+                    className={cn(alturaCampo, '[&>span]:truncate', fieldBg, sugeridaNoCampo && 'border-[#e8cf8a] bg-[#fdf3dc] [&>span]:text-foreground',
                       /* ⚠ RISCADO SÓ QUANDO HÁ O QUE RISCAR. O traço diz "este valor não vai
                          sobreviver ao save"; num campo vazio ele não diria nada. */
                       ehAdministrativo && safraId && 'line-through opacity-60')}>
-                    <SelectValue placeholder="Sem safra" />
+                    {/* o estado é o item "Sem safra": o nome sugerido entra no lugar do SelectValue (só o que se VÊ muda) */}
+                    {sugeridaNoCampo ? <span className="min-w-0 truncate" data-testid="safra-sugerida-nome">{safraNome(safraDaCompetencia)}</span>
+                      : <SelectValue placeholder="Sem safra" />}
+                    {sugeridaNoCampo && <span className="ml-auto mr-1 shrink-0 rounded-[7px] bg-[#f6e3b0] px-1.5 text-[9.5px] font-semibold leading-[14px] text-[#7a5a06]"
+                      data-testid="safra-selo-sugerida">sugerida</span>}
                   </SelectTrigger>
                   <SelectContent>
                     <SelectItem value="__none_safra__">Sem safra</SelectItem>
@@ -450,8 +458,8 @@ export function ClassificacaoLancamento({
                 {/* P138 — A DA COMPETÊNCIA SE MOSTRA, NÃO SE PREENCHE. Campo vazio + a safra que o banco dá para a competência: na criação o
                     banco a grava ("ao salvar"); na edição ela só é gravada se o operador clicar "Usar". */}
                 {!safraId && safraDaCompetencia && !ehAdministrativo && (novo ? (
-                  <div data-testid="safra-da-competencia" className="mt-0.5 text-[10px] leading-snug text-primary">
-                    ao salvar: {safraNome(safraDaCompetencia)} (pela competência)
+                  <div data-testid="safra-da-competencia" className="mt-0.5 text-[10px] leading-snug text-muted-foreground">
+                    pela competência · troque se quiser
                   </div>
                 ) : (
                   <div data-testid="safra-da-competencia" className="mt-0.5 text-[10px] leading-snug text-primary">
