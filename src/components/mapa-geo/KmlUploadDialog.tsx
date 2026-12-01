@@ -11,7 +11,7 @@ import { Dialog, DialogContent, DialogTitle } from '@/components/ui/dialog';
 import { Checkbox } from '@/components/ui/checkbox';
 import { SearchableSelect, type OpcaoSearchable } from '@/components/ui/searchable-select';
 import { Loader2, X } from 'lucide-react';
-import { lerArquivoDeMapa } from '@/lib/kmlParser';
+import { ErroDoMapa, fraseSemPoligono, lerArquivoDeMapa } from '@/lib/kmlParser';
 import { useSoltarArquivo } from '@/lib/arquivo/useSoltarArquivo';
 import type { RegraDeAceite } from '@/lib/arquivo/aceitarArquivo';
 import { areaEmHectares, areaNaTabela } from '@/lib/mapa/areaDoPoligono';
@@ -119,7 +119,8 @@ export function KmlUploadDialog({
       setArquivo({ nome: file.name, pontos: lido.pontosIgnorados });
       if (lido.poligonos.length === 0) {
         setLinhas([]);
-        setErroDoArquivo('Nenhum polígono encontrado no arquivo.');
+        /* MAPA-IMPORT-KMZ-01: diz o que o arquivo tem (pontos, linhas), nunca só "nenhum polígono" */
+        setErroDoArquivo(fraseSemPoligono(lido));
         return;
       }
       const poligonos = lido.poligonos.map(p => ({ nome: p.name, geojson: p.geojson, areaHa: areaEmHectares(p.geojson) }));
@@ -128,7 +129,8 @@ export function KmlUploadDialog({
       console.error(err);
       setArquivo({ nome: file.name, pontos: 0 });
       setLinhas([]);
-      setErroDoArquivo('Não foi possível ler o mapa. Confira se o arquivo é KML, KMZ ou GeoJSON.');
+      /* MAPA-IMPORT-KMZ-01: a recusa da leitura com o MOTIVO (XML inválido com linha e coluna; KMZ sem .kml) */
+      setErroDoArquivo(err instanceof ErroDoMapa ? err.message : 'Não foi possível ler o mapa. Confira se o arquivo é KML, KMZ ou GeoJSON.');
     } finally {
       setLendo(false);
     }
