@@ -275,27 +275,45 @@ export function useDeclaracaoOrgao(opcoes: { clienteId: string | null; hoje: str
    *  faixas em que ele difere do registrado. O banco recusa faixa negativa (119220). */
   const encerrar = useCallback(async (fazendaId: string, a: DeclaracaoAprovada, arquivo: File): Promise<string | null> => {
     const f = porFazenda.find((x) => x.fazenda.id === fazendaId);
-    if (!clienteId || !etapa || !f?.declaracao || !desde.data) return 'Solte o Comprovante de Saldo e registre a evolução antes de importar a declaração aprovada.';
-    if (f.declaracao.status === 'declarada') return 'Esta etapa já está declarada. Nada foi gravado.';
+    if (!clienteId || !etapa || !f) return 'Escolha o cliente, a etapa e a fazenda.';
+    if (f.declaracao?.status === 'declarada') return 'Esta etapa já está declarada. Nada foi gravado.';
+    /* IAGRO-DECLARACAO-REGISTRADA (Chat 30/11 16:52): a declaração JÁ REGISTRADA no órgão (fora do sistema, por terceiro) vale SEM o saldo:
+       ela traz o estoque anterior e o atual. Sem a evolução registrada aqui, não há "registrado" a comparar; a referência é a data do registro. */
+    const doSistema = f.declaracao !== null && f.fluxo !== 'a_declarar';
     const caminho = `${clienteId}/orgao/${etapa.id}/${fazendaId}/declaracao_aprovada.pdf`;
     const s = await api.subirPdf(caminho, arquivo);
     if (s.ok === false) return s.erro;
+    let alvo = f.declaracao ? { id: f.declaracao.id, versao: f.declaracao.versao } : null;
+    if (!alvo) {
+      const g = await api.gravar(fazendaId, etapa.id, { editados: {} }, null);
+      if (g.ok === false) return g.erro;
+      alvo = g.dados;
+    }
     const linha = (k: 0 | 1 | 2 | 3, x: DeclaracaoAprovada['linhas']['F'][number]): LinhaDaProposta => ({
       faixa: k, iagro: x.anterior, nascimentos: k === 0 ? x.nascimentos : null, mortesConsumo: x.mortes + x.consumo, mortes: x.mortes, consumo: x.consumo,
       passa: k < 3 ? x.saida : null, entra: x.entrada, proposto: x.atual,
       sugerido: { nascimentos: k === 0 ? x.nascimentos : null, mortesConsumo: x.mortes + x.consumo, mortes: x.mortes, consumo: x.consumo, passa: k < 3 ? x.saida : null },
     });
     const linhas = { F: FAIXAS_DA_TELA.map((k) => linha(k, a.linhas.F[k])), M: FAIXAS_DA_TELA.map((k) => linha(k, a.linhas.M[k])) };
-    const mud = f.proposta ? mudancasDoAprovado(f.proposta.linhas, a) : [];
+    const mud = doSistema && f.proposta ? mudancasDoAprovado(f.proposta.linhas, a) : [];
     /* a comparação com o mapa passa a ser contra o DECLARADO (o bloco do mapa soma as faixas declaradas dele) */
     const sistemaContraDeclarado = (sx: 'F' | 'M') => (f.proposta?.sistema[sx] ?? []).map((g) => {
       const proposto = linhas[sx].filter((l) => l.faixa >= g.de && l.faixa <= g.ate).reduce((acc, l) => acc + (l.proposto ?? 0), 0);
       return { ...g, proposto, dif: g.cab - proposto };
     });
-    const r = await api.declarar(f.declaracao.id, { referencia: f.dataDosNumeros, desde: desde.data, linhas, sistema: { F: sistemaContraDeclarado('F'), M: sistemaContraDeclarado('M') },
-      declarado_no_orgao: { numero: a.numero, data: a.data, registrado: f.proposta?.linhas ?? null } }, caminho, f.declaracao.versao);
+    const sistema = { F: sistemaContraDeclarado('F'), M: sistemaContraDeclarado('M') };
+    const r = await api.declarar(alvo.id, { referencia: doSistema ? f.dataDosNumeros : a.data, desde: desde.data ?? null, linhas, sistema,
+      declarado_no_orgao: { numero: a.numero, data: a.data, registrado: doSistema ? f.proposta?.linhas ?? null : null, ...(doSistema ? {} : { fora_do_sistema: true }) } },
+      caminho, alvo.versao);
     if (r.ok === false) return r.erro;
     await recarregarDeclaracoes();
+    if (!doSistema) {
+      const orgao = [...linhas.F, ...linhas.M].reduce((acc, l) => acc + (l.proposto ?? 0), 0);
+      const dif = [...sistema.F, ...sistema.M].reduce((acc, g) => acc + g.dif, 0);
+      const data = `${a.data.slice(8, 10)}/${a.data.slice(5, 7)}/${a.data.slice(0, 4)}`;
+      return `Declaração já registrada no órgão reconhecida (nº ${a.numero}, ${data}, fora do sistema): vale o declarado, ${orgao.toLocaleString('pt-BR')} cab.`
+        + (sistema.F.length + sistema.M.length ? ` Sistema ${dif === 0 ? 'igual' : `${dif > 0 ? '+' : '−'}${Math.abs(dif).toLocaleString('pt-BR')} cab.`}: veja a Dif. por faixa.` : '');
+    }
     /* curta (a linha da frase não corta): o detalhe por faixa fica gravado com a declaração (declarado_no_orgao.registrado) */
     return mud.length
       ? `Declarada (nº ${a.numero}): o órgão difere do registrado em ${mud.length} ${mud.length === 1 ? 'faixa' : 'faixas'} — vale o declarado.`
