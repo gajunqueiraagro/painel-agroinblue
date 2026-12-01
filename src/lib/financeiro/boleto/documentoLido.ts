@@ -47,6 +47,16 @@ export function documentoDaLinha(l: LinhaDaCaixa): DocumentoLido | null {
       emitenteNome: null, emitenteDocumento: null, forma: g.pix ? 'PIX' : null, dados: g.pix ?? null, origemVencimento: 'boleto',
     };
   }
+  /* CAIXA-DANFSE-01: a NFS-e entra como NF (as espécies novas do lançamento ainda não existem; o selo a diz NFS-e) com o nº, a emissão, o
+     valor e o prestador (CNPJ → o fornecedor). Sem vencimento (a NFS-e não tem): o do lançamento fica. O código de verificação NÃO é chave. */
+  if (l.nfse) {
+    const n = l.nfse;
+    return {
+      especie: 'nf', rotulo: `NFS-e nº ${n.numero}`, numero: n.numero, serie: null, chave: null, emissao: n.emissao,
+      valor: n.valor, vencimento: null, emitenteNome: n.emitente.nome, emitenteDocumento: n.emitente.documento,
+      forma: null, dados: null, origemVencimento: 'nota',
+    };
+  }
   if (l.nota) {
     const n = l.nota;
     return {

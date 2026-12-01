@@ -12,13 +12,18 @@ export interface SugestaoDaLinha { lido: LidoParaVincular; melhor: Candidato | n
 
 /** o que a linha leu (o beneficiário vem da leitura do arquivo; sem ele, o emitente da linha) */
 export function lidoDaLinha(l: LinhaDaCaixa, beneficiario: { documento: string | null; nome: string | null } | null): LidoParaVincular {
-  return { valor: l.valor, vencimento: l.vencimento, documento: beneficiario?.documento ?? null, nome: beneficiario?.nome ?? l.emitente,
+  /* CAIXA-DANFSE-01: a NFS-e não tem vencimento — a busca dos prováveis usa a EMISSÃO como data de referência (o serviço do mês) e o
+     prestador (CNPJ e razão social) como o beneficiário */
+  return { valor: l.valor, vencimento: l.vencimento ?? l.nfse?.emissao ?? null,
+    documento: beneficiario?.documento ?? l.nfse?.emitente.documento ?? null, nome: beneficiario?.nome ?? l.nfse?.emitente.nome ?? l.emitente,
     /* Chat 10:30 (Berrante): o nº que o nome do arquivo traz casa com o nº do documento do lançamento */
-    numeroDoc: numeroDoArquivoDaLinha(l) };
+    numeroDoc: numeroDoArquivoDaLinha(l),
+    /* energia (Gabriel 01/12, Elektro): a UC e a instalação da fatura casam com a descrição do lançamento */
+    uc: l.fatura ? [l.fatura.uc, l.fatura.instalacao ?? null].filter((x): x is string => !!x) : null };
 }
 /** Chat 30/11 07:37: a NOTA lida traz o nº dela (NF 763.364); sem nota, o nº que o nome do arquivo traz */
 export function numeroDoArquivoDaLinha(l: LinhaDaCaixa): string | null {
-  const daNota = (l.nota?.numero ?? '').replace(/\D/g, '').replace(/^0+/, '');
+  const daNota = (l.nota?.numero ?? l.nfse?.numero ?? '').replace(/\D/g, '').replace(/^0+/, '');
   return daNota || numeroDoNomeDoArquivo(l.arquivoTitulo || l.arquivo);
 }
 
@@ -30,7 +35,7 @@ export function useSugestoesDeVinculo(clienteId: string | null, linhas: readonly
     for (const l of linhas) {
       if (l.feito) continue;
       const lido = lidoDaLinha(l, beneficiarioDaFonte(l.fontes[0] ?? ''));
-      if ((l.valor != null && l.vencimento) || lido.numeroDoc) m.set(l.chave, lido);
+      if ((l.valor != null && l.vencimento) || lido.numeroDoc || lido.uc?.length) m.set(l.chave, lido);
     }
     return m;
   }, [linhas, beneficiarioDaFonte]);

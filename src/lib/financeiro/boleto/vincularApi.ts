@@ -154,7 +154,9 @@ export async function lancamentosPerto(clienteId: string, lidos: readonly LidoPa
       + `valor.gte.${(v * (1 - FOLGA_DE_VALOR)).toFixed(2)},valor.lte.${(v * (1 + FOLGA_DE_VALOR)).toFixed(2)})`;
   });
   const numeros = [...new Set(lidos.map((l) => l.numeroDoc).filter((n): n is string => !!n))].slice(0, 20);
-  if (!janelas.length && !numeros.length) return { ok: true, valor: [] };
+  /* energia (Gabriel 01/12, Elektro): a UC/instalação da fatura na DESCRIÇÃO do lançamento — como impressa e só os dígitos */
+  const ucs = [...new Set(lidos.flatMap((l) => l.uc ?? []).flatMap((u) => [u, u.replace(/\D/g, '')]).filter((u) => u.replace(/\D/g, '').length >= 6))].slice(0, 20);
+  if (!janelas.length && !numeros.length && !ucs.length) return { ok: true, valor: [] };
   try {
     const contas = await nomesDasContas(clienteId);
     const r = janelas.length ? await base(clienteId).or([...new Set(janelas)].slice(0, 60).join(',')).limit(LIMITE) : { data: [], error: null };
@@ -162,6 +164,14 @@ export async function lancamentosPerto(clienteId: string, lidos: readonly LidoPa
     const achados = (Array.isArray(r.data) ? r.data : []).map((x: unknown) => paraLancamento(x, contas)).filter((x: LancamentoParaVincular | null): x is LancamentoParaVincular => !!x);
     /* Chat 10:30: o lançamento com o MESMO nº de documento do arquivo (o boleto escaneado não tem valor nem vencimento lidos) */
     for (const n of numeros) for (const p of await porNumeroDoDocumento(clienteId, n, contas)) if (!achados.some((a: LancamentoParaVincular) => a.id === p.id)) achados.push(p);
+    if (ucs.length) {
+      const u = await base(clienteId).or(ucs.map((x) => `descricao.ilike.%${x.replace(/[%,()]/g, '')}%`).join(',')).limit(LIMITE);
+      if (u.error) return { ok: false, motivo: motivoDoErro(u.error) };
+      for (const x of Array.isArray(u.data) ? u.data : []) {
+        const p = paraLancamento(x, contas);
+        if (p && !achados.some((a: LancamentoParaVincular) => a.id === p.id)) achados.push(p);
+      }
+    }
     return { ok: true, valor: await comACompra(clienteId, achados) };
   } catch (e) { return { ok: false, motivo: motivoDoErro(e) }; }
 }
