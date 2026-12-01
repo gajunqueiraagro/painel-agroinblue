@@ -424,26 +424,13 @@ export function V2Fazendas({ fichaDoPastoParaAbrir = null, onFichaDoPastoAberta,
   const totalDe = (ag: Agrupamento | undefined) =>
     (ag?.familias ?? []).reduce((acc, f) => acc + f.somaHa, 0);
 
-  if (isGlobal) {
-    /* Uma coluna de rotulo + uma por fazenda + TOTAL. O template e derivado da
-       contagem: com 4 fazendas (maximo medido no cliente NJ) sao 6 colunas. */
-    const gridConsolidado =
-      `minmax(140px,1.6fr) repeat(${fazendasDoConsolidado.length + 1}, minmax(0,1fr))`;
-    /* Sem coluna de %: no transposto o denominador deixa de ser obvio —
-       "% da fazenda" e "% do consolidado" seriam leituras diferentes na
-       mesma celula. Nao "completar" a tabela depois sem resolver isso. */
-    return (
-      <div className="px-4 py-4 w-full max-w-[1100px]">
-        <div className="mb-3 flex items-start justify-between gap-4">
-          <div>
-            <h2 className="text-sm font-bold text-foreground">Fazendas e pastos</h2>
-            <p className="text-[10px] text-muted-foreground">
-              {lista.totais.fazendas} fazenda{lista.totais.fazendas === 1 ? '' : 's'} · {lista.totais.ativas} ativa{lista.totais.ativas === 1 ? '' : 's'} · clique na fazenda para abrir o cadastro
-            </p>
-          </div>
+  /* NOVA-FAZENDA-01 (Gabriel 30/11 16:48) — o MESMO diálogo "Nova fazenda" em dois lugares: a lista (Global) e o cabeçalho da ficha do
+     cliente de UMA fazenda. Cliente novo nasce só com a ADM (provisionar_cliente, 15/08) e nunca entra no Global (FazendaContext:132) —
+     sem este botão na ficha não havia como criar a 2ª fazenda. Um só formulário; só o tamanho do gatilho muda. */
+  const botaoNovaFazenda = (classeDoGatilho: string) => (
           <Dialog open={novaOpen} onOpenChange={(o) => { setNovaOpen(o); if (!o) { setNovaNome(''); setNovaCodigo(''); setNovaAdm('nao'); } }}>
             <DialogTrigger asChild>
-              <Button variant="outline" size="sm" className="h-7 text-xs shrink-0">
+              <Button variant="outline" size="sm" className={`${classeDoGatilho} shrink-0`} data-testid="nova-fazenda-abrir">
                 <Plus className="h-3 w-3 mr-1" /> Fazenda
               </Button>
             </DialogTrigger>
@@ -503,6 +490,26 @@ export function V2Fazendas({ fichaDoPastoParaAbrir = null, onFichaDoPastoAberta,
               </div>
             </DialogContent>
           </Dialog>
+  );
+
+  if (isGlobal) {
+    /* Uma coluna de rotulo + uma por fazenda + TOTAL. O template e derivado da
+       contagem: com 4 fazendas (maximo medido no cliente NJ) sao 6 colunas. */
+    const gridConsolidado =
+      `minmax(140px,1.6fr) repeat(${fazendasDoConsolidado.length + 1}, minmax(0,1fr))`;
+    /* Sem coluna de %: no transposto o denominador deixa de ser obvio —
+       "% da fazenda" e "% do consolidado" seriam leituras diferentes na
+       mesma celula. Nao "completar" a tabela depois sem resolver isso. */
+    return (
+      <div className="px-4 py-4 w-full max-w-[1100px]">
+        <div className="mb-3 flex items-start justify-between gap-4">
+          <div>
+            <h2 className="text-sm font-bold text-foreground">Fazendas e pastos</h2>
+            <p className="text-[10px] text-muted-foreground">
+              {lista.totais.fazendas} fazenda{lista.totais.fazendas === 1 ? '' : 's'} · {lista.totais.ativas} ativa{lista.totais.ativas === 1 ? '' : 's'} · clique na fazenda para abrir o cadastro
+            </p>
+          </div>
+          {botaoNovaFazenda('h-7 text-xs')}
         </div>
 
         <div className="mb-4">
@@ -665,12 +672,13 @@ export function V2Fazendas({ fichaDoPastoParaAbrir = null, onFichaDoPastoAberta,
     ...(codigoFazenda !== lido.codigo ? ['codigo'] : [])];
   const mudou = mudancas.length > 0;
   const cancelar = () => { setData(lido.data); setNomeFazenda(lido.nome); setCodigoFazenda(lido.codigo); setErroDoCadastro(null); };
-  const fraseDoSalvar = erroDoCadastro ?? (saving ? 'Gravando…' : mudou ? 'Há mudança não salva.' : 'Nada a salvar: o cadastro já está assim.');
+  const fraseDoSalvar = erroDoCadastro ?? (saving ? 'Gravando…' : mudou ? 'Há mudança não salva.' : '');  /* NOVA-FAZENDA-01 (Gabriel 30/11): sem mudança, nada escrito */
   const pendencias = pendenciasDoCadastro(
     { id: fazendaAtual.id, nome: nomeFazenda, codigo: codigoFazenda || null, status: data.status_operacional || null },
     { fazenda_id: fazendaAtual.id, municipio: data.municipio, estado: data.estado, car: data.car, nirf: data.nirf, ie: data.ie, roteiro: data.roteiro,
       area_total_ha: matriculaHa },
     !!resumo.partida,
+    fazendaAtual.eh_administrativa === true,
   );
   const desde = emUsoDesde(resumo.partida?.anoMes ?? null, pastos.filter(p => p.fazenda_id === fazendaAtual.id).map(p => p.data_inicio));
   const opcoesUf = [
@@ -725,6 +733,8 @@ export function V2Fazendas({ fichaDoPastoParaAbrir = null, onFichaDoPastoAberta,
                 data-testid="cadastro-situacao-selo">
                 {rotuloDaSituacao(lido.data.status_operacional || null)}
               </span>
+              {/* NOVA-FAZENDA-01 — só para o cliente de UMA fazenda (com 2 ou mais, a lista já tem o botão e o "← Fazendas" leva a ela) */}
+              {fazendas.filter(f => f.id !== '__global__').length <= 1 && <span className="flex-none font-normal">{botaoNovaFazenda('h-[22px] px-2 text-[10px]')}</span>}
             </h2>
             <p className="flex min-w-0 items-center gap-2 text-[10px] text-muted-foreground">
               <span className="truncate">

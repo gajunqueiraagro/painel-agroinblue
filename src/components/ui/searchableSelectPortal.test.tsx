@@ -91,8 +91,14 @@ describe('o comportamento de antes, refeito no Popover', () => {
     montar();
     abrir();
     await screen.findByPlaceholderText('Buscar fornecedor...');
-    fireEvent.pointerDown(screen.getByRole('button', { name: 'fora' }));
+    /* UI-CLIQUE-FORA-01: o gesto inteiro (pointerdown + o click que o navegador sempre manda depois) — o click é consumido e não chega ao "fora" */
+    const fora = screen.getByRole('button', { name: 'fora' });
+    const noFora = vi.fn();
+    fora.addEventListener('click', noFora);
+    fireEvent.pointerDown(fora);
+    fireEvent.click(fora);
     await waitFor(() => expect(screen.queryByTestId('searchable-select-painel')).toBeNull());
+    expect(noFora).not.toHaveBeenCalled();
   });
 
   it('dentro de um Dialog: abre, busca, escolhe — e o Dialog continua aberto', async () => {

@@ -66,6 +66,8 @@ import { CampoNumeroComConta } from '@/components/ui/campo-numero-com-conta';
 import { numeroDoTextoDeMaquina as numMaq, textoDeMaquina as txtMaq } from '@/lib/calculos/textoDeMaquina';
 import { mesDaTravaDoForm } from '@/lib/oc/mesDaTravaDoForm';
 import { usePrecoEstoqueCategoria } from '@/hooks/usePrecoEstoqueCategoria';
+import { useSugestaoDePreco } from '@/hooks/useSugestaoDePreco';
+import { ValorDaMovimentacao } from '@/components/rebanho/ValorDaMovimentacao';
 import { gerarFinanceiroConsumo } from '@/components/consumo/gerarFinanceiroConsumo';
 import { AbateDetalhesDialog, AbateDetalhes, EMPTY_ABATE_DETALHES } from '@/components/abate/AbateDetalhesDialog';
 import { AbateResumoPanel } from '@/components/abate/AbateResumoPanel';
@@ -1325,8 +1327,11 @@ export function LancamentosTab({ lancamentos, onAdicionar, onEditar, onRemover, 
      ⚠ A BASE NÃO É GUARDADA, como no Morte: ela é a lente da digitação, e o que se
      grava é sempre o TOTAL. Derivar a base a partir do resultado seria adivinhar qual
      divisão foi usada. */
-  const [consumoBase, setConsumoBase] = useState<'cab' | 'total'>('cab');
-  const [consumoValorDigitado, setConsumoValorDigitado] = useState<number | null>(null);
+  /* CONSUMO-VALOR-KG-ARROBA-01 (mock aprovado 30/11 16:31) — a base e o número digitado moram no `ValorDaMovimentacao` (4 formas:
+     por cabeça · por kg · por @ · total); aqui fica só o TOTAL que ele devolve, que é o que se grava. `consumoChave` remonta o
+     componente depois de registrar (base e digitado voltam ao começo). */
+  const [consumoValorTotal, setConsumoValorTotal] = useState<number | null>(null);
+  const [consumoChave, setConsumoChave] = useState(0);
   /* O total que será gravado. `null` enquanto não houver número — e `null` é o que faz o
      financeiro NÃO nascer, em vez de nascer valendo zero.
      ⚠ POR CABEÇA MULTIPLICA PELA QUANTIDADE; sem quantidade não há conta, e o resultado é
@@ -1338,9 +1343,6 @@ export function LancamentosTab({ lancamentos, onAdicionar, onEditar, onRemover, 
     ? (CATEGORIAS.find(c => c.value === categoria)?.label ?? categoria) : null;
   const mesAnoConsumo = data && /^\d{4}-\d{2}/.test(data)
     ? `${data.slice(5, 7)}/${data.slice(0, 4)}` : null;
-  const consumoValorTotal = consumoValorDigitado == null ? null
-    : consumoBase === 'total' ? consumoValorDigitado
-    : (consumoQtd > 0 ? consumoValorDigitado * consumoQtd : null);
 
   const { precoKg: consumoPrecoKg } = usePrecoEstoqueCategoria(
     isConsumo ? clienteAtual?.id : null,
@@ -1353,19 +1355,14 @@ export function LancamentosTab({ lancamentos, onAdicionar, onEditar, onRemover, 
     isConsumo ? categoria : null,
   );
 
-  /* ⚠ O PADRÃO SÓ ENTRA ENQUANTO O OPERADOR NÃO DIGITOU. Reaplicá-lo depois apagaria o
-     número dele a cada troca de peso — e o campo é editável de propósito. Trocar de
-     categoria, porém, muda o preço de estoque: aí o padrão volta a valer, porque o valor
-     antigo era de OUTRA categoria. */
-  const consumoTocadoRef = useRef(false);
-  useEffect(() => { consumoTocadoRef.current = false; }, [categoria, tipo]);
-  useEffect(() => {
-    if (!isConsumo || consumoTocadoRef.current) return;
-    const pesoUnit = parseNumericValue(pesoKg) || 0;
-    if (consumoPrecoKg == null || pesoUnit <= 0) return;
-    setConsumoBase('cab');
-    setConsumoValorDigitado(Number((consumoPrecoKg * pesoUnit).toFixed(2)));
-  }, [isConsumo, consumoPrecoKg, pesoKg]);
+  /* D2 — sem preço de estoque no mês, a SUGESTÃO (último valor do rebanho fechado → última venda da categoria), com a fonte; só entra com
+     "Usar". O padrão (com preço) entra sozinho enquanto o operador não digita — agora dentro do `ValorDaMovimentacao`. */
+  const consumoSugestao = useSugestaoDePreco(
+    isConsumo && consumoPrecoKg == null ? clienteAtual?.id : null,
+    isConsumo ? (consumoFazendaId || null) : null,
+    isConsumo && data ? data.slice(0, 7) : null,
+    isConsumo ? categoria : null,
+  );
 
 
   /* ── A VENDA EM META NO ENVELOPE (PR-ZOO-VENDA-META-01) ──────────────────────
@@ -4093,7 +4090,13 @@ export function LancamentosTab({ lancamentos, onAdicionar, onEditar, onRemover, 
                informado e' omitido pela lista branca e fica null. */
             : isMorte
               ? (valorMorte ?? undefined)
-              : (calc.valorLiquido > 0 ? calc.valorLiquido : undefined);
+              /* ⚠ RAMO PROPRIO DO CONSUMO (CONSUMO-VALOR-KG-ARROBA-01 D3). O valor do consumo ia SO ao lançamento financeiro
+                 (`gerarFinanceiroConsumo`); a movimentação ficava com `valor_total` nulo e a lista (Saídas › Cons.) mostrava "-" —
+                 4 consumos da Santa Rita com valor no financeiro e "-" na tela (30/11). Agora grava na movimentação, como a Morte;
+                 o financeiro segue nascendo do MESMO total. `?? undefined`: sem valor, a coluna fica null (nunca zero). */
+              : isConsumo
+                ? (consumoValorTotal ?? undefined)
+                : (calc.valorLiquido > 0 ? calc.valorLiquido : undefined);
 
     const abateDataVenda = isAbate ? (abateDetalhes?.dataVenda || dataVenda || format(new Date(), 'yyyy-MM-dd')) : (dataVenda || undefined);
     const abateDataEmbarque = isAbate && data ? format(addDays(parseISO(data), -1), 'yyyy-MM-dd') : (dataEmbarque || undefined);
@@ -4546,7 +4549,7 @@ export function LancamentosTab({ lancamentos, onAdicionar, onEditar, onRemover, 
               valorTotal: consumoValorTotal,
             });
           }
-          setConsumoValorDigitado(null); setConsumoBase('cab');
+          setConsumoValorTotal(null); setConsumoChave((k) => k + 1);
           setLastSavedLancamentoId(null);
           setQuantidade(''); setCategoria(''); setPesoKg('');
           setFazendaOrigem(''); setFazendaDestino('');
@@ -6560,54 +6563,18 @@ export function LancamentosTab({ lancamentos, onAdicionar, onEditar, onRemover, 
             /* O miolo do painel "Valor do consumo", MOVIDO verbatim de `renderFinancialPanel`; o titulo e' a
                faixa do card (`tituloResumo`) e o botao foi para o rodape. */
             <div className="px-2.5">
-          <div className="space-y-1.5 py-1">
-            <div>
-              <div className="text-[10px] text-muted-foreground">Total</div>
-              <div className="text-[18px] font-medium leading-none tabular-nums">
-                {consumoValorTotal != null ? brlMoeda(consumoValorTotal) : '—'}
-              </div>
-            </div>
-            <div className="flex items-baseline justify-between gap-2">
-              <Label className="text-[10px] text-muted-foreground">
-                {consumoBase === 'cab' ? 'Valor por cabeça' : 'Valor total'}
-              </Label>
-              {/* Fonte única do padrão, do aviso e do que será gravado. */}
-              <span className="text-[10px] text-muted-foreground">
-                {consumoPrecoKg != null
-                  ? `estoque ${brlMoeda(consumoPrecoKg)}/kg`
-                  : 'sem preço de estoque'}
-              </span>
-            </div>
-            <div className="flex items-center gap-1.5">
-              {(['cab', 'total'] as const).map(b => (
-                <button type="button" key={b} onClick={() => setConsumoBase(b)}
-                  className={`rounded-full border px-2 py-px text-[10px] ${
-                    consumoBase === b ? 'border-primary bg-primary text-primary-foreground' : 'text-muted-foreground'}`}>
-                  {b === 'cab' ? 'por cabeça' : 'total'}
-                </button>
-              ))}
-            </div>
-            {/* ⚠ DIGITAR MARCA O CAMPO COMO TOCADO: a partir daí o padrão do estoque não
-                volta por cima do número do operador. */}
-            <CampoMoeda valor={consumoValorDigitado}
-              onChange={(v) => { consumoTocadoRef.current = true; setConsumoValorDigitado(v); }}
-              className="h-8 text-[12px] text-right" />
-            {/* ⚠ AUSÊNCIA DE PREÇO É AUSÊNCIA, NUNCA ZERO — 114c-3. Um consumo a zero
-                diria na DRE que o animal não valia nada. */}
-            {consumoPrecoKg == null && (
-              <p className="rounded border border-amber-400 bg-amber-50 px-2 py-1 text-[10px] leading-tight text-amber-800 dark:bg-amber-950/30 dark:text-amber-200">
-                {/* ⚠ A FRASE PRECISA SER LEGÍVEL EM PORTUGUÊS. Com os campos vazios ela
-                    saía "para a categoria em o mês", que é o que o print de 07/09 pegou.
-                    Agora o rótulo da categoria e o mês/ano vêm preenchidos, e sem eles a
-                    frase encurta em vez de emendar preposição com artigo. */}
-                Sem preço de estoque{rotuloCategoriaConsumo ? ` para ${rotuloCategoriaConsumo}` : ''}
-                {mesAnoConsumo ? ` em ${mesAnoConsumo}` : ''}. Informe o valor.
-              </p>
-            )}
-            <p className="text-[10px] leading-tight text-muted-foreground">
-              Entra na DRE como receita interna (Consumo Interno e Doações) e sai do estoque.
-              Não movimenta caixa nem conta bancária.
-            </p>
+          <div className="py-1">
+            {/* CONSUMO-VALOR-KG-ARROBA-01 — o componente único do valor da movimentação (D1: 4 formas; D2: a sugestão com a fonte).
+                ⚠ AUSÊNCIA DE PREÇO É AUSÊNCIA, NUNCA ZERO — 114c-3: o aviso diz a categoria e o mês, e o total sobe null. */}
+            <ValorDaMovimentacao key={consumoChave} testid="consumo-valor"
+              qtd={consumoQtd} pesoKgCab={parseNumericValue(pesoKg) || 0} onTotal={setConsumoValorTotal}
+              padraoKg={consumoPrecoKg} chaveDoPadrao={`${categoria}|${consumoFazendaId}|${data?.slice(0, 7) ?? ''}`}
+              fontePadrao={mesAnoConsumo ? `${rotuloCategoriaConsumo ?? 'categoria'}, ${mesAnoConsumo}` : null}
+              sugestao={consumoSugestao}
+              avisoSemPadrao={`Sem preço de estoque${rotuloCategoriaConsumo ? ` para ${rotuloCategoriaConsumo}` : ''}${mesAnoConsumo ? ` em ${mesAnoConsumo}` : ''}. Informe o valor.`}
+              notas={<p className="leading-tight text-muted-foreground">
+                Entra na DRE como receita interna (Consumo Interno e Doações) e sai do estoque. Não movimenta caixa nem conta bancária.
+              </p>} />
           </div>
             </div>
           ) : (<>

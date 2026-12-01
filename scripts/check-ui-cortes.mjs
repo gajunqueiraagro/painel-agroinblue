@@ -372,6 +372,13 @@ const CENARIOS = [
      mock), os cartões do celular, o painel (a NF em PDF + XML = uma aba) e a aba Pagamento (boleto: a linha digitável inteira) */
   { nome: 'aprovar-v3', url: 'tela=aprovar-v3', tamanhos: [[1126, 579], [1280, 800], [1440, 800], [1920, 1080]],
     antes: async (p) => { await p.locator('[data-testid="v3-linha"]').first().waitFor({ timeout: 20000 }); await p.waitForTimeout(300); } },
+  /* MOBILE-01 · 1ª entrega — o bolso do dono a 390×844 (e 375×667, o iPhone pequeno), na RÉGUA DO TOQUE: as 5 abas e o vazio */
+  ...[['bolso-inicio', null, 'bolso-inicio'], ['bolso-vencimentos', 'vencimentos', 'bolso-vencimentos'], ['bolso-resumo', 'resumo', 'bolso-resumo'],
+    ['bolso-mais', 'mais', 'bolso-mais']].map(([nome, aba, pronto]) => ({ nome, url: 'tela=bolso&semlateral=1&barra=0', tamanhos: [[390, 844], [375, 667]], reguaDoToque: true,
+    regiao: '[data-testid="bolso"]',
+    antes: async (p) => { if (aba) await clicar(`[data-testid="bolso-aba-${aba}"]`)(p); await p.locator(`[data-testid="${pronto}"]`).waitFor({ timeout: 20000 }); await p.waitForTimeout(600); } })),
+  { nome: 'bolso-vazio', url: 'tela=bolso&v=vazio&semlateral=1&barra=0', tamanhos: [[390, 844]], reguaDoToque: true, regiao: '[data-testid="bolso"]',
+    antes: async (p) => { await p.locator('[data-testid="bolso-inicio"]').waitFor({ timeout: 20000 }); await p.waitForTimeout(600); } },
   { nome: 'aprovar-v3-celular', url: 'tela=aprovar-v3&semlateral=1&barra=0', tamanhos: [[390, 844], [750, 600]],
     antes: async (p) => { await p.locator('[data-testid="v3-cartao"]').first().waitFor({ timeout: 20000 }); await p.waitForTimeout(300); } },
   { nome: 'aprovar-v3-vazio', url: 'tela=aprovar-v3&v=vazio', tamanhos: [[1126, 579]],
@@ -875,6 +882,7 @@ const CENARIOS = [
   /* UI-PERIODO-01 — o componente único de período aberto (popup com os atalhos e os dois calendários; os modos mês e ano; a CPR) */
   ...[['periodo-datas', 'modo=datas&ativ=pec'], ['periodo-duas-atividades', 'modo=datas&ativ=duas'], ['periodo-mes', 'modo=mes'],
     ['periodo-ano', 'modo=ano'], ['periodo-cpr', 'modo=datas&cpr=1'], ['periodo-dre-compacto', 'modo=datas&ativ=pec&dre=1']].map(([nome, q]) => ({ nome, url: `tela=periodo&abrir=1&${q}`,
+    /* 30/11: todo atalho INTEIRO dentro da fileira (a de 2 atividades tem 2 linhas fixas) */ botoesDentro: '[data-testid="seletor-de-periodo-atalhos"]',
     antes: async (p) => { await p.locator('[data-testid="seletor-de-periodo-popup"]').waitFor(); await p.waitForTimeout(300); } })),
   { nome: 'painel-periodo', url: 'tela=painel-periodo' },
   { nome: 'painel-periodo-aberto', url: 'tela=painel-periodo&abrir=1', antes: async (p) => { await p.locator('[data-testid="painel-periodo-popup"]').waitFor(); await p.waitForTimeout(300); } },
@@ -891,10 +899,16 @@ const CENARIOS = [
       await p.locator('[data-testid="seletor-de-periodo-popup"]').waitFor(); await p.locator('[data-vista="safras"]').click();
       await p.locator('[data-safra="22/23"]').click(); await p.locator('[data-safra="26/27"]').click(); await p.waitForTimeout(300); } },
   ]),
-  { nome: 'periodo-fin-dias', url: 'tela=periodo&abrir=1&modo=datas&ativ=duas&fin=1', antes: async (p) => {
+  /* Gabriel 30/11 07:38 ("o 'Todos' saindo da caixa"): os 8 atalhos INTEIROS dentro da fileira (`botoesDentro`) */
+  { nome: 'periodo-fin-dias', url: 'tela=periodo&abrir=1&modo=datas&ativ=duas&fin=1', botoesDentro: '[data-testid="seletor-de-periodo-atalhos"]', antes: async (p) => {
     await p.locator('[data-testid="seletor-de-periodo-popup"]').waitFor(); await p.waitForTimeout(300); } },
-  { nome: 'periodo-fin-todos', url: 'tela=periodo&abrir=1&modo=datas&ativ=duas&fin=1', antes: async (p) => {
+  { nome: 'periodo-fin-todos', url: 'tela=periodo&abrir=1&modo=datas&ativ=duas&fin=1', botoesDentro: '[data-testid="seletor-de-periodo-atalhos"]', antes: async (p) => {
     await p.locator('[data-testid="seletor-de-periodo-popup"]').waitFor(); await p.locator('[data-atalho="todos"]').click(); await p.waitForTimeout(300); } },
+  /* CALENDARIO-ANOS-LIVRES (Gabriel 30/11 07:39): 2020 numa página, › para a seguinte (sempre livre), 2035 — o rodapé "2020 a 2035 · 01/01/2020 a 31/12/2035" */
+  { nome: 'periodo-anos-2020-a-2035', url: 'tela=periodo&abrir=1&modo=datas&ativ=duas&fin=1', antes: async (p) => {
+    await p.locator('[data-testid="seletor-de-periodo-popup"]').waitFor(); await p.locator('[data-vista="anos"]').click(); await p.waitForTimeout(200);
+    await p.locator('[data-ano="2020"]').click(); await p.locator('[aria-label="próximos anos"]').click(); await p.waitForTimeout(150);
+    await p.locator('[data-ano="2035"]').click(); await p.waitForTimeout(300); } },
   { nome: 'mapa-global-5', url: 'tela=mapa-global&n=5', tamanhos: MAPA_TAMANHOS, cabecalhoInteiro: true },
   /* fix1 (1): o hover do cabeçalho que ordena, nas duas tabelas da visão Fazendas */
   { nome: 'mapa-global-hover-fazendas', url: 'tela=mapa-global&n=5', tamanhos: [[1126, 579], [1366, 768]], hoverCabecalho: '[data-testid="global-card-fazendas"]' },
@@ -1383,6 +1397,8 @@ const CENARIOS = [
       { nome: 'fazenda-cadastro-topo', url: 'tela=fazendas&f=cadastro', tamanhos: TAM, regiao: 'div.sticky', antes: async (p) => {
         await pronta('[data-testid="cadastro-tres-medidas"]')(p); await p.locator('[data-testid="cadastro-aba-identificacao"]').click();
         await p.locator('[data-testid="cadastro-ccir"]').fill('950.123.456.789-0'); await p.waitForTimeout(300); } },
+      /* NOVA-FAZENDA-01 (30/11) — o cliente novo só com a ADM: o "+ Fazenda" no cabeçalho da ficha, sem cortar o título */
+      { nome: 'fazenda-so-adm-topo', url: 'tela=fazendas&f=so-adm', tamanhos: TAM, regiao: 'div.sticky', antes: pronta('[data-testid="nova-fazenda-abrir"]') },
     ];
   })(),
   /* REBANHO-INICIAL-EDITAR-01 — o Editar do saldo inicial (dado SINTÉTICO, a lista chega depois do 1º render): abre em jan/2024 (nunca no
@@ -1399,7 +1415,7 @@ const CENARIOS = [
   })(),
   /* FECH-ROTACAO-01 fatia 2 — Cadastros › Pastos, modo "Grupos" (dado SINTÉTICO no `tela=pastos`): a lista dos grupos, com os
      inativos, o modal de editar (3 piquetes, a prévia "já está assim"), o novo grupo com o pasto de nome longo e área no milhar, a
-     prévia da desativação, e a etiqueta do grupo no cartão do modo "Ordem manual" */
+     prévia da desativação (a etiqueta no cartão do "Ordem manual" saiu com o modo, S2 29/11) */
   ...(() => {
     const T = [[750, 483], [1000, 600], [1126, 579], [1300, 704], [1366, 768], [1440, 800], [1750, 1000]];
     const URL = 'tela=pastos&barra=32';
@@ -1441,7 +1457,10 @@ const CENARIOS = [
         await p.waitForTimeout(700); } },
       { nome: 'pastos-grupo-desativar', url: URL, tamanhos: T, regiao: '[role="dialog"]', antes: async (p) => { await abrir('Terminação')(p);
         await p.locator('[data-testid="grupo-desativar"]').click(); await p.waitForTimeout(500); } },
-      { nome: 'pastos-manual-etiqueta', url: URL, tamanhos: T, antes: async (p) => { await p.locator('button', { hasText: /^Ordem manual$/ }).click(); await p.waitForTimeout(400); } },
+      /* S2 (piloto Fazendas e pastos, 29/11): o modo "Ordem manual" saiu — a ordem de campo (⠿) e o ⋯ da linha / da barra */
+      { nome: 'pastos-lista-ordem-de-campo', url: URL, tamanhos: T, antes: async (p) => { await p.locator('[data-testid="ordem-de-campo"]').click(); await p.waitForTimeout(400); } },
+      { nome: 'pastos-lista-mais-da-linha', url: URL, tamanhos: T, antes: async (p) => { await p.locator('[data-testid="mais-pasto"]').first().click(); await p.locator('[data-testid="pasto-ativo"]').waitFor(); await p.waitForTimeout(300); } },
+      { nome: 'pastos-mais-regenerar', url: URL, tamanhos: T, antes: async (p) => { await p.locator('[data-testid="pastos-mais"]').click(); await p.locator('[data-testid="pastos-regenerar"]').waitFor(); await p.waitForTimeout(300); } },
       /* PASTO-AREA-OFICIAL-01 — o modo "Áreas": a lista (oficial × mapa, a diferença, o travado, o sem polígono, a última mudança), os
          marcados, a prévia do "Usar área do mapa" (P13 com área no milhar e o nome longo), a prévia com recusa e o desfazer */
       ...(() => {
@@ -1460,6 +1479,34 @@ const CENARIOS = [
       })(),
     ];
   })(),
+  /* CONTADOR-CONTATOS-01 — Cadastros › Contabilidade (SINTÉTICO, `contabilFicticio.ts`, pior caso: nome do escritório, do contato e e-mail
+     longos, contato com 4 áreas, um sem e-mail, um inativo) + os modais do escritório e do contato */
+  ...(() => {
+    const T = [[918, 516], [1126, 579], [1168, 640], [1280, 720], [1440, 800], [1920, 1080]];
+    const URL = 'tela=contabilidade&barra=32';
+    const pronto = async (p) => { await p.locator('[data-testid="contabilidade-contatos"]').waitFor({ timeout: 20000 }); await p.waitForTimeout(500); };
+    return [
+      { nome: 'contabilidade', url: URL, tamanhos: T, antes: pronto },
+      { nome: 'contabilidade-escritorio', url: URL, tamanhos: T, regiao: '[data-testid="modal-escritorio"]', antes: async (p) => {
+        await pronto(p); await p.locator('[data-testid="contabilidade-editar-escritorio"]').click(); await p.waitForTimeout(400); } },
+      { nome: 'contabilidade-contato', url: URL, tamanhos: T, regiao: '[data-testid="modal-contato"]', antes: async (p) => {
+        await pronto(p); await p.locator('[data-testid="contabilidade-editar-contato"]').first().click(); await p.waitForTimeout(400); } },
+    ];
+  })(),
+  /* LIVRO CAIXA F2 — Financeiro › Fiscal › Livro Caixa (dado SINTÉTICO, valores no teto): o livro (#livro), o Demonstrativo (#demonstrativo)
+     e o exercício entregue (#entregue, a faixa e o Reabrir) */
+  ...(() => {
+    const T = [[1126, 579], [1280, 720], [1440, 900], [1920, 1080]];
+    const demo = async (p) => { await p.locator('button', { hasText: /^Demonstrativo$/ }).first().click(); await p.waitForTimeout(600); };
+    return [
+      { nome: 'livro-caixa', url: 'tela=livro-caixa&barra=32', tamanhos: T },
+      { nome: 'livro-caixa-demonstrativo', url: 'tela=livro-caixa&barra=32', tamanhos: T, antes: demo },
+      { nome: 'livro-caixa-entregue', url: 'tela=livro-caixa&barra=32&entregue=1', tamanhos: T },
+      /* P5 — a entrega manual: o modal com o .txt, o recibo (área de arquivo da casa), a data e o nº */
+      { nome: 'livro-caixa-entrega', url: 'tela=livro-caixa&barra=32', tamanhos: T, regiao: '[data-testid="livro-caixa-entrega-modal"]',
+        antes: async (p) => { await p.locator('[data-testid="livro-caixa-entregar"]').first().click(); await p.waitForTimeout(600); } },
+    ];
+  })(),
   /* FISCAL onda 1 (a) — Cadastros › Produtores (dado SINTÉTICO, `dados/produtores.ts`, com pior caso: nome, fazenda e acordo longos, valor no
      teto): a lista + a ficha em cada aba (o produtor PF, o terceiro, a PJ, o NOVO), os diálogos de composição, acordo e grupo, e a prévia */
   ...(() => {
@@ -1474,12 +1521,14 @@ const CENARIOS = [
       { nome: 'produtores-fazendas', url: URL, tamanhos: T, antes: aba('Fazendas') },
       { nome: 'produtores-fiscal', url: URL, tamanhos: T, antes: aba('Fiscal') },
       { nome: 'produtores-contas', url: URL, tamanhos: T, antes: aba('Contas') },
-      { nome: 'produtores-certificado', url: URL, tamanhos: T, antes: aba('Certificado') },
+      /* CONTADOR-CONTATOS-01 — a aba Contabilidade do produtor (o quadro do escritório, só leitura + link) */
+      { nome: 'produtores-contabilidade', url: URL, tamanhos: [...T, [1168, 640]], antes: aba('Contab') },
+      { nome: 'produtores-certificado', url: URL, tamanhos: T, antes: aba('Certif') },
       /* NOTAS-RECEITA-A1-01 F2 — o certificado ativo (aviso de validade) visto pelo gestor, e a recusa de não-A1 escrita junto do botão;
          + 1126 e 1168 (as larguras do Gabriel) */
-      { nome: 'produtores-certificado-ativo', url: `${URL}&cert=1`, tamanhos: [...T, [1126, 579], [1168, 657]], antes: aba('Certificado') },
+      { nome: 'produtores-certificado-ativo', url: `${URL}&cert=1`, tamanhos: [...T, [1126, 579], [1168, 657]], antes: aba('Certif') },
       { nome: 'produtores-certificado-recusa', url: `${URL}&cert=1`, tamanhos: [...T, [1126, 579], [1168, 657]],
-        antes: seq(aba('Certificado'), async (p) => { await p.locator('[data-testid="certificado-senha"]').fill('x');
+        antes: seq(aba('Certif'), async (p) => { await p.locator('[data-testid="certificado-senha"]').fill('x');
           await p.locator('[data-testid="certificado-arquivo"] input[type="file"]').setInputFiles({ name: 'vera.cer', mimeType: 'application/x-pkcs12', buffer: Buffer.from([48, 130, 1]) });
           await p.locator('[data-testid="certificado-subir"]').click(); await p.waitForTimeout(500); }) },
       { nome: 'produtores-grupo', url: URL, tamanhos: T, antes: aba('Grupo') },
@@ -2433,6 +2482,11 @@ const CENARIOS = [
     antes: async (p) => { await p.getByRole('tab', { name: /Pagamento/ }).click(); await p.getByRole('combobox').filter({ hasText: 'À vista' }).first().click();
       await p.getByRole('option', { name: 'Parcelada' }).click(); await p.locator('[data-testid="grade-de-parcelas"]').waitFor({ timeout: 8000 }); await p.waitForTimeout(400); } },
   /* UI-SELETOR-PADRAO-01 (mock aprovado 28/11 09:40) — o modal Morte na régua; o Motivo ABERTO (o seletor com a busca) e o "Outro" digitado */
+  /* CONSUMO-VALOR-KG-ARROBA-01 (mock aprovado 30/11 16:31) — o valor da movimentação no painel de 300 px (com preço, a sugestão sem preço, a
+     edição, o teto) e a lista Saídas › Cons. com o rodapé ("13 cab.", "9 sem valor", "média …") */
+  ...['padrao', 'sugestao', 'edicao', 'teto'].map((x) => ({ nome: `valor-mov-${x}`, url: `tela=valor-mov&v=${x}`, tamanhos: [[1000, 600], [1168, 640], [1440, 800]],
+    regiao: '[data-testid="valor-mov-painel"]', botoesDentro: '[data-testid="valor-mov-painel"]' })),
+  { nome: 'valor-mov-lista', url: 'tela=valor-mov&v=lista', tamanhos: [[1000, 600], [1168, 640], [1440, 800], [1920, 1080]], regiao: '[data-testid="valor-mov-lista"]' },
   ...['', 'outro'].map((x) => ({ nome: `morte-modal${x ? `-${x}` : ''}`, url: `tela=morte&v=${x}`, tamanhos: [[1000, 600], [1126, 579], [1280, 720], [1440, 800], [1920, 1080]] })),
   /* o menu ABERTO se mede no PAINEL (o padrão das cenas de seletor aberto: `fechamento-grupo-*`) — o painel fica por cima dos campos de propósito */
   { nome: 'morte-modal-motivo-aberto', url: 'tela=morte&v=', tamanhos: [[1126, 579], [1440, 800]], regiao: '[data-testid="searchable-select-painel"]',
@@ -2895,6 +2949,12 @@ const CENARIOS = [
     antes: async (p) => { await clicar('[data-testid="procurar-historico-botao"]')(p); await p.locator('[data-testid="procurar-historico-achado"]').first().waitFor(); } },
   /* P153b — o caso da Guariroba (sintético): a sugestão "mesmo fornecedor · valor difere" e o histórico com Casar, Casar e trocar conta,
      Criar igual e o selo "outra conta"; e a lista ordenada por valor (a seta no cabeçalho, nada se mexe fora dele) */
+  /* CASAR-SUGESTOES-LIMPAS-01 (30/11) — o caso do print, sintético: a combinação no topo, ocultos e outros bancos recolhidos; e abertos (nada some) */
+  { nome: 'casar-sugestoes-limpas', url: 'tela=sugestoes-casar&v=limpas', tamanhos: TAMANHOS_DO_P92, regiao: '[data-testid="sugestoes-casar"]',
+    antes: async (p) => { await p.locator('[data-testid="faixa-combinacao"]').waitFor(); await p.waitForTimeout(400); } },
+  { nome: 'casar-sugestoes-limpas-abertos', url: 'tela=sugestoes-casar&v=limpas', tamanhos: TAMANHOS_DO_P92, regiao: '[data-testid="sugestoes-casar"]',
+    antes: async (p) => { await p.locator('[data-testid="mostrar-ocultos"]').click(); await p.locator('[data-testid="mostrar-outros-bancos"]').click();
+      await p.waitForTimeout(400); } },
   { nome: 'casar-sugestoes-guariroba', url: 'tela=sugestoes-casar&v=guariroba', tamanhos: TAMANHOS_DO_P92, regiao: '[data-testid="sugestoes-casar"]',
     antes: async (p) => { await clicar('[data-testid="procurar-historico-botao"]')(p); await p.locator('[data-testid="procurar-historico-achado"]').first().waitFor(); } },
   { nome: 'casar-sugestoes-guariroba-por-valor', url: 'tela=sugestoes-casar&v=guariroba', tamanhos: TAMANHOS_DO_P92, regiao: '[data-testid="sugestoes-casar"]',
@@ -2976,6 +3036,7 @@ const CENARIOS = [
       { nome: 'financeiro-filtros-02-recolhida', url: 'tela=financeiro', regiao: '[data-testid="filtros-da-lista"]', tamanhos: T5.slice(1),
         antes: async (p) => { await escolherForn(p); await clicar('[data-testid="recolher-filtros"]')(p); } },
       { nome: 'financeiro-filtros-02-calendario', url: 'tela=financeiro', regiao: '[data-testid="lanc-periodo-popup"]', tamanhos: T5.slice(1),
+        botoesDentro: '[data-testid="lanc-periodo-atalhos"]',
         antes: clicar('[data-testid="lanc-periodo"]') },
       { nome: 'financeiro-filtros-02-exibir', url: 'tela=financeiro', regiao: '[data-testid="painel-exibir"]', tamanhos: T5.slice(1),
         antes: clicar('[data-testid="btn-exibir"]') },
@@ -3797,9 +3858,15 @@ function medirSemRolarVertical(sel) {
    `aria-labelledby` do `role=dialog`) · campo/botão/aba (input, select, textarea, button, tab, combobox) · data (dd/mm[/aaaa], em qualquer
    lugar) · rótulo/cabeçalho (`th`, `label`, columnheader) · linha de tabela (`td`, cell) · valor em destaque (número fora de tabela e de
    campo: até 16). O resto do texto (parágrafo, título de página) não entra. */
-function medirFonteRegua(regiao) {
+/* MOBILE-01 (Gabriel 29/11: a 1ª entrega do celular) — a RÉGUA DO TOQUE: a mesma medição com os limites do celular (fonte maior; campo, botão e
+   aba com ALVO de pelo menos 44 px de altura — a altura vira MÍNIMO). Só nas cenas marcadas `reguaDoToque: true` (o argumento vira
+   `{ regiao, toque: true }`); nas outras, nada muda. */
+function medirFonteRegua(alvo) {
+  const regiao = alvo && typeof alvo === 'object' ? alvo.regiao : alvo;
+  const toque = !!(alvo && typeof alvo === 'object' && alvo.toque);
   const raiz = (regiao && document.querySelector(regiao)) || document.body;
-  const LIM = { titulo: 13, campo: 11, data: 10, rotulo: 10, linha: 11, destaque: 16, altura: 28 };
+  const LIM = toque ? { titulo: 20, campo: 16, data: 15, rotulo: 13, linha: 16, destaque: 30, altura: 44 }
+    : { titulo: 13, campo: 11, data: 10, rotulo: 10, linha: 11, destaque: 16, altura: 28 };
   const CAMPO = 'input:not([type="checkbox"]):not([type="radio"]):not([type="hidden"]):not([type="range"]):not([type="file"]), textarea, select, button, [role="tab"], [role="combobox"]';
   const DATA = /^\d{2}\/\d{2}(\/\d{2}(\d{2})?)?$/;
   const NUMERO = /^[-+−]?\s*(R\$\s*)?[-−]?\d[\d.,]*\s*(%|@|cab|kg|ha|t)?$/i;
@@ -3812,7 +3879,8 @@ function medirFonteRegua(regiao) {
   const acusar = (el, tipo, medida, valor, lim, texto) => {
     const elemento = nome(el, texto); const k = `${tipo}|${elemento}|${um(valor)}`; if (vistos.has(k)) return; vistos.add(k);
     achados.push({ regra: 'fonte', tipo, medida, elemento, tamanho: um(valor), limite: lim,
-      texto: `${tipo}: ${elemento} ${medida === 'altura' ? 'com altura' : 'a'} ${um(valor)}px (régua: até ${lim})` });
+      texto: medida === 'alvo' ? `${tipo}: ${elemento} com alvo de ${um(valor)}px (toque: pelo menos ${lim})`
+        : `${tipo}: ${elemento} ${medida === 'altura' ? 'com altura' : 'a'} ${um(valor)}px (régua${toque ? ' do toque' : ''}: até ${lim})` });
   };
   const titulos = new Set([...document.querySelectorAll('[role="dialog"][aria-labelledby]')].map((d) => document.getElementById(d.getAttribute('aria-labelledby'))).filter(Boolean));
   const classe = (el, texto) => {
@@ -3841,7 +3909,8 @@ function medirFonteRegua(regiao) {
     const rotulo = el.getAttribute('aria-label') || el.value || el.getAttribute('placeholder') || el.textContent;
     if (el.matches('input, textarea, select')) { const fs = parseFloat(getComputedStyle(el).fontSize); if (fs > LIM.campo + 0.05) acusar(el, tipo, 'fonte', fs, LIM.campo, rotulo); }
     const h = el.getBoundingClientRect().height;
-    if (!el.matches('textarea') && h > LIM.altura + 0.5) acusar(el, tipo, 'altura', h, LIM.altura, rotulo);
+    if (toque) { if (h < LIM.altura - 0.5) acusar(el, tipo, 'alvo', h, LIM.altura, rotulo); }
+    else if (!el.matches('textarea') && h > LIM.altura + 0.5) acusar(el, tipo, 'altura', h, LIM.altura, rotulo);
   }
   return achados;
 }
@@ -4295,6 +4364,22 @@ try {
       console.error(`check-ui-cortes: AUTO-TESTE DA RÉGUA DE FONTE FALHOU (faltou: ${esperados.filter((t) => !tiposMau.has(t)).join(', ') || 'nada'}; acusou no que cabe: ${bom.map((a) => a.texto).join(' | ') || 'nada'})`); process.exit(2);
     }
   }
+  /* MOBILE-01 — auto-teste da RÉGUA DO TOQUE: o botão de 30 px (alvo pequeno), o campo a 18 px e o valor a 34 px TÊM de ser acusados; o botão
+     de 44 px a 15 px, a linha a 14 px e o valor a 28 px (o número grande do celular), nunca. E a régua do computador continua a de antes. */
+  { const pf = await navegador.newPage({ viewport: { width: 390, height: 844 } });
+    await pf.setContent(`<div id="mau"><button style="font-size:15px;height:30px">Alvo pequeno</button><input style="font-size:18px;height:48px" value="campo grande">
+      <div style="font-size:34px">R$ 1.284.530,17</div></div>
+      <div id="bom"><button style="font-size:15px;height:44px">Aprovar</button><table><tbody><tr><td style="font-size:14px">Linha</td></tr></tbody></table>
+      <input style="font-size:16px;height:48px" value="campo"><div style="font-size:28px">R$ 1.284.530,17</div></div>`);
+    const mau = await pf.evaluate(medirFonteRegua, { regiao: '#mau', toque: true });
+    const bom = await pf.evaluate(medirFonteRegua, { regiao: '#bom', toque: true });
+    const noComputador = await pf.evaluate(medirFonteRegua, '#bom'); await pf.close();
+    const tiposMau = new Set(mau.map((a) => `${a.tipo}/${a.medida}`));
+    const esperados = ['botão/alvo', 'campo/fonte', 'valor em destaque/fonte'];
+    if (!esperados.every((t) => tiposMau.has(t)) || bom.length || noComputador.length === 0) {
+      console.error(`check-ui-cortes: AUTO-TESTE DA RÉGUA DO TOQUE FALHOU (faltou: ${esperados.filter((t) => !tiposMau.has(t)).join(', ') || 'nada'}; acusou no que cabe: ${bom.map((a) => a.texto).join(' | ') || 'nada'}; a do computador acusou ${noComputador.length})`); process.exit(2);
+    }
+  }
   registrar(`check-ui-cortes: régua de fonte (UI-FONTES-REGUA-01) reprova só os elementos do diff (${(REGUA.testids ?? []).length} testids) em ${REGUA.telas.size} tela(s) do diff${REGUA.telas.size ? `: ${[...REGUA.telas].join(', ')}` : ''}${REGUA.aviso ? ` (${REGUA.aviso})` : ''}`);
 
   /* GATE-TELA-TETO-01 — AUTO-TESTE DO TETO: uma página em laço infinito tem de virar estouro (o contexto fecha) em ~2 s, não prender */
@@ -4333,7 +4418,7 @@ try {
     }
     rastro.passo = 'medir';
     /* UI-FONTES-REGUA-01 — a régua: reprova só na tela do diff; a das antigas vai ao relatório. Com `--so-fonte`, só ela. */
-    const daFonte = await p.evaluate(medirFonteRegua, cen.regiao ?? null);
+    const daFonte = await p.evaluate(medirFonteRegua, cen.reguaDoToque ? { regiao: cen.regiao ?? null, toque: true } : cen.regiao ?? null);
     /* ajuste 25/11 (Gabriel, opção 2): na tela do diff, reprova só o ELEMENTO do diff (`elementoDoDiff`, pelo testid); o antigo já aprovado vai
        ao relatório como exceção declarada (`sobARegua: false`) */
     const telaSob = REGUA.telas.has(telaDoCenario(cen));

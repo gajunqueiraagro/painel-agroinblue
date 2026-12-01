@@ -21,11 +21,11 @@ export function motivoCurto(s: Pick<Sugestao, 'tipo' | 'lancamentos'> & { motivo
 function motivoDoTipo(tipo: Sugestao['tipo'], n: number): string {
   switch (tipo) {
     /* E1: o em aberto da família do fornecedor do histórico (antes o selo saía VAZIO: o tipo não tinha texto curto) */
-    case 'do_historico': return 'do fornecedor · valor ≠';
+    case 'do_historico': return 'do forn. · valor ≠';  /* CASAR-SUGESTOES-LIMPAS-01: cabe nos 104px do Motivo */
     case 'mesmo_valor_nome': return 'mesmo valor · nome';
     case 'mesmo_valor': return 'mesmo valor';
     case 'soma': return `soma de ${n}`;
-    case 'mesmo_fornecedor': return 'mesmo forn. · valor ≠';
+    case 'mesmo_fornecedor': return 'forn. · valor ≠';  /* CASAR-SUGESTOES-LIMPAS-01: cabe nos 104px do Motivo */
     case 'nome_valor': return 'nome · valor ≠';
     case 'nome_soma': return `nome · soma de ${n}`;
     case 'soma_mista': return `soma de ${n} · vários`;

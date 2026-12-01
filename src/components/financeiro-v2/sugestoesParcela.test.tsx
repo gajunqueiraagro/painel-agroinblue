@@ -52,24 +52,35 @@ function abrir(onCasarSelecionados = vi.fn()) {
   return { modal: screen.getByTestId('sugestoes-casar'), onCasarSelecionados };
 }
 
+/* CASAR-SUGESTOES-LIMPAS-01 (Chat 30/11 17:18): o de OUTRA conta vem recolhido em "N de outros bancos" — contado, e abre pelo "mostrar" */
+async function parcelaDeOutroBanco(modal: HTMLElement) {
+  expect((await within(modal).findByTestId('faixa-outros-bancos')).textContent).toContain('1 de outro banco');
+  expect(within(modal).queryByTestId('parcela')).toBeNull();
+  fireEvent.click(within(modal).getByTestId('mostrar-outros-bancos'));
+  return within(modal).getByTestId('parcela');
+}
+
 describe('a parcela de financiamento nas Sugestões', () => {
   it('amortização + juros = UMA linha: rótulo da parcela, credor, nº do contrato no NF/DOC, selo âmbar "valor difere" + o prazo', async () => {
     const { modal } = abrir();
-    const linha = await within(modal).findByTestId('parcela');
+    const linha = await parcelaDeOutroBanco(modal);
     expect(within(modal).getAllByTestId('parcela')).toHaveLength(1);
     expect(within(modal).queryByTestId('do-motor')).toBeNull();
     expect(linha.textContent).toContain('FCO - Curral · 1/12 · venc. 01/11');
     await waitFor(() => expect(linha.textContent).toContain('C11122233-0'));
     expect(linha.textContent).toContain('17.484,93');
     const selo = within(linha).getByTestId('parcela-motivo');
-    expect(selo.textContent).toBe('parcela · valor difere · 1 dia útil de atraso');
+    /* CASAR-SUGESTOES-LIMPAS-01: o selo curto cabe nos 104px; o prazo e o "valor difere" inteiros no title */
+    expect(selo.textContent).toBe('parcela · valor ≠');
+    expect(selo.getAttribute('title')).toBe('parcela · valor difere · 1 dia útil de atraso');
     expect(selo.className).toContain('amber');
-    expect(within(modal).getByTestId('faixa-possiveis').textContent).toContain('· 1');
+    /* LIMPAS-01: a de outra conta não conta nos Possíveis — conta no "1 de outro banco" */
+    expect(within(modal).getByTestId('faixa-possiveis').textContent).toContain('· 0');
   });
 
   it('Casar leva os DOIS lançamentos (de outra conta) ao "Casar com o banco"; marcar a linha marca os dois', async () => {
     const { modal, onCasarSelecionados } = abrir();
-    const linha = await within(modal).findByTestId('parcela');
+    const linha = await parcelaDeOutroBanco(modal);
     fireEvent.click(within(linha).getByRole('checkbox'));
     expect(within(modal).getByTestId('selecionados-n').textContent).toBe('Selecionados 2');
     fireEvent.click(within(linha).getByTestId('parcela-casar'));
@@ -79,7 +90,7 @@ describe('a parcela de financiamento nas Sugestões', () => {
 
   it('o clique na Descrição abre o mini-modal SÓ LEITURA: contrato, credor, cédula, k/N, previstos; Casar · Fechar', async () => {
     const { modal, onCasarSelecionados } = abrir();
-    const linha = await within(modal).findByTestId('parcela');
+    const linha = await parcelaDeOutroBanco(modal);
     await waitFor(() => expect(linha.textContent).toContain('C11122233-0'));
     fireEvent.click(within(linha).getByTestId('parcela-abrir'));
     const d = await screen.findByTestId('detalhe-sugestao');

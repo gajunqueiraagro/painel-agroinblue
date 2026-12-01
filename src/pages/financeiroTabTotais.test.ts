@@ -76,3 +76,22 @@ describe('totaisDaLista — RECEBIDO NF', () => {
     expect(liqArroba).toBeCloseTo(400000 / totals.arrobasTotal, 6);
   });
 });
+
+/* CONSUMO-VALOR-KG-ARROBA-01 D5 (mock aprovado 30/11 16:31) — o caso real da Santa Rita: 13 consumos, só 4 com valor. A linha sem valor
+   não entra nas médias em R$ (ficava no denominador e afundava a média) e o rodapé diz quantas são. */
+describe('totaisDaLista — as médias em R$ só com as linhas que têm valor', () => {
+  const consumo = (id: string, peso: number, valor?: number) => mk({ id, tipo: 'consumo', categoria: 'vacas', quantidade: 1, pesoMedioKg: peso, valorTotal: valor });
+  it('4 com valor e 1 sem: total 18.660,00 sobre 59 @, 1.770 kg e 4 cab; "1 sem valor"', () => {
+    const t = totaisDaLista([consumo('a', 450, 4000), consumo('b', 480, 5000), consumo('c', 350, 4025), consumo('d', 490, 5635), consumo('e', 450)]);
+    expect(t.totals.valorTotal).toBe(18660);
+    expect(t.liqArroba).toBeCloseTo(18660 / (1770 / 30), 6);
+    expect(t.liqKgTotal).toBeCloseTo(18660 / 1770, 6);
+    expect(t.liqCabeca).toBe(4665);
+    expect(t.linhasSemValor).toBe(1);
+    expect(t.pesoVivoMedio).toBeCloseTo((450 + 480 + 350 + 490 + 450) / 5, 6);
+  });
+  it('nenhuma com valor: médias em R$ zero (a tabela imprime "-") e todas "sem valor"', () => {
+    const t = totaisDaLista([consumo('a', 450), consumo('b', 480)]);
+    expect([t.liqArroba, t.liqKgTotal, t.liqCabeca, t.linhasSemValor]).toEqual([0, 0, 0, 2]);
+  });
+});

@@ -83,6 +83,8 @@ import { CadastroLocaisEstoqueTab } from '@/pages/CadastroLocaisEstoqueTab';
 import { PatrimonioTela } from '@/components/patrimonio/PatrimonioTela';
 import { FolhaTela, type EntradaDaFolha } from '@/components/folha/FolhaTela';
 import { ProdutoresTela } from '@/components/fiscal/ProdutoresTela';
+import { ContabilidadeTela } from '@/components/contabil/ContabilidadeTela';
+import { LivroCaixaTela } from '@/components/fiscal/LivroCaixaTela';
 import { FinV2RateioAdminTab } from '@/pages/FinV2RateioAdminTab';
 import type { AbaDaReceita } from '@/lib/fiscal/notasDaReceita';
 import { AgriDreLavouraTab } from '@/pages/AgriDreLavouraTab';
@@ -119,6 +121,9 @@ import { Camera, Loader2 } from 'lucide-react';
 import { LogoAgroinblue } from '@/components/marca/LogoAgroinblue';
 import { mesCurto } from '@/lib/pecuaria/fechamentoGlobal';
 import type { EtapaDoFechamento } from '@/lib/fechamento/faixaDoFechamento';
+import { AppDoBolso } from '@/v2/bolso/AppDoBolso';
+import { LARGURA_DO_BOLSO, vaiProBolso } from '@/lib/bolso/bolso';
+import { useLarguraDaJanela } from '@/hooks/useLarguraDaJanela';
 import { GestaoAVista } from '@/components/gestao/GestaoAVista';
 
 /**
@@ -964,6 +969,11 @@ export default function V2Index() {
   const perfilAcesso = clienteAtual?.perfil ?? null;
   /* BPO-APROVACAO-01 P1: o menu e a rota sabem se o BPO está ligado no cliente (Aprovar pagamentos só existe com ele) */
   const bpoAtivo = useBpoAtivo(clienteAtual?.id);
+  /* MOBILE-01 · 1ª entrega (Gabriel 29/11: D1 PWA, D2 dono primeiro) — no CELULAR a Visão geral do dono vira o app de bolso (Início ·
+     Aprovar · Vencimentos · Resumo · Mais); fora dela, e no computador, nada muda. */
+  const larguraDaJanela = useLarguraDaJanela();
+  const noBolso = section === 'home' && larguraDaJanela < LARGURA_DO_BOLSO && !(isAdmin && resumoClientes) && !!clienteAtual
+    && vaiProBolso(perfilAcesso, isAdmin);
   const semAcesso = nivelDaTela(perfilAcesso, isAdmin, section, { bpoAtivo }) === 'nao';
   /* ACESSOS-FIN-01 — ATALHO PARA TELA SEM ACESSO NAO E' OFERECIDO (a regra do 02b), agora tambem nas saidas que esta rota entrega
      por prop as telas liberadas: a tela so' desenha o botao quando recebe o callback, e quem decide se recebe e' o dono. */
@@ -1077,6 +1087,7 @@ export default function V2Index() {
   };
 
   function renderContent() {
+    if (section === 'home' && noBolso) return <AppDoBolso onIrPara={navegarPeloMenu} />;
     if (section === 'home') return <V2Home ano={ano} mes={mes} viewMode={viewMode} onViewModeChange={setViewMode} onIrPara={irParaPendencia} onMesChange={setMes} onAnoChange={setAno} />;
     /* Produção › Lançar › Agricultura — o lançamento de colheita, carga por carga. */
     if (section === 'lancamentos-agricultura') return <AgriColheitaTab />;
@@ -1212,7 +1223,11 @@ export default function V2Index() {
     /* Cadastros › Patrimônio — os bens ligados aos lançamentos de Investimento (PATR-01). */
     if (section === 'patrimonio') return <PatrimonioTela />;
     /* Cadastros › Produtores — os titulares fiscais do cliente (FISCAL onda 1). */
-    if (section === 'produtores') return <ProdutoresTela />;
+    if (section === 'produtores') return <ProdutoresTela onIrParaContabilidade={() => setSection('contabilidade')} />;
+    /* Cadastros › Contabilidade — o escritório e os contatos por área (CONTADOR-CONTATOS-01). */
+    if (section === 'contabilidade') return <ContabilidadeTela />;
+    /* Financeiro › Fiscal › Livro Caixa — por produtor e ano, Demonstrativo e a trava do exercício (LIVRO CAIXA F2). */
+    if (section === 'livro-caixa') return <LivroCaixaTela />;
     if (section === 'rateio-admin') return (
       <FinV2RateioAdminTab />
     );
@@ -1860,6 +1875,10 @@ export default function V2Index() {
     'folha-pagamento',
     /* FISCAL onda 1 — a lista e a ficha dos produtores vão até o fim da tela (a altura vem do pai) */
     'produtores',
+    /* CONTADOR-CONTATOS-01 — os contatos vão até o fim da tela (a altura vem do pai) */
+    'contabilidade',
+    /* LIVRO CAIXA F2 — a tabela dos meses rola por dentro (cabeçalho e Total presos): a altura vem do pai */
+    'livro-caixa',
     /* BPO-NOMES-LARGURA-01 — Aprovar pagamentos usa a área inteira, como Lançamentos: a altura vem do pai e a lista vai até o fim */
     'aprovar-pagamentos',
     /* REBANHO-ORGAO-01 F3 (Gabriel 28/11 12:31: "a tela ainda rola") — a Declaração tem a linha dos passos, a tabela que rola por dentro
@@ -2020,7 +2039,7 @@ export default function V2Index() {
       </div>
 
       {/* MOBILE BOTTOM NAV — fixed bottom-0 + md:hidden internos no componente */}
-      <V2MobileNav activeSection={section} onNavigate={navegarPeloMenu} />
+      {!noBolso && <V2MobileNav activeSection={section} onNavigate={navegarPeloMenu} />}
 
       {/* Atalho arquitetural: modal soberano de edição zoo. Disponível em
           qualquer section. Carrega pelo lancamento.id — fazendaAtual não é

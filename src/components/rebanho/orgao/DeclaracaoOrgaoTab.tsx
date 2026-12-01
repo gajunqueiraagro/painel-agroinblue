@@ -42,6 +42,9 @@ import { diasAte, prazoDaEtapa, type CelulaEditavel } from '@/lib/rebanho/orgao/
 import { ROTULO_DO_STATUS, type StatusDaFazenda } from '@/lib/rebanho/orgao/etapaDaTela';
 import { abrirRelatorioPdf, baixarRelatorioExcel, baixarRelatorioPdf, type Relatorio } from '@/lib/rebanho/orgao/relatorioDaDeclaracao';
 import { EnviarArquivoDialog } from '@/components/envio/EnviarArquivoDialog';
+import { useContabilidade } from '@/hooks/useContabilidade';
+import { contatosDoEnvio } from '@/lib/contabil/contabil';
+import type { ContabilApi } from '@/lib/contabil/contabilApi';
 import { AREA_DA_TELA, type Destinatario } from '@/lib/envio/envioDeArquivo';
 import { ROTULO_DO_FLUXO, type EstadoDoFluxo } from '@/lib/rebanho/orgao/fluxoDaDeclaracao';
 import { acimaDoIndice, type RegrasDoOrgao } from '@/lib/rebanho/orgao/regrasDoOrgao';
@@ -88,10 +91,12 @@ export function DeclaracaoOrgaoTab() {
 }
 
 /** A tela de verdade (monta isolada na bancada e no teste: a API, o leitor do PDF e o "hoje" injetáveis). */
-export function DeclaracaoOrgao(props: { clienteId: string | null; clienteNome: string; api?: DeclaracaoApi; lerPdf?: LerLinhasDoPdf; hoje?: string; admin?: boolean }) {
+export function DeclaracaoOrgao(props: { clienteId: string | null; clienteNome: string; api?: DeclaracaoApi; lerPdf?: LerLinhasDoPdf; hoje?: string; admin?: boolean; contabil?: ContabilApi }) {
   const { clienteId, clienteNome } = props;
   const hoje = props.hoje ?? hojeLocal();
   const d = useDeclaracaoOrgao({ clienteId, hoje, api: props.api, lerPdf: props.lerPdf ?? lerPdfDoApp });
+  /* CONTADOR-CONTATOS-01: o escritório e os contatos do cliente — o "Para" do envio já vem com o contato de Rebanho */
+  const contabil = useContabilidade(clienteId, props.contabil);
   const [escolhida, setEscolhida] = useState<string | null>(null);
   const [frase, setFrase] = useState<string | null>(null);
   /* CONTADOR-CONTATOS-01: o modal único de envio (Exportar ▾ › Enviar ao contador / Enviar para…; o "ao contador" do passo 4 é o mesmo) */
@@ -209,7 +214,7 @@ export function DeclaracaoOrgao(props: { clienteId: string | null; clienteNome: 
           </DropdownMenuContent>
         </DropdownMenu>
         <EnviarArquivoDialog aberto={envio !== null} aoFechar={() => setEnvio(null)} modo={envio ?? 'contador'} area={AREA_DA_TELA['declaracao-orgao']}
-          contatos={[]} escritorio={null}
+          contatos={contatosDoEnvio(contabil.dados?.contatos ?? [])} escritorio={contabil.dados?.escritorio?.nome ?? null}
           assunto={`Evolução do rebanho ${rotuloEtapa} — ${clienteNome} · ${nFazendas} ${nFazendas === 1 ? 'fazenda' : 'fazendas'}`}
           texto={(para: readonly Destinatario[]) => textoDoEnvio(para)}
           arquivo={{ nome: `${nomeDoArquivo}.pdf`, descricao: `Evolução do rebanho ${rotuloEtapa}`, baixar: () => baixarRelatorioPdf(`${nomeDoArquivo}.pdf`, relatorioDe()) }}

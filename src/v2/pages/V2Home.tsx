@@ -21,6 +21,7 @@ import { SeletorPeriodo, type TomDoMes } from '@/v2/components/SeletorPeriodo';
 import { mesUnico } from '@/v2/lib/periodo';
 /* VISAO-GERAL-02 — as peças da Visão Geral nova (mock aprovado, 03/11/2026) */
 import { DESTINO_DO_CAIXA } from '@/v2/pages/visaoGeral/caixaAbreVisaoFinanceira';
+import { saldoOuNulo, variacaoDoCaixa } from '@/v2/pages/visaoGeral/variacaoDoCaixa';
 import { CartoesDoTopo, type CartaoVG } from '@/v2/pages/visaoGeral/CartoesDoTopo';
 import { TabelaFazendasVG } from '@/v2/pages/visaoGeral/TabelaFazendasVG';
 import { PrecisaDeAtencao, type ItemAtencao } from '@/v2/pages/visaoGeral/AtencaoEAtalhos';
@@ -153,7 +154,7 @@ function LinhaCab({ label, valor, tipo = 'detalhe', sinal, corValor }: {
     : tipo === 'subtotal'
     ? 'text-[10px] font-medium text-muted-foreground'
     : 'text-[9px] leading-tight text-muted-foreground pl-2';
-  const texto = valor == null ? '—' : `${valor !== 0 && sinal ? sinal : ''}${fmtN(valor, 0)}`;
+  const texto = valor == null || !Number.isFinite(valor) ? '—' : `${valor !== 0 && sinal ? sinal : ''}${fmtN(valor, 0)}`;
   return (
     <div className={`flex items-baseline justify-between gap-3 ${base}`}>
       <span className="truncate">{label}</span>
@@ -594,10 +595,12 @@ export function V2Home({ ano, mes, viewMode = 'mes', onViewModeChange, onIrPara,
   const rotuloSaldoFinal = `Saldo final · ${MES_ABREV[mesNum - 1]}`;
 
   const serieCaixa = caixaIndicador?.serieAno;
+  /* UI-ATUALIZANDO-01 — o mês sem saldo vem NaN na série (por desenho): só número FINITO é saldo (o `?? null` não pegava NaN e o card
+     mostrava "−null no mês"; o "Saldo final" ficava em branco) */
   const saldoInicial = serieCaixa
-    ? (isPeriodo ? (serieCaixa[0] ?? null) : (serieCaixa[mesNum - 1] ?? null))
+    ? saldoOuNulo(isPeriodo ? serieCaixa[0] : serieCaixa[mesNum - 1])
     : null;
-  const saldoFinal = serieCaixa ? (serieCaixa[mesNum] ?? null) : null;
+  const saldoFinal = serieCaixa ? saldoOuNulo(serieCaixa[mesNum]) : null;
 
 
 
@@ -666,7 +669,7 @@ export function V2Home({ ano, mes, viewMode = 'mes', onViewModeChange, onIrPara,
     gradeEscopo.filter(c => c.mes === mesNum && c.p1 === 'pendente')
       .map(c => { const f = fazendas.find(x => x.id === c.fazendaId); return f?.codigo || f?.nome || c.fazendaNome; }),
     mesCurtoVG);
-  const fmtHa = (v: number | null) => (v == null ? null : `${fmtN(v, 0)} ha`);
+  const fmtHa = (v: number | null) => (v == null || !Number.isFinite(v) ? null : `${fmtN(v, 0)} ha`);
 
   /* a chuva do mês (ou de jan → mês, no ano) por fazenda: a soma da tela Chuvas */
   const chuvaPorFazenda = useMemo(() => {
@@ -715,7 +718,13 @@ export function V2Home({ ano, mes, viewMode = 'mes', onViewModeChange, onIrPara,
       .filter(l => l.areaTotal !== null || l.cabecas !== null);
   }, [areaPorFazendaMes, gradeAno, mesNum, isGlobal, fazendas, fazendaAtual, categoriasVG, chuvaPorFazenda]);
 
-  const variacaoCaixa = saldoFinal !== null && saldoInicial !== null ? saldoFinal - saldoInicial : null;
+  /* UI-ATUALIZANDO-01 — faltando o saldo do início ou do fim, o detalhe é "—" com o porquê no ⓘ (nunca "−null", nunca zero) */
+  const anoCurtoVG = String(anoNum).slice(2);
+  const variacaoCaixa = serieCaixa ? variacaoDoCaixa({
+    saldoInicial, saldoFinal, isPeriodo, formatar: fmtRAbreviado,
+    rotuloInicio: isPeriodo || mesNum === 1 ? `dez/${String(anoNum - 1).slice(2)}` : `${MES_CURTO[mesNum - 2]}/${anoCurtoVG}`,
+    rotuloFim: `${MES_CURTO[mesNum - 1] ?? ''}/${anoCurtoVG}`,
+  }) : null;
   const resultadoAno = drePecReal?.lucro_liquido ?? null;
   const resultadoMeta = drePecMeta?.lucro_liquido ?? null;
   const irPara = (s: V2Section) => onIrPara?.(s, '');
@@ -741,7 +750,7 @@ export function V2Home({ ano, mes, viewMode = 'mes', onViewModeChange, onIrPara,
       meta: soMeta(uaHaIndicador?.deltaMeta), anoAnt: uaHaIndicador?.deltaAno ?? null,
       abrir: 'Abrir fechamento', onAbrir: () => irPara('fechamento') },
     { id: 'caixa', titulo: 'Caixa no fim do mês', valor: fmtRAbreviado(saldoFinal),
-      detalhe: variacaoCaixa === null ? null : `${variacaoCaixa >= 0 ? '+' : '−'}${fmtRAbreviado(Math.abs(variacaoCaixa))} no ${isPeriodo ? 'ano' : 'mês'}`,
+      detalhe: variacaoCaixa?.detalhe ?? null, porque: variacaoCaixa?.porque ?? null,
       meta: soMeta(caixaIndicador?.deltaMeta), anoAnt: caixaIndicador?.deltaAno ?? null,
       /* VISAO-GERAL-03 (08/11) — abre o Financeiro › Visão geral (não mais o fluxo de caixa antigo), no mês e na fazenda daqui */
       abrir: 'Abrir Financeiro › Visão geral', onAbrir: () => irPara(DESTINO_DO_CAIXA) },

@@ -147,10 +147,12 @@ function CelulaVencEstimado({ iso }: { iso: string | null }) {
 }
 
 /** CONC-SUGESTOES-V2 A — a faixa de seção dentro da tabela ("✓ Exata · 1", "Possíveis — conferir · 3"). */
-export function FaixaParaCasar({ n, children, testid, tom = 'neutro' }: { n: number; children: ReactNode; testid?: string; tom?: 'exata' | 'neutro' }) {
+export function FaixaParaCasar({ n, children, testid, tom = 'neutro', title }: { n: number; children: ReactNode; testid?: string; tom?: 'exata' | 'neutro';
+  /** CASAR-SUGESTOES-LIMPAS-01 — a frase inteira (a faixa da combinação pode cortar com "…") */
+  title?: string }) {
   return (
     <tr style={{ height: ALTURA_DA_LINHA_PARA_CASAR - 1 }} data-testid={testid}>
-      <td colSpan={n} className={`truncate px-1 text-[9px] font-semibold ${tom === 'exata' ? 'bg-emerald-50 text-emerald-800' : 'bg-muted/60 text-muted-foreground'}`}>{children}</td>
+      <td colSpan={n} title={title} className={`truncate px-1 text-[9px] font-semibold ${tom === 'exata' ? 'bg-emerald-50 text-emerald-800' : 'bg-muted/60 text-muted-foreground'}`}>{children}</td>
     </tr>
   );
 }

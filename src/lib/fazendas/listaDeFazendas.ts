@@ -81,10 +81,13 @@ export function atividadesDaFazenda(ag: ReturnType<typeof agruparPastosPorFamili
 const vazio = (s: string | null | undefined) => !s || !s.trim();
 
 /** P5 — "cadastro completo": avisa, nunca bloqueia. A ordem é a do mock. */
-export function pendenciasDoCadastro(f: FazendaDaLista, c: CadastroDaFazenda | undefined, temRebanhoInicial: boolean): string[] {
+export function pendenciasDoCadastro(f: FazendaDaLista, c: CadastroDaFazenda | undefined, temRebanhoInicial: boolean,
+  ehAdministrativa = false): string[] {
   const p: string[] = [];
   if (vazio(f.nome)) p.push('nome');
   if (vazio(f.codigo)) p.push('código');
+  /* NOVA-FAZENDA-01 (30/11): a unidade ADMINISTRATIVA é centro de custo — sem terra, documento de imóvel nem rebanho; só nome e código */
+  if (ehAdministrativa) return p;
   if (vazio(c?.municipio)) p.push('município');
   if (c?.area_total_ha == null || c.area_total_ha <= 0) p.push('matrícula');
   if (vazio(c?.car)) p.push('CAR');

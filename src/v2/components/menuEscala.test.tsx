@@ -50,7 +50,7 @@ describe('o submenu menor (L5 v2)', () => {
     expect(classes(painel)).toContain('bg-primary');
     expect(classes(painel).some((c) => c.startsWith('backdrop-blur') || c === 'bg-primary/90')).toBe(false);
     const titulos = [...container.querySelectorAll('p')];
-    expect(titulos.map((t) => t.textContent)).toEqual(['Financeiro', 'Operação', 'Gestão']);
+    expect(titulos.map((t) => t.textContent)).toEqual(['Financeiro', 'Operação', 'Gestão', 'Fiscal']);
     for (const t of titulos) {
       expect(classes(t)).not.toContain('uppercase');
       expect(classes(t).some((c) => c.startsWith('tracking-'))).toBe(false);
