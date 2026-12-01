@@ -4,6 +4,8 @@
  * (`alturasComo`) e do `check:ui-desloca` (`lancamento-resumo-longo`); aqui fica o contrato — o que cada linha mostra, o `title` com o
  * texto inteiro, o "—" e o MESMO esqueleto (mesmas classes) com nomes curtos e longos. Dados SINTÉTICOS nos nomes do mock.
  */
+import { readFileSync } from 'node:fs';
+import { resolve } from 'node:path';
 import { describe, it, expect } from 'vitest';
 import { render, screen } from '@testing-library/react';
 import { ResumoDoLancamento, type ResumoDoLancamentoProps } from './ResumoDoLancamento';
@@ -160,5 +162,10 @@ describe('RESUMO-LANC-02 — o Resumo de bater o olho', () => {
     montar(BASE);
     expect(screen.queryByTestId('resumo-selo')).toBeNull();
     expect(screen.getByTestId('resumo-financeiro-estado').textContent).toBe('');
+  });
+  it('D3 a fase "não se aplica" FORA da pecuária (a fase só existe nela) — o modal liga pela atividade', () => {
+    const modal = readFileSync(resolve(__dirname, './LancamentoV2Dialog.tsx'), 'utf8');
+    expect(modal).toContain("faseNaoSeAplica={atividade !== 'pecuaria'}");
+    expect(modal).not.toContain("faseNaoSeAplica={atividade !== 'agricultura'}");
   });
 });
