@@ -113,32 +113,34 @@ describe('a prévia da fatura no painel do cartão', () => {
     expect(['todas', 'ja_lancado', 'mover', 'ajustar', 'lancar', 'encargos', 'pagamento'].map(n))
       .toEqual(['Todas 4', '✓ já lançado 0', '⇄ mover 1', 'Δ ajustar 0', '+ lançar 2', 'encargos 0', 'pagamento 1']);
     expect(screen.getByTestId('fatura-grupo-todas').getAttribute('data-ligado')).toBe('sim');
-    expect(screen.getAllByTestId('fatura-linha').map((l) => l.getAttribute('data-situacao'))).toEqual(['pagamento', 'lancar', 'mover', 'lancar']);
-    expect(screen.getByTestId('fatura-cabecalho').textContent).toBe('final 1234 · fechou 05/10/2031 · vence 16/10/2031 · total R$ 286,00');
+    /* CARTAO-FATURA-04: o que falta fazer primeiro (⇄, +), depois o resto na ordem da fatura */
+    expect(screen.getAllByTestId('fatura-linha').map((l) => l.getAttribute('data-situacao'))).toEqual(['mover', 'lancar', 'lancar', 'pagamento']);
+    expect(screen.getByTestId('fatura-titulo').textContent).toBe('Compras da fatura · este-cartao final 1234 · venc. 16/10/2031');
+    expect(screen.getByTestId('fatura-conta-fecha').getAttribute('title')).toContain('final 1234 · fechou 05/10/2031 · vence 16/10/2031 · total R$ 286,00');
     expect(screen.getByTestId('fatura-conta-fecha').getAttribute('data-fecha')).toBe('sim');
     expect(screen.getByTestId('fatura-conta-fecha').textContent).toContain('fatura 286,00 ✓ fecha');
-    const mover = screen.getAllByTestId('fatura-linha')[2];
-    expect(within(mover).getAllByRole('cell').slice(0, 6).map((c) => c.textContent))
-      .toEqual(['10/09/2031', 'LOJA DO OUTRO CARTAO CAMPO GRANDE', '—', 'Combustível', 'Fazenda Exemplo A', '90,00']);
+    /* a linha ÚNICA do mock v2: Data · Descrição da fatura · Parc. · Valor fatura │ Lançamento no sistema · NF · Valor sistema │ Δ */
+    const mover = screen.getAllByTestId('fatura-linha')[0];
+    expect(within(mover).getAllByRole('cell').slice(0, 8).map((c) => c.textContent))
+      .toEqual(['10/09/2031', 'LOJA DO OUTRO CARTAO CAMPO GRANDE', '', '90,00', 'Loja do outro cartao', '', '90,00', 'venc.']);
     expect(within(mover).getByTestId('fatura-linha-info').getAttribute('title'))
       .toBe('Está lançado em Cartão Infinite (venc. 10/10/2031) — ⇄ mover abre o lançamento com este cartão e o venc. 16/10/2031.');
     expect(screen.getByTestId('fatura-rodape').textContent).toBe('4 linhas · ✓ 0 · faltam 2 lançar · 1 mover');
-    expect(screen.getByTestId('fatura-motivo').textContent).toBe(FRASE_DO_MODAL);
-    /* NADA em lote e nada na linha: sem "Gravar", sem faixa de escolha */
-    expect(screen.queryByTestId('fatura-gravar')).toBeNull();
-    expect(screen.queryByTestId('fatura-escolha')).toBeNull();
+    expect(FRASE_DO_MODAL).toBe('clique na linha: o detalhe (fatura × sistema)');
+    /* nenhum ajuste seguro: o "Aplicar" fica desligado e diz por quê */
+    expect(screen.getByTestId('fatura-aplicar-abrir')).toBeDisabled();
+    expect(screen.getByTestId('fatura-aplicar-abrir').textContent).toBe('Aplicar os 0 ajustes…');
   });
 
-  it('P2 o chip filtra; a busca filtra; a sugestão do histórico (conta e fazenda) aparece em azul, dita no title; a data é dd/mm/aaaa', async () => {
+  it('P2 o chip filtra; a busca filtra; a linha a lançar diz "não está no sistema"; a data é dd/mm/aaaa', async () => {
     montar();
     fireEvent.click(await screen.findByTestId('fatura-grupo-lancar'));
     expect(screen.getAllByTestId('fatura-linha')).toHaveLength(2);
     fireEvent.change(screen.getByTestId('fatura-busca'), { target: { value: 'posto' } });
     const l = screen.getByTestId('fatura-linha');
-    expect(within(l).getAllByRole('cell').slice(0, 6).map((c) => c.textContent))
-      .toEqual(['04/09/2031', 'POSTO TREVO CAMPO GRANDE', '—', 'Combustível', 'Fazenda Exemplo A', '156,00']);
-    expect(within(l).getByTestId('fatura-linha-conta').className).toContain('text-[#1f56b8]');
-    expect(within(l).getByTestId('fatura-linha-conta').getAttribute('title')).toBe('Combustível (sugestão do histórico: confirme no modal)');
+    expect(within(l).getAllByRole('cell').slice(0, 5).map((c) => c.textContent))
+      .toEqual(['04/09/2031', 'POSTO TREVO CAMPO GRANDE', '', '156,00', 'não está no sistema']);
+    expect(within(l).getByTestId('fatura-linha-abrir').textContent).toBe('Lançar…');
     expect(banco.filtrosDoHistorico[0]).toContain('favorecido_id.in.(f-posto)');
   });
 
@@ -201,11 +203,11 @@ describe('CARTAO-FATURA-GRAVAR — gravar e desfazer pela prévia', () => {
   const okSim = (o: Record<string, unknown> = {}) => ({ ok: true, simulado: true, gravacao_id: null, lancar: 1, mover: 1, ajustar: 0, soma: 246, itens: [], ...o });
   const pedidoDa = (i: number) => vi.mocked(api.gravar).mock.calls[i];
 
-  it('G1 ⇄ mover (clicar na LINHA) abre o lançamento EXISTENTE no modal padrão, com este cartão e o venc. da fatura; o Salvar EDITA', async () => {
+  it('G1 "Mover…" abre o lançamento EXISTENTE no modal padrão, com este cartão e o venc. da fatura; o Salvar EDITA', async () => {
     const editar = vi.spyOn(fin, 'editarLancamento');
     montar();
     fireEvent.click(await screen.findByTestId('fatura-grupo-mover'));
-    fireEvent.click(screen.getByTestId('fatura-linha'));
+    fireEvent.click(within(screen.getByTestId('fatura-linha')).getByTestId('fatura-linha-abrir'));
     await waitFor(() => expect(screen.getByTestId('modal-padrao').getAttribute('data-aberto')).toBe('true'));
     expect(modal.props?.lancamento).toMatchObject({ id: 'l1', conta_bancaria_id: 'este-cartao', data_vencimento: '2031-10-16', valor: 90 });
     expect(modal.props?.prefill).toBeUndefined();
@@ -215,14 +217,15 @@ describe('CARTAO-FATURA-GRAVAR — gravar e desfazer pela prévia', () => {
     expect(editar).toHaveBeenCalledWith('l1', { descricao: 'x' });
   });
 
-  it('G2 ✓ e ⇢ não abrem nada (só o ⓘ com a frase); o pagamento diz Transferência', async () => {
+  it('G2 o pagamento: sem botão, diz Transferência; clicar na linha abre só o DETALHE (nunca o modal padrão)', async () => {
     montar();
     fireEvent.click(await screen.findByTestId('fatura-grupo-pagamento'));
     const l = screen.getByTestId('fatura-linha');
-    fireEvent.click(l);
-    expect(screen.queryByTestId('modal-padrao')).toBeNull();
     expect(within(l).queryByTestId('fatura-linha-abrir')).toBeNull();
-    expect(within(l).getByTestId('fatura-linha-conta').textContent).toBe('Transferência');
+    expect(within(l).getByTestId('fatura-linha-sistema').textContent).toBe('Transferência');
+    fireEvent.click(l);
+    expect(await screen.findByTestId('fatura-detalhe')).toBeTruthy();
+    expect(screen.queryByTestId('modal-padrao')).toBeNull();
     expect(within(l).getByTestId('fatura-linha-info').getAttribute('title')).toBe('Pagamento da fatura = transferência: casa com o débito no banco, nunca é saída.');
   });
 
@@ -230,7 +233,7 @@ describe('CARTAO-FATURA-GRAVAR — gravar e desfazer pela prévia', () => {
     fatura.viva = { id: 'g1', feitaEm: '2031-10-20T13:00:00+00:00' };
     fatura.desfazer = [{ ok: true, simulado: true, voltaram: 2, ficaram: [{ ordem: 3, motivo: 'mudou', frase: 'mudou depois' }] }, { ok: true, simulado: false, voltaram: 2, ficaram: [] }];
     const { l } = montar(vi.fn(linhas(FATURA)));
-    expect((await screen.findByTestId('fatura-gravada')).textContent).toBe('gravada em 20/10/2031 · Desfazer gravação');
+    expect((await screen.findByTestId('fatura-gravada')).textContent).toBe('gravada em 20/10/2031');
     fireEvent.click(screen.getByTestId('fatura-desfazer'));
     const prever = screen.getByTestId('fatura-prever-desfazer');
     expect(prever).toBeDisabled();
@@ -241,6 +244,61 @@ describe('CARTAO-FATURA-GRAVAR — gravar e desfazer pela prévia', () => {
     fireEvent.click(screen.getByTestId('fatura-confirmar-desfazer'));
     await waitFor(() => expect(screen.getByTestId('fatura-rodape').textContent).toBe('Desfeita: 2 linhas voltam'));
     expect(vi.mocked(api.desfazer).mock.calls[1]).toEqual(['g1', 'fatura errada', false]);
+    await waitFor(() => expect(l).toHaveBeenCalledTimes(2));
+  });
+
+  /* CARTAO-FATURA-04: duas parcelas NESTE cartão e neste venc. com outro valor — 5% (vai no lote) e 60% (confira) */
+  const FATURA_AJUSTES = [
+    'Fulano de Tal', 'OUROCARD VISA | Final 1234', 'Vencimento', '16/10/2031 | Pagamentos/Créditos | R$ -1.000,00',
+    'Fatura fechada em | 05/10/2031', 'Data | Descrição | País | Valor', 'SALDO FATURA ANTERIOR | BR | R$ 1.000,00',
+    'Pagamentos/Créditos', '16/09 | PGTO DEBITO CONTA 0001 000000001 200 | BR | R$ -1.000,00',
+    'Serviços',
+    '20/09 | LOJA PARCELADA PARC 01/06 | CAMPO GRANDE | BR | R$ 105,00',
+    '21/09 | BELPECAS EXEMPLO PARC 01/06 | CAMPO GRANDE | BR | R$ 160,00',
+    'Total da Fatura | R$ 265,00',
+  ];
+  const parcelas = () => {
+    banco.existentes = [
+      { id: 'pa', conta_bancaria_id: 'este-cartao', data_vencimento: '2031-10-16', data_competencia: '2031-09-20', valor: 100, descricao: 'Loja Parcelada 1/6',
+        favorecido_id: null, status_transacao: 'programado', tipo_operacao: '2-Saídas', plano_conta_id: 'p-comb', fazenda_id: 'faz-a', updated_at: LIDO, numero_documento: '10025' },
+      { id: 'pb', conta_bancaria_id: 'este-cartao', data_vencimento: '2031-10-16', data_competencia: '2031-09-21', valor: 100, descricao: 'Belpecas Exemplo 1/6',
+        favorecido_id: null, status_transacao: 'programado', tipo_operacao: '2-Saídas', plano_conta_id: 'p-comb', fazenda_id: 'faz-a', updated_at: LIDO },
+    ];
+  };
+
+  it('G7 o DETALHE: clicar na linha mostra Campo · Fatura · Sistema · ✓/≠ (o Δ no valor); a NF em 000.000.000; Abrir no modal padrão', async () => {
+    parcelas();
+    montar(linhas(FATURA_AJUSTES));
+    await screen.findByTestId('fatura-grupos');
+    const l = screen.getAllByTestId('fatura-linha')[0];
+    expect(within(l).getByTestId('fatura-linha-nf').textContent).toBe('000.010.025');
+    expect(within(l).getByTestId('fatura-linha-delta').textContent).toBe('+5,00');
+    fireEvent.click(l);
+    const d = await screen.findByTestId('fatura-detalhe');
+    const valor = within(d).getAllByTestId('fatura-detalhe-campo').find((c) => c.getAttribute('data-campo') === 'Valor');
+    expect(valor?.getAttribute('data-marca')).toBe('difere');
+    expect(valor?.textContent).toBe('Valor105,00100,00≠ +5,00');
+    fireEvent.click(within(d).getByTestId('fatura-detalhe-modal'));
+    await waitFor(() => expect(screen.getByTestId('modal-padrao').getAttribute('data-aberto')).toBe('true'));
+  });
+
+  it('G8 "Aplicar os N ajustes": SÓ o de 5% (o de 60% fica "confira"); a prévia do banco antes; Gravar manda o ajustar e relê', async () => {
+    parcelas();
+    fatura.gravar = [{ ok: true, simulado: true, gravacao_id: null, lancar: 0, mover: 0, ajustar: 1, soma: 105, itens: [] },
+      { ok: true, simulado: false, gravacao_id: 'g9', lancar: 0, mover: 0, ajustar: 1, soma: 105, itens: [] }];
+    const { l } = montar(vi.fn(linhas(FATURA_AJUSTES)));
+    const abrir = await screen.findByTestId('fatura-aplicar-abrir');
+    expect(abrir.textContent).toBe('Aplicar os 1 ajustes…');
+    fireEvent.click(abrir);
+    const ap = await screen.findByTestId('fatura-aplicar');
+    /* a lista ANTES de gravar: lançamento · campo · hoje · fica · por quê · o que o banco disse na prévia */
+    await waitFor(() => expect(within(ap).getAllByTestId('fatura-aplicar-linha').map((x) => x.textContent)).toEqual(['Loja Parcelada 1/6valor100,00105,00o valor da faturaok']));
+    expect(within(ap).getByTestId('fatura-aplicar-confira').textContent).toContain('BELPECAS EXEMPLO PARC 01/06 CAMPO GRANDE: diferença de 60,00 (38% do valor) — acima de 10%, confira');
+    await waitFor(() => expect(within(ap).getByTestId('fatura-aplicar-gravar')).not.toBeDisabled());
+    expect(pedidoDa(0)?.[3]).toEqual([{ ordem: 2, chave: '2031-09-20|10500|loja parcelada parc 01/06 campo grande|1/6|1234|1', gesto: 'ajustar', lancamento_id: 'pa', lido_em: LIDO, valor: 105 }]);
+    expect(pedidoDa(0)?.[4]).toBe(true);
+    fireEvent.click(within(ap).getByTestId('fatura-aplicar-gravar'));
+    await waitFor(() => expect(pedidoDa(1)?.[4]).toBe(false));
     await waitFor(() => expect(l).toHaveBeenCalledTimes(2));
   });
 });
