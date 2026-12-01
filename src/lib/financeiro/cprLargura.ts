@@ -31,6 +31,8 @@
 export interface Regua {
   comp: number; venc: number; banco: number; safra: number; faz: number;
   nf: number; status: number; valor: number; saldo: number;
+  /** CPR-REGUA-01 — a Forma (o ponto 8 + a sigla "Bol"/"Pix"/"TED" a 10px; a mesma célula da lista de Lançamentos), antes do Status */
+  forma: number;
   /** BPO-FUNCIONAR-01 (aditivo; Code 6 07:13) — SÓ com a aprovação ligada: a caixa de seleção (antes de Comp.), a Aprovação e o
    *  Lançado por (entre Status e Valor: as faixas alinham pelo Valor/Saldo à direita). Ausentes = a CPR de sempre, byte a byte. */
   sel?: number; aprov?: number; lancado?: number;
@@ -40,7 +42,7 @@ export interface Regua {
 export const DA_APROVACAO_CPR: Readonly<Required<Pick<Regua, 'sel' | 'aprov' | 'lancado'>>> = { sel: 20, aprov: 100, lancado: 92 };
 
 /** As colunas fixas que não dependem do valor. */
-const FIXAS: Readonly<Pick<Regua, 'comp' | 'venc' | 'banco' | 'nf' | 'status'>> = { comp: 46, venc: 0, banco: 70, nf: 72, status: 70 };
+const FIXAS: Readonly<Pick<Regua, 'comp' | 'venc' | 'banco' | 'nf' | 'status' | 'forma'>> = { comp: 46, venc: 0, banco: 70, nf: 72, status: 70, forma: 40 };
 /** O ampliado é a MESMA régua + Safra e Faz. (P152, Gabriel 28/10 15:34, D2). */
 const DO_AMPLIADO: Readonly<Pick<Regua, 'safra' | 'faz'>> = { safra: 56, faz: 26 };
 /** A coluna Valor e a Saldo do mock (118px) — o piso. */
@@ -79,7 +81,7 @@ export function reguaDaCpr(ampliado: boolean, maiorValor: number, aprovacao = fa
 
 /** As colunas fixas, na ordem do cabeçalho (sem as de texto). */
 export function colunasFixasCpr(r: Regua): number[] {
-  return [r.sel ?? 0, r.comp, r.venc, r.banco, r.safra, r.faz, r.nf, r.status, r.aprov ?? 0, r.lancado ?? 0, r.valor, r.saldo].filter((x) => x > 0);
+  return [r.sel ?? 0, r.comp, r.venc, r.banco, r.safra, r.faz, r.nf, r.forma, r.status, r.aprov ?? 0, r.lancado ?? 0, r.valor, r.saldo].filter((x) => x > 0);
 }
 
 /** A largura mínima da lista: a moldura, as colunas da régua, as três de texto no mínimo e 4px por vão. Abaixo dela a lista rola. */
