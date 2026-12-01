@@ -2567,17 +2567,30 @@ export function FinanceiroV2Tab({ onBack, filtroAnoInicial, filtroMesInicial, on
                 </span>
               }>
 
-              {/* a grade: L1 Período (2) · Data por · Tipo · Status · Fazenda | L2 Atividade · Safra · Cultura · Conta origem · Conta destino ·
-                  Documento | L3 Macro · Grupo · Centro · Subcentro · Produto · Fornecedor (com a linha CNPJ · cidade/UF SEMPRE reservada).
+              {/* a grade (FIN-FILTROS-LAYOUT-01, Gabriel 01/12 09:44): L1 Período (1) · Atividade · Data por · Tipo · Status · Fazenda | L2 Safra ·
+                  Cultura · Conta origem · Conta destino · Documento · Produto | L3 Macro · Grupo · Centro · Subcentro · Fornecedor (2, com a linha
+                  CNPJ · cidade/UF SEMPRE reservada). Só a POSIÇÃO mudou: os blocos são os mesmos (filtros salvos/URL iguais).
                   `min-w-0` em cada célula: a faixa manda, o texto não empurra o vizinho (FIN-LISTA-LAYOUT-01). */}
               {!filtrosRecolhidos && (
               <div className="mt-1 grid grid-cols-6 items-start gap-x-2 gap-y-1" data-testid="grade-dos-filtros">
-                <div className="col-span-2 min-w-0" data-testid="filtro-periodo">
+                <div className="min-w-0" data-testid="filtro-periodo">
                   <label className={LBL}>Período</label>
                   <SeletorDePeriodo testid="lanc-periodo" compacto valor={valorDoPeriodo} onChange={setPeriodo}
                     rotuloVazio={textoDosAnosEMeses(anosSelecionados, mesesSelecionados)} atividades={AS_DUAS_ATIVIDADES}
                     anoMaisAntigo={anoMaisAntigoDaLista} todos={todosOsAnos}
                     className={cn('w-full', periodoAtivo ? 'border-[#9fb3d6] bg-[#eef3fb]' : 'border-[#1a2742] bg-white', 'text-[10.5px] text-[#1a2742]')} />
+                </div>
+                <div className="min-w-0">
+                  <label className={LBL}>Atividade</label>
+                  <Select value={atividadeFiltro} onValueChange={setAtividadeFiltro}>
+                    <SelectTrigger className={cn(campoCls(atividadeFiltro !== '__all__'), inexistente('atividadeFiltro') && CLASSE_DO_INEXISTENTE)}><SelectValue>{inexistente('atividadeFiltro') ? <ValorInexistente onLimpar={() => setAtividadeFiltro('__all__')} /> : undefined}</SelectValue></SelectTrigger>
+                    <SelectContent>
+                      <SelectItem value="__all__">Todas</SelectItem>
+                      {ATIVIDADES.map((a) => (
+                        <SelectItem key={a.valor} value={a.valor}>{a.rotulo}</SelectItem>
+                      ))}
+                    </SelectContent>
+                  </Select>
                 </div>
                 <div className="min-w-0">
                   <label className={LBL}>Data por</label>
@@ -2634,18 +2647,6 @@ export function FinanceiroV2Tab({ onBack, filtroAnoInicial, filtroMesInicial, on
                     allValue="__all__" allLabel="Todas" placeholder="Buscar fazenda..." triggerClassName={campoCls(fazendaId !== '__all__')} />
                 </div>
 
-                <div className="min-w-0">
-                  <label className={LBL}>Atividade</label>
-                  <Select value={atividadeFiltro} onValueChange={setAtividadeFiltro}>
-                    <SelectTrigger className={cn(campoCls(atividadeFiltro !== '__all__'), inexistente('atividadeFiltro') && CLASSE_DO_INEXISTENTE)}><SelectValue>{inexistente('atividadeFiltro') ? <ValorInexistente onLimpar={() => setAtividadeFiltro('__all__')} /> : undefined}</SelectValue></SelectTrigger>
-                    <SelectContent>
-                      <SelectItem value="__all__">Todas</SelectItem>
-                      {ATIVIDADES.map((a) => (
-                        <SelectItem key={a.valor} value={a.valor}>{a.rotulo}</SelectItem>
-                      ))}
-                    </SelectContent>
-                  </Select>
-                </div>
                 <div className="min-w-0">
                   <label className={LBL}>Safra</label>
                   <Select value={safraFiltro} onValueChange={setSafraFiltro}>
@@ -2706,6 +2707,12 @@ export function FinanceiroV2Tab({ onBack, filtroAnoInicial, filtroMesInicial, on
                 </div>
 
                 <div className="min-w-0">
+                  <label className={LBL}>Produto</label>
+                  <Input value={produtoFiltro} onChange={e => setProdutoFiltro(e.target.value)} name="filtro-produto" autoComplete="off" placeholder="Buscar..."
+                    className={cn(campoCls(produtoFiltro.trim() !== ''), '!text-[10.5px] placeholder:!text-[10.5px] leading-tight', produtoFiltro.trim() === '' && 'bg-white')}
+                    autoCorrect="off" autoCapitalize="none" spellCheck={false} />
+                </div>
+                <div className="min-w-0">
                   <label className={LBL}>Macro</label>
                   <SearchableSelect value={macroFiltro} valorInexistente={inexistente('macroFiltro')} persistKey={CHAVE_BUSCA_MACRO}
                     onValueChange={v => { setMacroFiltro(v); setGrupoFiltro('__all__'); setCentroFiltro('__all__'); setSubcentroFiltro('__all__'); setMacroLocked(false); }}
@@ -2729,15 +2736,9 @@ export function FinanceiroV2Tab({ onBack, filtroAnoInicial, filtroMesInicial, on
                     onValueChange={handleSubcentroChange} options={subcentrosUnicos.map(s => ({ value: s, label: s }))} placeholder="Buscar subcentro..."
                     triggerClassName={campoCls(subcentroFiltro !== '__all__')} />
                 </div>
-                <div className="min-w-0">
-                  <label className={LBL}>Produto</label>
-                  <Input value={produtoFiltro} onChange={e => setProdutoFiltro(e.target.value)} name="filtro-produto" autoComplete="off" placeholder="Buscar..."
-                    className={cn(campoCls(produtoFiltro.trim() !== ''), '!text-[10.5px] placeholder:!text-[10.5px] leading-tight', produtoFiltro.trim() === '' && 'bg-white')}
-                    autoCorrect="off" autoCapitalize="none" spellCheck={false} />
-                </div>
                 {/* FORN-CAMPO-01 — embaixo do Fornecedor, "CNPJ · Cidade/UF", linha SEMPRE presente (vazia com "Todos"): a grade não pula ao
                     escolher ou limpar o fornecedor. Nome longo: "…" e o inteiro no `title`. */}
-                <div className="min-w-0" data-testid="filtro-fornecedor-largo">
+                <div className="col-span-2 min-w-0" data-testid="filtro-fornecedor-largo">
                   <label className={LBL}>Fornecedor</label>
                   <FavorecidoSelect
                     value={fornecedorFiltro === '__all__' ? '' : fornecedorFiltro}

@@ -132,7 +132,7 @@ const CENARIOS = [
       ['Sem caixa Só c/ DRE', noTopo(naExibir(botao(/^Só c\/ DRE$/)))], ['Sem caixa Ocultar', noTopo(naExibir(botao(/^Ocultar$/)))],
       /* LANC-FILTROS-02a — o Período (atalhos do seletor) e o resumo: trocar o período não move a caixa, o resumo nem a tabela */
       ['Período Este mês', noTopo(noPeriodo('este-mes'))],
-      ['Período 12 meses', noTopo(noPeriodo('ultimos-12'))],
+      ['Período Próx. ano', noTopo(noPeriodo('proximo-ano'))],   /* FIN-FILTROS-LAYOUT-01: o "12 meses" saiu */
       ['resumo com 9 dígitos', { url: 'tela=financeiro&v=volume&n=450&estresse=1' }],
       /* TABELA-ALTURA-FIXA-01 — filtrar de muitos para poucos (6), um ou nenhum lançamento: o quadro não encolhe e a barra da página
          (Anterior/Próxima, "Por pág.") fica no mesmo lugar */
@@ -882,7 +882,7 @@ const CENARIOS = [
     ['clique num dia (início)', clicar('[data-testid="seletor-de-periodo-cal-inicio"] [data-dia="2026-10-10"]')],
     ['mês seguinte no calendário', clicar('[data-testid="seletor-de-periodo-cal-fim"] [aria-label="próximo mês"]')],
     ['atalho Safra · Lavoura', clicar('[data-atalho="esta-safra-agricultura"]')],
-    ['atalho Últimos 12 meses', clicar('[data-atalho="ultimos-12"]')],
+    ['atalho Próximo ano', clicar('[data-atalho="proximo-ano"]')],   /* FIN-FILTROS-LAYOUT-01: o "12 meses" saiu */
     /* PERIODO-MESES-ANOS-01 — trocar de vista não move nada (o corpo tem altura fixa) */
     ['vista Meses', clicar('[data-vista="meses"]')],
     ['vista Anos', clicar('[data-vista="anos"]')],

@@ -65,8 +65,8 @@ describe('o popup compacto', () => {
     expect(dia?.parentElement?.className).toContain('grid-cols-[repeat(7,26px)]');
     const chips = [...screen.getByTestId('seletor-de-periodo-atalhos').querySelectorAll('[data-atalho]')];
     expect(chips[0].parentElement?.className).toContain('flex-nowrap');
-    expect(chips.map((b) => b.textContent)).toEqual(['Este mês', 'Próx. mês', 'Mês pass.', 'Este ano', 'Ano pass.', '12 meses', 'Safra', 'Todos']);
-    expect(chips.map((b) => b.getAttribute('title'))).toEqual([null, 'Próximo mês', 'Mês passado', null, 'Ano passado', 'Últimos 12 meses',
+    expect(chips.map((b) => b.textContent)).toEqual(['Mês pass.', 'Este mês', 'Próx. mês', 'Ano pass.', 'Este ano', 'Próx. ano', 'Safra', 'Todos']);
+    expect(chips.map((b) => b.getAttribute('title'))).toEqual(['Mês passado', null, 'Próximo mês', 'Ano passado', null, 'Próximo ano',
       'Safra 26/27 · jul/26–jun/27', 'Todos os períodos: sem filtro de data']);
     expect(chips[0].className).toContain('text-[9.5px]');
     expect(screen.getByTestId('seletor-de-periodo-aplicar').parentElement?.className).toContain('h-[26px]');
@@ -78,7 +78,7 @@ describe('o popup compacto', () => {
     const pop = screen.getByTestId('seletor-de-periodo-popup');
     expect([...pop.querySelectorAll('[data-vista]')].map((b) => b.textContent)).toEqual(['Meses', 'Anos', 'Safras']);
     expect([...screen.getByTestId('seletor-de-periodo-atalhos').querySelectorAll('[data-atalho]')].map((b) => b.textContent))
-      .toEqual(['Este ano', 'Ano pass.', '12 meses', 'Safra']);
+      .toEqual(['Ano pass.', 'Este ano', 'Próx. ano', 'Safra']);
   });
   it('a DRE pecuária usa o compacto; o Financeiro não', () => {
     const ler = (f: string) => readFileSync(resolve(__dirname, '../..', f), 'utf8');
