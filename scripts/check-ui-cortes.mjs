@@ -1394,6 +1394,21 @@ const CENARIOS = [
         .map(([aba, miolo]) => ({ nome: aba === 'identificacao' ? 'fazenda-cadastro' : `fazenda-aba-${aba}`, url: 'tela=fazendas&f=cadastro',
           tamanhos: [...TAM, [1168, 640]], regiao: `[data-testid="${miolo}"]`, antes: async (p) => {
             await pronta('[data-testid="cadastro-tres-medidas"]')(p); await p.locator(`[data-testid="cadastro-aba-${aba}"]`).click(); await pronta(`[data-testid="${miolo}"]`)(p); } })),
+      /* CADASTRO-PASTOS-LAYOUT (Gabriel 01/12 13:38) — a aba Pastos DENTRO da ficha (a barra pelo portal): a barra ao lado das abas passava
+         da área útil e a página rolava para o lado. A cena recusa: o "+ Novo pasto" fora da janela, ou qualquer rolagem lateral na casca. */
+      { nome: 'fazenda-aba-pastos', url: 'tela=fazendas&f=cadastro', tamanhos: [...TAM, [1168, 640]], regiao: '[data-testid="pastos-barra"]',
+        antes: async (p) => {
+          await pronta('[data-testid="cadastro-tres-medidas"]')(p); await p.locator('[data-testid="cadastro-aba-pastos"]').click();
+          await pronta('[data-testid="pastos-novo"]')(p);
+          const r = await p.evaluate(() => {
+            const novo = document.querySelector('[data-testid="pastos-novo"]')?.getBoundingClientRect();
+            const rolam = [...document.querySelectorAll('*')].filter((e) => !e.closest('[data-tabela-que-rola]') && e.scrollWidth > e.clientWidth + 1
+              && ['auto', 'scroll'].includes(getComputedStyle(e).overflowX)).map((e) => e.getAttribute('data-testid') || e.tagName);
+            return { direita: novo ? novo.right : -1, janela: window.innerWidth, rolam, pagina: document.documentElement.scrollWidth > window.innerWidth + 1 };
+          });
+          if (r.direita < 0 || r.direita > r.janela) throw new Error(`"+ Novo pasto" fora da janela (direita ${Math.round(r.direita)} > ${r.janela})`);
+          if (r.rolam.length || r.pagina) throw new Error(`a casca rola para o lado: ${r.rolam.join(', ') || 'documento'}`);
+        } },
       { nome: 'fazenda-cadastro-topo', url: 'tela=fazendas&f=cadastro', tamanhos: TAM, regiao: 'div.sticky', antes: async (p) => {
         await pronta('[data-testid="cadastro-tres-medidas"]')(p); await p.locator('[data-testid="cadastro-aba-identificacao"]').click();
         await p.locator('[data-testid="cadastro-ccir"]').fill('950.123.456.789-0'); await p.waitForTimeout(300); } },
