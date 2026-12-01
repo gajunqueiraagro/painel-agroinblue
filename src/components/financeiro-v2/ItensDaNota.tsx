@@ -13,7 +13,8 @@ import { Ajuda } from '@/components/ui/ajuda';
 import { Segmentado } from '@/components/ui/segmentado';
 import { QUADRO_REGUA, RODAPE_REGUA } from '@/components/ui/regua-tabela';
 import { conferirSoma, type CabecalhoDaNota, type ItemFiscal, type ItensLidos } from '@/lib/financeiro/nfe/itensDaNota';
-import { documentoFormatado, numeroDaNota, reais } from '@/lib/financeiro/nfe/formatos';
+import { documentoFormatado, reais } from '@/lib/financeiro/nfe/formatos';
+import { formatarNF } from '@/lib/calculos/formatters';
 import { cn } from '@/lib/utils';
 
 type Visao = 'valores' | 'fiscal' | 'contas';
@@ -104,7 +105,7 @@ export function ItensDaNota({ cabecalho, lidos, contaDoLancamento, testId = 'ite
       <div className="grid shrink-0 grid-cols-[minmax(0,1fr)_minmax(0,1.7fr)] gap-x-3 rounded-lg border bg-card px-2.5 py-1.5 text-[9.5px] leading-[15px]" data-testid="itens-cabecalho">
         <div className="min-w-0">
           <div className="flex min-w-0 gap-1.5 whitespace-nowrap">
-            <span className="text-muted-foreground">NF-e</span><b className="tabular-nums">{numeroDaNota(cabecalho.numero ?? '')}</b>
+            <span className="text-muted-foreground">NF-e</span><b className="tabular-nums">{formatarNF(cabecalho.numero ?? '')}</b>
             <span className="text-muted-foreground">série {cabecalho.serie ?? '—'}</span>
             <span className="text-muted-foreground">Emissão</span><b className="tabular-nums">{dataBr(cabecalho.emissao)}</b>
           </div>

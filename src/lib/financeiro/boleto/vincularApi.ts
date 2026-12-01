@@ -14,7 +14,9 @@ import { FOLGA_DE_VALOR, JANELA_DIAS, type LancamentoParaVincular, type LidoPara
 const db = () => supabase as any;
 const LIMITE = 300;
 const COLUNAS = 'id, descricao, valor, data_vencimento, data_pagamento, data_competencia, financiamento_id, status_transacao, conta_bancaria_id, numero_documento, favorecido_id, '
-  + 'favorecido:financeiro_fornecedores!fk_flv2_favorecido_tenant(nome, cpf_cnpj)';
+  + 'favorecido:financeiro_fornecedores!fk_flv2_favorecido_tenant(nome, cpf_cnpj), '
+  /* STATUS-COR-UNICA-01 (Chat 01/12 08:38/08:40): a fazenda (o CÓDIGO da lista de Lançamentos) e a marca de conciliado (o selo do Financeiro) */
+  + 'fazenda_id, conciliado_em, fazenda:fazendas!financeiro_lancamentos_v2_fazenda_id_fkey(codigo, nome)';
 const DIA = 86_400_000;
 const somaDias = (iso: string, n: number) => new Date(Date.parse(`${iso.slice(0, 10)}T12:00:00Z`) + n * DIA).toISOString().slice(0, 10);
 const txt = (o: unknown, k: string): string | null => {
@@ -37,12 +39,14 @@ function paraLancamento(x: unknown, contas: Map<string, string>): LancamentoPara
   const valor = Number(x && typeof x === 'object' ? Reflect.get(x, 'valor') : NaN);
   if (!id || !Number.isFinite(valor)) return null;
   const f = x && typeof x === 'object' ? Reflect.get(x, 'favorecido') : null;
+  const fz = x && typeof x === 'object' ? Reflect.get(x, 'fazenda') : null;
   const conta = txt(x, 'conta_bancaria_id');
   return {
     id, descricao: txt(x, 'descricao'), fornecedor: txt(f, 'nome'), documento: txt(f, 'cpf_cnpj'), valor,
     vencimento: txt(x, 'data_vencimento'), pagamento: txt(x, 'data_pagamento'), status: txt(x, 'status_transacao') ?? '', numeroDocumento: txt(x, 'numero_documento'), fornecedorId: txt(x, 'favorecido_id'),
     competencia: txt(x, 'data_competencia'), financiamentoId: txt(x, 'financiamento_id'), nf: null, parcela: null,
     conta: conta ? contas.get(conta) || null : null,
+    fazendaCodigo: txt(fz, 'codigo'), fazendaNome: txt(fz, 'nome'), conciliado: !!txt(x, 'conciliado_em'),
   };
 }
 

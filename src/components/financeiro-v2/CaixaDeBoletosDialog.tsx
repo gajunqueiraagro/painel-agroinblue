@@ -45,6 +45,7 @@ import type { Divisao } from '@/lib/pdf/dividirPdf';
 import type { CaixaApi, ItemDaCaixa } from '@/lib/financeiro/boleto/caixaApi';
 import type { ParcelaApi } from '@/lib/financeiro/boleto/boletoDaParcela';
 import { dataBR, valorBR, type Selo, type Tom } from '@/lib/financeiro/boleto/caixaDeBoletos';
+import { formatarNF, formatMoeda } from '@/lib/calculos/formatters';
 import { textoDaChegada, textoDoAtualizar } from '@/lib/financeiro/boleto/chegadasDaCaixa';
 import { fraseDaSugestao, numeroDoNomeDoArquivo, virouDoVinculado } from '@/lib/financeiro/boleto/vincularDaCaixa';
 import { lancamentosParaVincular, lancamentosPerto } from '@/lib/financeiro/boleto/vincularApi';
@@ -270,7 +271,8 @@ function LinhaAResolver({ l, selecionada, ocupado, sugestoes, arquivos, aoVer, a
       <td className={TD_REGUA}><VerEBaixar arquivos={arquivos} aoVer={aoVer} aoBaixar={aoBaixar} /></td>
       <td className={TD_REGUA_TEXTO} title={l.emitente ?? undefined}>{l.emitente ?? '—'}</td>
       <td className={cn(TD_REGUA_NUM, 'text-left')}>{dataBR(l.vencimento)}</td>
-      <td className={TD_REGUA_NUM}>{valorBR(l.valor)}</td>
+      {/* NF-FORMATO-01: o valor no formatador da casa, "R$ 0.000,00" */}
+      <td className={TD_REGUA_NUM}>{l.valor == null ? '—' : formatMoeda(l.valor)}</td>
       <td className={TD_REGUA} title={noSistema.titulo} data-testid="no-sistema">
         <span className="flex min-w-0 items-center">
           {noSistema.selo && <SeloDaCaixa s={noSistema.selo} />}
@@ -384,8 +386,8 @@ function PainelDoArquivo({ vista, arquivo, carregando, aoNovaAba, aoBaixar, larg
     const n = vista.nota;
     corpo = (
       <div className="grid content-start gap-1 p-3 text-[10px]" data-testid="nota-ao-lado">
-        <b className="text-[11px]">NF {n.numero} · {n.emitente ?? '—'}</b>
-        <span>Valor: {valorBR(n.valor)} · 1º vencimento: {dataBR(n.vencimento)}</span>
+        <b className="text-[11px]">NF {formatarNF(n.numero)} · {n.emitente ?? '—'}</b>
+        <span>Valor: {n.valor == null ? '—' : formatMoeda(n.valor)} · 1º vencimento: {dataBR(n.vencimento)}</span>
         <span className="break-all text-muted-foreground">Chave: {n.chave}</span>
         <span className="text-muted-foreground">O XML não abre cru: "Lançar nota" mostra a nota inteira na prévia do "+ Da nota".</span>
       </div>

@@ -106,8 +106,8 @@ describe('FIN-LISTA-COMPACTA-01 / FIN-FINANC-28-P3-FIX2 — aba Compras parcelad
     const linhas = screen.getAllByRole('link').map((tr) => Array.from(tr.querySelectorAll('td')).map((td) => td.textContent?.replace(/\u00a0/g, ' ').trim()));
     expect(linhas).toEqual([
       ['05/01/24', '—', 'Armazem · PEC', 'BRDE', 'R$ 2.000,00', 'R$ 0,00', '—', '—', 'ativo', '0/1'],
-      ['01/02/24', 'NF 931', 'Trator · AGR', 'Concessionaria', 'R$ 3.000,00', 'R$ 0,00', '—', '—', 'ativo', '0/3'],
-      ['10/03/24', 'NF 288 +5', 'Recuperação de Solo · AGR', 'BRDE', 'R$ 1.000,00', 'R$ 0,00', '—', '—', 'ativo', '0/7'],
+      ['01/02/24', '000.000.931', 'Trator · AGR', 'Concessionaria', 'R$ 3.000,00', 'R$ 0,00', '—', '—', 'ativo', '0/3'],
+      ['10/03/24', '000.000.288 +5', 'Recuperação de Solo · AGR', 'BRDE', 'R$ 1.000,00', 'R$ 0,00', '—', '—', 'ativo', '0/7'],
     ]);
     expect(screen.queryByText('Custeio BB')).toBeNull();
   });
@@ -271,7 +271,7 @@ describe('FIN-FINANC-28-P3-FIX4 — filtros: trocar de aba zera, "Limpar filtros
     await screen.findByTestId('chip-nf');
     const porDesc = (d: string) => screen.getAllByTestId('cel-descricao').findIndex((c) => c.textContent?.includes(d));
     const nfs = screen.getAllByTestId('cel-nf').map((c) => c.textContent);
-    expect([nfs[porDesc('Recuperação')], nfs[porDesc('Armazem')], nfs[porDesc('Trator')]]).toEqual(['NF 288 +5', '—', 'NF 931']);
+    expect([nfs[porDesc('Recuperação')], nfs[porDesc('Armazem')], nfs[porDesc('Trator')]]).toEqual(['000.000.288 +5', '—', '000.000.931']);
     fireEvent.click(screen.getByTestId('chip-nf'));
     const mm = await screen.findByTestId('minimodal-notas');
     expect(within(mm).getAllByTestId('minimodal-nota').map((l) => l.textContent?.slice(0, 14))).toEqual(
@@ -281,7 +281,7 @@ describe('FIN-FINANC-28-P3-FIX4 — filtros: trocar de aba zera, "Limpar filtros
     montar();
     await screen.findByTestId('chip-nf');
     fireEvent.click(screen.getByText('NF'));
-    expect(screen.getAllByTestId('cel-nf').map((c) => c.textContent)).toEqual(['NF 288 +5', 'NF 931', '—']);
+    expect(screen.getAllByTestId('cel-nf').map((c) => c.textContent)).toEqual(['000.000.288 +5', '000.000.931', '—']);
     const busca = screen.getAllByRole('textbox').find((i) => /busca|buscar|procurar|descri/i.test(i.getAttribute('placeholder') ?? ''))!;
     fireEvent.change(busca, { target: { value: '404' } });
     expect(screen.getAllByTestId('cel-descricao').map((c) => c.textContent?.split('·')[0].trim())).toEqual(['Recuperação de Solo']);

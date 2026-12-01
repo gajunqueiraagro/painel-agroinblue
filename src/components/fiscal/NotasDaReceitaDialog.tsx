@@ -20,6 +20,7 @@ import { ThOrdenavel } from '@/components/ui/th-ordenavel';
 import { useOrdenacaoTabela, type ColunaOrdenavel } from '@/hooks/useOrdenacaoTabela';
 import { RODAPE_REGUA, TD_REGUA, TD_REGUA_NUM, TD_REGUA_TEXTO, TH_REGUA, TextoReservado } from '@/components/ui/regua-tabela';
 import { cn } from '@/lib/utils';
+import { formatarNF, formatMoeda } from '@/lib/calculos/formatters';
 import { AManifestar, useManifestacao } from './AManifestar';
 import { pedeManifestacao, type ManifestacaoApi } from '@/lib/fiscal/manifestacao';
 import { LigarACompraDialog } from '@/components/fiscal/LigarACompraDialog';
@@ -85,7 +86,7 @@ function CelulaVenc({ n }: { n: NotaNaLista }) {
         </button>
       </PopoverTrigger>
       <PopoverContent align="start" className="w-[230px] p-1.5" onClick={(e) => e.stopPropagation()} data-testid="receita-parcelas">
-        <p className="mb-1 text-[10px] font-semibold">Parcelas da NF {n.numero}</p>
+        <p className="mb-1 text-[10px] font-semibold">Parcelas da NF {formatarNF(n.numero)}</p>
         <table className="w-full table-fixed border-collapse text-[10px] tabular-nums">
           <colgroup><col style={{ width: 44 }} /><col style={{ width: 78 }} /><col /></colgroup>
           <thead><tr className="h-[18px]"><th className={TH}>Nº</th><th className={TH}>Venc.</th><th className={TH_NUM}>Valor</th></tr></thead>
@@ -108,7 +109,8 @@ const LINHA = 'h-[19px] border-b border-border/40';
 const BOTAO = 'h-[16px] rounded-[3px] px-1 text-[9.5px] leading-none';
 
 const SEM_CHAVES: ReadonlySet<string> = new Set();
-const brl = (c: number) => (c / 100).toLocaleString('pt-BR', { minimumFractionDigits: 2, maximumFractionDigits: 2 });
+/* NF-FORMATO-01 (Chat 30/11 17:05): todo valor de nota pelo formatador da casa, "R$ 0.000,00" (o `formatMoeda`); o nº pelo `formatarNF` */
+const brl = (c: number) => formatMoeda(c / 100);
 const dataBR = (s: string | null) => (s ? s.slice(0, 10).split('-').reverse().join('/') : '—');
 const horaBR = (s: string | null) => (s ? new Date(s).toLocaleString('pt-BR', { day: '2-digit', month: '2-digit', hour: '2-digit', minute: '2-digit' }) : '—');
 
@@ -210,7 +212,7 @@ export function NotasDaReceitaDialog({ clienteNome, dados, carregando, erro, aoF
   const desfazerIgnorar = async (n: NotaNaLista) => {
     if (!ignorar) return;
     setOcupada(n.id); setAviso(null);
-    try { const f = await ignorar.desfazer(n); setAviso(f ?? `NF ${n.numero} voltou para a lista.`); } finally { setOcupada(null); }
+    try { const f = await ignorar.desfazer(n); setAviso(f ?? `NF ${formatarNF(n.numero)} voltou para a lista.`); } finally { setOcupada(null); }
   };
   const botaoLancar = (n: NotaNaLista, podeLancar: boolean, largura: string) => (
     <button type="button" className={cn(BOTAO, largura, 'whitespace-nowrap', podeLancar ? 'bg-[#E7C873] font-semibold text-foreground hover:bg-[#D9B95F]' : 'invisible')}
@@ -231,7 +233,9 @@ export function NotasDaReceitaDialog({ clienteNome, dados, carregando, erro, aoF
           </DialogDescription>
         </div>
         <div className="flex min-h-0 flex-1 flex-col gap-1.5 bg-muted p-2">
-          <div className="flex h-[26px] shrink-0 items-center gap-2">
+          {/* NF-FORMATO-01 item 3 (Chat 30/11 17:07): o cabeçalho em DUAS linhas FIXAS — as abas inteiras na 1ª; Vencidas, Produtor e a Busca
+              na 2ª (a busca saía pela borda direita do modal com as 9 abas na mesma linha) */}
+          <div className="flex h-[26px] shrink-0 items-center gap-2" data-testid="receita-abas">
             <Segmentado valor={aba} onEscolher={setAba} fonte={10}
               opcoes={[...ABAS_DA_RECEITA.map((a) => ({
                 valor: a.valor,
@@ -241,6 +245,8 @@ export function NotasDaReceitaDialog({ clienteNome, dados, carregando, erro, aoF
                 rotulo: <span data-testid="aba-a-manifestar" title="As notas com Ciência que pedem a manifestação (prazo de 90 dias)">Manifestar <TextoReservado texto={leituraDaManifestacao.r?.ok === true
                   ? String(leituraDaManifestacao.r.valor.notas.filter((x) => (!titular || x.titularId === titular) && pedeManifestacao(x)).length) : '—'} reserva="99" /></span>,
               }] : [])]} />
+          </div>
+          <div className="flex h-[26px] shrink-0 items-center gap-2" data-testid="receita-filtros">
             {/* NOTAS-RECEITA-VENC-01 — o filtro rápido: só as vencidas que ainda não estão lançadas (marca navy, como a seleção da casa) */}
             <button type="button" aria-pressed={soVencidas} onClick={() => setSoVencidas((x) => !x)} data-testid="receita-so-vencidas"
               title="Vencidas sem lançamento: só as notas com duplicata vencida que ainda não estão lançadas — confira se já pagou"
@@ -254,7 +260,7 @@ export function NotasDaReceitaDialog({ clienteNome, dados, carregando, erro, aoF
                 options={(dados?.titulares ?? []).map((t) => ({ value: t.id, label: t.nome }))} triggerClassName="h-[24px] bg-card text-[10px]" />
             </div>
             <Input value={busca} onChange={(e) => setBusca(e.target.value)} placeholder="Busca emitente, nº"
-              className="h-[24px] w-[110px] bg-card px-1.5 text-[10px]" data-testid="receita-busca" />
+              className="h-[24px] w-[150px] bg-card px-1.5 text-[10px]" data-testid="receita-busca" />
           </div>
           {/* NOTAS-MANIFESTACAO-90D-01: a aba "A manifestar" tem a lista dela (as notas com Ciência, prazo e decisão) */}
           {aba === 'a_manifestar' && manifestacao ? (
@@ -263,9 +269,10 @@ export function NotasDaReceitaDialog({ clienteNome, dados, carregando, erro, aoF
           <div ref={quadro} className="min-h-0 flex-1 overflow-auto rounded-md border border-border bg-card" data-testid="quadro-da-receita" data-desloca-livre>
             {/* NOTAS-RECEITA-SEM-LANCAMENTO-01: a 1ª ação passa a ter 92px numa linha ("Ver faturamento", "Registrar bem" inteiros) e a Situação 118 (selo + ⓘ) */}
             {/* NOTAS-RECEITA-VENC-01: + "Venc." (76, só a data) e "Parc." (44: "12/12" · "à vista"); "Recebeu" e "Tipo" cedem 54+8 (cabe a 1024: 982px) */}
+            {/* NF-FORMATO-01: Nº 76 ("000.000.000") e Valor 96 ("R$ 9.999.999,99"); o Emitente (a coluna livre) cede os 20 — o mínimo segue 982 */}
             <table className="w-full min-w-[982px] table-fixed border-collapse">
               <colgroup>
-                <col style={{ width: 76 }} /><col /><col style={{ width: 116 }} /><col style={{ width: 72 }} /><col style={{ width: 80 }} />
+                <col style={{ width: 76 }} /><col /><col style={{ width: 116 }} /><col style={{ width: 76 }} /><col style={{ width: 96 }} />
                 <col style={{ width: 76 }} /><col style={{ width: 44 }} /><col style={{ width: 84 }} /><col style={{ width: 64 }} /><col style={{ width: 118 }} /><col style={{ width: 168 }} />
               </colgroup>
               <thead><tr className="h-[22px]">
@@ -292,7 +299,7 @@ export function NotasDaReceitaDialog({ clienteNome, dados, carregando, erro, aoF
                       <td className={TD_REGUA}>{dataBR(n.emissao)}</td>
                       <td className={TD_REGUA_TEXTO} title={n.emitenteNome ?? undefined}>{n.emitenteNome ?? '—'}</td>
                       <td className={cn(TD_REGUA, 'tabular-nums')}>{n.emitenteNaTabela || '—'}</td>
-                      <td className={TD_REGUA_NUM} title={`série ${n.serie}`}>{n.numero}</td>
+                      <td className={TD_REGUA_NUM} title={`série ${n.serie}`}>{formatarNF(n.numero)}</td>
                       <td className={cn(TD_REGUA_NUM, apagada && 'line-through')}>{n.valorCent == null ? '—' : brl(n.valorCent)}</td>
                       <td className={TD_REGUA} onClick={(e) => e.stopPropagation()}><CelulaVenc n={n} /></td>
                       <td className={TD_REGUA}><CelulaParcela n={n} /></td>
@@ -379,7 +386,7 @@ export function NotasDaReceitaDialog({ clienteNome, dados, carregando, erro, aoF
           </div>
           <div className={cn(RODAPE_REGUA, 'flex h-[23px] items-center gap-3 rounded-md px-2')} data-testid="receita-rodape">
             <span className="tabular-nums">{linhas.length} notas</span>
-            <span className="tabular-nums">Total R$ {brl(totalDaLista(linhas))} (sem canceladas)</span>
+            <span className="tabular-nums">Total {brl(totalDaLista(linhas))} (sem canceladas)</span>
             <span className="flex-1" />
             <span className="tabular-nums">{pedemCiencia} pedem ciência · {aLancar} a lançar</span>
           </div>
@@ -399,7 +406,7 @@ export function NotasDaReceitaDialog({ clienteNome, dados, carregando, erro, aoF
         )}
         {ignorando && ignorar && (
           <IgnorarNota n={ignorando} ignorar={(m, t) => ignorar.ignorar(ignorando, m, t)}
-            aoFechar={(feito) => { const n = ignorando; setIgnorando(null); if (feito) setAviso(`NF ${n.numero} ignorada: está na aba "Ignoradas" (Desfazer volta).`); }} />
+            aoFechar={(feito) => { const n = ignorando; setIgnorando(null); if (feito) setAviso(`NF ${formatarNF(n.numero)} ignorada: está na aba "Ignoradas" (Desfazer volta).`); }} />
         )}
         {bem && registrarBem && <RegistrarBemDeTerceiro n={bem} registrar={registrarBem} aoFechar={(frase) => { setBem(null); if (frase) setAviso(frase); }} />}
         {casar && <PodeEstarLancada n={casar} ocupada={ocupada === casar.id} aviso={aviso} aoFechar={() => { setCasar(null); setLancando(null); }}
@@ -422,7 +429,7 @@ function DadosDaNota({ n, aoFechar }: { n: NotaNaLista; aoFechar: () => void }) 
   const s = seloDaNota(n);
   const campos: [string, string][] = [
     ['Emitente', n.emitenteNome ?? '—'], ['CNPJ/CPF', n.emitenteNaTabela || '—'], ['Emissão', dataBR(n.emissao)],
-    ['Nº · série', `${n.numero} · ${n.serie}`], ['Valor', n.valorCent == null ? '—' : `R$ ${brl(n.valorCent)}`],
+    ['Nº · série', `${formatarNF(n.numero)} · ${n.serie}`], ['Valor', n.valorCent == null ? '—' : brl(n.valorCent)],
     ['Tipo', n.tipo === 'completa' ? 'Completa (XML inteiro)' : 'Resumo da Receita'], ['Situação', `${s.rotulo} — ${s.dica}`],
     ['Recebeu', n.titularNome], ['Chave', n.chave.replace(/(\d{4})(?=\d)/g, '$1 ')], ['Arquivo', n.tipo === 'completa' ? nomeDoXml(n.chave) : '—'],
     ['Eventos', n.eventos.length ? n.eventos.map((e) => e.descricao ?? e.tpEvento).join(' · ') : 'nenhum'],
@@ -437,7 +444,7 @@ function DadosDaNota({ n, aoFechar }: { n: NotaNaLista; aoFechar: () => void }) 
     <Dialog open onOpenChange={(v) => { if (!v) aoFechar(); }}>
       <DialogContent className="w-[min(520px,calc(100vw-16px))] max-w-none gap-0 p-0 [&>button]:top-2.5 [&>button]:text-primary-foreground" data-testid="receita-dados">
         <div className="flex h-[34px] items-center bg-primary px-3 pr-10">
-          <DialogTitle className="truncate text-[11px] font-semibold text-primary-foreground">Nota {n.numero} · {n.emitenteNome ?? '—'}</DialogTitle>
+          <DialogTitle className="truncate text-[11px] font-semibold text-primary-foreground">Nota {formatarNF(n.numero)} · {n.emitenteNome ?? '—'}</DialogTitle>
           <DialogDescription className="sr-only">Os dados da nota que a Receita mandou.</DialogDescription>
         </div>
         {/* UI-LARGURA-FIXA-01 (Gabriel 19/11): uma TABELA de linhas fixas — texto longo = "…" + o inteiro no title, nunca quebra (a altura é a mesma em toda nota) */}
@@ -475,7 +482,7 @@ function PodeEstarLancada({ n, ocupada, aviso, aoFechar, aoVincular, aoLancarNov
       <DialogContent className="flex w-[min(1060px,calc(100vw-16px))] max-w-none flex-col gap-0 overflow-hidden p-0 [&>button]:top-2.5 [&>button]:text-primary-foreground"
         data-testid="receita-casar">
         <div className="flex h-[34px] shrink-0 items-center bg-primary px-3 pr-10">
-          <DialogTitle className="truncate text-[11px] font-semibold text-primary-foreground">Lançar nota da Receita · NF {n.numero}</DialogTitle>
+          <DialogTitle className="truncate text-[11px] font-semibold text-primary-foreground">Lançar nota da Receita · NF {formatarNF(n.numero)}</DialogTitle>
           <DialogDescription className="sr-only">Os lançamentos sem nota que podem ser esta nota.</DialogDescription>
         </div>
         <div className="flex flex-col gap-2 bg-muted p-3">
@@ -483,7 +490,7 @@ function PodeEstarLancada({ n, ocupada, aviso, aoFechar, aoVincular, aoLancarNov
             <div><div className="text-[9.5px] text-muted-foreground">Emissão</div>{dataBR(n.emissao)}</div>
             <div className="min-w-0"><div className="text-[9.5px] text-muted-foreground">Emitente</div><div className="truncate" title={n.emitenteNome ?? undefined}>{n.emitenteNome ?? '—'}</div></div>
             <div><div className="text-[9.5px] text-muted-foreground">CNPJ/CPF</div><span className="tabular-nums">{n.emitenteNaTabela || '—'}</span></div>
-            <div className="text-right"><div className="text-[9.5px] text-muted-foreground">Valor</div><span className="tabular-nums">R$ {n.valorCent == null ? '—' : brl(n.valorCent)}</span></div>
+            <div className="text-right"><div className="text-[9.5px] text-muted-foreground">Valor</div><span className="tabular-nums">{n.valorCent == null ? '—' : brl(n.valorCent)}</span></div>
           </div>
           <div className="rounded-md bg-amber-50 px-2.5 py-1.5 text-[10.5px] text-amber-900" data-testid="receita-casar-aviso">
             Esta nota pode já estar lançada: veja os lançamentos sem nota com o mesmo valor (de 15 dias antes a 60 depois da emissão). Criar de novo duplica a despesa.
@@ -560,7 +567,7 @@ export function RegistrarBemDeTerceiro({ n, registrar, aoFechar }: {
     <Dialog open onOpenChange={(v) => { if (!v) aoFechar(null); }}>
       <DialogContent className="flex h-[min(420px,calc(100vh-16px))] w-[min(600px,calc(100vw-16px))] max-w-none flex-col gap-0 overflow-hidden p-0 [&>button]:top-2.5 [&>button]:text-primary-foreground" data-testid="receita-bem">
         <div className="flex h-[34px] shrink-0 items-center bg-primary px-3 pr-10">
-          <DialogTitle className="truncate text-[11px] font-semibold text-primary-foreground">Registrar bem de terceiro · NF {n.numero}</DialogTitle>
+          <DialogTitle className="truncate text-[11px] font-semibold text-primary-foreground">Registrar bem de terceiro · NF {formatarNF(n.numero)}</DialogTitle>
           <DialogDescription className="sr-only">A prévia pela nota de remessa; nada grava antes de Registrar.</DialogDescription>
         </div>
         {/* UI-LARGURA-FIXA-01: o modal tem altura FIXA (420); os itens rolam no quadro deles, que ocupa a sobra */}
@@ -627,13 +634,13 @@ function IgnorarNota({ n, ignorar, aoFechar }: {
       <DialogContent className="flex h-[260px] w-[min(440px,calc(100vw-16px))] max-w-none flex-col gap-0 overflow-hidden p-0 [&>button]:top-2.5 [&>button]:text-primary-foreground"
         data-testid="receita-ignorar-modal">
         <div className="flex h-[34px] shrink-0 items-center bg-primary px-3 pr-10">
-          <DialogTitle className="truncate text-[11px] font-semibold text-primary-foreground">Ignorar a NF {n.numero}</DialogTitle>
+          <DialogTitle className="truncate text-[11px] font-semibold text-primary-foreground">Ignorar a NF {formatarNF(n.numero)}</DialogTitle>
           <DialogDescription className="sr-only">A nota sai do A lançar e vai para a aba Ignoradas; Desfazer volta.</DialogDescription>
         </div>
         <div className="flex min-h-0 flex-1 flex-col gap-1.5 bg-muted p-3 text-[10.5px]">
           <div className="grid h-[16px] grid-cols-[minmax(0,1fr)_110px] items-center gap-2">
             <span className="truncate" title={n.emitenteNome ?? undefined}>{n.emitenteNome ?? '—'}</span>
-            <span className="text-right tabular-nums">{n.valorCent == null ? '—' : `R$ ${brl(n.valorCent)}`}</span>
+            <span className="text-right tabular-nums">{n.valorCent == null ? '—' : brl(n.valorCent)}</span>
           </div>
           {/* duas linhas RESERVADAS: a frase quebra, nunca corta (fora de tabela não há "…") */}
           <span className="h-[28px] overflow-hidden text-[9.5px] leading-[14px] text-amber-800" data-testid="receita-ignorar-sugestao">

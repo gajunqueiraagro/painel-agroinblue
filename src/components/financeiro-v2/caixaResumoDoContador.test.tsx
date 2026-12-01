@@ -79,7 +79,7 @@ describe('FOLHA-RESUMO-CONTADOR-01 — a Caixa com o resumo do contador', () => 
     const c = within(linha).getAllByRole('cell').map((x) => x.textContent);
     expect(c[0]).toBe('Folha');
     expect(c[3]).toBe('Resumo · 13º 1ª parcela · 11/2026');
-    expect(c[5]).toBe('190,00');
+    expect(c[5]).toBe('R$\u00a0190,00');   // NF-FORMATO-01: o valor da Caixa pelo formatMoeda
     expect(c[6]).toMatch(/2 empresas · FGTS confere/);
     fireEvent.click(within(linha).getByTestId('acao-abrir_resumo'));
     await waitFor(() => expect(screen.getByTestId('prever-fgts')).not.toBeDisabled());

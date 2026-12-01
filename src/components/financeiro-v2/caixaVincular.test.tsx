@@ -40,7 +40,7 @@ const lerImagem = vi.fn(async (): Promise<LeituraDaCaixa> => ({ k: 'boletos',
   beneficiario: { nome: 'Berrante', documento: null, confira: true }, pagador: { nome: null, documento: null, confira: false } }));
 const lanc = (o: Partial<LancamentoParaVincular>): LancamentoParaVincular => ({
   id: 'l1', descricao: 'Locação de copiadora jan/25', fornecedor: 'ST Repro', documento: CNPJ, valor: 550, vencimento: '2025-01-03',
-  pagamento: '2025-01-03', status: 'realizado', conta: 'Sicredi', ...o,
+  pagamento: '2025-01-03', status: 'realizado', conta: 'Sicredi', fazendaCodigo: 'PUR', fazendaNome: 'Faz. Pureza', ...o,
 });
 
 let estadoDaFolha: 'a_ler' | 'vinculado';
@@ -149,7 +149,16 @@ describe('CAIXA-VINCULAR-01 — a linha diz para onde vai; nada escolhido sozinh
     await waitFor(() => expect(within(m).getAllByTestId('vincular-candidato').length).toBe(2), { timeout: 4000 });
     /* PADRAO-UI seção 3 (Gabriel 10:25): a ordem das colunas */
     expect(within(m).getAllByRole('columnheader').map((h) => (h.textContent ?? '').trim()).filter(Boolean))
-      .toEqual(['Comp.', 'Venc.', 'Pgto.', 'Descrição', 'Fornecedor', 'Conta', 'NF', 'Parc.', 'Valor', 'Situação', 'Δ valor', 'Por quê i']);
+      .toEqual(['Comp.', 'Venc.', 'Pgto.', 'Descrição', 'Fornecedor', 'Conta', 'Faz.', 'NF', 'Parc.', 'Valor', 'Situação', 'Δ valor', 'Por quê i']);
+    /* STATUS-COR-UNICA-01 (Chat 01/12 08:38/08:40): a Faz. com o CÓDIGO (o nome no title) e o status pelo rótulo do Financeiro (a cor da lista
+       de Lançamentos: realizado = a pílula verde), nunca o texto cru; o valor "R$ 0.000,00" */
+    const primeira = within(m).getAllByTestId('vincular-candidato')[0];
+    expect(within(primeira).getByTestId('vincular-faz').textContent).toBe('PUR');
+    expect(within(primeira).getByTestId('vincular-faz').getAttribute('title')).toBe('Faz. Pureza');
+    const st = within(primeira).getByTestId('vincular-status').querySelector('[data-status]');
+    expect(st?.getAttribute('data-status')).toBe('realizado');
+    expect(st?.className).toMatch(/bg-|text-/);
+    expect(primeira.textContent).toContain('R$\u00a0550,00');
     expect(within(m).getAllByTestId('vincular-candidato').map((c) => c.getAttribute('aria-checked'))).toEqual(['false', 'false']);
     expect(within(m).getByTestId('vincular-anexar').hasAttribute('disabled')).toBe(true);
     fireEvent.click(within(m).getAllByTestId('vincular-candidato').find((c) => c.getAttribute('data-id') === 'lX') ?? m);

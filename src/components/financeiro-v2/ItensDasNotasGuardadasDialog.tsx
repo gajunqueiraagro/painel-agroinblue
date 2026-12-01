@@ -13,8 +13,8 @@ import { QUADRO_REGUA, TD_REGUA_NUM, TD_REGUA_TEXTO, TH_REGUA } from '@/componen
 import {
   abrirOperacaoDoBackfill, baixarArquivo, candidatasDoBackfill, desfazerOperacaoDoBackfill, gravarItensDoArquivo, type CandidataDoBackfill,
 } from '@/lib/financeiro/itensDaNotaBanco';
-import { numeroDaNota } from '@/lib/financeiro/nfe/formatos';
 import { cn } from '@/lib/utils';
+import { formatarNF } from '@/lib/calculos/formatters';
 
 const origemDaLinha = (c: CandidataDoBackfill) => `${/\.xml$/i.test(c.caminho) ? 'XML' : 'PDF'} · ${c.origem === 'oc' ? 'OC' : 'lanç.'}`;
 interface Linha { c: CandidataDoBackfill; itens: number | null; confere: boolean | null; frase: string | null; gravada: boolean }
@@ -86,7 +86,7 @@ export function ItensDasNotasGuardadasDialog({ clienteId, onClose }: { clienteId
                 <tbody>
                   {(linhas ?? []).map((l) => (
                     <tr key={l.c.chave} className="border-b border-border/50" data-testid="itens-guardadas-linha">
-                      <td className={TD_REGUA_NUM}>{l.c.numero ? numeroDaNota(l.c.numero) : '—'}</td>
+                      <td className={TD_REGUA_NUM}>{l.c.numero ? formatarNF(l.c.numero) : '—'}</td>
                       <td className={cn(TD_REGUA_NUM, 'text-left')}>{l.c.chave}</td>
                       <td className={TD_REGUA_TEXTO} title={origemDaLinha(l.c)}>{origemDaLinha(l.c)}</td>
                       <td className={TD_REGUA_NUM}>{l.itens ?? '—'}</td>

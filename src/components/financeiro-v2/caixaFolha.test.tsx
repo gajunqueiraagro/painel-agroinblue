@@ -68,7 +68,7 @@ describe('FOLHA-NA-CAIXA-01 — a Caixa com o recibo do contador', () => {
     const c = within(linha).getAllByRole('cell').map((x) => x.textContent);
     expect(c[0]).toBe('Folha');
     expect(c[3]).toBe('13º 1ª parcela · 11/2026');
-    expect(c[5]).toBe('1.530,00');
+    expect(c[5]).toBe('R$\u00a01.530,00');   // NF-FORMATO-01: o valor da Caixa pelo formatMoeda
     expect(c[6]).toMatch(/a aplicar2 pessoas · "Abrir" mostra a prévia/);
     fireEvent.click(within(linha).getByTestId('acao-abrir_folha'));
     await waitFor(() => expect(screen.getByTestId('folha-da-caixa')).toBeTruthy());

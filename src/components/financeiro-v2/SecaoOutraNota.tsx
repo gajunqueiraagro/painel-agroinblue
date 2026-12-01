@@ -37,7 +37,7 @@ const dataBr = (x: string | null) => (x && /^\d{4}-\d{2}-\d{2}/.test(x) ? `${x.s
 /* as larguras do mock (px medidos para o conteúdo inteiro); a Descrição divide o resto */
 const COLUNAS: readonly [string, number | null, 'n' | ''][] = [
   ['Comp.', 72, ''], ['Venc.', 72, ''], ['Pgto.', 72, ''], ['Descrição', null, ''], ['Fornecedor', 140, ''], ['Faz.·Ativ.', 76, ''],
-  ['Plano de contas', 150, ''], ['Conta', 104, ''], ['NF', 66, ''], ['Valor', 104, 'n'], ['Status', 84, ''],
+  ['Plano de contas', 150, ''], ['Conta', 104, ''], ['NF', 84, ''], ['Valor', 104, 'n'], ['Status', 84, ''],
 ];
 
 export function SecaoOutraNota({ nfDaNota, outras, linhas, faturamento, escolha, onEscolher, onProcurar, outraReal = false }: {

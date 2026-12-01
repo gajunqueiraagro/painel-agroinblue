@@ -393,6 +393,19 @@ describe('prova 4 — safra, fase e forma de pagamento vêm das parcelas, em lei
     /* o seletor de safra do CLUSTER (o que sugere pela data) segue fora da tela: quem está ali é o seletor das parcelas */
     expect(screen.queryByText('sugerida')).toBeNull();
   });
+  /* PARCELA-LEVAR-ALTERACAO-01 (Chat 01/12 08:15, print 0748): o Resumo lê a MESMA safra que o campo mostra (dizia "Safra —") e o valor
+     sai pelo formatador da casa, sem o "R$" em dobro ("R$ R$ 7.147,40") */
+  it('o Resumo: a safra das parcelas (a mesma do campo) e o valor com UM "R$"', async () => {
+    montarDetalhe();
+    await abrirEdicao(); await pronto();
+    await irParaAba('Classificação');
+    await waitFor(() => expect(ler('safra-das-parcelas').value).toBe('Safra 26/27 Pecuária'));
+    const resumo = screen.getByTestId('resumo-da-obrigacao').textContent ?? '';
+    expect(resumo).toContain('SafraSafra 26/27 Pecuária');
+    expect(resumo).not.toContain('R$ R$');
+    expect(resumo).not.toContain('R$\u00a0R$');
+    expect(screen.getByTestId('resumo-valor-total').textContent).toMatch(/^R\$\u00a0[\d.]+,\d{2}$/);
+  });
   it('divergentes: "varia entre as parcelas" nos três', async () => {
     banco.lancs = LANCS([{}, { safra_id: 'safra-pec-25', fase: 'engorda', forma_pagamento: 'PIX' }]);
     montarDetalhe();

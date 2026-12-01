@@ -43,6 +43,10 @@ export interface LancamentoParaVincular {
   financiamentoId?: string | null;
   nf?: string | null;
   parcela?: { k: number; n: number; soma: number } | null;
+  /** STATUS-COR-UNICA-01 (Chat 01/12 08:40): a coluna Faz. (o código; o nome no title) e o conciliado (o selo do Financeiro) */
+  fazendaCodigo?: string | null;
+  fazendaNome?: string | null;
+  conciliado?: boolean;
 }
 export type Beneficiario = 'cnpj' | 'raiz' | 'nome' | null;
 export interface Candidato extends LancamentoParaVincular {

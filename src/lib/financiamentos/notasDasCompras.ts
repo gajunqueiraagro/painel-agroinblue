@@ -4,6 +4,7 @@
  * `vw_lancamento_documentos`, que junta o dono e os vínculos). Nenhum campo paralelo; sem nota ligada = "—".
  */
 import { supabase } from '@/integrations/supabase/client';
+import { formatarNF } from '@/lib/calculos/formatters';
 
 export interface NotaDaCompra { documentoId: string; numero: string; serie: string | null; emissao: string | null; valorCent: number | null; emitente: string | null }
 export type NotasPorCompra = ReadonlyMap<string, readonly NotaDaCompra[]>;
@@ -17,7 +18,9 @@ export function numeroCurto(numero: string): string {
 /** O que a célula mostra: "—", "NF 288" ou "NF 288 +5" (a menor nota primeiro). Pura. */
 export function rotuloDasNotas(notas: readonly NotaDaCompra[] | undefined): { texto: string; extras: number } {
   if (!notas?.length) return { texto: '—', extras: 0 };
-  return { texto: `NF ${numeroCurto(notas[0].numero)}`, extras: notas.length - 1 };
+  /* NF-FORMATO-01 (Chat 01/12 08:15 c): a célula no padrão da NF, 000.182.657 (`formatarNF`), SEM o "NF " (o cabeçalho da coluna já diz
+     NF; com ele a coluna pedia 80 e a 918px a sobra cortava); o curto fica só para a busca */
+  return { texto: formatarNF(notas[0].numero), extras: notas.length - 1 };
 }
 
 /** O texto que a busca da aba lê: os números inteiros e os curtos (achar "288" e "000.000.288"). Pura. */

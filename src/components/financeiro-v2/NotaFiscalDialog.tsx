@@ -68,7 +68,7 @@ import { ContasDosItens } from './ContasDosItens';
 import { VisualizadorDeDocumento } from './VisualizadorDeDocumento';
 import { BarraDeEtapas, ResumoDoConfirmar, type CartaoDoConfirmar, type ChecagemDoConfirmar, type EtapaDaNota } from './EtapasDaNota';
 import { SecaoOutraNota, type EscolhaDaOutraNota, type LinhaDaOutraNota } from './SecaoOutraNota';
-import { achadoComOutraNota, nfFalada } from '@/lib/financeiro/nfe/achadoComOutraNota';
+import { achadoComOutraNota } from '@/lib/financeiro/nfe/achadoComOutraNota';
 import { abrirAbaDoDanfe, mostrarDanfe } from '@/lib/fiscal/abrirDanfe';
 import { useItensDaNotaDaTela } from '@/hooks/useItensDaNota';
 import { diferencaDaNota, motivoQueVale, somaPassaDaNotaTrava, type EscolhaDaDiferenca } from '@/lib/financeiro/nfe/diferencaDaNota';
@@ -91,7 +91,8 @@ import { TD_REGUA_NUM, TD_REGUA_TEXTO, TH_REGUA } from '@/components/ui/regua-ta
 import { OutrosLancamentosDaNota, periodoPadrao } from '@/components/financeiro-v2/OutrosLancamentosDaNota';
 import { ORIGEM_FAZENDA_PELO_ENDERECO } from '@/lib/financeiro/nfe/proporLancamento';
 import type { EmitenteNFe, NotaLida } from '@/lib/financeiro/nfe/tipos';
-import { dataCurta, documentoFormatado, numeroDaNota, numeroFalado, reais, soDigitos } from '@/lib/financeiro/nfe/formatos';
+import { dataCurta, documentoFormatado, reais, soDigitos } from '@/lib/financeiro/nfe/formatos';
+import { formatarNF } from '@/lib/calculos/formatters';
 import { formatNFNumber } from '@/lib/financeiro/documentoHelper';
 import {
   camposQueOEmitenteCompleta, completarCadastroPeloXml, desfazerIeDaFazenda, fornecedorPeloDocumento, iePorFazenda, inscreverEmFazendas,
@@ -932,8 +933,9 @@ export function NotaFiscalDialog({
   }, [chaveDaOutra, clienteId, n.emitente.documento]);
   const outraEhReal = !!outraReal && outraReal.chave === chaveDaOutra && outraReal.real;
   const criarPelaOutra = !!comOutraNota && escolhaOutra === 'criar';
-  const outrasFaladas = comOutraNota ? comOutraNota.outras.map(nfFalada) : [];
-  const nfDaNotaFalada = nfFalada((n.numero ?? '').replace(/\D/g, '').replace(/^0+/, ''));
+  const outrasFaladas = comOutraNota ? comOutraNota.outras.map((x) => formatarNF(x)) : [];
+  /* NF-FORMATO-01 (Chat 01/12 08:10): o nº da NF em toda frase da prévia no padrão 000.000.000 (`formatarNF`, o formatador único) */
+  const nfDaNotaFalada = formatarNF(n.numero);
   const ehFaturamento = (n.cfops ?? []).some((c) => ['5922', '6922'].includes(c.replace(/\D/g, '')));
   const ETAPAS: readonly AbaDaNotaJa[] = ['sistema', 'ficar', 'itens', 'lancamento'];
   const etapaAtual: AbaDaNotaJa = ETAPAS.includes(abaJa) ? abaJa : 'sistema';
@@ -979,7 +981,7 @@ export function NotaFiscalDialog({
     try {
       const e = /^(\d{44}|\d{50})$/.test(soDigitos(n.chave)) ? await gravarItens(clienteId, bytes) : 'sem a chave de acesso a nota não se guarda';
       if (e) { setErro(`A nota não foi guardada: ${e}`); return; }
-      toast.success(`NF ${numeroFalado(n.numero)} guardada — não gera lançamento (${naoFinanceira ? ROTULO_DO_MOTIVO[naoFinanceira] : 'remessa'}).`);
+      toast.success(`NF ${formatarNF(n.numero)} guardada — não gera lançamento (${naoFinanceira ? ROTULO_DO_MOTIVO[naoFinanceira] : 'remessa'}).`);
       onClose();
     } finally { setOcupado(null); }
   };
@@ -1119,7 +1121,7 @@ export function NotaFiscalDialog({
          pelos itens da nota anexada. Recusou: o resto já está gravado e a frase diz que a divisão não foi (como o "Salvar e dividir", P165) */
       const alvoDaDivisao = alvosEscolhidos[0]?.id ?? criados[0]?.id ?? null;
       if (contasDosItens && divideNoAplicar && itensFiscais && alvoDaDivisao) {
-        const motivo = `Contas pelos itens da NF ${numeroDaNota(n.numero)} (nota já lançada)`;
+        const motivo = `Contas pelos itens da NF ${formatarNF(n.numero)} (nota já lançada)`;
         const fin = r.valor.financiamentoId;
         const d = fin
           ? await dividir(clienteId, { lancamentoId: alvoDaDivisao, financiamentoId: fin }, percentuaisDosItens(porContaDosItens(itensFiscais.lidos.itens, contasDosItens)), motivo, false)
@@ -1129,7 +1131,7 @@ export function NotaFiscalDialog({
       /* 7 — NOTA-BOLETO-COMPOSTO-01 (PR 1, D1) — "Excluir": as duplicatas NÃO pagas escolhidas são CANCELADAS (motivo + trilha; nunca DELETE),
          depois do resto gravado; a que não cancelar fica dita (o resto já valeu) */
       if (excluidosEscolhidos.length) {
-        const nao = await cancelarComMotivo(excluidosEscolhidos.map((l) => l.id), `Duplicata da NF ${numeroDaNota(n.numero)}: excluído na prévia da nota`);
+        const nao = await cancelarComMotivo(excluidosEscolhidos.map((l) => l.id), `Duplicata da NF ${formatarNF(n.numero)}: excluído na prévia da nota`);
         if (nao) toast.error(`A nota foi aplicada; ${nao} das ${excluidosEscolhidos.length} duplicata(s) NÃO foram canceladas: cancele na lista.`);
       }
       const total = alvosEscolhidos.length + criados.length;
@@ -1310,7 +1312,7 @@ export function NotaFiscalDialog({
     const forn = h?.favorecidoId ? fornecedores.find((f) => f.id === h.favorecidoId)?.nome ?? l.fornecedorNome : l.fornecedorNome;
     return { id: l.id, competencia: l.competencia, vencimento: l.vencimento, pagamento: l.pagamento, descricao: l.descricao, fornecedor: forn,
       fazAtiv: [fazObj?.codigo || null, ativ].filter(Boolean).join(' · ') || null, fazendaNome: fazObj?.nome ?? null, plano: h?.subcentro ?? null,
-      conta: conta ? (conta.nome_exibicao || conta.nome_conta) : null, nf: nfFalada((l.numeroDocumento ?? '').replace(/\D/g, '').replace(/^0+/, '')),
+      conta: conta ? (conta.nome_exibicao || conta.nome_conta) : null, nf: formatarNF((l.numeroDocumento ?? '').replace(/\D/g, '').replace(/^0+/, '')),
       valorCent: l.valorCent, status: l.conciliado ? 'Conciliado' : STATUS_FALADO[l.status ?? ''] ?? (l.status || '—') };
   });
   const item = (c: CartaoDoConfirmar): CartaoDoConfirmar => c;
@@ -1423,7 +1425,7 @@ export function NotaFiscalDialog({
                   title={pelaChave ? ROTULO_PELA_CHAVE : fraseDaChave(divergencias, avulsa)}>{pelaChave ? 'pela chave' : divergencias.length ? 'chave diverge' : 'chave confere'}</span>
               </span>} />
               <div className="grid grid-cols-2 gap-x-3 text-[10.5px] leading-4">
-                <Kv num k="NF" v={numeroDaNota(n.numero)} erro={erroEm('numero')} testid="nota-numero" />
+                <Kv num k="NF" v={formatarNF(n.numero)} erro={erroEm('numero')} testid="nota-numero" />
                 <Kv num k="Série" v={p.duplicatas.length > 1 ? `${n.serie} · ${p.duplicatas.length} dup.` : n.serie} erro={erroEm('serie')} />
                 {pelaChave ? (<>
                   <Kv num k="Emissão" v={<DatePicker value={digitado.emissao} onChange={(v) => { setVencimento((x) => (!x || x === digitado.emissao ? v : x)); setDigitado((d) => ({ ...d, emissao: v })); }} data-testid="nota-emissao-campo" size="compact"
@@ -1548,7 +1550,7 @@ export function NotaFiscalDialog({
                 : <span className={divergencias.length ? CHIP_ERRO : CHIP_OK} data-testid="nota-chave"
                 title={avulsa ? 'Nota avulsa (série 890–899): emitida pelo fisco em nome do produtor; a chave traz o CNPJ do órgão emissor.' : undefined}>{fraseDaChave(divergencias, avulsa)}</span>} />
               <div className={GRADE_KV}>
-                <Kv num k="NF" v={numeroDaNota(n.numero)} erro={erroEm('numero')} testid="nota-numero" />
+                <Kv num k="NF" v={formatarNF(n.numero)} erro={erroEm('numero')} testid="nota-numero" />
                 <Kv num k="Série" v={n.serie} erro={erroEm('serie')} />
                 {pelaChave ? (<>
                   {/* P95 — o que a chave nao traz: campos em ambar, no lugar dos lidos */}
@@ -2246,8 +2248,8 @@ export function NotaFiscalDialog({
           ) : !bloqueio && !erro && !telaJa ? (
             /* só na nota NOVA: na já lançada o Resultado diz o que acontece com a nota */
             <span className={cn(avisoDoRodape, 'text-muted-foreground')}>
-              {como === 'cartao' && cabeAqui && nomeDoCartao ? fraseDoRodapeDoCartao(lido.origem === 'pdf' ? 'PDF' : 'XML', nParcelas, numeroFalado(n.numero), nomeDoCartao)
-                : `O ${lido.origem === 'pdf' ? 'PDF' : 'XML'} fica anexado ${cabeAqui ? `às ${nParcelas} parcelas` : 'ao lançamento'} como a NF ${numeroFalado(n.numero)}.`}
+              {como === 'cartao' && cabeAqui && nomeDoCartao ? fraseDoRodapeDoCartao(lido.origem === 'pdf' ? 'PDF' : 'XML', nParcelas, formatarNF(n.numero), nomeDoCartao)
+                : `O ${lido.origem === 'pdf' ? 'PDF' : 'XML'} fica anexado ${cabeAqui ? `às ${nParcelas} parcelas` : 'ao lançamento'} como a NF ${formatarNF(n.numero)}.`}
               {/* D — so' cancelados desta nota: ela NAO esta' lancada; diz, sem contar */}
               {canceladosSo.length > 0 && <span data-testid="nota-so-cancelados">{` ${canceladosSo.length === 1 ? 'Há 1 lançamento cancelado' : `Há ${canceladosSo.length} lançamentos cancelados`} desta nota (não contam).`}</span>}
             </span>
@@ -2423,7 +2425,7 @@ export function NotaFiscalDialog({
 
       {/* NOTA NÃO FINANCEIRA — "Registrar bem de terceiro": o MESMO modal da lista da Receita (prévia pela chave; só grava no Registrar) */}
       {bemAberto && (
-        <RegistrarBemDeTerceiro n={{ chave: soDigitos(n.chave), numero: numeroDaNota(n.numero), emitenteNaTabela: caixaDeTitulo(n.emitente.nome) }}
+        <RegistrarBemDeTerceiro n={{ chave: soDigitos(n.chave), numero: formatarNF(n.numero), emitenteNaTabela: caixaDeTitulo(n.emitente.nome) }}
           registrar={(chave, previsao, obs, simular) => registrarBemDeTerceiro(clienteId, chave, previsao, obs, simular)}
           aoFechar={(frase) => { setBemAberto(false); if (frase) toast.success(frase); }} />
       )}
