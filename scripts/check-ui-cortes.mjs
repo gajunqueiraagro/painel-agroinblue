@@ -324,6 +324,19 @@ const CENARIOS = [
     ['forma-cartao', 'forma=Cartão de crédito'], ['forma-dinheiro', 'forma=Dinheiro']].map(([n, p]) => ({
     nome: `lancamento-identificacao-${n}`, url: `tela=lancamento&m=editar&v=sal&${encodeURI(p)}`,
     tamanhos: [[1280, 800], [1440, 900], [1920, 1080]] })),
+  /* MAPA-IMPORT-KMZ-01 etapa 2 — o "Importar mapa" com um KML SINTÉTICO pelo campo do próprio diálogo: (a) 12 talhões "0" num arquivo
+     TALHOES → "+ Novo talhão (lavoura)" → Numerar (Talhão 01…12 pela posição); (b) misto: sem nome, repetidos, soja, eucalipto, reserva */
+  ...[['talhoes', true], ['misto', false]].map(([n, talhoes]) => ({ nome: `mapa-importar-${n}`, url: 'tela=mapa-importar',
+    antes: async (pg) => {
+      const q = (c, l) => { const x = -54 + c * 0.008, y = -20 - l * 0.008; return `<Polygon><outerBoundaryIs><LinearRing><coordinates>${[[x, y], [x + 0.006, y], [x + 0.006, y - 0.006], [x, y - 0.006], [x, y]].map(([a, b]) => `${a.toFixed(5)},${b.toFixed(5)},0`).join(' ')}</coordinates></LinearRing></outerBoundaryIs></Polygon>`; };
+      const nomes = talhoes ? Array.from({ length: 12 }, () => '0') : ['101', 'P45', '3A', '3A', 'Polígono sem título', 'Polígono sem título', 'SOJA 25/26 Gleba 2', 'Eucalipto II', 'Reserva Legal'];
+      const kml = `<?xml version="1.0" encoding="UTF-8"?><kml xmlns="http://www.opengis.net/kml/2.2"><Document id="_01" xsi:schemaLocation="x">${nomes.map((nm, k) => `<Placemark><name>${nm}</name><MultiGeometry>${q(k % 4, Math.floor(k / 4))}</MultiGeometry></Placemark>`).join('')}</Document></kml>`;
+      await pg.locator('[data-testid="importar-mapa"] input[type=file]').setInputFiles({ name: talhoes ? 'TALHOES Barra Bonita.kml' : 'misto.kml', mimeType: 'application/xml', buffer: Buffer.from(kml) });
+      await pg.waitForTimeout(900);
+      if (talhoes) { await pg.getByTestId('importar-mapa-numerar').click(); await pg.waitForTimeout(400);
+        const v = await pg.getByTestId('importar-mapa-nome').evaluateAll((els) => els.map((e) => e.value));
+        if (!v.includes('Talhão 01') || !v.includes('Talhão 12')) throw new Error(`numerar não preencheu: ${v.join(',')}`); }
+    } })),
   { nome: 'lancamento-resumo-longo', url: 'tela=lancamento&m=editar&v=sal&resumo=longo', alturasComo: 'tela=lancamento&m=editar&v=sal' },
   /* NOTA-PAGA-POR-TERCEIRO-01 — "Quem paga" na aba Pagamento de uma saída Programada: Nós (o de sempre), Terceiro (o formulário) e já marcado */
   { nome: 'lancamento-terceiro-nos', url: 'tela=lancamento&m=editar&v=sal', antes: clicarTexto('Pagamento') },
@@ -3597,6 +3610,17 @@ async function medirSemReenquadrar(p) {
         if (c2 !== c0) achados.push({ regra: 'reenquadra', texto: `Desfazer mudou a vista (${c0} -> ${c2})` });
       }
     }
+    /* MAPA-ZOOM-EDICAO-02 (Gabriel 01/12 11:42, Sucuri II: "a cada arrastar/criar ponto o mapa dá zoom sozinho") — (4b) 5 DUPLOS CLIQUES seguidos
+       sobre a linha (o marcador do meio, onde se cria ponto) na edição de VÉRTICES: o zoom do duplo clique do Leaflet ficava ligado e cada um aproximava */
+    const c3a = await ler();
+    for (let k = 0; k < 5; k += 1) {
+      const meio = await p.locator('.leaflet-marker-icon.marker-icon-middle').first().boundingBox().catch(() => null);
+      const alvo = meio ?? (await p.locator('path.poligono-selecionado, .leaflet-interactive').first().boundingBox());
+      if (!alvo) break;
+      await p.mouse.dblclick(alvo.x + alvo.width / 2, alvo.y + alvo.height / 2); await p.waitForTimeout(250);
+    }
+    const c3b = await ler();
+    if (c3b !== c3a) achados.push({ regra: 'reenquadra', texto: `5 duplos cliques na linha (criar ponto) mudaram a vista (${c3a} -> ${c3b})` });
     await p.locator('[data-testid="edicao-cancelar"]').click();
     const sim = p.locator('[data-testid="edicao-cancelar-sim"]');
     if (await sim.count()) await sim.click();

@@ -9,6 +9,7 @@
 import { useCallback, useMemo, useRef, useState } from 'react';
 import { Dialog, DialogContent, DialogTitle } from '@/components/ui/dialog';
 import { Checkbox } from '@/components/ui/checkbox';
+import { Input } from '@/components/ui/input';
 import { SearchableSelect, type OpcaoSearchable } from '@/components/ui/searchable-select';
 import { Loader2, X } from 'lucide-react';
 import { ErroDoMapa, fraseSemPoligono, lerArquivoDeMapa } from '@/lib/kmlParser';
@@ -16,8 +17,9 @@ import { useSoltarArquivo } from '@/lib/arquivo/useSoltarArquivo';
 import type { RegraDeAceite } from '@/lib/arquivo/aceitarArquivo';
 import { areaEmHectares, areaNaTabela } from '@/lib/mapa/areaDoPoligono';
 import {
-  AREAS_DA_FAZENDA, ROTULO_DA_AREA, aplicarEmLote, contarLinhas, destinoDoValor, itensParaGravar, montarLinhas, problemasDasLinhas,
-  situacaoDaLinha, trocarDestino, valorDoDestino, type CorDaSituacao, type LinhaDoMapa,
+  AREAS_DA_FAZENDA, ROTULO_DA_AREA, aplicarEmLote, arquivoDeTalhoes, contarLinhas, contarParaNumerar, destinoDoValor, itensParaGravar,
+  montarLinhas, numerarLinhas, problemasDasLinhas, renumerarNumerados, semNome, situacaoDaLinha, trocarDestino, trocarNome, valorDoDestino, type CorDaSituacao,
+  type LinhaDoMapa,
 } from '@/lib/mapa/destinoDoPoligono';
 import type { PoligonoParaGravar } from '@/hooks/usePastoGeometrias';
 import type { Pasto } from '@/hooks/usePastos';
@@ -50,6 +52,7 @@ const SELO: Record<CorDaSituacao, string> = {
   azul: 'bg-[#E3ECF8] text-[#1F5FA8]',
   verde: 'bg-[#E3F2E8] text-[#2F6E45]',
   cinza: 'bg-[#ECEEF1] text-[#5A6472]',
+  ambar: 'bg-[#F6EBC8] text-[#7A5A06]',
 };
 
 function dataDoCadastro(iso: string | null | undefined): string | null {
@@ -69,10 +72,16 @@ function opcoesDosPastos(ativos: readonly Pasto[], primeiro: ReadonlySet<string>
 /* MAPA-IMPORT-01c: a área só pelo nome; o grupo vai no hint à direita ("área"), como o "pasto" dos pastos. */
 const OPCOES_DE_AREA: OpcaoSearchable[] = AREAS_DA_FAZENDA.map(a => ({ value: `area:${a}`, label: ROTULO_DA_AREA[a], hint: 'área' }));
 const OPCAO_NAO: OpcaoSearchable = { value: 'nao', label: 'Não importar' };
+/* MAPA-IMPORT-KMZ-01 etapa 2 (D4) — o que nasce NOVO do mapa: pasto (pecuária) ou talhão (lavoura · eucalipto) — todos linhas de `pastos` */
+const OPCOES_DE_NOVO: OpcaoSearchable[] = [
+  { value: 'novo', label: '+ Novo pasto' },
+  { value: 'talhao:agricultura', label: '+ Novo talhão (lavoura)' },
+  { value: 'talhao:eucalipto', label: '+ Novo talhão (eucalipto)' },
+];
 
-function Card({ titulo, valor, cor, destaque }: { titulo: string; valor: string; cor: string; destaque?: boolean }) {
+function Card({ titulo, valor, cor, destaque, dica }: { titulo: string; valor: string; cor: string; destaque?: boolean; dica?: string }) {
   return (
-    <div className="h-10 w-[104px] flex-none rounded-md bg-white px-2 py-[5px]" style={{ borderLeft: `3px solid ${cor}` }}>
+    <div className="h-10 w-[104px] flex-none rounded-md bg-white px-2 py-[5px]" style={{ borderLeft: `3px solid ${cor}` }} title={dica}>
       <div className="text-[9px] leading-[11px] text-[#4A5361]">{titulo}</div>
       <div className="text-[15px] font-semibold leading-[18px] tabular-nums" style={destaque ? { color: cor } : undefined}>{valor}</div>
     </div>
@@ -104,7 +113,7 @@ export function KmlUploadDialog({
   const contagem = useMemo(() => contarLinhas(linhas, ativos), [linhas, ativos]);
   const opcoesDoLote = useMemo<OpcaoSearchable[]>(() => [
     ...opcoesDosPastos(ativos, new Set()),
-    { value: 'novo', label: '+ Novo pasto (cada um com o seu nome)' },
+    ...OPCOES_DE_NOVO,
     ...OPCOES_DE_AREA,
     OPCAO_NAO,
   ], [ativos]);
@@ -124,7 +133,8 @@ export function KmlUploadDialog({
         return;
       }
       const poligonos = lido.poligonos.map(p => ({ nome: p.name, geojson: p.geojson, areaHa: areaEmHectares(p.geojson) }));
-      setLinhas(montarLinhas(poligonos, ativos, fazendaId));
+      /* D1 — o arquivo de TALHÕES ("TALHOES Barra Bonita.kmz"): as linhas sem destino nascem "+ Novo talhão (lavoura)" */
+      setLinhas(montarLinhas(poligonos, ativos, fazendaId, arquivoDeTalhoes(file.name)));
     } catch (err) {
       console.error(err);
       setArquivo({ nome: file.name, pontos: 0 });
@@ -157,15 +167,21 @@ export function KmlUploadDialog({
     onOpenChange(false);
   };
 
+  /* MAPA-IMPORT-KMZ-01 etapa 2 — o nome editável e o "Numerar sem nome / repetidos" (D1–D3, pela posição no mapa) */
+  const paraNumerar = useMemo(() => contarParaNumerar(linhas), [linhas]);
+  const numerar = () => { setErroDoBanco(''); setLinhas(ls => numerarLinhas(ls, daFazenda)); };
+  const mudarNome = (i: number, nome: string) => { setErroDoBanco(''); setLinhas(ls => trocarNome(ls, i, nome)); };
+
   const mudarDestino = (i: number, valor: string) => {
     setErroDoBanco('');
-    setLinhas(ls => trocarDestino(ls, i, destinoDoValor(valor)));
+    /* etapa 2 (Chat 13:25): numerada que muda de destino é renumerada com o prefixo novo (Pasto ↔ Talhão) */
+    setLinhas(ls => renumerarNumerados(trocarDestino(ls, i, destinoDoValor(valor)), daFazenda));
   };
 
   const aplicarLote = () => {
     if (marcadas.size === 0 || !destinoDoLote) return;
     setErroDoBanco('');
-    setLinhas(ls => aplicarEmLote(ls, marcadas, destinoDoValor(destinoDoLote)));
+    setLinhas(ls => renumerarNumerados(aplicarEmLote(ls, marcadas, destinoDoValor(destinoDoLote)), daFazenda));
     setMarcadas(new Set());
     setDestinoDoLote('');
   };
@@ -249,13 +265,18 @@ export function KmlUploadDialog({
             <span className="truncate text-[9px] leading-[11px] text-[#5A6472]">
               {lendo ? 'Lendo o arquivo…'
                 : arquivo && temArquivo ? `${linhas.length} polígonos · ${arquivo.pontos} pontos de rótulo ignorados`
-                : 'KML, KMZ ou GeoJSON · ou arraste para cá'}
+                : 'Clique para escolher · ou arraste para cá'}
             </span>
           </button>
-          <input ref={inputRef} type="file" accept=".kml,.kmz,.geojson,.json" className="hidden"
-            onChange={e => soltar.receber(e.target.files)} />
+          {/* MAPA-IMPORT-KMZ-01 etapa 2 (Gabriel 01/12 12:49: "o quadro não abre o seletor"): SEM `accept` — no Safari/macOS o filtro por extensão
+              (.kmz/.geojson não têm tipo no sistema) deixa os arquivos APAGADOS no seletor; quem confere é a MESMA regra do arrastar
+              (`REGRA_DO_MAPA`, a recusa com o motivo no lugar da frase). O valor zera a cada escolha (escolher o mesmo arquivo de novo funciona). */}
+          <input ref={inputRef} type="file" className="hidden" data-testid="importar-mapa-arquivo"
+            onChange={e => { soltar.receber(e.target.files); e.target.value = ''; }} />
           <Card titulo="Pastos ligados" valor={temArquivo ? String(contagem.ligados) : '—'} cor="#3E8E5A" />
-          <Card titulo="Pastos novos" valor={temArquivo ? String(contagem.novos) : '—'} cor="#1F5FA8" />
+          {/* etapa 2 — os novos: pasto | talhão (o title diz) */}
+          <Card titulo="Novos (P | T)" valor={temArquivo ? `${contagem.novos} | ${contagem.talhoes}` : '—'} cor="#1F5FA8"
+            dica="Novos: pastos | talhões" />
           <Card titulo="Áreas da fazenda" valor={temArquivo ? String(contagem.areas) : '—'} cor="#8A93A0" />
           <Card titulo="A escolher" valor={temArquivo ? String(contagem.escolher) : '—'} cor="#C0392B" destaque />
           <Card titulo="Sem mapa" valor={temArquivo ? String(contagem.semMapa.length) : '—'} cor="#1B2A44" />
@@ -298,7 +319,23 @@ export function KmlUploadDialog({
                   </button>
                 </>
               ) : (
-                <span>{temArquivo ? 'Marque polígonos para dar o mesmo destino a vários de uma vez.' : ''}</span>
+                <>
+                  {/* etapa 2 — o "Numerar" mora AQUI, à direita, com lugar reservado (a barra não muda de altura) */}
+                  <span className="min-w-0 flex-1 whitespace-nowrap" data-testid="importar-mapa-barra-texto">
+                    {!temArquivo ? ''
+                      : paraNumerar.semNome || paraNumerar.repetidos
+                        ? [paraNumerar.semNome ? `${paraNumerar.semNome} sem nome` : '', paraNumerar.repetidos ? `${paraNumerar.repetidos} repetidos` : '']
+                          .filter(Boolean).join(' · ')
+                        : linhas.some(l => l.numerado) ? 'Numerados pela posição no mapa · clique no nome' : 'Marque para dar o mesmo destino a vários'}
+                  </span>
+                  {temArquivo && (
+                    <button type="button" onClick={numerar} disabled={!paraNumerar.semNome && !paraNumerar.repetidos} data-testid="importar-mapa-numerar"
+                      title="Preenche os sem nome (Talhão 01…/Pasto 01…) e os repetidos (X - 2) pela posição no mapa (norte → sul, oeste → leste). Dá para editar depois."
+                      className="flex h-[18px] flex-none items-center whitespace-nowrap rounded-[3px] border border-[#1F5FA8] bg-white px-2 text-[10px] font-semibold text-[#1F5FA8] disabled:border-[#CBD2DB] disabled:text-[#9AA3AE]">
+                      Numerar sem nome / repetidos
+                    </button>
+                  )}
+                </>
               )}
             </div>
             <div className="min-h-0 flex-1 overflow-y-auto" style={{ scrollbarGutter: 'stable' }} data-testid="importar-mapa-corpo">
@@ -306,7 +343,7 @@ export function KmlUploadDialog({
                 <colgroup>{LARGURAS.map((w, k) => <col key={k} style={{ width: w }} />)}</colgroup>
                 <thead>
                   <tr>
-                    {['', 'Nome no arquivo', 'Área ha', 'Destino', 'Situação'].map((t, k) => (
+                    {['', 'Nome', 'Área ha', 'Destino', 'Situação'].map((t, k) => (
                       <th key={k} className={`sticky top-0 z-[1] h-[22px] whitespace-nowrap bg-[#2B3A55] text-[10px] font-semibold text-white ${k === 0 ? 'pl-1.5' : 'px-1.5'} ${k === 2 ? 'text-right' : 'text-left'}`}>
                         {k === 0 ? (
                           <Checkbox checked={todasMarcadas} disabled={!temArquivo} aria-label="Marcar todos"
@@ -325,7 +362,7 @@ export function KmlUploadDialog({
                     const fundo = marcada ? 'bg-[#EAF1FB]' : motivo ? 'bg-[#FFF6F4]' : k % 2 === 1 ? 'bg-[#F7F8FA]' : 'bg-white';
                     const opcoes: OpcaoSearchable[] = [
                       ...opcoesDosPastos(ativos, new Set(l.candidatos.map(c => c.id))),
-                      { value: 'novo', label: `+ Novo pasto: ${l.nome}` },
+                      ...OPCOES_DE_NOVO,
                       ...OPCOES_DE_AREA,
                       OPCAO_NAO,
                     ];
@@ -344,7 +381,12 @@ export function KmlUploadDialog({
                           <Checkbox checked={marcada} onCheckedChange={v => marcar(l.i, v === true)} aria-label={`Marcar ${l.nome}`}
                             className="h-[11px] w-[11px] rounded-[2px] border-[#9AA3AE] [&_svg]:h-[9px] [&_svg]:w-[9px]" />
                         </td>
-                        <td className="h-5 truncate border-b border-[#EEF0F2] px-1.5 text-[10.5px]" title={l.nome}>{l.nome}</td>
+                        {/* etapa 2 — o NOME se digita (vale para o + Novo pasto/talhão); "sem nome" em cinza itálico; o do arquivo no title */}
+                        <td className="h-5 border-b border-[#EEF0F2] px-1" title={l.nomeDoArquivo !== l.nome ? `${l.nome} (no arquivo: ${l.nomeDoArquivo || 'vazio'})` : l.nome}>
+                          <Input value={semNome(l.nome) && !l.numerado ? '' : l.nome} placeholder="sem nome" aria-label="Nome do polígono"
+                            onChange={e => mudarNome(l.i, e.target.value)} data-testid="importar-mapa-nome"
+                            className={`h-4 rounded-[3px] border-transparent px-1 py-0 text-[10.5px] shadow-none hover:border-[#CBD2DB] focus-visible:border-[#1F5FA8] focus-visible:ring-1 focus-visible:ring-[#cfe0f5] focus-visible:ring-offset-0 placeholder:italic placeholder:text-[#8A93A0] ${l.numerado ? 'bg-[#F3F7FC]' : 'bg-transparent'}`} />
+                        </td>
                         <td className="h-5 border-b border-[#EEF0F2] px-1.5 text-right text-[10.5px] tabular-nums">{areaNaTabela(l.areaHa)}</td>
                         <td className="h-5 border-b border-[#EEF0F2] px-1.5" title={motivo ? `${rotulo} — ${motivo}` : rotulo}>
                           <SearchableSelect

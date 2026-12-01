@@ -12,6 +12,7 @@ import { opcoesDoAtalho } from '@/v2/lib/atalhosProducao';
 import { ChuvasTab } from '@/pages/ChuvasTab';
 import { PainelPeriodoTab } from '@/components/financeiro-v2/PainelPeriodoTab';
 import { createRoot } from 'react-dom/client';
+import { KmlUploadDialog } from '@/components/mapa-geo/KmlUploadDialog';
 import '@/index.css';
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
 import { BrowserRouter, MemoryRouter } from 'react-router-dom';
@@ -644,6 +645,16 @@ if (tela === 'mesclar') {
     };
     montar(painel(<Painel />));
   }
+} else if (tela === 'mapa-importar') {
+  /* MAPA-IMPORT-KMZ-01 etapa 2 — o "Importar mapa da fazenda" aberto (fazenda SINTÉTICA "BAR · Barra Bonita", sem pastos; `&pastos=sim`: 3
+     pastos no cadastro). O arquivo entra pelo campo do próprio diálogo (a cena/o print usa `setInputFiles` com um KML SINTÉTICO). */
+  g.__bancoBancada = { from: () => [], rpc: () => null };
+  const PASTOS_IMP = q.get('pastos') === 'sim' ? [
+    { id: 'p1', nome: 'Pasto 01', fazenda_id: 'bar', ativo: true, data_fim: null },
+    { id: 'p2', nome: 'Retiro', fazenda_id: 'bar', ativo: true, data_fim: null },
+    { id: 'p3', nome: 'Mangueira', fazenda_id: 'bar', ativo: true, data_fim: null }] as any : [];
+  montar(<KmlUploadDialog open onOpenChange={() => {}} onUpload={async () => false} pastos={PASTOS_IMP} fazendaId="bar" fazendaCodigo="BAR"
+    fazendaNome="Barra Bonita" />);
 } else if (tela === 'morte') {
   /* UI-SELETOR-PADRAO-01 (mock aprovado 28/11 09:40) — o modal Morte na régua (sem o bloco grande de cima): `v=` '' o formulário,
      `outro` o "Outro" com o motivo digitado (o campo aparece embaixo). Categorias e fazenda SINTÉTICAS, nome de fazenda longo. */

@@ -22,6 +22,7 @@ const LEGENDA: { cor: string; texto: string; contorno?: boolean }[] = [
   { cor: COR_DO_DESTINO.pasto, texto: 'Pasto ligado' },
   { cor: COR_DO_DESTINO.escolher, texto: 'A escolher' },
   { cor: COR_DO_DESTINO.novo, texto: 'Pasto novo' },
+  { cor: COR_DO_DESTINO.talhao, texto: 'Talhão novo' },
   { cor: COR_DO_DESTINO.ambiental, texto: 'Reserva / APP' },
   { cor: COR_DO_DESTINO.estrutura, texto: 'Benfeitoria / estrada' },
   { cor: COR_DO_DESTINO.areaTotal, texto: 'Área total', contorno: true },
@@ -54,6 +55,11 @@ export function PreviaDoMapa({ linhas, acesa, aoPassar }: Props) {
       - Number(a.destino.tipo === 'area' && a.destino.area === 'area_total'));
     for (const l of ordem) {
       const camada = L.geoJSON(l.geojson, { style: estiloDa(l, false) });
+      /* MAPA-IMPORT-KMZ-01 etapa 2 — o NÚMERO no polígono numerado (conferir a ordem norte → sul, oeste → leste) */
+      if (l.numerado) {
+        const numero = /(\d+)$/.exec(l.nome.trim())?.[1] ?? l.nome;
+        camada.bindTooltip(numero, { permanent: true, direction: 'center', className: 'previa-numero' });
+      }
       camada.on('mouseover', () => aoPassarRef.current(l.i));
       camada.on('mouseout', () => aoPassarRef.current(null));
       camada.addTo(grupo);
