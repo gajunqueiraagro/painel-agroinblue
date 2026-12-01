@@ -34,6 +34,8 @@ function construtor(tabela: string) {
   b.then = (ok: (v: typeof resposta) => unknown) => Promise.resolve(resposta).then(ok);
   return b;
 }
+/* OC-LISTA-LAYOUT-01 — o Período da caixa de filtros (SeletorDePeriodo) lê as safras do cadastro; aqui sem banco: nenhuma safra */
+vi.mock('@/hooks/useSafrasDoCliente', () => ({ useSafrasDoCliente: () => ({ safras: [] }) }));
 vi.mock('@/integrations/supabase/client', () => ({ supabase: { from: (t: string) => construtor(t), rpc: vi.fn() } }));
 vi.mock('@/contexts/ClienteContext', () => ({ useCliente: () => ({ clienteAtual: { id: 'cli-nj', nome: 'NJ Pecuária' } }) }));
 const seletor: { fazendaAtual: { id: string; nome: string } | null; isGlobal: boolean } = { fazendaAtual: null, isGlobal: true };
@@ -64,7 +66,7 @@ function montar(url = '/v2') {
   window.history.replaceState(null, '', url);
   return render(<BrowserRouter>{arvore()}</BrowserRouter>);
 }
-const visiveis = () => [OC_A, OC_B, OC_SEM].filter(id => document.querySelector(`td[title="${id}"]`));
+const visiveis = () => [OC_A, OC_B, OC_SEM].filter(id => document.querySelector(`td[data-oc-id="${id}"]`));
 
 beforeEach(() => { global(); });
 
@@ -77,7 +79,7 @@ describe('a Central segue o seletor lateral', () => {
   it('fazenda escolhida mostra so as OCs dela; a sem fazenda some', async () => {
     fazendaA();
     montar();
-    await waitFor(() => expect(document.querySelector(`td[title="${OC_A}"]`)).not.toBeNull());
+    await waitFor(() => expect(document.querySelector(`td[data-oc-id="${OC_A}"]`)).not.toBeNull());
     expect(visiveis()).toEqual([OC_A]);
   });
 });

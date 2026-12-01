@@ -36,6 +36,8 @@ function construtor(tabela: string) {
   b.then = (ok: (v: typeof resposta) => unknown) => Promise.resolve(resposta).then(ok);
   return b;
 }
+/* OC-LISTA-LAYOUT-01 — o Período da caixa de filtros (SeletorDePeriodo) lê as safras do cadastro; aqui sem banco: nenhuma safra */
+vi.mock('@/hooks/useSafrasDoCliente', () => ({ useSafrasDoCliente: () => ({ safras: [] }) }));
 vi.mock('@/integrations/supabase/client', () => ({ supabase: { from: (t: string) => construtor(t), rpc: vi.fn() } }));
 vi.mock('@/contexts/ClienteContext', () => ({ useCliente: () => ({ clienteAtual: { id: 'cli', nome: 'Vera' } }) }));
 vi.mock('@/contexts/FazendaContext', () => ({ useFazenda: () => ({ fazendaAtual: { id: '__global__', nome: 'Global' }, isGlobal: true }) }));
@@ -49,8 +51,8 @@ function montar(url = '/v2') {
   window.history.replaceState(null, '', url);
   return render(<BrowserRouter><CentralOperacoesComerciais /></BrowserRouter>);
 }
-const visiveis = () => [Q, B, G].filter(id => document.querySelector(`td[title="${id}"]`));
-const linhaDe = (id: string) => document.querySelector(`td[title="${id}"]`)?.closest('tr') ?? null;
+const visiveis = () => [Q, B, G].filter(id => document.querySelector(`td[data-oc-id="${id}"]`));
+const linhaDe = (id: string) => document.querySelector(`td[data-oc-id="${id}"]`)?.closest('tr') ?? null;
 
 describe('pilula de pagamento pelo lado', () => {
   it('marca ambar so onde ha despesa pendente, com o valor no title', async () => {

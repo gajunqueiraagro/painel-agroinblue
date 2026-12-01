@@ -24,7 +24,6 @@ import {
 import {
   Dialog, DialogContent, DialogHeader, DialogTitle, DialogFooter,
 } from '@/components/ui/dialog';
-import { DatePicker } from '@/components/ui/date-picker';
 import { SearchableSelect } from '@/components/ui/searchable-select';
 import { MoreVertical, Search, Eye, Filter, Ban, ArrowUp, ArrowDown, Lock, Trash2, FileText, Paperclip, Upload } from 'lucide-react';
 import { ImportarAbateDialog } from '@/components/abate/ImportarAbateDialog';
@@ -39,6 +38,13 @@ import {
 } from '@/lib/oc/listaContaCorrente';
 import { classeDoSaldoNaTela } from '@/lib/oc/contaCorrente';
 import { totaisDosLotes, pesoMedioPorCabeca } from '@/hooks/useCompraLotes';
+import { categoriaDaOC, type CategoriaDaOC } from '@/lib/oc/categoriaDaOC';
+import { formatKg } from '@/lib/calculos/formatters';
+import { numeroDaOC } from '@/lib/oc/numeroDaOC';
+import { dataBR } from '@/lib/datas/dataBR';
+import { CaixaDeFiltros, LBL_DO_FILTRO, campoDoFiltro } from '@/components/filtros/CaixaDeFiltros';
+import { SeletorDePeriodo } from '@/components/ui/seletor-de-periodo';
+import { cn } from '@/lib/utils';
 
 // Central de Operações Comerciais — PR-OC-CENTRAL-UX-01 (UX/operacional; sem backend novo).
 //   Lê em LOTE (ZERO N+1): operações + 3 views soberanas + nomes, filtradas por cliente, mapeadas por
@@ -60,8 +66,10 @@ interface OpRow {
   /* OC-LISTA-FINANC-CC-01 — UMA FONTE POR MODELO: 'conta_corrente' le' o lote do dono; o resto (titulo, e fixture antigo sem a
      coluna) segue nas views, como sempre. */
   modelo_financeiro?: string | null;
+  /* OC-LISTA-LAYOUT-01 — o NÚMERO humano da OC, sequencial por cliente (lote 115660); a tela nunca mostra o id */
+  numero?: number | null;
 }
-interface LoteKgRow { operacao_id: string; qtd_negociada: number | null; peso_medio_negociado_kg: number | null; criterio_valor: string | null; valor_informado: number | null; }
+interface LoteKgRow { operacao_id: string; qtd_negociada: number | null; peso_medio_negociado_kg: number | null; criterio_valor: string | null; valor_informado: number | null; categoria_negociada: string | null; }
 interface FinRow {
   operacao_id: string; modo: string; n_compromissos: number;
   obrigacao_total: number; total_programado: number; total_materializado: number; total_liquidado: number;
@@ -88,16 +96,8 @@ interface RecLoteRow { operacao_id: string; estado_recebimento: string; }
 
 const TIPO_LABEL: Record<string, string> = { compra: 'Compra', venda: 'Venda em Pé', abate: 'Abate' };
 const PAGE_SIZE = 25;
-/* ⚠ ANO DE DOIS DÍGITOS NA LISTA, quatro no filtro e no modal. A lista é varredura: o
-   século não desambigua nada entre operações do mesmo ano, e custava 11px de coluna —
-   medido, `31/07/2026` pedia 71px numa coluna de 60. */
-const fmtData = (iso: string): string => {
-  if (!iso) return '—';
-  const [a, m, d] = iso.split('-');
-  return d ? `${d}/${m}/${a.slice(2)}` : iso;
-};
+/* OC-LISTA-LAYOUT-01: a data da lista é dd/mm/aaaa (a regra da casa, `dataBR`); o ano de dois dígitos de antes saiu */
 const brl = (n: number) => n.toLocaleString('pt-BR', { style: 'currency', currency: 'BRL', minimumFractionDigits: 0, maximumFractionDigits: 0 });
-const kg = (n: number) => n.toLocaleString('pt-BR', { maximumFractionDigits: 0 });
 /* ⚠ O NUMERO SEM "R$" E SEM CENTAVOS e' o que a CELULA mostra; `brlCent` e' o que o `title`
    guarda. Os dois existem porque a coluna serve para COMPARAR grandezas linha a linha, e o
    centavo nao se perde — muda de lugar. `Math.round` antes do locale para o sinal do negativo
@@ -452,6 +452,7 @@ export function CentralOperacoesComerciais({ initialOcId, onAbrirOperacao }: Cen
   /* OC-LISTA-FINANC-CC-01 — o lote do conta corrente (envelope do dono + contagens do clipe) e o kg pelos lotes. */
   const [ccMap, setCcMap] = useState<Record<string, ResumoListaOC>>({});
   const [kgMap, setKgMap] = useState<Record<string, number>>({});
+  const [catMap, setCatMap] = useState<Record<string, CategoriaDaOC>>({});
   const [recMap, setRecMap] = useState<Record<string, string[]>>({});
   const [loading, setLoading] = useState(false);
 
@@ -513,6 +514,14 @@ export function CentralOperacoesComerciais({ initialOcId, onAbrirOperacao }: Cen
     };
   }, [busca, fComercial, fLiquidacao, fRecebimento, mostrarRascunhos, fazendaSel, fazendaAtual?.nome, fFazenda, fazendas, dtIni, dtFim, fTipo, clienteAtual]);
   const [page, setPage] = useFiltroUrl('f_pag', 1, NUM.ler, NUM.escrever);
+  /* OC-LISTA-LAYOUT-01 — o Período do filtro (o par de datas de sempre: '' = sem limite naquela ponta) e a contagem/limpeza da caixa */
+  const periodoDoFiltro = dtIni || dtFim ? { de: dtIni || dtFim, ate: dtFim || dtIni } : null;
+  const ativosDoFiltro = [dtIni || dtFim, busca.trim(), fTipo !== '__all__', !fazendaSel && fFazenda !== '__all__', fRecebimento !== '__all__',
+    fComercial !== '__all__', fLiquidacao !== '__all__'].filter(Boolean).length;
+  const limparFiltros = () => {
+    setDtIni(''); setDtFim(''); setBusca(''); setFTipo('__all__'); setFFazenda('__all__');
+    setFRecebimento('__all__'); setFComercial('__all__'); setFLiquidacao('__all__');
+  };
 
   // Ação de escrita (menu): cancelar/reabrir com motivo obrigatório e saving anti-duplo-clique.
   /* PR-OC-EDICAO-POS-FECHAMENTO-02 — so 'cancelar'. "Reabrir recebimento" saiu daqui:
@@ -545,7 +554,7 @@ export function CentralOperacoesComerciais({ initialOcId, onAbrirOperacao }: Cen
     try {
       // FASE 1 — lista de operações (bounded por cliente + limit).
       const ops = await sb.from('zoo_operacoes_comerciais')
-        .select('id, versao, data_operacao, tipo_operacao, contraparte_id, fazenda_id, status_comercial, rascunho, entrega_encerrada, qtd_negociada, peso_total_negociado_kg, valor_acordado, valor_total, modelo_financeiro')
+        .select('id, numero, versao, data_operacao, tipo_operacao, contraparte_id, fazenda_id, status_comercial, rascunho, entrega_encerrada, qtd_negociada, peso_total_negociado_kg, valor_acordado, valor_total, modelo_financeiro')
         .eq('cliente_id', clienteId).order('data_operacao', { ascending: false }).limit(1000);
       if (ops?.error) throw new Error(ops.error.message);
       if (!valendo()) return;
@@ -569,7 +578,7 @@ export function CentralOperacoesComerciais({ initialOcId, onAbrirOperacao }: Cen
           .eq('cliente_id', clienteId).in('operacao_id', operacaoIds),
         sb.from('vw_oc_operacao_liquidacao').select('operacao_id, estado_liquidacao, base, total_liquidado_valido, despesas_pendentes').eq('cliente_id', clienteId).in('operacao_id', operacaoIds),
         sb.from('vw_oc_lotes_recebimento').select('operacao_id, estado_recebimento').eq('cliente_id', clienteId).in('operacao_id', operacaoIds),
-        sb.from('zoo_operacao_lotes').select('operacao_id, qtd_negociada, peso_medio_negociado_kg, criterio_valor, valor_informado').in('operacao_id', operacaoIds),
+        sb.from('zoo_operacao_lotes').select('operacao_id, qtd_negociada, peso_medio_negociado_kg, criterio_valor, valor_informado, categoria_negociada').in('operacao_id', operacaoIds),
         sb.rpc('oc_conta_corrente_lote', { p_cliente_id: clienteId, p_operacao_ids: operacaoIds }),
       ]);
       if (!valendo()) return;
@@ -607,6 +616,10 @@ export function CentralOperacoesComerciais({ initialOcId, onAbrirOperacao }: Cen
         })))) ?? 0;
       });
       setKgMap(kgmap);
+      /* OC-LISTA-LAYOUT-01 — a CATEGORIA pelos mesmos lotes (`categoriaDaOC`: "Vacas" · "Bois + Vacas" · "misto (N)"; sem lote "—") */
+      const catmap: Record<string, CategoriaDaOC> = {};
+      Object.entries(porOp).forEach(([id, ls]) => { catmap[id] = categoriaDaOC(ls); });
+      setCatMap(catmap);
       /* Falha do lote nao derruba a lista: as linhas caem no modelo titulo, como antes. O erro do banco nunca vai cru a' tela
          (OC-ABRIR-LENTO-01: "canceling statement due to statement timeout"): a frase pronta, e o texto do banco no console. */
       if (lote?.error) {
@@ -716,7 +729,7 @@ export function CentralOperacoesComerciais({ initialOcId, onAbrirOperacao }: Cen
     if (!ord) return filtradas;
     const chave = (r: OpRow): string | number | null => {
       switch (ord.col) {
-        case 'oc': return r.id;
+        case 'oc': return r.numero ?? 0;
         // Cronologica de verdade: 'yyyy-MM-dd' vira 20260731 (numero), sem Date e
         //   sem fuso no meio. Data vazia/invalida e' ausencia.
         case 'data': {
@@ -858,91 +871,112 @@ export function CentralOperacoesComerciais({ initialOcId, onAbrirOperacao }: Cen
     <div className="space-y-2 w-full px-3 pt-3">
       {/* Cabeçalho compacto (sem banner, sem botão do fluxo legado) */}
       {/* OC-LISTA-LAYOUT-01 — o titulo e, na MESMA linha, a contagem do recorte. Os botoes de criar OC sairam: gestor e financeiro
-          criam pelos tres cards de "Lançar movimentação" (as mesmas `abrirNova*OC` do V2Index). */}
-      <div className="flex items-baseline gap-2">
-        <h2 className="text-[15px] font-semibold leading-none">Operações Comerciais</h2>
-        <span className="text-[12px] text-muted-foreground" data-testid="contador-oc">{filtradas.length} operação(ões)</span>
+          criam pelos tres cards de "Lançar movimentação" (as mesmas `abrirNova*OC` do V2Index).
+          Mock v2 aprovado (Gabriel 01/12 16:41, D4): Rascunhos · Resumo · Importar abate sobem para o cabeçalho, à direita, como o
+          "+ Novo"/Exportar do Financeiro (os MESMOS botões, movidos). */}
+      <div className="flex h-6 items-center justify-between gap-2">
+        <div className="flex min-w-0 items-baseline gap-2">
+          <h2 className="text-[15px] font-semibold leading-none">Operações Comerciais</h2>
+          <span className="text-[12px] text-muted-foreground" data-testid="contador-oc">{filtradas.length} operação(ões)</span>
+        </div>
+        <div className="flex flex-none items-center gap-1.5" data-testid="acoes-do-cabecalho-oc">
+            <Button variant={mostrarRascunhos ? 'secondary' : 'outline'} size="sm" className="h-6 gap-1 text-[11px]"
+              onClick={() => setMostrarRascunhos(v => !v)}>
+              <Filter className="h-3 w-3" /> Rascunhos
+            </Button>
+            {/* ⚠ O RESUMO HERDA O RECORTE, e é por isso que mora aqui e não num menu: o botão
+                fica ao lado dos filtros que o alimentam. Vai `filtradas` — todas as linhas do
+                recorte —, não `pageRows`: um resumo da página 2 não resume nada. */}
+            <Button variant="outline" size="sm" className="h-6 gap-1 text-[11px]"
+              disabled={filtradas.length === 0}
+              title={filtradas.length === 0 ? 'Nenhuma operação no recorte' : 'Resumo do recorte atual'}
+              onClick={() => setResumoAberto(true)}>
+              <FileText className="h-3 w-3" /> Resumo
+            </Button>
+            <Button variant="outline" size="sm" className="h-6 gap-1 text-[11px]" disabled={!clienteId}
+              title="Os PDFs do frigorífico (NF, acerto, romaneio) viram a OC de abate · prévia antes de criar"
+              onClick={() => setImportarAberto(true)} data-testid="central-importar-abate">
+              <Upload className="h-3 w-3" /> Importar abate
+            </Button>
+        </div>
       </div>
 
-      {/* Barra de filtros — DUAS LINHAS FIXAS, nao `flex-wrap`: a quebra e' decidida
-          aqui, nao pelo espaco que sobrar. Linha 1 = recorte da operacao (quando,
-          onde, o que, com quem); linha 2 = os TRES EIXOS de estado, na ordem das colunas
-          (entrega, comercializacao, pagamento), mais Rascunhos e Resumo.
-          ⚠ OC-LISTA-LAYOUT-01: TODO CONTROLE A 24px (o DatePicker compact ja' e' h-6). Uma linha so' nao cabe a 1.126: as
-          larguras pedem ~1.340px para ~926 uteis (decisao do Gabriel, 14/10: duas linhas de 24).
-          A altura desta barra (24 + 6 + 24 + 6 = 60px) entra no calc da tabela. */}
-      <div className="sticky top-0 z-20 space-y-1.5 bg-background pb-1.5" data-testid="barra-filtros-oc">
-        <div className="flex items-center gap-1.5">
-          <DatePicker value={dtIni} onChange={setDtIni} placeholder="Data inicial" size="compact" className="w-[124px]" />
-          <DatePicker value={dtFim} onChange={setDtFim} placeholder="Data final" size="compact" className="w-[124px]" />
-          {/* OC-LISTA-LAYOUT-01 — a fazenda, em memoria. Com a lateral numa fazenda ela manda: o select mostra a dela, apagado. */}
-          <div className="w-[150px] shrink-0" data-testid="filtro-fazenda" title={fazendaSel ? 'a fazenda vem do seletor lateral' : undefined}>
-            <SearchableSelect value={fazendaSel ?? fFazenda} onValueChange={setFFazenda} disabled={!!fazendaSel} allValue="__all__" allLabel="Todas as fazendas"
-              options={[...(fazendaSel && !fazendas[fazendaSel] ? [{ value: fazendaSel, label: fazendaAtual?.nome ?? '—' }] : []),
-                ...fazendaOptions.map(f => ({ value: f.id, label: f.nome }))]}
-              placeholder="Buscar fazenda..." triggerClassName={CTL} />
+      {/* OC-LISTA-LAYOUT-01 (mock v2 aprovado, D3) — os filtros no PADRÃO DO FINANCEIRO: a MESMA caixa (`CaixaDeFiltros`, "Filtros · N
+          ativos · Limpar") e a mesma régua de campo (`campoDoFiltro`: 24px, padrão cinza, ativo azul claro); os 7 campos numa linha:
+          Período (o MESMO `SeletorDePeriodo compacto` dos Lançamentos, no lugar de "Data inicial / Data final") · Fazenda · Tipo ·
+          Contraparte · Entrega · Comercial · Pagamento. Os valores (URL, vocabulário das views) não mudaram. */}
+      <div className="sticky top-0 z-20 bg-background pb-1.5" data-testid="barra-filtros-oc">
+        <CaixaDeFiltros ativos={ativosDoFiltro} onLimpar={limparFiltros} testid="filtros-oc">
+          <div className="mt-1 grid grid-cols-7 items-start gap-x-2" data-testid="grade-dos-filtros-oc">
+            <div className="min-w-0" data-testid="filtro-periodo-oc">
+              <label className={LBL_DO_FILTRO}>Período</label>
+              <SeletorDePeriodo testid="oc-periodo" compacto valor={periodoDoFiltro} rotuloVazio="Todos"
+                onChange={(i) => { setDtIni(i.de); setDtFim(i.ate); }}
+                todos={{ ativo: !dtIni && !dtFim, aoEscolher: () => { setDtIni(''); setDtFim(''); } }}
+                className={cn('w-full', dtIni || dtFim ? 'border-[#9fb3d6] bg-[#eef3fb]' : 'border-[#1a2742] bg-white', 'text-[10.5px] text-[#1a2742]')} />
+            </div>
+            {/* a fazenda, em memoria. Com a lateral numa fazenda ela manda: o select mostra a dela, apagado. */}
+            <div className="min-w-0" data-testid="filtro-fazenda" title={fazendaSel ? 'a fazenda vem do seletor lateral' : undefined}>
+              <label className={LBL_DO_FILTRO}>Fazenda</label>
+              <SearchableSelect value={fazendaSel ?? fFazenda} onValueChange={setFFazenda} disabled={!!fazendaSel} allValue="__all__" allLabel="Todas"
+                options={[...(fazendaSel && !fazendas[fazendaSel] ? [{ value: fazendaSel, label: fazendaAtual?.nome ?? '—' }] : []),
+                  ...fazendaOptions.map(f => ({ value: f.id, label: f.nome }))]}
+                placeholder="Buscar fazenda..." triggerClassName={campoDoFiltro(!fazendaSel && fFazenda !== '__all__')} />
+            </div>
+            <div className="min-w-0">
+              <label className={LBL_DO_FILTRO}>Tipo</label>
+              <Select value={fTipo} onValueChange={setFTipo}>
+                <SelectTrigger className={campoDoFiltro(fTipo !== '__all__')}><SelectValue placeholder="Tipo" /></SelectTrigger>
+                <SelectContent>
+                  <SelectItem value="__all__">Todos</SelectItem>
+                  <SelectItem value="compra">Compra</SelectItem>
+                  <SelectItem value="venda">Venda em Pé</SelectItem>
+                  <SelectItem value="abate">Abate</SelectItem>
+                </SelectContent>
+              </Select>
+            </div>
+            <div className="min-w-0">
+              <label className={LBL_DO_FILTRO}>Contraparte</label>
+              <Input value={busca} onChange={e => setBusca(e.target.value)} placeholder="Buscar…" data-testid="filtro-contraparte-oc"
+                className={cn(campoDoFiltro(busca.trim() !== ''), '!text-[10.5px] placeholder:!text-[10.5px]', busca.trim() === '' && 'bg-white')} />
+            </div>
+            {/* na ordem das colunas: Entrega, Comercializacao, Pagamento */}
+            <div className="min-w-0">
+              <label className={LBL_DO_FILTRO}>Entrega</label>
+              <Select value={fRecebimento} onValueChange={setFRecebimento}>
+                <SelectTrigger className={campoDoFiltro(fRecebimento !== '__all__')}><SelectValue placeholder="Entrega" /></SelectTrigger>
+                <SelectContent>
+                  <SelectItem value="__all__">Toda</SelectItem>
+                  {recebimentoOptions.map(e => <SelectItem key={e} value={e}>{e}</SelectItem>)}
+                </SelectContent>
+              </Select>
+            </div>
+            <div className="min-w-0">
+              <label className={LBL_DO_FILTRO}>Comercial</label>
+              <Select value={fComercial} onValueChange={setFComercial}>
+                <SelectTrigger className={campoDoFiltro(fComercial !== '__all__')}><SelectValue placeholder="Comercial" /></SelectTrigger>
+                <SelectContent>
+                  <SelectItem value="__all__">Todo</SelectItem>
+                  <SelectItem value="programada">Programada</SelectItem>
+                  <SelectItem value="fechada">Fechada</SelectItem>
+                  <SelectItem value="cancelada">Cancelada</SelectItem>
+                </SelectContent>
+              </Select>
+            </div>
+            <div className="min-w-0">
+              <label className={LBL_DO_FILTRO}>Pagamento</label>
+              <Select value={fLiquidacao} onValueChange={setFLiquidacao}>
+                <SelectTrigger className={campoDoFiltro(fLiquidacao !== '__all__')}><SelectValue placeholder="Pagamento" /></SelectTrigger>
+                <SelectContent>
+                  <SelectItem value="__all__">Todo</SelectItem>
+                  {liquidacaoOptions.map(e => <SelectItem key={e} value={e}>{liqLabel(e)}</SelectItem>)}
+                  {/* OC-STATUS-LADO-01: nao e' estado — e' o OUTRO lado (frete, taxas, adiantamento) em aberto. */}
+                  <SelectItem value={FILTRO_DESPESAS_PENDENTES}>Despesas pendentes</SelectItem>
+                </SelectContent>
+              </Select>
+            </div>
           </div>
-          <Select value={fTipo} onValueChange={setFTipo}>
-            <SelectTrigger className={`${CTL} w-[120px]`}><SelectValue placeholder="Tipo" /></SelectTrigger>
-            <SelectContent>
-              <SelectItem value="__all__">Todos os tipos</SelectItem>
-              <SelectItem value="compra">Compra</SelectItem>
-              <SelectItem value="venda">Venda em Pé</SelectItem>
-              <SelectItem value="abate">Abate</SelectItem>
-            </SelectContent>
-          </Select>
-          <div className="relative">
-            <Search className="absolute left-2 top-1/2 -translate-y-1/2 h-3 w-3 text-muted-foreground" />
-            <Input value={busca} onChange={e => setBusca(e.target.value)} placeholder="Contraparte…" className="h-6 w-[190px] pl-7 text-[11px]" />
-          </div>
-        </div>
-        <div className="flex items-center gap-1.5">
-          {/* OC-LISTA-LAYOUT-01 — na ordem das colunas: Entrega, Comercializacao, Pagamento. Os rotulos seguem as colunas;
-              os valores (vocabulario das views) nao mudaram. */}
-          <Select value={fRecebimento} onValueChange={setFRecebimento}>
-            <SelectTrigger className={`${CTL} w-[136px]`}><SelectValue placeholder="Entrega" /></SelectTrigger>
-            <SelectContent>
-              <SelectItem value="__all__">Toda entrega</SelectItem>
-              {recebimentoOptions.map(e => <SelectItem key={e} value={e}>{e}</SelectItem>)}
-            </SelectContent>
-          </Select>
-          <Select value={fComercial} onValueChange={setFComercial}>
-            <SelectTrigger className={`${CTL} w-[136px]`}><SelectValue placeholder="Comercial" /></SelectTrigger>
-            <SelectContent>
-              <SelectItem value="__all__">Todo comercial</SelectItem>
-              <SelectItem value="programada">Programada</SelectItem>
-              <SelectItem value="fechada">Fechada</SelectItem>
-              <SelectItem value="cancelada">Cancelada</SelectItem>
-            </SelectContent>
-          </Select>
-          <Select value={fLiquidacao} onValueChange={setFLiquidacao}>
-            <SelectTrigger className={`${CTL} w-[136px]`}><SelectValue placeholder="Pagamento" /></SelectTrigger>
-            <SelectContent>
-              <SelectItem value="__all__">Todo pagamento</SelectItem>
-              {liquidacaoOptions.map(e => <SelectItem key={e} value={e}>{liqLabel(e)}</SelectItem>)}
-              {/* OC-STATUS-LADO-01: nao e' estado — e' o OUTRO lado (frete, taxas, adiantamento) em aberto. */}
-              <SelectItem value={FILTRO_DESPESAS_PENDENTES}>Despesas pendentes</SelectItem>
-            </SelectContent>
-          </Select>
-          <Button variant={mostrarRascunhos ? 'secondary' : 'outline'} size="sm" className="h-6 gap-1 text-[11px]"
-            onClick={() => setMostrarRascunhos(v => !v)}>
-            <Filter className="h-3 w-3" /> Rascunhos
-          </Button>
-          {/* ⚠ O RESUMO HERDA O RECORTE, e é por isso que mora aqui e não num menu: o botão
-              fica ao lado dos filtros que o alimentam. Vai `filtradas` — todas as linhas do
-              recorte —, não `pageRows`: um resumo da página 2 não resume nada. */}
-          <Button variant="outline" size="sm" className="h-6 gap-1 text-[11px]"
-            disabled={filtradas.length === 0}
-            title={filtradas.length === 0 ? 'Nenhuma operação no recorte' : 'Resumo do recorte atual'}
-            onClick={() => setResumoAberto(true)}>
-            <FileText className="h-3 w-3" /> Resumo
-          </Button>
-          <Button variant="outline" size="sm" className="h-6 gap-1 text-[11px]" disabled={!clienteId}
-            title="Os PDFs do frigorífico (NF, acerto, romaneio) viram a OC de abate · prévia antes de criar"
-            onClick={() => setImportarAberto(true)} data-testid="central-importar-abate">
-            <Upload className="h-3 w-3" /> Importar abate
-          </Button>
-        </div>
+        </CaixaDeFiltros>
       </div>
 
       {/* ⚠ `<table>` CRU, e nao o primitivo `<Table>`: aquele embrulha a tabela num
@@ -967,7 +1001,9 @@ export function CentralOperacoesComerciais({ initialOcId, onAbrirOperacao }: Cen
           Abaixo: space-y-2 8 + paginacao h-6 24 + respiro 8 = 40. Total 204.
           ⚠ OC-LISTA-LAYOUT-01: a barra passou a 60 (24 + 6 + 24 + 6) e o titulo voltou a 15 (os botoes de 28px sairam):
           45 + 12 + 15 + 8 + 60 + 8 = 148 acima, 40 abaixo — 188. Por conta, NAO medido no navegador. */}
-      <div className="rounded-md border overflow-y-auto max-h-[calc(100vh-188px)]">
+      {/* OC-LISTA-LAYOUT-01 (mock v2): o titulo virou faixa de 24 (os botoes) e os filtros a caixa da casa (84 = 78 + pb 6, no lugar dos 60):
+          188 + 9 + 24 = 221. Por conta; o gate de tela mede. */}
+      <div className="rounded-md border overflow-y-auto max-h-[calc(100vh-221px)]">
         {/* ⚠ A RÉGUA É DO `<table>`, e `text-sm` eram 14px vazando para toda célula que não
             declara tamanho — o mesmo defeito que a mesa do Espelho teve duas vezes hoje.
             11px aqui é o piso de leitura; quem precisa de menos desce, ninguém sobe. */}
@@ -987,7 +1023,7 @@ export function CentralOperacoesComerciais({ initialOcId, onAbrirOperacao }: Cen
             vence classe no pai. É a MESMA régua 9/10/21 de `<Table density="dense">`; a
             tabela aqui é crua por causa do scrollport do `thead sticky`, não por régua. */}
         <TableDensityContext.Provider value="dense">
-        <table className="w-full min-w-[893px] table-fixed caption-bottom text-[9px]">
+        <table className="w-full min-w-[955px] table-fixed caption-bottom text-[9px]">
           {/* ⚠ MEDIDO NO DOM, nao estimado — OC-LISTA-COMPACTA-01. Cada largura e' o maior
               entre o rotulo (8px) e o conteudo (9px). Somam 610 fixos; com o piso de 760 do
               `<table>` sobram >= 150 para a Contraparte, acima do minimo de 130.
@@ -1001,8 +1037,9 @@ export function CentralOperacoesComerciais({ initialOcId, onAbrirOperacao }: Cen
                 as pilulas por extenso, "Venda em Pé" e os piores numeros reais (2.505.586 / −396.975 com pilula; "779 · 880 kg").
                 Fixos: 763 em Global, 729 numa fazenda (com as duas colunas do OC-LISTA-CAB-KG-COLUNAS-01); a Contraparte fica com o
                 resto (130 no piso de 893, 163 numa tabela de 926). */}
-            <col className="w-[64px]" />{/* OC — 8 hex mono em 8px, sem "#" */}
-            <col className="w-[56px]" />{/* Data — 31/07/26 em 8px */}
+            {/* OC-LISTA-LAYOUT-01 (mock v2 aprovado 01/12): Data primeiro (dd/mm/aaaa a 8px), depois o NÚMERO da OC ("0063", nunca o id) */}
+            <col className="w-[56px]" />{/* Data — 31/07/2026 em 8px */}
+            <col className="w-[38px]" />{/* OC — o número, 4 algarismos tabulares em 8px */}
             <col className="w-[66px]" />{/* Tipo — "Venda em Pé" mede 56,0 a 9px; 66 com o padding (o mock pedia 50: cortaria) */}
             <col />{/* Contraparte — TODA a sobra, e nunca menos que 130px */}
             {/* Faz — a sigla (PUR/SM/LUZ). SO' EM GLOBAL, como a Lista (FinanceiroTab:381): com uma
@@ -1012,7 +1049,8 @@ export function CentralOperacoesComerciais({ initialOcId, onAbrirOperacao }: Cen
                 Chromium com a Inter: o cabecalho com a seta de ordenacao pede 27,4 ("Cab") e 42,6 ("kg méd."), + 8 de padding + 1 de
                 borda; o pior numero real (779 / 880) mede 17,5. Os 13px a mais subiram o piso da tabela de 880 para 893. */}
             <col className="w-[37px]" />{/* Cab — quantidade, inteiro */}
-            <col className="w-[52px]" />{/* kg méd. — peso medio dos lotes, 0 casas, sem "kg" na celula */}
+            <col className="w-[84px]" />{/* Categoria (nova, D2) — "Novilhas + Garrotes" a 9px; "misto (N)" a partir de 3 */}
+            <col className="w-[56px]" />{/* kg méd. — peso medio dos lotes, 2 CASAS (regra do peso, 01/12), sem "kg" na celula */}
             <col className="w-[70px]" />{/* Valor R$ — 2.505.586 (45,7) */}
             <col className="w-[66px]" />{/* Entrega — pilula 44 + gap + cadeado 8 */}
             <col className="w-[100px]" />{/* Comercializacao — pilula 52 + clipe 10 + "Rasc." 26 + gaps (o mock pedia 86: o "Rasc." nao cabia) */}
@@ -1024,12 +1062,13 @@ export function CentralOperacoesComerciais({ initialOcId, onAbrirOperacao }: Cen
             {/* ⚠ A ALTURA VAI NA `<tr>`, NAO NA `<th>` — medido: com `h-4` na celula o
                 cabecalho media 21px; na linha, obedece. Vale para o corpo tambem. */}
             <TableRow className="h-4 hover:bg-primary">
-              <ThOrd col="oc" rotulo="OC" ord={ord} onOrdenar={alternarOrd} />
               <ThOrd col="data" rotulo="Data" ord={ord} onOrdenar={alternarOrd} />
+              <ThOrd col="oc" rotulo="OC" ord={ord} onOrdenar={alternarOrd} direita />
               <ThOrd col="tipo" rotulo="Tipo" ord={ord} onOrdenar={alternarOrd} />
               <ThOrd col="contraparte" rotulo="Contraparte" ord={ord} onOrdenar={alternarOrd} />
               {!fazendaSel && <ThOrd col="fazenda" rotulo="Faz" ord={ord} onOrdenar={alternarOrd} />}
               <ThOrd col="animais" rotulo="Cab" ord={ord} onOrdenar={alternarOrd} direita />
+              <TableHead className={TH}>Categoria</TableHead>
               <ThOrd col="kgmedio" rotulo="kg méd." ord={ord} onOrdenar={alternarOrd} direita />
               <ThOrd col="valor" rotulo="Valor R$" ord={ord} onOrdenar={alternarOrd} direita />
 
@@ -1044,10 +1083,10 @@ export function CentralOperacoesComerciais({ initialOcId, onAbrirOperacao }: Cen
           </TableHeader>
           <TableBody>
             {loading && Array.from({ length: 6 }).map((_, i) => (
-              <TableRow key={`sk-${i}`}><TableCell colSpan={13} className={TD}><Skeleton className="h-4 w-full" /></TableCell></TableRow>
+              <TableRow key={`sk-${i}`}><TableCell colSpan={14} className={TD}><Skeleton className="h-4 w-full" /></TableCell></TableRow>
             ))}
             {!loading && pageRows.length === 0 && (
-              <TableRow><TableCell colSpan={13} className="py-6 text-center text-[11px] text-muted-foreground">
+              <TableRow><TableCell colSpan={14} className="py-6 text-center text-[11px] text-muted-foreground">
                 Nenhuma operação comercial.
               </TableCell></TableRow>
             )}
@@ -1073,8 +1112,8 @@ export function CentralOperacoesComerciais({ initialOcId, onAbrirOperacao }: Cen
                   onClick={abrePorTipo(r.tipo_operacao) ? () => abrirOperacaoPorTipo(r) : undefined}>
                   {/* Identificador e data são CONTEXTO, não conteúdo: quem varre a lista
                       procura contraparte e valor. Recuam para 8px muted. */}
-                  <TableCell className={`${TD} tabular-nums whitespace-nowrap text-[8px] text-muted-foreground`} title={r.id}>{r.id.slice(0, 8)}</TableCell>
-                  <TableCell className={`${TD} whitespace-nowrap text-[8px] text-muted-foreground`}>{fmtData(r.data_operacao)}</TableCell>
+                  <TableCell className={`${TD} whitespace-nowrap text-[8px] text-muted-foreground`}>{dataBR(r.data_operacao)}</TableCell>
+                  <TableCell className={`${TD} text-right tabular-nums whitespace-nowrap text-[8px] text-muted-foreground`} data-testid="oc-numero" data-oc-id={r.id}>{numeroDaOC(r.numero)}</TableCell>
                   <TableCell className={`${TD} whitespace-nowrap overflow-hidden`}>{TIPO_LABEL[r.tipo_operacao] ?? r.tipo_operacao}</TableCell>
                   {/* ⚠ A UNICA COLUNA QUE PODE NAO CABER, e por isso a unica com `truncate` e
                       `title`: todas as outras tem largura maior que o pior conteudo medido. */}
@@ -1084,9 +1123,11 @@ export function CentralOperacoesComerciais({ initialOcId, onAbrirOperacao }: Cen
                   <TableCell className={`${TD} text-right whitespace-nowrap tabular-nums overflow-hidden`} data-testid="cab">
                     {r.qtd_negociada != null ? r.qtd_negociada : '—'}
                   </TableCell>
-                  {/* O PESO MEDIO dos lotes (kg/cab, 0 casas), pelo dono da media; OC sem lote = dado ausente, "—". */}
+                  {/* OC-LISTA-LAYOUT-01 — a CATEGORIA dos lotes (texto que pode não caber: "…" e o detalhe por categoria no title) */}
+                  <TableCell className={`${TD} truncate`} title={catMap[r.id]?.title} data-testid="categoria">{catMap[r.id]?.texto ?? '—'}</TableCell>
+                  {/* O PESO MEDIO dos lotes (kg/cab, 2 CASAS pelo formatador único de peso), pelo dono da media; OC sem lote = "—". */}
                   <TableCell className={`${TD} text-right whitespace-nowrap tabular-nums overflow-hidden text-muted-foreground`} data-testid="kg-medio">
-                    {kgMedio > 0 ? kg(kgMedio) : '—'}
+                    {kgMedio > 0 ? formatKg(kgMedio, { semUnidade: true }) : '—'}
                   </TableCell>
                   {/* ⚠ SEM "R$" E SEM CENTAVOS na celula, os centavos no `title`: a coluna existe
                       para COMPARAR ordens de grandeza linha a linha, e o simbolo repetido doze
@@ -1267,8 +1308,8 @@ export function CentralOperacoesComerciais({ initialOcId, onAbrirOperacao }: Cen
             {excluirEtapa === 1 && (
               <div className="text-[12px] space-y-1.5 leading-snug">
                 <p>
-                  A operação <span className="tabular-nums">#{excluirAlvo.id.slice(0, 8)}</span> de{' '}
-                  {fmtData(excluirAlvo.data_operacao)}, {nomeContraparte(excluirAlvo)}
+                  A <span className="tabular-nums">OC {numeroDaOC(excluirAlvo.numero)}</span> de{' '}
+                  {dataBR(excluirAlvo.data_operacao)}, {nomeContraparte(excluirAlvo)}
                   {excluirAlvo.qtd_negociada != null ? `, ${excluirAlvo.qtd_negociada} cab` : ''}
                   {(excluirAlvo.valor_acordado ?? excluirAlvo.valor_total) ? ` de ${brl(excluirAlvo.valor_acordado ?? excluirAlvo.valor_total ?? 0)}` : ''}
                   {' '}será removida com lotes, compromissos, programações, parcelas, documentos,
@@ -1317,7 +1358,7 @@ export function CentralOperacoesComerciais({ initialOcId, onAbrirOperacao }: Cen
           <div className="space-y-2 text-[12px]">
             <div className="text-[11px] text-muted-foreground">
               A operação será cancelada (contrato oc_cancelar), sujeita às regras do backend.
-              {acao && <> Operação <span className="tabular-nums">#{acao.op.id.slice(0, 8)}</span>.</>}
+              {acao && <> <span className="tabular-nums">OC {numeroDaOC(acao.op.numero)}</span>.</>}
             </div>
             <div>
               <div className="text-[11px] font-medium">Motivo *</div>

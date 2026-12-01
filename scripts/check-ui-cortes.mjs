@@ -2649,6 +2649,17 @@ const CENARIOS = [
      "Buscar recebimento no Financeiro" com os dois grupos e o nome longo numa linha */
   /* ⚠ SEM A REGRA "data": a conta corrente escreve dd/mm/aa DE PROPOSITO (`dataCurta`, coluna Data de 53px na `REGUA_EXTRATO`
      medida no modal de 1024); dd/mm/aaaa pede outra regua da tabela inteira — divida registrada no CLAUDE.md (OC-CC-DATA-INTEIRA). */
+  /* OC-LISTA-LAYOUT-01 (mock v2 aprovado 01/12) — a LISTA de Operações Comerciais (não tinha cena): Data · OC (o número) · … · Categoria ·
+     Kg méd. (2 casas) e a caixa de filtros do Financeiro; em Global e numa fazenda (sem a coluna Faz). A cena recusa id na coluna OC. */
+  ...[['central-oc', 'tela=central-oc&barra=32'], ['central-oc-fazenda', 'tela=central-oc&barra=32&faz=1']].map(([nome, url]) => ({ nome, url,
+    tamanhos: [[1126, 579], [1366, 768], [1440, 800]], antes: async (p) => {
+      await p.locator('[data-testid="oc-numero"]').first().waitFor(); await p.waitForTimeout(400);
+      const oc = await p.locator('[data-testid="oc-numero"]').allTextContents();
+      if (oc.some((t) => !/^(\d{4,}|—)$/.test(t.trim()))) throw new Error(`coluna OC fora do número: ${oc.slice(0, 3).join(', ')}`);
+    } })),
+  { nome: 'central-oc-periodo', url: 'tela=central-oc&barra=32', tamanhos: [[1366, 768], [1440, 800]], botoesDentro: '[data-testid="seletor-de-periodo-atalhos"]',
+    antes: async (p) => { await p.locator('[data-testid="oc-numero"]').first().waitFor(); await p.locator('[data-testid="oc-periodo"]').click();
+      await p.locator('[data-testid="seletor-de-periodo-popup"]').waitFor(); await p.waitForTimeout(300); } },
   { nome: 'oc-cc-recebimento-parcial', url: 'tela=oc-cc', tamanhos: TAMANHOS_DO_CONSORCIO,
     soRegras: ['corte', 'quebra', 'numero', 'sobreposicao', 'italico', 'cabecalho', 'valor', 'altura', 'rolagem', 'tabela'] },
   /* OC-CORRECOES-01 C3 — o Buscar com as tres datas INTEIRAS (dd/mm/aaaa): este entra com a regra "data", medido SO' no modal (a conta

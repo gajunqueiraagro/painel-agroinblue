@@ -3095,6 +3095,41 @@ if (tela === 'mesclar') {
     montar(<Caixa />);
   };
   void montarSaldo();
+} else if (tela === 'central-oc') {
+  /* OC-LISTA-LAYOUT-01 (mock v2 aprovado 01/12) — Produção › Operações Comerciais, a LISTA (a tela REAL, CentralOperacoesComerciais), dado
+     SINTÉTICO: 14 abates com o NÚMERO da OC (nunca o id), contraparte de nome longo (corta com o title), a CATEGORIA em todos os casos
+     (1 · "A + B" · "misto (N)" · sem lote "—"), Kg méd. com 2 casas, as pílulas dos 3 eixos. `&faz=1` = a lateral numa fazenda (sem a
+     coluna Faz). Nada grava. */
+  const montarCentral = async () => {
+    const { CentralOperacoesComerciais } = await import('@/components/operacao-comercial/central/CentralOperacoesComerciais');
+    const CLI = { id: 'cli', nome: 'Cliente Bancada', perfil: 'admin_agroinblue' };
+    g.__clienteBancada = { clienteAtual: CLI, clientes: [CLI], isAdmin: true, perfil: 'admin_agroinblue', loading: false };
+    const FAZ = [{ id: 'fz1', nome: 'Faz. Pureza Exemplo', codigo: 'PUR', cliente_id: 'cli' }, { id: 'fz2', nome: 'Faz. Retiro Exemplo', codigo: 'RET', cliente_id: 'cli' },
+      { id: 'fz3', nome: 'Faz. Indaiá Exemplo', codigo: 'IND', cliente_id: 'cli' }];
+    if (new URLSearchParams(location.search).get('faz') === '1') g.__fazendaBancada = { fazendas: FAZ, fazendaAtual: FAZ[0], isGlobal: false, fazendaId: 'fz1' };
+    const CP = [['c1', 'Frigorífico Exemplo Campo Grande Ltda — unidade Rodovia BR-163'], ['c2', 'Frigorífico Exemplo Naviraí S.A.'],
+      ['c3', 'Cooperativa Exemplo dos Produtores de Carne do Bolsão Sul-mato-grossense'], ['c4', 'Frigorífico Exemplo Paranaíba']];
+    const CATS: string[][] = [['vacas'], ['bois'], ['bois', 'vacas'], ['novilhas'], ['bois', 'vacas', 'novilhas'], ['vacas'], ['bois'],
+      ['bois', 'vacas', 'novilhas', 'touros', 'garrotes'], ['touros'], ['vacas'], ['novilhas', 'vacas'], ['bois'], [], ['vacas']];
+    const OPS = CATS.map((c, i) => ({ id: `oc${String(i).padStart(2, '0')}-0000-0000-0000-000000000000`, numero: 63 - i, versao: 1,
+      data_operacao: `2026-${String(11 - Math.floor(i / 4)).padStart(2, '0')}-${String(28 - (i % 4) * 7).padStart(2, '0')}`, tipo_operacao: 'abate',
+      contraparte_id: CP[i % 4][0], fazenda_id: FAZ[i % 3].id, status_comercial: i % 3 === 0 ? 'programada' : 'fechada', rascunho: i % 3 === 0,
+      entrega_encerrada: i % 2 === 1, qtd_negociada: c.length ? 30 + i * 7 : null, peso_total_negociado_kg: null,
+      valor_acordado: c.length ? 99999.99 + i * 23456.78 : null, valor_total: null, modelo_financeiro: 'titulo' }));
+    const LOTES = OPS.flatMap((o, i) => CATS[i].map((cat, k) => ({ operacao_id: o.id, qtd_negociada: 10 + k * 3, peso_medio_negociado_kg: 498.37 + i * 11.11 + k,
+      criterio_valor: 'informado', valor_informado: 1000, categoria_negociada: cat })));
+    g.__bancoBancada = {
+      from: (t: string) => (t === 'zoo_operacoes_comerciais' ? OPS : t === 'fazendas' ? FAZ
+        : t === 'financeiro_fornecedores' ? CP.map(([id, nome]) => ({ id, nome, nome_fantasia: null, cpf_cnpj: null, ativo: true, aliases_norm: [], fundido_em_id: null }))
+        : t === 'vw_oc_operacao_liquidacao' ? OPS.map((o, i) => ({ operacao_id: o.id, estado_liquidacao: ['liquidada', 'aberta', 'parcial'][i % 3], base: 1000,
+          total_liquidado_valido: 500, despesas_pendentes: i % 5 === 0 ? 1234.56 : 0 }))
+        : t === 'vw_oc_lotes_recebimento' ? OPS.map((o, i) => ({ operacao_id: o.id, estado_recebimento: i % 2 ? 'parcial' : 'recebido' }))
+        : t === 'zoo_operacao_lotes' ? LOTES : []),
+      rpc: () => null,
+    };
+    montar(<CentralOperacoesComerciais />);
+  };
+  void montarCentral();
 } else if (tela === 'fazendas') {
   /* FAZENDA-CADASTRO-01 · F1a/F1b — Cadastros › Fazendas e pastos (a tela REAL, V2Fazendas), dado SINTÉTICO com nomes de exemplo:
      `&f=lista` = o Global (a lista de fazendas + a composição de hoje embaixo); `&f=cadastro` = a aba Cadastro de uma fazenda.
