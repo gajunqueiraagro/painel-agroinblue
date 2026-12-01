@@ -2,6 +2,7 @@ import { siglaDaForma } from '@/lib/financeiro/aprovacaoV3';
 import type { ReactNode } from 'react';
 import { Eye } from 'lucide-react';
 import { cn } from '@/lib/utils';
+import type { BlocoDoResumo, CampoFaltando, CampoPendente } from './lancamentoDialogTabs';
 
 /**
  * ResumoDoLancamento — P121 (FIN-MODAL-RESUMO-01, Gabriel 27/10, mock `mock-resumo-lancamento-v1_1.html`; D1 = 240px, a largura de hoje).
@@ -18,6 +19,13 @@ import { cn } from '@/lib/utils';
  *   texto inteiro no `title`; o favorecido tem até 2 linhas. O Valor ocupa a linha INTEIRA do bloco (a 20px, "R$ 99.999.999,99" não cabe
  *   ao lado do rótulo em 240px).
  * ⚠ SÓ APRESENTAÇÃO: tudo vem pronto por props — os mesmos valores que o diálogo já calculava. Nenhum estado, regra ou soma.
+ *
+ * RESUMO-LANC-02 (Gabriel 30/11 07:37, mock `ui-validar/resumo-lanc-02/mock-aprovado.html`: "bater o olho e saber se está tudo certo;
+ *   reduzir fontes") — cada bloco diz no título ✓ ou "! falta X" e o cabeçalho soma ("✓ pronto" / "! N pendências"), pela MESMA lista do
+ *   Salvar e do "Ver pendência" (`computeValidacaoModal().faltando`); a falta aparece em âmbar na própria linha. Régua compacta: rótulo
+ *   9,5 em 62px, valor 10,5; o Valor a 15px na linha dele; Subcentro "Centro › Subcentro" em até 2 linhas; o CNPJ · cidade na largura
+ *   inteira. Safra vazia no lançamento NOVO: a da competência com o selo "sugerida" (o banco grava — P138; D1). Fase fora da lavoura:
+ *   "não se aplica" (D3). A conta das alturas: 18 + 123 · 72 · 96 · 69 · 50 + 5×2 + 12 = 450px (cabe em 1126×579).
  */
 export interface ResumoDoLancamentoProps {
   tipo: { rotulo: string; cor: string };
@@ -51,33 +59,58 @@ export interface ResumoDoLancamentoProps {
   /** NOTA-ENTREGA-FUTURA-01 (B, mock aprovado 25/11 07:44) — a compra com entrega futura: a linha "Nota" vira "Compra", e entram "Entregas"
    *  (quantas · o que falta) e "LCDPR" (a NF da compra). Sem entrega: null (o bloco de sempre). */
   entregas?: { compra: string | null; entregas: string } | null;
+  /** RESUMO-LANC-02 (D2): o que falta, campo a campo — `computeValidacaoModal().faltando` (a MESMA lista do Salvar). Ausente = não marca. */
+  faltando?: readonly CampoPendente[];
+  /** RESUMO-LANC-02 (D1): a safra da competência (`_fn_safra_da_competencia`) quando o campo está vazio no NOVO — mostrada "sugerida". */
+  safraSugerida?: string | null;
+  /** RESUMO-LANC-02 (D3): a fase só vale na PECUÁRIA (cria/recria/engorda); fora dela, "não se aplica". */
+  faseNaoSeAplica?: boolean;
+}
+
+const COR_FALTA = 'text-[#b0820f] font-semibold';
+/** A frase da falta de um campo (se faltar). */
+const faltaDe = (f: readonly CampoPendente[] | undefined, ...campos: CampoFaltando[]) => f?.find((x) => campos.includes(x.campo)) ?? null;
+/** O título do bloco: ✓ (nada falta), "! falta X" (o 1º que falta no bloco) ou nada (sem a lista). */
+function estadoDoBloco(f: readonly CampoPendente[] | undefined, bloco: BlocoDoResumo): ReactNode {
+  if (!f) return null;
+  const doBloco = f.filter((x) => x.bloco === bloco);
+  return doBloco.length === 0
+    ? <span className="text-[9.5px] font-semibold text-[#2e8b57]" data-estado="ok">✓</span>
+    : <span className={cn('whitespace-nowrap text-[9.5px]', COR_FALTA)} data-estado="falta"
+      title={doBloco.map((x) => x.frase).join(' · ')}>! falta {doBloco[0].curta}</span>;
 }
 
 /** Título de bloco: pequeno, maiúsculo, navy, com a linha embaixo. */
-function Bloco({ titulo, altura, children, testid }: { titulo: string; altura: string; children: ReactNode; testid: string }) {
+function Bloco({ titulo, altura, children, testid, estado }: { titulo: string; altura: string; children: ReactNode; testid: string; estado?: ReactNode }) {
   return (
     <section className={cn('shrink-0 overflow-hidden', altura)} data-testid={testid}>
-      <h4 className="h-[16px] border-b border-border pt-[3px] text-[9.5px] font-bold uppercase leading-[12px] tracking-wide text-primary">{titulo}</h4>
+      <div className="flex h-[17px] items-center justify-between gap-1.5 border-b border-border">
+        <h4 className="text-[9.5px] font-bold uppercase leading-[12px] tracking-wide text-primary">{titulo}</h4>
+        <span className="shrink-0" data-testid={`${testid}-estado`}>{estado}</span>
+      </div>
       <div className="pt-[2px]">{children}</div>
     </section>
   );
 }
 
 /* ⚠ CADA BLOCO É UMA TABELA (rótulo e valor em `td`): é a regra de corte da casa — nome/texto termina em "…" SÓ em célula, com o
-   texto inteiro no `title` (fora de tabela, "…" reprova no gate). Régua fixa: rótulo 78px, valor o resto. */
-const ROTULO = 'w-[78px] truncate pr-2 align-middle text-[10.5px] text-muted-foreground';
+   texto inteiro no `title` (fora de tabela, "…" reprova no gate). Régua fixa: rótulo 62px a 9,5 (RESUMO-LANC-02), valor o resto a 10,5. */
+const ROTULO = 'w-[62px] truncate pr-1.5 align-middle text-[9.5px] text-muted-foreground';
 
 /** Uma linha: rótulo curto + valor numa linha com "…" e o texto inteiro no `title`. Sem valor, "—". */
-function Linha({ rotulo, valor, className, testid }: { rotulo: string; valor: string | null; className?: string; testid?: string }) {
+function Linha({ rotulo, valor, className, testid, falta, depois }: { rotulo: string; valor: string | null; className?: string; testid?: string;
+  /** RESUMO-LANC-02: o campo obrigatório vazio — a frase em âmbar no lugar do "—" */
+  falta?: CampoPendente | null; depois?: ReactNode }) {
   return (
-    <tr className="h-[16px] text-[11px] leading-[14px]">
+    <tr className="h-[16px] text-[10px] leading-[13px]">
       <td className={ROTULO} title={rotulo}>{rotulo}</td>
-      <td className={cn('truncate align-middle', !valor && 'text-muted-foreground', className)} title={valor ?? undefined} data-testid={testid}>{valor || '—'}</td>
+      <td className={cn('truncate align-middle', !valor && 'text-muted-foreground', !valor && falta && COR_FALTA, className)}
+        title={valor ?? falta?.frase ?? undefined} data-testid={testid}>{valor || falta?.frase || '—'}{valor ? depois : null}</td>
     </tr>
   );
 }
 
-function Tabela({ children, colunas = ['78px', undefined] }: { children: ReactNode; colunas?: (string | undefined)[] }) {
+function Tabela({ children, colunas = ['62px', undefined] }: { children: ReactNode; colunas?: (string | undefined)[] }) {
   return (
     <table className="w-full table-fixed border-collapse">
       <colgroup>{colunas.map((w, i) => <col key={i} style={w ? { width: w } : undefined} />)}</colgroup>
@@ -94,7 +127,7 @@ type LadoDoPar = { rotulo: string; valor: string | null; cor?: string; testid?: 
 function Par({ a, b }: { a: LadoDoPar; b: LadoDoPar }) {
   const lado = (x: LadoDoPar, ultimo: boolean) => (<>
     <td className="truncate px-0 pr-px align-middle text-[9.5px] text-muted-foreground" title={x.rotulo}>{x.rotulo}</td>
-    <td className={cn('truncate px-0 align-middle text-[10.5px] tabular-nums', !ultimo && 'pr-[3px]', !x.valor && 'text-muted-foreground')} title={x.titulo ?? x.valor ?? undefined}>
+    <td className={cn('truncate px-0 align-middle text-[10px] tabular-nums', !ultimo && 'pr-[3px]', !x.valor && 'text-muted-foreground')} title={x.titulo ?? x.valor ?? undefined}>
       {/* o status leva a cor DE HOJE (`STATUS_PALETA`, calculada no diálogo): texto colorido ou a pílula — num span, nunca na célula */}
       <span className={cn(x.valor && x.cor)} data-testid={x.testid}>{x.valor || '—'}</span>
     </td>
@@ -126,55 +159,93 @@ export function tituloDaNota(d: ResumoDoLancamentoProps['documento']): string | 
 
 export function ResumoDoLancamento(p: ResumoDoLancamentoProps) {
   const corValor = p.sentido === 'saida' ? 'text-destructive' : p.sentido === 'entrada' ? 'text-blue-600' : '';
+  const f = p.faltando;
   return (
     <aside className="flex h-full flex-col overflow-hidden rounded-md border bg-card shadow-sm" data-testid="resumo-lancamento">
-      {/* a faixa de 18px de hoje (a do `FaixaTituloResumo` no formato "pares", copiada: fora do `AsideResumo` não há o formato) */}
-      <div className="shrink-0 h-[18px] border-b border-border bg-accent/40 flex items-center gap-2 px-2.5 text-[11px] font-semibold leading-4 text-primary">
-        Resumo do lançamento
+      {/* a faixa de 18px de hoje + (RESUMO-LANC-02) o selo que soma: "✓ pronto" / "! N pendências" (a mesma lista do Salvar) */}
+      <div className="shrink-0 h-[18px] border-b border-border bg-accent/40 flex items-center justify-between gap-2 px-2.5 text-[11px] font-semibold leading-4 text-primary">
+        <span>Resumo do lançamento</span>
+        {f && (f.length === 0
+          ? <span className="h-[14px] rounded-[7px] bg-[#e6f2ec] px-1.5 text-[9.5px] leading-[14px] text-[#1f6b43]" data-testid="resumo-selo">✓ pronto</span>
+          : <span className="h-[14px] whitespace-nowrap rounded-[7px] bg-[#fdf3dc] px-1.5 text-[9.5px] leading-[14px] text-[#7a5a06]" data-testid="resumo-selo"
+            title={f.map((x) => x.frase).join(' · ')}>! {f.length} {f.length === 1 ? 'pendência' : 'pendências'}</span>)}
       </div>
       {/* ⚠ overflow-hidden, NUNCA auto: o resumo não rola (P121) — as alturas fixas dos blocos são a garantia de que cabe */}
       <div className="flex min-h-0 flex-1 flex-col gap-[2px] overflow-hidden px-2.5 pb-1">
-        <Bloco titulo="Identificação" altura="h-[123px]" testid="resumo-identificacao">
+        <Bloco titulo="Identificação" altura="h-[123px]" testid="resumo-identificacao" estado={estadoDoBloco(f, 'identificacao')}>
           <Tabela>
-            <Linha rotulo="Tipo" valor={p.tipo.rotulo} className={p.tipo.cor} />
-            <Linha rotulo="Comp." valor={p.competencia} />
+            <Linha rotulo="Tipo" valor={p.tipo.rotulo} className={p.tipo.cor} falta={faltaDe(f, 'tipo')} />
+            <Linha rotulo="Comp." valor={p.competencia} falta={faltaDe(f, 'competencia')} />
             {/* o favorecido: até 2 linhas (o resto "…", o nome inteiro no title) e, colado embaixo, "CNPJ · Cidade/UF" pequeno e cinza */}
-            <tr className="h-[41px] text-[11px] leading-[14px]">
+            <tr className="h-[41px] text-[10px] leading-[13px]">
               <td className={cn(ROTULO, 'align-top pt-px')}>Favorecido</td>
               <td className="py-0 align-top" title={p.favorecido ?? undefined}>
-                <div className={cn('line-clamp-2 h-[28px] break-words', !p.favorecido && 'text-muted-foreground')} data-testid="resumo-favorecido">{p.favorecido || '—'}</div>
-                <div className="h-[13px] truncate text-[9.5px] leading-[13px] text-muted-foreground" title={p.favorecidoDocumento || undefined}
+                <div className={cn('line-clamp-2 h-[27px] break-words', !p.favorecido && 'text-muted-foreground')} data-testid="resumo-favorecido">{p.favorecido || '—'}</div>
+                {/* RESUMO-LANC-02: "CNPJ · cidade/UF" na largura INTEIRA do bloco (entra sob o rótulo) — o CNPJ nunca corta */}
+                <div className="-ml-[62px] h-[13px] w-[calc(100%+62px)] truncate text-[9.5px] leading-[13px] text-muted-foreground" title={p.favorecidoDocumento || undefined}
                   data-testid="resumo-favorecido-documento">{p.favorecidoDocumento}</div>
               </td>
             </tr>
-            <Linha rotulo="Descrição" valor={p.descricao} testid="resumo-descricao" />
-            <Linha rotulo="Fazenda" valor={p.fazenda} />
+            <Linha rotulo="Descrição" valor={p.descricao} testid="resumo-descricao" falta={faltaDe(f, 'descricao')} />
+            <Linha rotulo="Fazenda" valor={p.fazenda} falta={faltaDe(f, 'fazenda')} />
           </Tabela>
         </Bloco>
 
-        <Bloco titulo="Financeiro" altura="h-[90px]" testid="resumo-financeiro">
-          <div className="h-[40px]">
-            <div className="text-[10.5px] leading-[13px] text-muted-foreground">Valor</div>
-            <div className={cn('whitespace-nowrap text-[20px] font-bold leading-[26px] tabular-nums', corValor, !p.valor && 'text-muted-foreground')}
-              data-testid="resumo-valor">{p.valor || '—'}</div>
+        <Bloco titulo="Financeiro" altura="h-[72px]" testid="resumo-financeiro" estado={estadoDoBloco(f, 'financeiro')}>
+          {/* RESUMO-LANC-02: o Valor na linha dele, rótulo e valor nas MESMAS colunas das linhas (62px | resto), a 15px (era 20) */}
+          <div className="grid h-[20px] grid-cols-[62px_minmax(0,1fr)] items-center">
+            <span className="text-[9.5px] text-muted-foreground">Valor</span>
+            <span className={cn('whitespace-nowrap text-[15px] font-extrabold leading-[20px] tabular-nums', corValor, !p.valor && 'text-muted-foreground',
+              !p.valor && faltaDe(f, 'valor') && cn('text-[10px]', COR_FALTA))} data-testid="resumo-valor">
+              {p.valor || faltaDe(f, 'valor')?.frase || '—'}</span>
           </div>
-          <Tabela>{p.conta.slice(0, 2).map((c) => <Linha key={c.rotulo} rotulo={c.rotulo} valor={c.nome} />)}</Tabela>
+          <Tabela>{p.conta.slice(0, 2).map((c) => (
+            <Linha key={c.rotulo} rotulo={c.rotulo} valor={c.nome}
+              falta={c.rotulo === 'Destino' || (c.rotulo === 'Conta' && p.sentido === 'entrada') ? faltaDe(f, 'conta_destino') : faltaDe(f, 'conta_origem')} />
+          ))}</Tabela>
         </Bloco>
 
-        <Bloco titulo="Classificação" altura="h-[98px]" testid="resumo-classificacao">
+        <Bloco titulo="Classificação" altura="h-[96px]" testid="resumo-classificacao" estado={estadoDoBloco(f, 'classificacao')}>
           <Tabela>
             <Linha rotulo="Atividade" valor={p.atividade} />
-            <Linha rotulo="Safra" valor={p.safra} />
-            <Linha rotulo="Fase" valor={p.fase} />
-            <Linha rotulo="Centro" valor={p.centro} />
-            <Linha rotulo="Subcentro" valor={p.subcentro} className="font-semibold" testid="resumo-subcentro" />
+            {/* D1: safra vazia no NOVO = a da competência com o selo "sugerida" (o banco grava a mesma; o operador troca no campo) */}
+            {!p.safra && p.safraSugerida ? (
+              <tr className="h-[16px] text-[10px] leading-[13px]">
+                <td className={ROTULO} title="Safra">Safra</td>
+                <td className="truncate align-middle" title={`${p.safraSugerida} · sugerida pela competência (o banco grava esta ao salvar)`} data-testid="resumo-safra">
+                  {p.safraSugerida}<span className="ml-1 rounded-[7px] bg-[#f6e3b0] px-1.5 text-[9.5px] font-semibold text-[#7a5a06]">sugerida</span>
+                </td>
+              </tr>
+            ) : <Linha rotulo="Safra" valor={p.safra} testid="resumo-safra" />}
+            {/* D3: fora da lavoura a fase "não se aplica" (cinza claro), nunca "—" */}
+            {p.faseNaoSeAplica && !p.fase
+              ? <tr className="h-[16px] text-[10px] leading-[13px]"><td className={ROTULO} title="Fase">Fase</td>
+                <td className="truncate align-middle text-muted-foreground/70" data-testid="resumo-fase">não se aplica</td></tr>
+              : <Linha rotulo="Fase" valor={p.fase} testid="resumo-fase" />}
+            {/* "Centro › Subcentro" em até 2 linhas: o centro cinza, o subcentro em negrito — o nome inteiro (o title, no pior caso) */}
+            <tr className="h-[28px] text-[10px] leading-[13px]">
+              <td className={cn(ROTULO, 'align-top pt-px')} title="Subcentro">Subcentro</td>
+              <td className="py-0 align-top" title={p.subcentro ? [p.centro, p.subcentro].filter(Boolean).join(' › ') : faltaDe(f, 'subcentro')?.frase}>
+                <div className="line-clamp-2 h-[26px] break-words">
+                  {p.subcentro ? (<>
+                    {p.centro && <span className="text-muted-foreground">{p.centro} › </span>}
+                    <span className="font-semibold" data-testid="resumo-subcentro" title={p.subcentro}>{p.subcentro}</span>
+                  </>) : <span className={cn('text-muted-foreground', faltaDe(f, 'subcentro') && COR_FALTA)} data-testid="resumo-subcentro">
+                    {faltaDe(f, 'subcentro')?.frase ?? '—'}</span>}
+                </div>
+              </td>
+            </tr>
           </Tabela>
         </Bloco>
 
-        <Bloco titulo="Pagamento" altura="h-[69px]" testid="resumo-pagamento">
+        <Bloco titulo="Pagamento" altura="h-[69px]" testid="resumo-pagamento" estado={estadoDoBloco(f, 'pagamento')}>
           <Tabela colunas={['41px', '69px', '41px', undefined]}>
-            <Par a={{ rotulo: 'Status', valor: p.status.rotulo, cor: p.status.cor, testid: 'resumo-status' }} b={{ rotulo: 'Forma', valor: formaCurta(p.forma), titulo: p.forma ?? undefined, testid: 'resumo-forma' }} />
-            <Par a={{ rotulo: 'Venc.', valor: p.vencimento }} b={{ rotulo: 'Pgto.', valor: p.pagamento }} />
+            {/* RESUMO-LANC-02: no par, a falta é "falta" em âmbar (a frase inteira no title) — o par é estreito */}
+            <Par a={p.status.rotulo ? { rotulo: 'Status', valor: p.status.rotulo, cor: p.status.cor, testid: 'resumo-status' }
+              : { rotulo: 'Status', valor: faltaDe(f, 'status') ? 'falta' : null, cor: COR_FALTA, titulo: faltaDe(f, 'status')?.frase, testid: 'resumo-status' }}
+              b={{ rotulo: 'Forma', valor: formaCurta(p.forma), titulo: p.forma ?? undefined, testid: 'resumo-forma' }} />
+            <Par a={{ rotulo: 'Venc.', valor: p.vencimento }} b={p.pagamento ? { rotulo: 'Pgto.', valor: p.pagamento }
+              : { rotulo: 'Pgto.', valor: faltaDe(f, 'pagamento') ? 'falta' : null, cor: COR_FALTA, titulo: faltaDe(f, 'pagamento')?.frase, testid: 'resumo-pgto' }} />
             {/* P143 (Code Notas) preenche a Modalidade e as Parcelas na edição; aqui só o lugar e o que o lançamento já tem hoje */}
             {/* Gabriel 18/11 14:40 ("Compra pa…"): o valor da Modalid. é CURTO (cabe nos 69px; o inteiro no title) — `modalidadeCurta` */}
             <Par a={{ rotulo: 'Modalid.', valor: modalidadeCurta(p.modalidade), titulo: p.modalidade ?? undefined, testid: 'resumo-modalidade' }}
@@ -182,7 +253,7 @@ export function ResumoDoLancamento(p: ResumoDoLancamentoProps) {
           </Tabela>
         </Bloco>
 
-        <Bloco titulo="Documento" altura={p.entregas ? 'h-[66px]' : 'h-[50px]'} testid="resumo-documento">
+        <Bloco titulo="Documento" altura={p.entregas ? 'h-[66px]' : 'h-[50px]'} testid="resumo-documento" estado={f ? <span className="text-[9.5px] font-semibold text-[#2e8b57]" data-estado="ok">✓</span> : null}>
           {/* P121b: o número NUNCA corta (sem `truncate`, sem encolher). Gabriel 18/11 14:40 ("da co…"): a ORIGEM ("da compra" = a nota está
               na compra parcelada, vale para as parcelas · "ligado" = documento ligado) sai da linha e vai para o title do número — nada cortado */}
           <Tabela>

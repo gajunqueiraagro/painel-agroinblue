@@ -36,6 +36,8 @@ export interface PoligonoParaGravar {
   geojson: GeoJSON.Geometry;
   cor?: string | null;
   area_ha?: number;
+  /** MAPA-IMPORT-KMZ-01 etapa 2 (lote 117610) — só no talhão novo: o `tipo_uso` (`agricultura`/`eucalipto`); sem ele o banco grava 'recria'. */
+  tipo_uso?: 'agricultura' | 'eucalipto';
 }
 
 function ehGeometria(j: Json): j is Json & GeoJSON.Geometry {
@@ -103,6 +105,8 @@ export function usePastoGeometrias() {
           geojson: JSON.parse(JSON.stringify(p.geojson)),
           cor: p.cor ?? null,
           area_ha: p.area_ha ?? null,
+          /* MAPA-IMPORT-KMZ-01 etapa 2 (lote 117610): o talhão novo leva o tipo de uso; o banco só aceita agricultura/eucalipto */
+          ...(p.tipo_uso ? { tipo_uso: p.tipo_uso } : {}),
         })),
       });
       if (error) { recusar(fraseDoErro(error, 'Erro ao salvar o mapa. Nada foi alterado.')); console.error(error); return false; }

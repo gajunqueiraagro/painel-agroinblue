@@ -43,6 +43,10 @@ export interface ValidacaoModalInput {
   formaPagamentoParc: 'avista' | 'parcelada';
   numParcelas: number;
   parcelaRowsLength: number;
+  /** NF-CARTAO-SUGERE-01 (Chat 30/11 07:27) — a FORMA de pagamento é obrigatória no lançamento que nasce de uma NOTA (não na transferência
+   *  nem no pago por terceiro): vem da nota, da sugestão ou do operador. Ausente = como sempre (não cobra). */
+  formaObrigatoria?: boolean;
+  formaPagamento?: string;
 }
 
 export interface ValidacaoModalResult {
@@ -60,7 +64,33 @@ export interface ValidacaoModalResult {
   abasInvalidas: AbaFinanceira[];
   /** Primeira aba com pendência (ordem canônica) ou null se tudo válido. */
   primeiraAbaInvalida: AbaFinanceira | null;
+  /** a forma obrigatória (nota) está vazia — a pendência leva à aba Pagamento com o foco no campo */
+  faltaForma: boolean;
+  /** RESUMO-LANC-02 (D2, Gabriel 30/11): O QUE FALTA, campo a campo — as MESMAS condições acima, na ordem da tela. O "Ver pendência" diz o
+   *  1º; o Resumo do lançamento marca o bloco e a linha. Lista vazia ⇔ canSave. */
+  faltando: CampoPendente[];
 }
+
+/** Um campo obrigatório vazio: o campo, a aba dele, o bloco do Resumo e a frase curta ("escolha a fazenda"). */
+export type CampoFaltando = 'fazenda' | 'competencia' | 'pagamento' | 'descricao' | 'tipo' | 'status' | 'valor' | 'conta_origem'
+  | 'conta_destino' | 'subcentro' | 'parcelas' | 'forma';
+export type BlocoDoResumo = 'identificacao' | 'financeiro' | 'classificacao' | 'pagamento';
+export interface CampoPendente { campo: CampoFaltando; aba: AbaFinanceira; bloco: BlocoDoResumo; frase: string; curta: string }
+const PENDENTE: Record<CampoFaltando, Omit<CampoPendente, 'campo'>> = {
+  tipo: { aba: 'geral', bloco: 'identificacao', frase: 'escolha o tipo', curta: 'tipo' },
+  competencia: { aba: 'geral', bloco: 'identificacao', frase: 'informe a competência', curta: 'competência' },
+  descricao: { aba: 'geral', bloco: 'identificacao', frase: 'escreva a descrição', curta: 'descrição' },
+  fazenda: { aba: 'geral', bloco: 'identificacao', frase: 'escolha a fazenda', curta: 'fazenda' },
+  valor: { aba: 'geral', bloco: 'financeiro', frase: 'informe o valor', curta: 'valor' },
+  conta_origem: { aba: 'geral', bloco: 'financeiro', frase: 'escolha a conta de saída', curta: 'conta' },
+  conta_destino: { aba: 'geral', bloco: 'financeiro', frase: 'escolha a conta de entrada', curta: 'conta' },
+  subcentro: { aba: 'classificacao', bloco: 'classificacao', frase: 'escolha o subcentro', curta: 'subcentro' },
+  status: { aba: 'geral', bloco: 'pagamento', frase: 'escolha o status', curta: 'status' },
+  pagamento: { aba: 'geral', bloco: 'pagamento', frase: 'informe a data de pagamento (realizado)', curta: 'data de pagamento' },
+  parcelas: { aba: 'pagamento', bloco: 'pagamento', frase: 'confira as parcelas (2 a 24)', curta: 'parcelas' },
+  /* NF-CARTAO-SUGERE-01 × RESUMO-LANC-02 (merge 30/11): a forma obrigatória da nota também entra no "o que falta" (lista vazia ⇔ canSave) */
+  forma: { aba: 'pagamento', bloco: 'pagamento', frase: 'escolha a forma de pagamento', curta: 'forma' },
+};
 
 function contaSelecionada(id: string): boolean {
   return !!id && id !== '__none__';
@@ -92,19 +122,23 @@ export function contaSimpleValid(
  * faltava (NF 481.253: Fazenda e a conta de onde sai o pagamento vazias; ele achou que eram os itens). Aqui, o PRIMEIRO campo da Geral
  * que falta, na ordem da tela, com a frase de 1 linha — as MESMAS condições do `geralValida` abaixo (nenhuma regra nova).
  */
-export type CampoDaGeral = 'fazenda' | 'competencia' | 'pagamento' | 'descricao' | 'valor' | 'conta';
+export type CampoDaGeral = 'fazenda' | 'competencia' | 'pagamento' | 'descricao' | 'valor' | 'conta' | 'tipo' | 'status';
+/* RESUMO-LANC-02 (D2: o Ver pendência e o Resumo pelo MESMO helper) — o `faltaNaGeral` deixou de ter regra própria: é o 1º da aba Geral em
+   `computeValidacaoModal().faltando` (a mesma ordem da tela), com a frase do botão. As contas de origem/destino viram o campo 'conta'. */
+const FRASE_DO_BOTAO: Partial<Record<CampoFaltando, string>> = {
+  fazenda: 'Falta a Fazenda.', competencia: 'Falta a competência.', pagamento: 'Data de pagamento obrigatória quando status = Realizado.',
+  descricao: 'Falta a descrição.', valor: 'Falta o valor.', tipo: 'Falta o tipo.', status: 'Falta o status.',
+};
 export function faltaNaGeral(v: ValidacaoModalInput): { campo: CampoDaGeral; frase: string } | null {
-  if (!v.fazendaId) return { campo: 'fazenda', frase: 'Falta a Fazenda.' };
-  if (!v.dataCompetencia) return { campo: 'competencia', frase: 'Falta a competência.' };
-  if (v.statusTransacao === 'realizado' && !v.dataPagamento) return { campo: 'pagamento', frase: 'Data de pagamento obrigatória quando status = Realizado.' };
-  if (!v.descricao) return { campo: 'descricao', frase: 'Falta a descrição.' };
-  if (!(v.valorNum > 0)) return { campo: 'valor', frase: 'Falta o valor.' };
-  if (!contaSimpleValid(v.tipoOperacao, v.contaOrigemId, v.contaDestinoId)) {
+  const f = computeValidacaoModal(v).faltando.find((x) => x.aba === 'geral');
+  if (!f) return null;
+  if (f.campo === 'conta_origem' || f.campo === 'conta_destino') {
     const frase = v.tipoOperacao === '3-Transferências' ? 'Faltam as contas de origem e de destino.'
       : v.tipoOperacao === '1-Entradas' ? 'Falta a conta onde o dinheiro entra.' : 'Falta a conta de onde sai o pagamento.';
     return { campo: 'conta', frase };
   }
-  return null;
+  /* a forma (CARTAO-FATURA-03) é da aba Pagamento: o find acima nunca a traz; o tipo precisa ouvir isso */
+  return f.campo === 'subcentro' || f.campo === 'parcelas' || f.campo === 'forma' ? null : { campo: f.campo, frase: FRASE_DO_BOTAO[f.campo] ?? f.frase };
 }
 
 export function computeValidacaoModal(v: ValidacaoModalInput): ValidacaoModalResult {
@@ -133,7 +167,8 @@ export function computeValidacaoModal(v: ValidacaoModalInput): ValidacaoModalRes
      morreu com o modo recorrente do modal: a recorrência virou regra própria,
      com validação na tela dela. Uma condição que sempre passa não é guarda, é
      ruído que o próximo leitor tenta entender. */
-  const pagamentoValido = parceladaValid;
+  const faltaForma = !!v.formaObrigatoria && !(v.formaPagamento ?? '').trim();
+  const pagamentoValido = parceladaValid && !faltaForma;
   const documentosValida = true; // sem obrigatório real hoje
 
   // canSave IDÊNTICO ao inline atual (documentosValida é no-op).
@@ -149,13 +184,30 @@ export function computeValidacaoModal(v: ValidacaoModalInput): ValidacaoModalRes
   const abasInvalidas = ABAS_FINANCEIRAS.filter((aba) => !validaPorAba[aba]);
   const primeiraAbaInvalida = abasInvalidas.length > 0 ? abasInvalidas[0] : null;
 
+  /* RESUMO-LANC-02 — as MESMAS condições de `geralValida`/`classificacaoValida`/`pagamentoValido`, uma por campo (nenhuma regra nova) */
+  const isTransferencia = v.tipoOperacao === '3-Transferências';
+  const isEntrada = v.tipoOperacao === '1-Entradas';
+  /* a ORDEM DA TELA (a do Ver pendência do CLASSIFICAR-ITENS): Fazenda, competência, data de pagamento, descrição, valor, contas; depois tipo,
+     status, subcentro e parcelas */
+  const vazios: [CampoFaltando, boolean][] = [
+    ['fazenda', !v.fazendaId], ['competencia', !v.dataCompetencia], ['pagamento', !dataPagamentoOk], ['descricao', !v.descricao],
+    ['valor', !(v.valorNum > 0)],
+    ['conta_origem', (isTransferencia || !isEntrada) && !contaSelecionada(v.contaOrigemId)],
+    ['conta_destino', (isTransferencia || isEntrada) && !contaSelecionada(v.contaDestinoId)],
+    ['tipo', !v.tipoOperacao], ['status', !v.statusTransacao], ['subcentro', !v.subcentro], ['parcelas', !parceladaValid],
+    ['forma', faltaForma],
+  ];
+  const faltando = vazios.filter(([, falta]) => falta).map(([campo]) => ({ campo, ...PENDENTE[campo] }));
+
   return {
     geralValida,
     classificacaoValida,
     pagamentoValido,
     documentosValida,
+    faltaForma,
     canSave,
     abasInvalidas,
     primeiraAbaInvalida,
+    faltando,
   };
 }

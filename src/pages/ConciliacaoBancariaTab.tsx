@@ -1201,6 +1201,8 @@ export function ConciliacaoBancariaTab({ onNavigateToLancamentos, onBack, initia
               ano={String(ano)} mes={selectedMes} mostrarCandidatos
               aba={abaEspelho} onAbaChange={(a) => { setAbaEspelho(a); if (a !== 'conferencia') painel.voltar('conferencia'); }}
               diaFoco={diaFoco} onDiaFocado={() => setDiaFoco(null)}
+              /* CONC-CONFERENCIA-MES-01 (D3): o ‹ › da Conferência troca o mês DESTA tela (fechar o modal volta no mês em que se está) */
+              onTrocarMes={(a, m) => { setAno(a); setSelectedMes(m); }}
               /* P159b — a Evolução do saldo: "ver o dia na Conferência" sem `onVerDiaNaConferencia` (o `irParaConferencia` saiu no
                  P166): o próprio Espelho abre a Conferência no dia, pelo `onAbaChange` daqui (a mesma conta, a mesma vista). */ />
           </div>

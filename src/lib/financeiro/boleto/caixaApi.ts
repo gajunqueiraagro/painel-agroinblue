@@ -15,6 +15,7 @@
  */
 import { supabase } from '@/integrations/supabase/client';
 import type { LancamentoDoRateio, TerceiroDoRateio } from './rateioNaCaixa';
+import { notificarLancamentosMudaram } from '@/hooks/useFinanceiroV2';
 
 type Linha = Record<string, unknown>;
 const txt = (v: unknown): string | null => (typeof v === 'string' ? v : null);
@@ -225,6 +226,9 @@ export const caixaApiDoBanco: CaixaApi = {
     });
     if (error && linha(error).code === '23505') return { ok: true, dados: 'ja_estava' };
     if (error) return { ok: false, erro: fraseDoErroDaCaixa(error) };
+    /* ANEXO-DUPLICATA-01 (Gabriel 30/11 11:11: o clipe dizia 1 e o minimodal 3) — o documento novo AVISA a lista (o número do clipe relê, como na
+       aba Documentos do lançamento); só esta linha relê */
+    notificarLancamentosMudaram(clienteId, null, [lancamentoId]);
     return { ok: true, dados: 'gravado' };
   },
   async acordosDeRateio(clienteId) {

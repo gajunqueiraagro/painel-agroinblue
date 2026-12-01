@@ -146,13 +146,16 @@ describe('T1b — o caso da tela: a sessão já vinha de Lavoura (o reset monta 
   });
 });
 
-describe('T2 — lançamento NOVO (P138): o campo fica VAZIO e a linha diz a safra que o banco grava', () => {
-  it('com atividade Lavoura e competência 26/08/2026: "Sem safra" e "ao salvar: Safra 26/27 Lavoura (pela competência)"; o payload vai sem safra', async () => {
+/* RESUMO-LANC-02 (D1, Gabriel 30/11 07:37): no NOVO o campo MOSTRA a da competência com o selo "sugerida" (fundo âmbar) — o ESTADO segue vazio
+   (`data-sugerida`, nenhum "Usar") e quem grava é o banco (P138). Antes: "Sem safra" + "ao salvar: …" embaixo. */
+describe('T2 — lançamento NOVO (P138 + RESUMO-LANC-02): o campo mostra a da competência "sugerida"; o estado fica VAZIO', () => {
+  it('com atividade Lavoura e competência 26/08/2026: o campo "Safra 26/27 Lavoura · sugerida" e a linha "pela competência"', async () => {
     const { abrir } = montar({});
     abrir({ open: true, lancamento: null, prefill: { data_competencia: '2026-08-26', subcentro: 'Venda de Mandioca', plano_conta_id: 'pl-venda', escopo_negocio: 'agricultura', tipo_operacao: '1-Entradas' } as React.ComponentProps<typeof LancamentoV2Dialog>['prefill'] });
     await assentar();
-    await waitFor(() => expect(campoSafra().sugerida?.textContent).toBe('ao salvar: Safra 26/27 Lavoura (pela competência)'));
-    expect(campoSafra().gatilho.textContent).toBe('Sem safra');
+    await waitFor(() => expect(campoSafra().sugerida?.textContent).toBe('pela competência · troque se quiser'));
+    expect(campoSafra().gatilho.textContent).toBe('Safra 26/27 Lavourasugerida');
+    expect(campoSafra().gatilho.getAttribute('data-sugerida')).toBe('true');
     expect(campoSafra().usar).toBeNull();
   });
 });
@@ -220,7 +223,7 @@ describe('T4 — dois lançamentos em sequência (reset → hidratação)', () =
     /* 1º: um lançamento novo de lavoura (P138: o campo fica vazio, a linha diz a 26/27 que o banco grava) */
     abrir({ open: true, lancamento: null, prefill: { data_competencia: '2026-08-26', subcentro: 'Venda de Mandioca', plano_conta_id: 'pl-venda', escopo_negocio: 'agricultura', tipo_operacao: '1-Entradas' } as React.ComponentProps<typeof LancamentoV2Dialog>['prefill'] });
     await assentar();
-    await waitFor(() => expect(campoSafra().sugerida?.textContent).toBe('ao salvar: Safra 26/27 Lavoura (pela competência)'));
+    await waitFor(() => expect(campoSafra().sugerida?.textContent).toBe('pela competência · troque se quiser'));
     abrir({ open: false, lancamento: null });
     await assentar();
     /* 2º: o gravado em 25/26 */

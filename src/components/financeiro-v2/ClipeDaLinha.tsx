@@ -55,7 +55,7 @@ export function rodapeDoClipe(tipos: readonly TipoDoSelo[], falta: string | null
   return [comprova.length ? `comprova: ${comprova.join(' · ')}` : '', paga.length ? `paga: ${paga.join(' · ')}` : '', falta ?? ''].filter(Boolean).join(' · ');
 }
 
-export function ClipeDaLinha({ clienteId, lancamentoId, qtd, resumo, falta, onAnexar }: {
+export function ClipeDaLinha({ clienteId, lancamentoId, qtd, resumo, falta, onAnexar, texto }: {
   clienteId: string | null;
   lancamentoId: string;
   /** as linhas da aba Documentos (`quantasLinhasDoClipe`): 0 = sem clipe (ou o clipe âmbar, se falta o documento); 1+ = o número e o minimodal */
@@ -66,6 +66,8 @@ export function ClipeDaLinha({ clienteId, lancamentoId, qtd, resumo, falta, onAn
   falta?: string | null;
   /** abre o lançamento na aba Documentos (o "Anexar" do minimodal sem documento) */
   onAnexar?: () => void;
+  /** CONC-CONFERENCIA-MES-01 (D4): o gatilho é o NÚMERO da nota ("NF 48.211", azul) no lugar do clipe — o MESMO minimodal abre */
+  texto?: string;
 }) {
   const [estado, setEstado] = useState<Estado>({ fase: 'fechado' });
   const [itensDe, setItensDe] = useState<LancDocumento | null>(null);
@@ -136,6 +138,10 @@ export function ClipeDaLinha({ clienteId, lancamentoId, qtd, resumo, falta, onAn
     <span className="inline-flex" onClick={parar} onDoubleClick={parar} data-testid="clipe-da-linha-embrulho">
       <Popover open={estado.fase !== 'fechado'} onOpenChange={(o) => { if (!o) setEstado({ fase: 'fechado' }); }}>
         <PopoverTrigger asChild>
+          {texto ? (
+            <button type="button" onClick={clicar} title={dica} aria-label={`Documentos: ${dica}`} data-testid="clipe-da-linha-texto"
+              className="max-w-full truncate whitespace-nowrap text-left tabular-nums text-[#1f5fbf] hover:underline">{texto}</button>
+          ) : (
           <button type="button" onClick={clicar} title={dica} aria-label={`Documentos: ${dica}`} data-testid="clipe-da-linha" data-falta={ambar ? 'sim' : 'nao'}
             className={cn(GRUPO, 'rounded hover:bg-[#e7eef8]', ambar ? 'text-[#E08A00]' : 'text-[#41506a] hover:text-primary')} data-clipe-grupo="">
             <span className={LUGAR_DO_CLIPE} data-testid="clipe-lugar"><Paperclip className="h-2.5 w-2.5" aria-hidden /></span>
@@ -146,6 +152,7 @@ export function ClipeDaLinha({ clienteId, lancamentoId, qtd, resumo, falta, onAn
               )}
             </span>
           </button>
+          )}
         </PopoverTrigger>
         {/* UI-LARGURA-FIXA-01 (Gabriel 19/11): o popover tem a largura da tabela (412 + p-1 + borda), não a do conteúdo */}
         <PopoverContent align="end" sideOffset={2} className="w-[524px] p-1" data-testid="clipe-popover">

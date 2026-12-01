@@ -17,6 +17,7 @@ import { dataBR, diferencasDoAlvo, type LidoParaVincular } from '@/lib/financeir
 import { Segmentado } from '@/components/ui/segmentado';
 import { ROTULO_DA_ESPECIE, mudancasDoDocumento, type DocumentoLido, type EspecieDoDocumento } from '@/lib/financeiro/boleto/documentoLido';
 import { linhasDaConfirmacao, notaDoParcelamento, type Marca } from '@/lib/financeiro/boleto/confirmacaoDaCaixa';
+import { especieSugeridaPeloNome } from '@/lib/financeiro/boleto/especiePeloNome';
 
 const MARCA: Record<Exclude<Marca, null>, { texto: string; cls: string }> = { ok: { texto: '✓', cls: 'text-emerald-700' }, difere: { texto: '≠', cls: 'text-amber-600' } };
 
@@ -85,6 +86,8 @@ export interface PedidoDeConfirmacao {
   documento?: DocumentoLido | null; faltou?: string[];
   /** a linha é uma NOTA (a NF manda nas parcelas): a confirmação oferece ligar a todas */
   notaSoberana?: boolean;
+  /** ANEXO-DUPLICATA-01: o nome do arquivo — sem leitura, a espécie de partida sai dele (`especieSugeridaPeloNome`: só a cobrança) */
+  nomeDoArquivo?: string | null;
 }
 export interface OpcoesDoConfirmar { especie?: EspecieDoDocumento; fornecedorSemCnpj?: string | null }
 
@@ -102,7 +105,8 @@ export function ConfirmarAlvoDialog({ clienteId, pedido, aoConfirmar, aoEscolher
   const alvos = r?.ok === true ? r.valor : [];
   const pronto = semAlvo || (r?.ok === true && alvos.length === pedido.ids.length);
   const l = pedido.lido;
-  const [especie, setEspecie] = useState<EspecieDoDocumento>('outro');
+  /* ANEXO-DUPLICATA-01: sem leitura, a espécie de partida pelo nome — 'duplicata'/'boleto' = Boleto; nunca recibo/comprovante sem ler */
+  const [especie, setEspecie] = useState<EspecieDoDocumento>(() => especieSugeridaPeloNome(pedido.nomeDoArquivo));
   /* a NF é o total das N parcelas do alvo (um alvo só): ela fica NA COMPRA e vale para as N (o banco guarda a NF uma vez por compra, P167) */
   const parcelada = alvos.length === 1 && notaDoParcelamento(l, alvos[0]) && !!pedido.notaSoberana;
   const linhasAlinhadas = linhasDaConfirmacao(l, pedido.documento ?? null, alvos);

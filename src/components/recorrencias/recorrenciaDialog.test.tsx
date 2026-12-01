@@ -171,13 +171,16 @@ describe('RecorrenciaDialog — a classificação do lançamento', () => {
     expect(screen.queryByText('Colheita Mandioca')).toBeNull();
   });
 
-  it('nova: escolher Pecuária mostra a safra da competência que o banco grava (P138: o campo fica vazio)', async () => {
+  /* RESUMO-LANC-02 (D1): o campo MOSTRA a da competência com o selo "sugerida"; o estado segue vazio (o banco grava — P138) */
+  it('nova: escolher Pecuária mostra a safra da competência "sugerida" no campo (P138: o estado fica vazio)', async () => {
     render(<RecorrenciaDialog clienteId="nj" aoFechar={() => {}} aoSalvar={() => {}} />);
     const inicio = screen.getAllByPlaceholderText('dd/mm/aaaa')[0];
     fireEvent.change(inicio, { target: { value: '01/10/2026' } });
     fireEvent.blur(inicio);
     fireEvent.click(screen.getByRole('button', { name: 'Pecuária' }));
-    await waitFor(() => expect(screen.getByTestId('safra-da-competencia').textContent).toBe('ao salvar: Safra 26/27 Pecuária (pela competência)'));
-    expect(screen.getAllByRole('combobox').some((c) => c.textContent?.includes('Safra 26/27 Pecuária'))).toBe(false);
+    await waitFor(() => expect(screen.getByTestId('safra-da-competencia').textContent).toBe('pela competência · troque se quiser'));
+    const campo = screen.getAllByRole('combobox').find((c) => c.textContent?.includes('Safra 26/27 Pecuária'));
+    expect(campo?.getAttribute('data-sugerida')).toBe('true');
+    expect(campo?.textContent).toContain('sugerida');
   });
 });

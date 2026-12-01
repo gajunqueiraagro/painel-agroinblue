@@ -76,11 +76,13 @@ function lerMatriculaConferida(bruto: unknown): boolean {
  *  (`aoAbrirPastoNoMapa`; quem não passa — o CadastrosTab antigo — fica sem o botão). */
 export interface PastosTabProps {
   hostBarra?: HTMLElement | null;
+  /** CADASTRO-PASTOS-LAYOUT: dentro da ficha da fazenda — sem recuo lateral nem de topo (a régua das outras abas), a barra no topo do miolo */
+  semRecuo?: boolean;
   fichaInicial?: string | null;
   onFichaInicialAberta?: () => void;
   aoAbrirPastoNoMapa?: (pastoId: string, desenhar: boolean) => void;
 }
-export function PastosTab({ hostBarra, fichaInicial = null, onFichaInicialAberta, aoAbrirPastoNoMapa }: PastosTabProps = {}) {
+export function PastosTab({ hostBarra, semRecuo = false, fichaInicial = null, onFichaInicialAberta, aoAbrirPastoNoMapa }: PastosTabProps = {}) {
   const { pastos, loading, criarPasto, toggleAtivo, reorderPastos } = usePastos();
   const { isGlobal, fazendaAtual } = useFazenda();
   const { canEdit } = usePermissions();
@@ -324,13 +326,15 @@ export function PastosTab({ hostBarra, fichaInicial = null, onFichaInicialAberta
   // PR-UI-PASTOS-BARRA-01 — a barra é publicada como valor, não movida para o pai.
   // PastosTab tem DOIS pais (V2Fazendas e CadastrosTab); mover o JSX duplicaria a
   // barra em dois arquivos, e duas cópias divergem. Um componente, dois destinos.
+  /* CADASTRO-PASTOS-LAYOUT: título e ações nunca encolhem (nada corta); sem lugar numa linha (o pai antigo a 750) as ações descem para a 2ª
+     linha — na ficha da fazenda (≥ 1126, no topo do miolo) cabe numa linha só */
   const barra = (
-    <div className="flex items-center justify-between gap-2">
-      <div className="flex items-center gap-2">
+    <div className="flex w-full min-w-0 flex-wrap items-center justify-between gap-x-2 gap-y-1" data-testid="pastos-barra">
+      <div className="flex flex-none items-center gap-2">
         <h2 className="text-xs font-bold">Pastos</h2>
         {/* S2 (D3): UM número de pastos — o do topo da Lista (vigentes no mês, com o ⓘ); os selos "N ativos"/"N total" saíram */}
       </div>
-      <div className="flex items-center gap-2">
+      <div className="flex flex-none items-center gap-2">
         <div className="flex rounded border overflow-hidden">
           {/* PASTO-FICHA-01 PR B — a lista de verdade (uma linha por pasto, piquetes embaixo do pai) é o padrão */}
           <button
@@ -404,8 +408,9 @@ export function PastosTab({ hostBarra, fichaInicial = null, onFichaInicialAberta
             </DropdownMenuContent>
           </DropdownMenu>
         )}
-        <Button size="sm" className="h-7 text-xs" onClick={() => setFicha({ pastoId: null })} disabled={!canEdit('pastos')} data-testid="pastos-novo">
-          <Plus className="h-3 w-3 mr-1" />Novo
+        <Button size="sm" className="h-7 flex-none text-xs" onClick={() => setFicha({ pastoId: null })} disabled={!canEdit('pastos')} data-testid="pastos-novo">
+          {/* CADASTRO-PASTOS-LAYOUT: o nome diz o que cria (um PASTO desta fazenda, a mesma ficha do lápis) */}
+          <Plus className="h-3 w-3 mr-1" />Novo pasto
         </Button>
         {arrumarDe && (
           <ArrumarPiquetesDialog pastoInicial={{ ...arrumarDe, area_ha: arrumarDe.area_produtiva_ha }} pastos={pastos.map((p) => ({ ...p, area_ha: p.area_produtiva_ha }))}
@@ -425,7 +430,7 @@ export function PastosTab({ hostBarra, fichaInicial = null, onFichaInicialAberta
     /* PASTO-CADASTRO-GEO-01 (1): na Lista e nas Áreas a tabela vai até o fim da janela (`useAlturaAteOFim`, folga 28 = este pb-3 + o pé do pai, medido);
        os pb-20 de antes (e a folga 96 que os descontava) deixavam um vão sob o quadro. Os outros modos seguem com o pb-20. */
     /* LIMPEZA-TELAS-01 C5: dentro do Fazendas e pastos (com hostBarra) sem recuo lateral nem de topo — a mesma régua do Cadastro e do Rebanho inicial */
-    <div className={`${hostBarra ? 'px-0 pt-0' : 'p-3 pt-1'} space-y-2 ${modo === 'lista' || modo === 'areas' ? 'pb-3' : 'pb-20'}`} data-aba-miolo="">
+    <div className={`${hostBarra || semRecuo ? 'px-0 pt-0' : 'p-3 pt-1'} space-y-2 ${modo === 'lista' || modo === 'areas' ? 'pb-3' : 'pb-20'}`} data-aba-miolo="">
       {/* A barra é a MESMA em qualquer lugar; só o destino do render muda. Pai que
           passa hostBarra a recebe ao lado das abas; pai que não passa (CadastrosTab)
           continua com ela no topo do próprio conteúdo, como sempre. O portal preserva

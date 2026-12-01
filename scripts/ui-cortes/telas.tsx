@@ -12,6 +12,7 @@ import { opcoesDoAtalho } from '@/v2/lib/atalhosProducao';
 import { ChuvasTab } from '@/pages/ChuvasTab';
 import { PainelPeriodoTab } from '@/components/financeiro-v2/PainelPeriodoTab';
 import { createRoot } from 'react-dom/client';
+import { KmlUploadDialog } from '@/components/mapa-geo/KmlUploadDialog';
 import '@/index.css';
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
 import { BrowserRouter, MemoryRouter } from 'react-router-dom';
@@ -644,6 +645,16 @@ if (tela === 'mesclar') {
     };
     montar(painel(<Painel />));
   }
+} else if (tela === 'mapa-importar') {
+  /* MAPA-IMPORT-KMZ-01 etapa 2 — o "Importar mapa da fazenda" aberto (fazenda SINTÉTICA "BAR · Barra Bonita", sem pastos; `&pastos=sim`: 3
+     pastos no cadastro). O arquivo entra pelo campo do próprio diálogo (a cena/o print usa `setInputFiles` com um KML SINTÉTICO). */
+  g.__bancoBancada = { from: () => [], rpc: () => null };
+  const PASTOS_IMP = q.get('pastos') === 'sim' ? [
+    { id: 'p1', nome: 'Pasto 01', fazenda_id: 'bar', ativo: true, data_fim: null },
+    { id: 'p2', nome: 'Retiro', fazenda_id: 'bar', ativo: true, data_fim: null },
+    { id: 'p3', nome: 'Mangueira', fazenda_id: 'bar', ativo: true, data_fim: null }] as any : [];
+  montar(<KmlUploadDialog open onOpenChange={() => {}} onUpload={async () => false} pastos={PASTOS_IMP} fazendaId="bar" fazendaCodigo="BAR"
+    fazendaNome="Barra Bonita" />);
 } else if (tela === 'morte') {
   /* UI-SELETOR-PADRAO-01 (mock aprovado 28/11 09:40) — o modal Morte na régua (sem o bloco grande de cima): `v=` '' o formulário,
      `outro` o "Outro" com o motivo digitado (o campo aparece embaixo). Categorias e fazenda SINTÉTICAS, nome de fazenda longo. */
@@ -1271,12 +1282,33 @@ if (tela === 'mesclar') {
      cresce além da esquerda (as miniaturas rolam no card) */
   const extras = q.get('muitas') === '1' ? ['fD', 'fE', 'fF', 'fG'].map((id, i) => ({ id, nome: `Faz. Exemplo ${i + 4}`, codigo: `EX${i + 4}`, cliente_id: 'cli',
     tem_pecuaria: true, status_operacional: 'ativa' })) : [];
+  /* VG-SR-REBANHO-01 (Gabriel 30/11, Santa Rita) — `&semgado=1`: mais uma fazenda PECUÁRIA sem pasto, sem saldo e sem movimento (a Faz. São João):
+     o status do ano a dá "não se aplica" e o Rebanho/Lotação do Global seguem com número. `&semcaixa=1`: out/26 sem saldo de caixa (o card diz
+     "—" e "aguardando conciliação", nunca "null"). */
+  const semGado = q.get('semgado') === '1';
+  const semCaixa = q.get('semcaixa') === '1';
+  if (semGado) extras.push({ id: 'fH', nome: 'Faz. Exemplo Sem Gado', codigo: 'EXH', cliente_id: 'cli', tem_pecuaria: true, status_operacional: 'ativa' });
   const comPec = [...FAZENDAS_VG02.filter((f) => f.tem_pecuaria), ...extras];
   g.__fazendaBancada = { fazendas: [...FAZENDAS_VG02, ...extras], fazendasComPecuaria: comPec, fazendaAtual: uma ?? GLOBAL,
     isGlobal: !uma, fazendaId: uma ? uma.id : '__global__', setFazendaAtual: () => {}, loading: false };
   g.__clienteBancada = { clienteAtual: { id: 'cli', nome: 'Cliente Exemplo', perfil: 'admin_agroinblue' }, clientes: [{ id: 'cli', nome: 'Cliente Exemplo' }],
     isAdmin: true, perfil: 'admin_agroinblue', loading: false };
-  g.__bancoBancada = bancoVG02;
+  g.__bancoBancada = !semGado && !semCaixa ? bancoVG02 : {
+    ...bancoVG02,
+    from: (t: string, e: any) => {
+      const r = bancoVG02.from(t, e);
+      if (semGado && t === 'fazendas') return [...r, ...extras.filter((x) => x.id === 'fH' && (!e.eq?.tem_pecuaria || x.tem_pecuaria))];
+      if (semCaixa && t === 'financeiro_saldos_bancarios_v2') return r.filter((x: any) => x.ano_mes !== '2026-10');
+      return r;
+    },
+    rpc: (fn: string, a: any) => {
+      const r: any = bancoVG02.rpc(fn, a);
+      if (semGado && fn === 'get_status_pilares_ano' && Array.isArray(r))
+        return [...r, ...Array.from({ length: 12 }, (_, i) => ({ fazenda_id: 'fH', fazenda_nome: 'Faz. Exemplo Sem Gado',
+          ano_mes: `2026-${String(i + 1).padStart(2, '0')}`, p1: 'nao_aplicavel', p2: 'nao_aplicavel' }))];
+      return r;
+    },
+  };
   montarNaUrl(
     <div className="h-full overflow-auto" data-casca>
       <BarraSecao area="Início" secao="Visão Geral" />

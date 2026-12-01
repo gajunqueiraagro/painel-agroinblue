@@ -15,6 +15,7 @@ import {
 } from '@/lib/mapa/edicaoDoPoligono';
 import { areaEmHectares } from '@/lib/mapa/areaDoPoligono';
 import { nativoDoFundo, zoomMaximoSemPular } from '@/lib/mapa/zoomSemPular';
+import { semZoomDoDuploClique } from '@/lib/mapa/cameraNaEdicao';
 import { desenharRotulosDosLados } from '@/lib/mapa/rotulosDosLados';
 import { fraseDo42501 } from '@/lib/mapa/fraseDaPermissao';
 import { idsDoAlterar, recortarPorPadrao, travaDaLinha, vaiPelaLinha, vizinhosEditaveis } from '@/lib/mapa/piquetesVolta';
@@ -310,7 +311,9 @@ export function useEdicaoDoPoligono(args: {
 
   const iniciar = useCallback(async (m: ModoDaEdicao, id: string | null, opcoes?: { retomar?: RascunhoGuardado; moverLinha?: boolean }) => {
     if (!mapa || !camadaRef.current) return;
-    encerrar();
+    /* MAPA-ZOOM-EDICAO-02 (Gabriel 01/12 11:42): em TODO modo de edição o duplo clique não dá zoom (criar ponto na linha / dois cliques num
+       vértice aproximavam o mapa a cada gesto na edição de vértices); a saída (`limparCamada`) religa */
+    encerrar(); semZoomDoDuploClique(mapa);
     const camada = camadaRef.current;
     let a: Alvo | null = null;
     if (id) { a = await lerAlvo(id); if (!a) return; }

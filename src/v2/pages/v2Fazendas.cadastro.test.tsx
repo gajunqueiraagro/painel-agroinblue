@@ -11,6 +11,7 @@ const b = vi.hoisted(() => ({
   erroNoUpsert: false,
   toastErro: vi.fn(),
   criar: vi.fn(async () => null),
+  propsDoPastos: null as Record<string, unknown> | null,
 }));
 
 vi.mock('@/integrations/supabase/client', () => {
@@ -87,7 +88,7 @@ vi.mock('@/hooks/usePastos', async (orig) => ({
   ...(await orig<typeof import('@/hooks/usePastos')>()),
   usePastos: () => ({ pastos: [PASTO('pai', 100, 'cria'), PASTO('q1', 50, 'cria', 'pai'), PASTO('q2', 50, 'cria', 'pai'), PASTO('lav', 200, 'agricultura')] }),
 }));
-vi.mock('@/pages/PastosTab', () => ({ PastosTab: () => null }));
+vi.mock('@/pages/PastosTab', () => ({ PastosTab: (p: Record<string, unknown>) => { b.propsDoPastos = p; return null; } }));
 vi.mock('@/hooks/useLancamentos', () => ({ useLancamentos: () => ({ saldosIniciais: [], setSaldoInicial: vi.fn(), lancamentos: [] }) }));
 vi.mock('@/hooks/useStatusPilares', () => ({ useStatusPilares: () => ({ status: { p1_mapa_pastos: { status: 'aberto' } } }) }));
 
@@ -223,6 +224,18 @@ describe('UI-PADRAO-01 · Fazendas e pastos abre na lista', () => {
     expect(screen.getByTestId('cadastro-lugar-salvar').className).not.toContain('invisible');
     fireEvent.click(abas[2]);
     expect(screen.getByTestId('cadastro-uso-da-area')).toBeTruthy();
+  });
+  /* CADASTRO-PASTOS-LAYOUT (Gabriel 01/12 13:38): a barra da aba Pastos AO LADO das abas passava da área útil e a página rolava para o lado —
+     "+ Novo" cortado, a coluna Pasto sumida. A barra vai para o topo do miolo da aba (sem portal na faixa das abas); a casca não rola para o lado. */
+  it('a aba Pastos recebe a barra no próprio miolo (semRecuo, sem hostBarra); a faixa das abas só tem abas; a casca não rola para o lado', async () => {
+    const { container } = render(<V2Fazendas abrirNaLista={false} />);
+    await screen.findByTestId('cadastro-tres-medidas');
+    fireEvent.click(screen.getByTestId('cadastro-aba-pastos'));
+    expect(b.propsDoPastos?.semRecuo).toBe(true);
+    expect(b.propsDoPastos?.hostBarra).toBeUndefined();
+    const faixaDasAbas = screen.getByTestId('cadastro-aba-resumo').parentElement?.parentElement;
+    expect(faixaDasAbas?.children.length).toBe(1);
+    expect(container.firstElementChild?.className).toContain('overflow-x-clip');
   });
 });
 

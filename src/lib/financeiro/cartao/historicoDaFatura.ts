@@ -45,6 +45,7 @@ export function lancamentoDoBanco(r: LinhaDoBanco, nomeDoFornecedor: (id: string
     descricao: r.descricao ?? '', fornecedor: r.favorecido_id ? nomeDoFornecedor(r.favorecido_id) : null,
     parcela: r.financiamento_id ? parcelaDaDescricao(r.descricao ?? '') : null, status: r.status_transacao ?? '',
     atualizadoEm: r.updated_at ?? null,
+    planoContaId: r.plano_conta_id ?? null, fazendaId: r.fazenda_id ?? null,
   };
 }
 

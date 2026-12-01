@@ -10,6 +10,7 @@ import { useEffect, useRef } from 'react';
 import L from 'leaflet';
 import 'leaflet/dist/leaflet.css';
 import { useStableLeafletMap } from '@/hooks/useStableLeafletMap';
+import { EVENTO_LIMITE_DOS_CREDITOS } from '@/lib/mapa/creditosDoMapa';
 import { COR_DO_DESTINO, corDoDestino, type LinhaDoMapa } from '@/lib/mapa/destinoDoPoligono';
 
 interface Props {
@@ -22,6 +23,7 @@ const LEGENDA: { cor: string; texto: string; contorno?: boolean }[] = [
   { cor: COR_DO_DESTINO.pasto, texto: 'Pasto ligado' },
   { cor: COR_DO_DESTINO.escolher, texto: 'A escolher' },
   { cor: COR_DO_DESTINO.novo, texto: 'Pasto novo' },
+  { cor: COR_DO_DESTINO.talhao, texto: 'Talhão novo' },
   { cor: COR_DO_DESTINO.ambiental, texto: 'Reserva / APP' },
   { cor: COR_DO_DESTINO.estrutura, texto: 'Benfeitoria / estrada' },
   { cor: COR_DO_DESTINO.areaTotal, texto: 'Área total', contorno: true },
@@ -40,6 +42,24 @@ export function PreviaDoMapa({ linhas, acesa, aoPassar }: Props) {
   const enquadrado = useRef(false);
   const aoPassarRef = useRef(aoPassar);
   aoPassarRef.current = aoPassar;
+  const legendaRef = useRef<HTMLDivElement>(null);
+
+  /* o crédito do satélite (Google) NUNCA corta: a prévia é mais estreita que os 560 px da caixa dos créditos, então ela diz o espaço que
+     sobra à direita da legenda (o mesmo evento do Gestor); sem lugar para o texto inteiro, vira o botão "Fontes dos dados" */
+  useEffect(() => {
+    const quadro = mapContainerRef.current;
+    if (status !== 'ready' || !quadro) return;
+    const medir = () => {
+      const creditos = quadro.querySelector<HTMLElement>('[data-testid="mapa-creditos"]');
+      const larguraDaLegenda = legendaRef.current?.offsetWidth ?? 0;
+      creditos?.dispatchEvent(new CustomEvent(EVENTO_LIMITE_DOS_CREDITOS, { detail: quadro.clientWidth - larguraDaLegenda - 24 }));
+    };
+    medir();
+    if (typeof ResizeObserver === 'undefined') return;
+    const ro = new ResizeObserver(medir);
+    ro.observe(quadro);
+    return () => ro.disconnect();
+  }, [status, mapContainerRef]);
 
   // Desenha (de novo) quando o mapa fica pronto ou os destinos mudam.
   useEffect(() => {
@@ -54,6 +74,11 @@ export function PreviaDoMapa({ linhas, acesa, aoPassar }: Props) {
       - Number(a.destino.tipo === 'area' && a.destino.area === 'area_total'));
     for (const l of ordem) {
       const camada = L.geoJSON(l.geojson, { style: estiloDa(l, false) });
+      /* MAPA-IMPORT-KMZ-01 etapa 2 — o NÚMERO no polígono numerado (conferir a ordem norte → sul, oeste → leste) */
+      if (l.numerado) {
+        const numero = /(\d+)$/.exec(l.nome.trim())?.[1] ?? l.nome;
+        camada.bindTooltip(numero, { permanent: true, direction: 'center', className: 'previa-numero' });
+      }
       camada.on('mouseover', () => aoPassarRef.current(l.i));
       camada.on('mouseout', () => aoPassarRef.current(null));
       camada.addTo(grupo);
@@ -82,7 +107,7 @@ export function PreviaDoMapa({ linhas, acesa, aoPassar }: Props) {
       {/* ⚠ h-full w-full, NUNCA `absolute inset-0`: o `index.css` força `.leaflet-container { position: relative }` (fora das camadas do
           Tailwind, vence o `absolute`) e a caixa ficava relativa SEM altura — 0px, o mapa em branco (MAPA-IMPORT-01b-fix1, medido no navegador). */}
       <div ref={mapContainerRef} className="h-full w-full" data-testid="previa-do-mapa" />
-      <div className="absolute left-2 bottom-2 z-[500] rounded bg-white/90 px-1.5 py-1 text-[9px] leading-[13px] text-[#1d232b] pointer-events-none">
+      <div ref={legendaRef} className="absolute left-2 bottom-2 z-[500] rounded bg-white/90 px-1.5 py-1 text-[9px] leading-[13px] text-[#1d232b] pointer-events-none">
         {LEGENDA.map(item => (
           <div key={item.texto} className="flex items-center gap-1">
             <span
