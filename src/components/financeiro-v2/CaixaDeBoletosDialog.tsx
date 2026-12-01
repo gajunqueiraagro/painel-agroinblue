@@ -52,6 +52,7 @@ import { lancamentosParaVincular, lancamentosPerto } from '@/lib/financeiro/bole
 import { casaNaCaixa, filtrarGrupos, termoDaCaixa, textoDeNDeM } from '@/lib/financeiro/boleto/buscaDaCaixa';
 import { useSugestoesDeVinculo, lidoDaLinha, numeroDoArquivoDaLinha, type SugestaoDaLinha } from '@/hooks/useSugestoesDeVinculo';
 import { VincularALancamentoDialog } from '@/components/financeiro-v2/VincularALancamentoDialog';
+import { FRASE_HEIC, ehFoto, paraACaixa } from '@/lib/pdf/fotoComoPdf';
 import { ConfirmarAlvoDialog, MinicardDoAlvo, type LidoDaLinha, type OpcoesDoConfirmar, type PedidoDeConfirmacao } from '@/components/financeiro-v2/AlvoDaCaixa';
 import { documentoDaLinha, oQueFaltou } from '@/lib/financeiro/boleto/documentoLido';
 import { lerAlvos } from '@/lib/financeiro/boleto/vincularApi';
@@ -60,9 +61,10 @@ import {
   type AbaDaCaixaV2, type Acao, type GrupoDaCaixa, type LinhaDaCaixa, type ResumoDaNota,
 } from '@/lib/financeiro/boleto/caixaPorEmail';
 
-/** PDF e XML (o boleto e a nota), vários de uma vez. */
+/** PDF e XML (o boleto e a nota) e FOTO (PNG/JPG, CAIXA-IMAGEM-01: vira PDF de 1 página e o OCR lê), vários de uma vez; HEIC diz como fazer. */
 export const REGRA_DA_CAIXA: RegraDeAceite = {
-  tipos: ['pdf', 'xml'], varios: true, tamanhoMaxBytes: TAMANHO_MAXIMO, frases: { tipo: fraseDeFormatoNaoAceito(['pdf', 'xml']) },
+  tipos: ['pdf', 'xml', 'png', 'jpg'], varios: true, tamanhoMaxBytes: TAMANHO_MAXIMO,
+  frases: { tipo: (a) => (a && /\.hei[cf]$/i.test(a.name) ? FRASE_HEIC : fraseDeFormatoNaoAceito(['pdf', 'xml', 'png', 'jpg'])) },
 };
 /** A partir desta largura da janela o arquivo aparece AO LADO da lista (abaixo, por cima). */
 export const LARGURA_DO_PAINEL_AO_LADO = 1366;
@@ -702,12 +704,17 @@ export function CaixaDeBoletosDialog({ clienteId, clienteNome, aoFechar, api, pa
             </Button>
           </div>
           <AreaDeArquivo modo="lote" regra={REGRA_DA_CAIXA} className="h-7 shrink-0" testId="soltar-na-caixa" inputTestId="input-da-caixa"
-            convite="Clique ou arraste PDFs de boletos ou notas (e XML de nota)" rotuloDoBotao="Escolher arquivos"
+            convite="Clique ou arraste PDFs de boletos ou notas, XML de nota ou foto (PNG/JPG)" rotuloDoBotao="Escolher arquivos"
             onArquivos={(_a, vereditos) => {
               const bons = vereditos.filter((v) => !v.motivo).map((v) => v.arquivo);
               const ruim = vereditos.find((v) => v.motivo);
-              if (bons.length) { caixa.receber(bons); setAba('a_resolver'); }
               setFrase(ruim ? `${ruim.arquivo.name}: ${ruim.motivo}` : null);
+              /* CAIXA-IMAGEM-01: a foto vira PDF de 1 página antes de entrar (a Caixa e o banco só conhecem PDF/XML; o OCR lê o PDF-imagem) */
+              if (bons.length && !bons.some((b) => ehFoto(b.name))) { caixa.receber(bons); setAba('a_resolver'); }
+              else if (bons.length) void paraACaixa(bons).then(({ aceitos, recusada }) => {
+                if (aceitos.length) { caixa.receber(aceitos); setAba('a_resolver'); }
+                if (recusada) setFrase(recusada);
+              });
             }} />
           <div className="flex min-h-0 flex-1 gap-1.5">
             <div className="min-h-0 min-w-0 flex-1 overflow-auto rounded-md border border-border bg-card" data-testid="quadro-da-caixa" data-desloca-livre>
