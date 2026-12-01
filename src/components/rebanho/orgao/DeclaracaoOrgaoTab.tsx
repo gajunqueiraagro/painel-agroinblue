@@ -282,7 +282,8 @@ export function DeclaracaoOrgao(props: { clienteId: string | null; clienteNome: 
             aoEditar={(s) => { setCausa(null); document.querySelector<HTMLInputElement>(`[data-testid="mc-${s}-3"] input`)?.focus(); }} />
         </>
       )}
-      <div className="h-[16px] shrink-0 truncate text-[10px] text-muted-foreground" data-testid="frase-da-declaracao" title={frase ?? undefined}>{frase ?? ''}</div>
+      {/* IAGRO-DECLARACAO-REGISTRADA: a frase do gesto é âmbar (o cinza de 10px passava despercebido — "sem comprovante lido" sem motivo) */}
+      <div className="h-[16px] shrink-0 truncate text-[10px] font-medium text-amber-700" data-testid="frase-da-declaracao" title={frase ?? undefined}>{frase ?? ''}</div>
     </div>
   );
 }

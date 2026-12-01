@@ -380,6 +380,28 @@ describe('REBANHO-ORGAO-01 F3 v3 — a tela da declaração', () => {
     abrir.mockRestore();
   });
 
+  it('IAGRO-DECLARACAO-REGISTRADA (Chat 30/11): a declaração DESTA campanha já registrada no órgão FORA do sistema encerra SEM o saldo (cria a linha; vale o declarado; Dif. contra o sistema)', async () => {
+    lerPdf.mockImplementation(async () => ['Comprovante da Declaração Semestral de Rebanhos',
+      'Declaração: | 99990002 | Usuário Registro: | FULANO | Data do Registro: | 10/11/2026 12:23:00',
+      'Produtor: | 00000000000 - FULANO | Campanha: | DECLARAÇÃO DE REBANHO NOVEMBRO/2026 - EXEMPLO', 'ESPÉCIE: | BOVINO | TRANSF. DE ERA',
+      '0 A 12 MESES | 15 | 6 | 0 | 0 | 0 | 0 | 21', '13 A 24 MESES | 20 | 0 | 0 | 0 | 0 | 0 | 20', '25 A 36 MESES | 30 | 0 | 0 | 0 | 0 | 0 | 30',
+      'ACIMA DE 36 MESES | 40 | 0 | 2 | 0 | 0 | 0 | 38', '0 A 12 MESES | 11 | 5 | 0 | 0 | 0 | 0 | 16', '13 A 24 MESES | 2 | 0 | 0 | 0 | 0 | 0 | 2',
+      '25 A 36 MESES | 3 | 0 | 0 | 0 | 0 | 0 | 3', 'ACIMA DE 36 MESES | 4 | 0 | 0 | 0 | 0 | 0 | 4', 'TOTAL | 125 | 11 | 2 | 0 | 0 | 0 | 134']);
+    montar();
+    await waitFor(() => expect(screen.getByTestId('status-da-fazenda').textContent).toBe('a declarar'));
+    expect(linhas).toHaveLength(0);                                       // nenhum saldo, nenhuma linha gravada
+    await soltar();
+    await waitFor(() => expect(api.declarar).toHaveBeenCalledTimes(1));
+    expect(api.gravar).toHaveBeenCalledWith('A', 'et-nov', { editados: {} }, null);   // a linha nasce para receber a declaração
+    const [id, proposta, comprovante, versao] = api.declarar.mock.calls[0];
+    expect([id, comprovante, versao]).toEqual(['d-A', 'cli/orgao/et-nov/A/declaracao_aprovada.pdf', 1]);
+    expect(proposta).toMatchObject({ referencia: '2026-11-10', declarado_no_orgao: { numero: '99990002', data: '2026-11-10', registrado: null, fora_do_sistema: true } });
+    expect(proposta).toMatchObject({ linhas: { F: [{ proposto: 21 }, { proposto: 20 }, { proposto: 30 }, { proposto: 38 }] } });
+    await waitFor(() => expect(screen.getByTestId('status-da-fazenda').textContent).toBe('declarada ✓'));
+    expect(screen.getByTestId('frase-da-declaracao').textContent)
+      .toMatch(/^Declaração já registrada no órgão reconhecida \(nº 99990002, 10\/11\/2026, fora do sistema\): vale o declarado, 134 cab\./);
+  });
+
   it('o comprovante de OUTRA campanha (a anterior) NÃO encerra: só dá a data da última declaração', async () => {
     await comSaldo();
     lerPdf.mockImplementation(async () => ['Comprovante da Declaração Semestral de Rebanhos',
