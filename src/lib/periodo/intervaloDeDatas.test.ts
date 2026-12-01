@@ -40,7 +40,8 @@ describe('datas e rótulos', () => {
 describe('atalhos', () => {
   it('modo datas, uma atividade: a ordem do pedido (PERIODO-MESES-ANOS-01), com as datas certas; a "Última safra" saiu', () => {
     const a = atalhosDoPeriodo({ hoje: HOJE, modo: 'datas', safras: SAFRAS, atividades: ['pecuaria'] });
-    expect(a.map((x) => x.rotulo)).toEqual(['Este mês', 'Próximo mês', 'Mês passado', 'Este ano', 'Ano passado', 'Últimos 12 meses', 'Safra']);
+    /* FIN-FILTROS-LAYOUT-01 (Gabriel 01/12 09:44, mock aprovado 10:21): do passado ao futuro; sai o "12 meses", entra o "Próximo ano" */
+    expect(a.map((x) => x.rotulo)).toEqual(['Mês passado', 'Este mês', 'Próximo mês', 'Ano passado', 'Este ano', 'Próximo ano', 'Safra']);
     const por = Object.fromEntries(a.map((x) => [x.id, [x.intervalo.de, x.intervalo.ate]]));
     expect(por['este-mes']).toEqual(['2026-11-01', '2026-11-30']);
     expect(por['proximo-mes']).toEqual(['2026-12-01', '2026-12-31']);
@@ -49,7 +50,8 @@ describe('atalhos', () => {
     expect(por['ultimo-ano']).toEqual(['2025-01-01', '2025-12-31']);
     expect(por['esta-safra-pecuaria']).toEqual(['2026-07-01', '2027-06-30']);
     expect(por['ultima-safra-pecuaria']).toBeUndefined();
-    expect(por['ultimos-12']).toEqual(['2025-12-01', '2026-11-30']);
+    expect(por['ultimos-12']).toBeUndefined();
+    expect(por['proximo-ano']).toEqual(['2027-01-01', '2027-12-31']);
   });
   it('duas atividades: um par de atalhos de safra por atividade, cada um com as SUAS datas', () => {
     const a = atalhosDoPeriodo({ hoje: HOJE, modo: 'datas', safras: SAFRAS, atividades: ['pecuaria', 'agricultura'] });
@@ -60,12 +62,12 @@ describe('atalhos', () => {
   });
   it('sem safra no cadastro, sem atalho de safra; modo mês só os de mês; modo ano só os de ano', () => {
     expect(atalhosDoPeriodo({ hoje: HOJE, modo: 'datas', safras: [], atividades: ['pecuaria'] }).some((x) => x.id.includes('safra'))).toBe(false);
-    expect(atalhosDoPeriodo({ hoje: HOJE, modo: 'mes', safras: SAFRAS, atividades: ['pecuaria'] }).map((x) => x.id)).toEqual(['este-mes', 'mes-passado']);
-    expect(atalhosDoPeriodo({ hoje: HOJE, modo: 'ano', safras: SAFRAS, atividades: ['pecuaria'] }).map((x) => x.id)).toEqual(['este-ano', 'ultimo-ano']);
+    expect(atalhosDoPeriodo({ hoje: HOJE, modo: 'mes', safras: SAFRAS, atividades: ['pecuaria'] }).map((x) => x.id)).toEqual(['mes-passado', 'este-mes']);
+    expect(atalhosDoPeriodo({ hoje: HOJE, modo: 'ano', safras: SAFRAS, atividades: ['pecuaria'] }).map((x) => x.id)).toEqual(['ultimo-ano', 'este-ano']);
   });
   it('mês passado em janeiro é dezembro do ano anterior; próximo mês em dezembro é janeiro do ano seguinte (só no modo datas)', () => {
     const a = atalhosDoPeriodo({ hoje: '2027-01-10', modo: 'mes', safras: [], atividades: [] });
-    expect([a[1].intervalo.de, a[1].intervalo.ate]).toEqual(['2026-12-01', '2026-12-31']);
+    expect([a[0].intervalo.de, a[0].intervalo.ate]).toEqual(['2026-12-01', '2026-12-31']);
     const d = atalhosDoPeriodo({ hoje: '2026-12-15', modo: 'datas', safras: [], atividades: [] }).find((x) => x.id === 'proximo-mes');
     expect([d?.intervalo.de, d?.intervalo.ate]).toEqual(['2027-01-01', '2027-01-31']);
   });

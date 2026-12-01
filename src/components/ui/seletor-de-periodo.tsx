@@ -57,8 +57,8 @@ const BOTAO_NAV = 'inline-flex h-[22px] w-[22px] items-center justify-center rou
 /* Gabriel 30/11 07:38 (o Financeiro é este, o compacto): padding 4 e vão 2 — os 8 atalhos cabem nos 420 px; com 9+ a fileira tem 2 linhas fixas */
 const CHIP_C = 'inline-flex h-[18px] flex-none items-center whitespace-nowrap rounded-full border px-[4px] text-[9.5px] leading-none';
 /* PERIODO-MESES-ANOS-01 — os 8 atalhos cabem NUMA linha dos 420 px pelos rótulos curtos (o nome inteiro no `title`) */
-const ROTULO_CURTO: Readonly<Record<string, string>> = { 'ultimos-12': '12 meses', 'proximo-mes': 'Próx. mês', 'mes-passado': 'Mês pass.', 'ultimo-ano': 'Ano pass.' };
-const NOME_INTEIRO: Readonly<Record<string, string>> = { 'proximo-mes': 'Próximo mês', 'mes-passado': 'Mês passado', 'ultimo-ano': 'Ano passado' };
+const ROTULO_CURTO: Readonly<Record<string, string>> = { 'proximo-ano': 'Próx. ano', 'proximo-mes': 'Próx. mês', 'mes-passado': 'Mês pass.', 'ultimo-ano': 'Ano pass.' };
+const NOME_INTEIRO: Readonly<Record<string, string>> = { 'proximo-ano': 'Próximo ano', 'proximo-mes': 'Próximo mês', 'mes-passado': 'Mês passado', 'ultimo-ano': 'Ano passado' };
 export type VistaDoPeriodo = 'dias' | 'meses' | 'anos' | 'safras';
 const SO_PECUARIA: readonly AtividadeDaSafra[] = ['pecuaria'];
 const VISTAS: readonly VistaDoPeriodo[] = ['dias', 'meses', 'anos', 'safras'];
