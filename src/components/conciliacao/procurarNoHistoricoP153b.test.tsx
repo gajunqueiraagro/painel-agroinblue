@@ -15,6 +15,8 @@ const M = vi.hoisted(() => ({ rpc: vi.fn() }));
 vi.mock('@/integrations/supabase/client', () => ({ supabase: { rpc: M.rpc,
   from: () => { const q = { select: () => q, eq: () => q, in: () => Promise.resolve({ data: [], error: null }) }; return q; } } }));
 
+vi.mock('@/contexts/ClienteContext', () => ({ useCliente: () => ({ clienteAtual: { id: 'cli' } }) }));
+vi.mock('@/hooks/useSafrasDoCliente', () => ({ useSafrasDoCliente: () => ({ safras: [], carregando: false }) }));
 import { ProcurarNoHistorico } from './ProcurarNoHistorico';
 
 const BB = 'bb';

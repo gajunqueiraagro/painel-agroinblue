@@ -210,3 +210,15 @@ export async function lerVencimentosDeclarados(clienteId: string, ids: readonly 
 /** Estimado só quando o banco RESPONDEU por aquele id e disse que nada o declara. */
 export const vencimentoEstimado = (declarados: ReadonlyMap<string, string | null> | null, id: string): boolean =>
   !!declarados && declarados.has(id) && declarados.get(id) == null;
+
+/**
+ * CONC-EXATA-NAO-SUGERE (Chat 01/12 10:58/11:06) — o chip "Exatas" da Conferência NUNCA diz 0 sem ter buscado: acima do teto o motor só
+ * roda pelo gesto, e antes dele o número é DESCONHECIDO ("—", a sentinela de dado ausente), não zero. Buscando: o que já achou + o
+ * progresso ("12… 80/201"); pronto: o número. A regra da exata é a do motor (`exatasDoMotor`), a mesma do modal e da linha.
+ */
+export interface EstadoDoChipExatas { buscou: boolean; buscando: boolean; feitos: number; total: number; exatas: number }
+export function textoDoChipExatas(e: EstadoDoChipExatas): { texto: string; podeBuscar: boolean } {
+  if (!e.buscou) return { texto: '—', podeBuscar: e.total > 0 };
+  if (e.buscando) return { texto: `${e.exatas}… ${e.feitos}/${e.total}`, podeBuscar: false };
+  return { texto: String(e.exatas), podeBuscar: false };
+}

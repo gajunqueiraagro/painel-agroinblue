@@ -25,6 +25,9 @@ vi.mock('@/integrations/supabase/client', () => ({
   },
 }));
 vi.mock('@/components/conciliacao/CriarLancamentoDaLinha', () => ({ CriarLancamentoDaLinha: () => null }));
+/* CONC-PROCURAR-PERIODO-01: o período do Procurar no histórico é o seletor padrão, que lê o cliente e as safras */
+vi.mock('@/contexts/ClienteContext', () => ({ useCliente: () => ({ clienteAtual: { id: 'cli' } }) }));
+vi.mock('@/hooks/useSafrasDoCliente', () => ({ useSafrasDoCliente: () => ({ safras: [], carregando: false }) }));
 
 import { SugestoesCasarModal } from './SugestoesCasarModal';
 import { CasarComBancoModal } from './CasarComBancoModal';

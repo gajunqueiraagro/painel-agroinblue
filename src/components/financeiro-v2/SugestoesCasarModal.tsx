@@ -49,7 +49,7 @@ import { motorAmpliadoDoMovimento, exatasDoMotor, possiveisDoMotor, apelidoDaCon
 import { lerContratosDasParcelas, type ContratoDaParcela } from '@/lib/conciliacao/detalheDaSugestao';
 import { DetalheDaSugestao, type AlvoDoDetalhe } from '@/components/conciliacao/DetalheDaSugestao';
 import type { CandidatoConciliacao } from '@/hooks/useConciliacaoDoMes';
-import { limparPossiveis, nomeNoBanco, type EntradaPossivel } from '@/lib/conciliacao/sugestoesLimpas';
+import { limparPossiveis, nomeNoBanco, somaVemMarcada, type EntradaPossivel } from '@/lib/conciliacao/sugestoesLimpas';
 
 const corVal = (v: number) => (v < 0 ? 'text-rose-600' : 'text-emerald-600');
 const SELO = 'selo-motivo inline-block max-w-full truncate rounded-[3px] border px-[4px] py-[1px] align-middle text-[8px] font-semibold leading-[8px]';
@@ -114,12 +114,6 @@ export function SugestoesCasarModal({ open, onClose, extrato, nomeConta, sugesto
   const combinacaoMarcada = useRef<string | null>(null);
   useEffect(() => { setMarcados(new Map()); setOrdemSug(null); combinacaoMarcada.current = null; setMostrarOcultos(false); setMostrarOutros(false); }, [open, extrato]);
   const idsDasSugestoes = useMemo(() => sugestoes.flatMap((s) => s.lancamentos.map((c) => c.lancamento_id)), [sugestoes]);
-  useEffect(() => {
-    let vivo = true;
-    if (!open || !clienteId || !idsDasSugestoes.length) { setComplemento(new Map()); return; }
-    void lerComplementoDasLinhas(clienteId, idsDasSugestoes).then((m) => { if (vivo) setComplemento(m ?? new Map()); });
-    return () => { vivo = false; };
-  }, [open, clienteId, idsDasSugestoes]);
   /* CONC-SUGESTOES-V2 — o motor ampliado do banco para este movimento (uma leitura ao abrir) */
   const [motor, setMotor] = useState<RespostaDoAmpliado | null>(null);
   useEffect(() => {
@@ -151,6 +145,13 @@ export function SugestoesCasarModal({ open, onClose, extrato, nomeConta, sugesto
   const [declarados, setDeclarados] = useState<ReadonlyMap<string, string | null> | null>(null);
   const idsMostrados = useMemo(() => [...idsDasSugestoes, ...exatas.map((c) => c.id), ...doMotor.filter((c) => c.origem !== 'nota').map((c) => c.id)],
     [idsDasSugestoes, exatas, doMotor]);
+  /* o complemento (pgto, fazenda, documentos) das linhas À VISTA: as da lista E as do motor (a exata inclusive) — CONC-EXATA-NAO-SUGERE 11:40 */
+  useEffect(() => {
+    let vivo = true;
+    if (!open || !clienteId || !idsMostrados.length) { setComplemento(new Map()); return; }
+    void lerComplementoDasLinhas(clienteId, idsMostrados).then((m) => { if (vivo) setComplemento(m ?? new Map()); });
+    return () => { vivo = false; };
+  }, [open, clienteId, idsMostrados]);
   useEffect(() => {
     let vivo = true;
     if (!open || !clienteId || !idsMostrados.length) { setDeclarados(null); return; }
@@ -182,20 +183,24 @@ export function SugestoesCasarModal({ open, onClose, extrato, nomeConta, sugesto
     ];
     return limparPossiveis(entradas, { data: extrato?.data ?? null, valor: extrato?.valor ?? 0 });
   }, [sugestoes, idsDaExata, idsDeParcela, parcelas, doMotor, extrato]);
-  /* (3) a combinação sobe JÁ MARCADA, uma vez por movimento (desmarcou, fica desmarcado); casar segue sendo o clique do operador */
+  /* (3) a combinação sobe JÁ MARCADA, uma vez por movimento (desmarcou, fica desmarcado); casar segue sendo o clique do operador.
+     CONC-EXATA-NAO-SUGERE (Chat 01/12 11:06): só depois da resposta do motor, SEM exata e com a soma BATENDO (`somaVemMarcada`); senão é dica */
+  const motorRespondeu = !clienteId || !extratoId || motor !== null;
+  const somaMarcada = somaVemMarcada(limpo.combinacao, motorRespondeu, exatas.length);
   useEffect(() => {
     const comb = limpo.combinacao;
-    if (!open || !comb) return;
+    if (!open || !comb || !motorRespondeu) return;
     const chave = comb.entradas.map((e) => e.chave).join('|');
     if (combinacaoMarcada.current === chave) return;
     combinacaoMarcada.current = chave;
+    if (!somaMarcada) return;
     const n = new Map<string, Marcado>();
     for (const e of comb.entradas) {
       if (e.item.k === 'sugestao') n.set(e.item.x.c.lancamento_id, { de: 'sugestao', c: e.item.x.c });
       else if (e.item.k === 'motor') n.set(e.item.c.id, { de: 'motor', c: e.item.c });
     }
     setMarcados(n);
-  }, [open, limpo.combinacao]);
+  }, [open, limpo.combinacao, motorRespondeu, somaMarcada]);
 
   if (!extrato) return null;
   const titulo = ['Sugestões para casar', nomeConta].filter(Boolean).join(' · ');
@@ -216,7 +221,7 @@ export function SugestoesCasarModal({ open, onClose, extrato, nomeConta, sugesto
       vencEstimado: vencimentoEstimado(declarados, c.lancamento_id),
       id: c.lancamento_id, comp: c.competencia, venc: c.data_vencimento, pgto: x?.dataPagamento ?? null, descricao: c.descricao,
       fornecedor: c.fornecedor, fazendaCodigo: x?.fazendaCodigo ?? null, fazendaNome: x?.fazendaNome ?? null,
-      tipoDocumento: x?.tipoDocumento ?? null, numeroDocumento: x?.numeroDocumento ?? null,
+      tipoDocumento: x?.tipoDocumento ?? null, numeroDocumento: x?.numeroDocumento ?? null, documentos: x?.documentos ?? null,
       valor: Number(c.valor_assinado), status: c.status_transacao, conciliado: !!c.ja_conciliado,
       /* CONC-CRIAR-COM-NOTA-02 D-g — Δ valor e Δ dias contra o movimento do banco */
       ...(extrato ? deltasDoMovimento({ data: extrato.data, valor: extrato.valor }, { valor: Number(c.valor_assinado), venc: c.data_vencimento }) : {}),
@@ -240,6 +245,7 @@ export function SugestoesCasarModal({ open, onClose, extrato, nomeConta, sugesto
     descricao: c.descricao, tituloDescricao: [c.descricao, c.outraConta ? `Conta prevista: ${c.contaNome ?? '—'} — casar troca para ${nomeConta ?? 'a do extrato'}` : null]
       .filter(Boolean).join('\n') || undefined,
     fornecedor: c.favorecido, fazendaCodigo: null, fazendaNome: null, tipoDocumento: c.numeroDocumento ? 'NF' : null, numeroDocumento: c.numeroDocumento,
+    documentos: c.origem === 'nota' ? null : complemento.get(c.id)?.documentos ?? null,
     valor: sinalDoMov * Math.abs(c.valor), status: c.origem === 'nota' ? 'nota' : c.status, conciliado: false,
     vencEstimado: c.origem !== 'nota' && vencimentoEstimado(declarados, c.id),
     ...deltasDoMovimento({ data: extrato.data, valor: extrato.valor }, { valor: c.valor, venc: c.vencimento ?? null }),
@@ -387,7 +393,9 @@ export function SugestoesCasarModal({ open, onClose, extrato, nomeConta, sugesto
             {comb && (() => {
               const frase = `Soma de ${comb.fornecedor} no mês (${comb.entradas.length}): ${fmtBRL(comb.soma)} × extrato ${fmtBRL(Math.abs(extrato.valor))} · dif ${fmtBRL(comb.diferenca)}`;
               return <FaixaParaCasar n={largurasDasSugestoes.length} tom={Math.abs(comb.diferenca) < 0.005 ? 'exata' : 'neutro'} testid="faixa-combinacao"
-                title={`${frase} — os ${comb.entradas.length} já vêm marcados; confira e use "Casar selecionados".`}>{frase} · marcados</FaixaParaCasar>;
+                title={somaMarcada ? `${frase} — os ${comb.entradas.length} já vêm marcados; confira e use "Casar selecionados".`
+                  : `${frase} — dica: ${exatas.length ? 'há exata, então nada mais vem marcado' : 'a soma não bate com o extrato'}; marque à mão se for o caso.`}>
+                {frase} · {somaMarcada ? 'marcados' : 'dica'}</FaixaParaCasar>;
             })()}
             {sugestoes.length === 0 && exatas.length === 0 && doMotor.length === 0 && parcelas.length === 0 && (
               <tr style={{ height: ALTURA_DA_LINHA_PARA_CASAR }}><td colSpan={largurasDasSugestoes.length} className="px-1 py-1 italic text-muted-foreground" data-testid="sugestoes-nenhuma">
@@ -433,9 +441,14 @@ export function SugestoesCasarModal({ open, onClose, extrato, nomeConta, sugesto
           <span className="flex w-[136px] shrink-0 justify-between gap-1 whitespace-nowrap tabular-nums"><span className="text-muted-foreground">diferença</span>
             <span className={cn('font-semibold', !resumo.n ? 'text-muted-foreground' : Math.abs(resumo.diferenca) < 0.005 ? 'text-emerald-600' : 'text-amber-600')}
               data-testid="selecionados-diferenca">{resumo.n ? fmtBRL(resumo.diferenca) : '—'}</span></span>
+          {/* CONC-EXATA-NAO-SUGERE (Chat 01/12 11:06): desmarcar tudo de uma vez (lugar fixo; sem marcados fica apagado, não some) */}
+          <button type="button" disabled={marcados.size === 0} onClick={() => setMarcados(new Map())} data-testid="desmarcar-todos"
+            className="ml-auto h-[22px] shrink-0 whitespace-nowrap rounded border px-2 text-[10px] font-medium hover:bg-muted disabled:cursor-not-allowed disabled:opacity-50">
+            Desmarcar todos
+          </button>
           <button type="button" disabled={!podeCasarSelecionados} onClick={() => onCasarSelecionados?.([...marcados.values()])} data-testid="casar-selecionados"
             title={podeCasarSelecionados ? 'Abre o "Casar com o banco" com os marcados: lá se ajusta o valor de um ou mais para bater com o extrato.' : 'Marque um ou mais lançamentos nas listas.'}
-            className={cn('ml-auto h-[26px] shrink-0 whitespace-nowrap rounded px-3 font-medium',
+            className={cn('h-[26px] shrink-0 whitespace-nowrap rounded px-3 font-medium',
               podeCasarSelecionados ? 'bg-[#E7C873] text-foreground hover:bg-[#D9B95F]' : 'cursor-not-allowed bg-muted text-muted-foreground')}>
             Casar selecionados
           </button>

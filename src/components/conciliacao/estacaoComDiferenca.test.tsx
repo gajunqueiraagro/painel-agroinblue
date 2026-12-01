@@ -29,6 +29,7 @@ vi.mock('@/hooks/useConciliacaoDoMes', () => ({
   vincularSelecao: vi.fn(async () => ({ ok: true, erro: null })),
   desfazerGrupo: vi.fn(),
 }));
+vi.mock('@/hooks/useSafrasDoCliente', () => ({ useSafrasDoCliente: () => ({ safras: [], carregando: false }) }));
 
 import { EstacaoConciliar } from './EstacaoConciliar';
 

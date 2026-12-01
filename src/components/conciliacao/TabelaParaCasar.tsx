@@ -6,7 +6,7 @@
  */
 import { useLarguraDaJanela } from '@/hooks/useLarguraDaJanela';
 import type { ReactNode } from 'react';
-import { docDaLinha } from '@/lib/financeiro/documentoHelper';
+import { docDaLinha, type DocumentoDaLinha } from '@/lib/financeiro/documentoHelper';
 import { valorAssinadoDaLinha } from '@/lib/financeiro/sinalPorConta';
 import { hojeLocal } from '@/lib/datas/hojeLocal';
 import {
@@ -37,6 +37,11 @@ export const N_COLUNAS_PARA_CASAR = COLUNAS_PARA_CASAR.length;
    a 2 × 60 (o rótulo "Fornecedor" pede 60) — em linha única ("…" + `title`), não quebram mais */
 export const PISO_PARA_CASAR = COLUNAS_PARA_CASAR.reduce<number>((t, w) => t + (w ?? 0), 0) + 124;
 
+/** CONC-EXATA-NAO-SUGERE (11:40) — o número que a coluna NF mostra (o rótulo da lista: próprio, senão a NF da compra), para "tem NF?" e a ordem */
+function numeroDoDocDaLinha(l: Pick<LinhaParaCasar, 'tipoDocumento' | 'numeroDocumento' | 'documentos'>): string {
+  return docDaLinha({ tipo_documento: l.tipoDocumento, numero_documento: l.numeroDocumento }, l.documentos ?? null).rotulo;
+}
+
 /** UI-FONTE-GATE-01 (Chat 12/11 15:22) — Faz. e NF só existem quando alguma linha DESTA lista tem o dado: vazias, a largura delas vai
  *  para Descrição e Fornecedor (as duas `null`). A ordem das colunas não muda. */
 export interface ColunasParaCasar { faz: boolean; nf: boolean; deltas?: boolean }
@@ -45,8 +50,8 @@ const I_DD = 4;
 const I_FAZ = 7;
 const I_NF = 8;
 const I_DV = 10;
-export function colunasParaCasar(linhas: readonly Pick<LinhaParaCasar, 'fazendaCodigo' | 'fazendaNome' | 'numeroDocumento'>[]): ColunasParaCasar {
-  return { faz: linhas.some((l) => !!(l.fazendaCodigo || l.fazendaNome)), nf: linhas.some((l) => !!l.numeroDocumento) };
+export function colunasParaCasar(linhas: readonly Pick<LinhaParaCasar, 'fazendaCodigo' | 'fazendaNome' | 'numeroDocumento' | 'tipoDocumento' | 'documentos'>[]): ColunasParaCasar {
+  return { faz: linhas.some((l) => !!(l.fazendaCodigo || l.fazendaNome)), nf: linhas.some((l) => !!numeroDoDocDaLinha(l)) };
 }
 export function largurasParaCasar(c: ColunasParaCasar): (number | null)[] {
   return COLUNAS_PARA_CASAR.filter((_, i) => (i !== I_FAZ || c.faz) && (i !== I_NF || c.nf) && ((i !== I_DV && i !== I_DD) || !!c.deltas));
@@ -67,7 +72,7 @@ export function chaveDaLinhaParaCasar(l: LinhaParaCasar, coluna: ColunaQueOrdena
   switch (coluna) {
     case 'comp': return l.comp; case 'venc': return l.venc; case 'pgto': return l.pgto;
     case 'descricao': return txt(l.descricao); case 'fornecedor': return txt(l.fornecedor);
-    case 'fazenda': return txt(l.fazendaCodigo ?? l.fazendaNome); case 'nf': return l.numeroDocumento ? l.numeroDocumento.replace(/\D/g, '').padStart(20, '0') : null;
+    case 'fazenda': return txt(l.fazendaCodigo ?? l.fazendaNome); case 'nf': { const n = numeroDoDocDaLinha(l); return n ? n.replace(/\D/g, '').padStart(20, '0') : null; }
     case 'valor': return l.valor; case 'dvalor': return l.deltaValor ?? null; case 'ddias': return l.deltaDias ?? null;
     case 'status': return l.conciliado ? 'conciliado' : (l.status ?? null); case 'motivo': return txt(motivo);
   }
@@ -134,6 +139,8 @@ export interface LinhaParaCasar {
   deltaValor?: number | null; deltaDias?: number | null;
   /** CONC-SUGESTOES-V2 C (D-5a): vencimento ESTIMADO (nenhum boleto, duplicata nem contrato o declara) — "~" cinza itálico, Δ dias neutro */
   vencEstimado?: boolean;
+  /** CONC-EXATA-NAO-SUGERE (11:40) — os documentos da linha (a NF da compra parcelada), a mesma fonte da coluna Doc. da lista */
+  documentos?: readonly DocumentoDaLinha[] | null;
 }
 
 /** CONC-SUGESTOES-V2: o vencimento estimado — "~dd/mm/aaaa", cinza e itálico; o inteiro diz por quê. Nunca "vencido" nem "pago antes". */
@@ -218,7 +225,7 @@ export function LinhaParaCasarNaTabela({ l, marcada, alternar, podeMarcar, motiv
   onAbrir?: () => void;
 }) {
   const v = valorAssinadoDaLinha(l.valor);
-  const doc = docDaLinha({ tipo_documento: l.tipoDocumento, numero_documento: l.numeroDocumento }, null);
+  const doc = docDaLinha({ tipo_documento: l.tipoDocumento, numero_documento: l.numeroDocumento }, l.documentos ?? null);
   const st = statusDaLinha(l.status, l.conciliado);
   const vencido = !l.vencEstimado && !!l.venc && !l.pgto && l.venc < hojeLocal();
   const deltaDias = () => {
