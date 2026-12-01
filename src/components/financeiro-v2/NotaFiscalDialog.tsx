@@ -488,7 +488,12 @@ export function NotaFiscalDialog({
   /* as achadas a EXCLUIR (duplicatas não pagas): canceladas com motivo e trilha depois do Aplicar (D1) */
   const excluidosEscolhidos = (jaLancada?.alvos ?? []).filter((l) => acaoDoLancamento(l.id) === 'excluir');
   const substituidosEscolhidos = alvosEscolhidos.filter((l) => acaoDoLancamento(l.id) === 'substituir');
-  const faltamEscolhidas = faltamDaNota.filter((x) => acaoDaFalta(x.n) === 'criar');
+  /* DA-NOTA-VALOR-NAO-ATUALIZA (01/12): a nota SEM duplicata reconhecida numa PROGRAMADA só (o previsto e o pago têm caminho próprio) = a nota INTEIRA está nela — a "que falta"
+     seria a mesma nota outra vez (o print: "vincular 1 e criar 1"); o lançamento se compara com o total e nada nasce */
+  const alvosQueRecebem = (jaLancada?.alvos ?? []).filter((l) => recebeANota(l.id));
+  const alvoDaNotaInteira = !!jaLancada && p.duplicatas.length === 0 && !jaLancada.emParcelas && !jaLancada.aVista && alvosQueRecebem.length === 1
+    && alvosQueRecebem[0].status === 'programado' && !alvosQueRecebem[0].pagamento && !alvosQueRecebem[0].conciliado ? alvosQueRecebem[0] : null;
+  const faltamEscolhidas = alvoDaNotaInteira ? [] : faltamDaNota.filter((x) => acaoDaFalta(x.n) === 'criar');
   /* "No sistema hoje" — a fazenda, o subcentro e o fornecedor de cada achado como estão no banco (só leitura; falhou = a aba diz) */
   const [comoHoje, setComoHoje] = useState<Consulta<ComoEstaHoje[]> | null>(null);
   /* DA-NOTA-JUROS-01 — o motivo do pago ≠ nota escolhido pelo operador (nulo = o sugerido) */
@@ -540,7 +545,7 @@ export function NotaFiscalDialog({
   /* P128a — a TABELA SISTEMA × NOTA e a frase do que foi achado (a mesma lista, as mesmas contas) */
   const linhasBase = useMemo(() => (jaLancada ? linhasSistemaNota(jaLancada, n.totais.notaCent) : []), [jaLancada, n.totais.notaCent]);
   /* Caso 3 — no cartão com a posição decidida: as N posições da nota, cada achada no lugar dela e as que faltam (só na nota → criar) */
-  const linhasDaTabela = useMemo((): LinhaSistemaNota[] => {
+  const linhasDaTabelaAntes = useMemo((): LinhaSistemaNota[] => {
     if (!noCartao || !posicoesDoCartao) return linhasBase;
     const porK = new Map<number, LinhaSistemaNota>();
     for (const x of linhasBase) {
@@ -552,6 +557,21 @@ export function NotaFiscalDialog({
     const fora = linhasBase.filter((x) => !x.sistema || !posicoesDoCartao.has(x.sistema.id));
     return [...[...porK].sort((a, b) => a[0] - b[0]).map(([, x]) => x), ...fora];
   }, [noCartao, posicoesDoCartao, linhasBase, faltamDaNota]);
+  /* DA-NOTA-VALOR-NAO-ATUALIZA (Gabriel 01/12 13:47, Mocellin NF 3: programada 3.600 × nota 4.063,60 dizia "nenhuma difere" e tinha 🔒) — a nota
+     SEM duplicata reconhecida num lançamento só (o que RECEBE a nota): ele se compara com o TOTAL da nota e a situação vem do STATUS dele (o
+     não pago = programada, sem cadeado; o cadeado é só do pago/conciliado). Antes: achado "pela nota" = "só no sistema", sem valor ao lado. */
+  const linhasDaTabela = useMemo((): LinhaSistemaNota[] => {
+    /* o PREVISTO tem caminho próprio (NOTA-ATUALIZA-PREVISTO-01: "É esta" + participação) — `alvoDaNotaInteira` já o deixa de fora */
+    const alvo = alvoDaNotaInteira;
+    if (!alvo) return linhasDaTabelaAntes;
+    const situacao: LinhaSistemaNota['situacao'] = alvo.conciliado ? 'conciliada'
+      : alvo.status === 'realizado' || alvo.status === 'conciliado' || !!alvo.pagamento ? 'realizada' : 'programada';
+    /* a nota INTEIRA está neste lançamento: a linha "só na nota → criar" seria a MESMA nota outra vez (o print: "vincular 1 e criar 1" e a linha
+       nova com o texto cru do DANFE) — sai */
+    return linhasDaTabelaAntes.filter((x) => x.situacao !== 'so_na_nota').map((x) => (x.sistema?.id !== alvo.id ? x
+      : { ...x, situacao, notaValorCent: n.totais.notaCent, difValor: alvo.valorCent !== n.totais.notaCent }));
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [linhasDaTabelaAntes, jaLancada, p.duplicatas.length, n.totais.notaCent, acoes]);
   /* NOTA-ATUALIZA-PREVISTO-01 (Gabriel 06/11) — PREVISTO É ESTIMATIVA: a parcela da nota casada com um previsto ("É esta") ATUALIZA o previsto
      (valor pela participação, nº, nota, itens): sai do "Criar" e o Resultado conta o valor novo. Vencimento: o do previsto, salvo duplicata com
      data própria (R2). Participação (R3): padrão 100%; o resto é "parte paga por outro", só informativa. O pago nunca entra (R4). */
@@ -619,6 +639,13 @@ export function NotaFiscalDialog({
   const rotulosDaPrevia = useMemo(() => Object.fromEntries(linhasDaTabela.flatMap((x) => (x.sistema ? [[x.sistema.id, x.rotulo]] : []))), [linhasDaTabela]);
   /* P128a (decisao c) — as PROGRAMADAS que diferem da nota (valor ou vencimento): so' elas o caminho 2 atualiza */
   const programadasQueDiferem = linhasDaTabela.filter((x) => x.situacao === 'programada' && (x.difValor || x.difData)).length;
+  /* DA-NOTA-VALOR-NAO-ATUALIZA (regra do documento, 28/11): a programada reconhecida pela nota vai ao valor/vencimento DA NOTA por padrão — a caixa
+     nasce MARCADA quando alguma difere (o operador pode desmarcar; depois que ele mexe, a escolha dele fica) */
+  const caminhoTocado = useRef(false);
+  const escolherCaminho = (c: CaminhoDaNota['id']) => { caminhoTocado.current = true; setCaminho(c); };
+  useEffect(() => {
+    if (!caminhoTocado.current && programadasQueDiferem > 0) setCaminho((c) => (c === 'completar' ? 'atualizar' : c));
+  }, [programadasQueDiferem]);
   /* P96a — as N soltas desta nota (todas as N frações, nenhuma já parcela): o gesto principal vira "Juntar as N e anexar" */
   /* URGENTE 29/10 + Gabriel 08:26 — JUNTAR É O PADRÃO: sem o "k/N", as achadas da nota que são exatamente as N duplicatas também se juntam;
      quando não junta, a frase diz por quê (nunca calado). A caixinha na aba "Parcelas × sistema" vem marcada; desmarcar = só completar. */
@@ -2113,7 +2140,7 @@ export function NotaFiscalDialog({
                 {caminhosDaNota.some((c) => c.id === 'atualizar') && (
                   <label className="flex h-[18px] shrink-0 cursor-pointer items-center gap-1.5 text-[10px]" data-testid="nota-atualizar-nao-pagas"
                     title="As programadas levam o valor e o vencimento da nota; realizadas e conciliadas não mudam.">
-                    <Checkbox checked={caminho === 'atualizar'} onCheckedChange={(v) => setCaminho(v === true ? 'atualizar' : 'completar')} className="h-3 w-3" />
+                    <Checkbox checked={caminho === 'atualizar'} onCheckedChange={(v) => escolherCaminho(v === true ? 'atualizar' : 'completar')} className="h-3 w-3" />
                     <span className="min-w-0 uma-linha-que-rola">Atualizar valor e vencimento das programadas pela nota{programadasQueDiferem ? ` (${programadasQueDiferem} ${programadasQueDiferem === 1 ? 'difere' : 'diferem'})` : ' (nenhuma difere)'}</span>
                   </label>
                 )}
@@ -2283,11 +2310,11 @@ export function NotaFiscalDialog({
               </DropdownMenuTrigger>
               <DropdownMenuContent align="end">
                 {modoJa ? (
-                  <DropdownMenuItem className="text-destructive" onSelect={() => setCaminho('criar')} data-testid="nota-mais-criar-novo">
+                  <DropdownMenuItem className="text-destructive" onSelect={() => escolherCaminho('criar')} data-testid="nota-mais-criar-novo">
                     Criar um lançamento novo (duplica)…
                   </DropdownMenuItem>
                 ) : (
-                  <DropdownMenuItem onSelect={() => setCaminho('completar')} data-testid="nota-mais-voltar-completar">
+                  <DropdownMenuItem onSelect={() => escolherCaminho('completar')} data-testid="nota-mais-voltar-completar">
                     Voltar a completar com a nota
                   </DropdownMenuItem>
                 )}
