@@ -26,6 +26,23 @@ export interface PessoaDaFolha {
   paginas: number[];
   /** o líquido do recibo, em reais (2 casas) */
   valor: number;
+  /** FOLHA-MES-CLARA-01 (Chat 01/12 10:50): o holerite ITEM A ITEM — só quando a conta fecha (vencimentos − descontos = líquido). */
+  itens?: ItensDoHolerite;
+}
+
+/** Uma rubrica do holerite: código, descrição, referência (horas, %, dias) e o valor no lado dela. */
+export interface RubricaDoHolerite { codigo: string; descricao: string; referencia: number | null; valor: number; lado: 'vencimento' | 'desconto' }
+export interface ItensDoHolerite {
+  rubricas: RubricaDoHolerite[];
+  vencimentos: number;
+  descontos: number;
+  /** o rodapé: "Salário Base", "F.G.T.S do Mês", "Base Cálc. IRRF" (null = não impresso) */
+  salarioBase: number | null;
+  fgtsDoMes: number | null;
+  baseIrrf: number | null;
+  /** a linha de baixo do nome: o cargo e a admissão (dd/mm/aaaa → aaaa-mm-dd) — servem ao "cadastro novo" */
+  cargo: string | null;
+  admissao: string | null;
 }
 
 export interface FolhaLida {
@@ -67,15 +84,20 @@ interface Cabecalho { layout: LayoutDaFolha; tipo: TipoDaFolha; competencia: str
 
 function cabecalhoNj(linha: string, seguinte: string | undefined): Cabecalho | null {
   const c = celulas(linha);
-  if (c[0] !== 'CEI:' || !c.includes('CC:')) return null;
+  /* o mesmo layout do contador (Liderança): o NJ imprime "CEI:", a Santa Rita "CAEPF:" (FOLHA-MES-CLARA-01, Chat 01/12 12:50) */
+  if ((c[0] !== 'CEI:' && c[0] !== 'CAEPF:') || !c.includes('CC:')) return null;
   const cei = digitos(c[1] ?? '');
   const texto = semAcento(c.slice(2).join(' '));
   let tipo: TipoDaFolha | null = null;
   if (/\b13o?\.?\s+adiantamento\b/.test(texto)) tipo = '13_1';
   else if (/\b13o?\.?\s+(integral|final|2a parcela)\b/.test(texto)) tipo = '13_2';
+  /* FOLHA-MES-CLARA-01: o recibo MENSAL do NJ diz "CC: | GERAL | Folha | Mensal" (o de nov/2026 caía em "não sei") */
+  else if (/\bfolha mensal\b/.test(texto)) tipo = 'mensal';
   const s = celulas(seguinte ?? '');
   const iDe = s.indexOf('de');
-  const competencia = iDe > 0 ? competenciaDe(s[iDe - 1], s[iDe + 1] ?? '') : null;
+  /* "Mensalista | Novembro | de | 2026" (NJ) ou "Mensalista | Novembro de 2026" (Santa Rita: mês e ano na mesma célula) */
+  const junto = s.map((x) => x.match(/^(\p{L}+) de (\d{4})$/u)).find(Boolean);
+  const competencia = iDe > 0 ? competenciaDe(s[iDe - 1], s[iDe + 1] ?? '') : junto ? competenciaDe(junto[1], junto[2]) : null;
   return tipo && competencia && cei ? { layout: 'nj', tipo, competencia, cei } : null;
 }
 
@@ -98,6 +120,79 @@ function pessoaDaLinha(linha: string | undefined): { codigo: string; nome: strin
   const c = celulas(linha ?? '');
   return c.length >= 2 && /^\d+$/.test(c[0]) && /\p{L}/u.test(c[1]) ? { codigo: c[0], nome: c[1] } : null;
 }
+/* ── os ITENS do holerite NJ (FOLHA-MES-CLARA-01) ─────────────────────────────────────────────────────────────────────────────
+   As rubricas vêm entre "Código | Descrição | Referência | Vencimentos | Descontos" e "Total de Vencimentos | Total de Descontos";
+   o texto não diz a COLUNA do valor (vencimento ou desconto). Decide a conta: a partição das rubricas cujos vencimentos somam o
+   "Total de Vencimentos" e os descontos o "Total de Descontos" impressos — só se for ÚNICA e vencimentos − descontos = líquido.
+   Senão, nada de itens (o líquido segue valendo): nunca se chuta o lado de uma rubrica. */
+const ehTituloDasRubricas = (linha: string) => /^c[oó]digo \| descri[cç][aã]o \| refer[eê]ncia \| vencimentos \| descontos$/i.test(linha.trim());
+const ehTituloDosTotais = (linha: string) => /^total de vencimentos \| total de descontos$/i.test(linha.trim());
+const centavos = (v: number) => Math.round(v * 100);
+function rubricaDaLinha(linha: string): { codigo: string; descricao: string; referencia: number | null; valor: number } | null {
+  const c = celulas(linha);
+  if (c.length < 3 || !/^\d+$/.test(c[0])) return null;
+  const valor = valorDoRecibo(c[c.length - 1]);
+  if (valor === null) return null;
+  /* a referência é valor ("220,00") ou HORAS ("9:30" = 9,5 h; Santa Rita, horas extras) */
+  const hm = (c[c.length - 2] ?? '').match(/^(\d+):([0-5]\d)$/);
+  const penultimo = hm ? Math.round((Number(hm[1]) + Number(hm[2]) / 60) * 100) / 100 : valorDoRecibo(c[c.length - 2]);
+  const fimDaDescricao = penultimo === null ? c.length - 1 : c.length - 2;
+  const descricao = c.slice(1, fimDaDescricao).join(' ').replace(/\s+/g, ' ').trim();
+  return /\p{L}/u.test(descricao) ? { codigo: c[0], descricao, referencia: penultimo, valor } : null;
+}
+/** A partição única (até 16 rubricas); null se nenhuma ou mais de uma fecham com os totais. */
+function ladosPelosTotais(valores: number[], vencimentos: number, descontos: number): ('vencimento' | 'desconto')[] | null {
+  const n = valores.length;
+  if (n === 0 || n > 16) return null;
+  const cv = valores.map(centavos);
+  let achada: number | null = null;
+  for (let m = 0; m < 1 << n; m++) {
+    let v = 0; let d = 0;
+    for (let k = 0; k < n; k++) { if (m & (1 << k)) v += cv[k]; else d += cv[k]; }
+    if (v !== centavos(vencimentos) || d !== centavos(descontos)) continue;
+    if (achada !== null) return null;
+    achada = m;
+  }
+  if (achada === null) return null;
+  const marca = achada;
+  return valores.map((_, k) => (marca & (1 << k) ? 'vencimento' : 'desconto'));
+}
+function dataBR(s: string | undefined): string | null {
+  const m = (s ?? '').trim().match(/^(\d{2})\/(\d{2})\/(\d{4})$/);
+  return m ? `${m[3]}-${m[2]}-${m[1]}` : null;
+}
+/** Os itens da via que começa em `ini` (a linha "Código | Nome do Funcionário") e acaba antes de `fim`. */
+function itensDaVia(linhas: string[], ini: number, fim: number, liquido: number): ItensDoHolerite | null {
+  let cargo: string | null = null; let admissao: string | null = null;
+  const sob = celulas(linhas[ini + 2] ?? '');
+  const iAdm = sob.findIndex((x) => /^admiss[aã]o:?$/i.test(x));
+  if (iAdm >= 0) { admissao = dataBR(sob[iAdm + 1]); cargo = sob.slice(0, iAdm).join(' ').trim() || null; }
+  const brutas: { codigo: string; descricao: string; referencia: number | null; valor: number }[] = [];
+  let dentro = false; let totais: number[] | null = null;
+  let salarioBase: number | null = null; let fgtsDoMes: number | null = null; let baseIrrf: number | null = null;
+  for (let j = ini; j < fim; j++) {
+    const l = linhas[j];
+    if (ehTituloDasRubricas(l)) { dentro = true; continue; }
+    if (ehTituloDosTotais(l)) {
+      dentro = false;
+      const t = celulas(linhas[j + 1] ?? '').map(valorDoRecibo);
+      if (t.length === 2 && t[0] !== null && t[1] !== null) totais = [t[0], t[1]];
+      continue;
+    }
+    if (dentro) { const r = rubricaDaLinha(l); if (r) brutas.push(r); continue; }
+    const rot = celulas(l).map(semAcento);
+    if (rot[0] === 'salario base') {
+      const v = celulas(linhas[j + 1] ?? '').map(valorDoRecibo);
+      const em = (nome: RegExp) => { const i = rot.findIndex((x) => nome.test(x)); return i >= 0 ? v[i] ?? null : null; };
+      salarioBase = em(/^salario base$/); fgtsDoMes = em(/^f\.?g\.?t\.?s\.? do mes$/); baseIrrf = em(/^base calc\.? irrf$/);
+    }
+  }
+  if (!totais || centavos(totais[0]) - centavos(totais[1]) !== centavos(liquido)) return null;
+  const lados = ladosPelosTotais(brutas.map((r) => r.valor), totais[0], totais[1]);
+  if (!lados) return null;
+  return { rubricas: brutas.map((r, k) => ({ ...r, lado: lados[k] })), vencimentos: totais[0], descontos: totais[1], salarioBase, fgtsDoMes, baseIrrf, cargo, admissao };
+}
+
 function liquidoDaLinha(linha: string, layout: LayoutDaFolha): number | null {
   const c = celulas(linha);
   if (layout === 'nj') return c[0] === 'Valor Líquido' ? valorDoRecibo(c[1] ?? '') : null;
@@ -125,14 +220,19 @@ export function lerFolha(paginas: string[][]): LeituraDaFolha {
       const quem = pessoaDaLinha(linhas[i + 1]);
       if (!quem) continue;
       let valor: number | null = null;
-      for (let j = i + 2; j < linhas.length && valor === null; j++) {
-        if (ehTituloDaPessoa(linhas[j])) break;
-        valor = liquidoDaLinha(linhas[j], cab.layout);
+      let fimDaVia = linhas.length;
+      for (let j = i + 2; j < linhas.length; j++) {
+        if (ehTituloDaPessoa(linhas[j]) || cabecalhoNj(linhas[j], linhas[j + 1]) || cabecalhoSci(linhas[j])) { fimDaVia = j; break; }
+        if (valor === null) valor = liquidoDaLinha(linhas[j], cab.layout);
       }
       if (valor === null) continue;
       const chave = `${cab.cei}|${quem.codigo}`;
       const ja = pessoas.get(chave);
-      if (!ja) { pessoas.set(chave, { codigo: quem.codigo, nome: quem.nome, cei: cab.cei, paginas: [p + 1], valor }); continue; }
+      if (!ja) {
+        const itens = cab.layout === 'nj' ? itensDaVia(linhas, i, fimDaVia, valor) : null;
+        pessoas.set(chave, { codigo: quem.codigo, nome: quem.nome, cei: cab.cei, paginas: [p + 1], valor, ...(itens ? { itens } : {}) });
+        continue;
+      }
       if (ja.valor !== valor) return { ok: false, motivo: 'nao_fecha', frase: fraseViasDiferentes(quem.codigo) };
       if (!ja.paginas.includes(p + 1)) ja.paginas.push(p + 1);
     }
