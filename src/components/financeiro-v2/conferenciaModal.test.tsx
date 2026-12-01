@@ -234,8 +234,8 @@ describe('a mesa dentro do modal — uma régua só', () => {
   it('10 colunas em toda linha, linha de 18px (o dia e o fechamento 22, negrito), 10px; o extrato com o resto; abaixo de 9,5 só o selo', async () => {
     const modal = await abrirConferencia();
     const tabela = tabelaDaMesa(modal);
-    expect([...tabela.querySelectorAll('col')].map((c) => c.style.width)).toEqual(['', '96px', '20px', '96px', '30px', '180px', '140px', '140px', '72px', '22px']);
-    expect(tabela.style.minWidth).toBe('1046px');
+    expect([...tabela.querySelectorAll('col')].map((c) => c.style.width)).toEqual(['', '96px', '20px', '96px', '30px', '162px', '140px', '140px', '72px', '22px']);
+    expect(tabela.style.minWidth).toBe('1028px');
     expect([...tabela.querySelectorAll('thead th')].map((th) => th.textContent)).toEqual(['Nome do extrato', 'Valor', '', 'Sistema', 'Tipo', 'Descrição', 'Favorecido', 'Subcentro', 'NF', '']);
     expect(tabela.className).toContain('text-[10px]');
     expect(tabela.querySelector('thead th')?.textContent).toBe('Nome do extrato');

@@ -593,9 +593,11 @@ export function textosDosAvisos(a: AvisosVinculo): { tipo: 'sobre-aplicado' | 'l
    "…" + title antes do nome do banco). Valor 96 e Sistema 96 (o teto), o sinal 20, as ações 22. */
 /* CONC-CONFERENCIA-MES-01 (mock aprovado; D1/D4): o lado Sistema ganha TIPO (30, o selo "3/10" a 9,5px) antes da Descrição e NF (72, "NF 99.999.999"
    a 10px tabular) depois do Subcentro — a ordem do mock: Sistema · Tipo · Descrição · Favorecido · Subcentro · NF. */
-export const LARGURAS_CONFERENCIA: readonly (number | null)[] = [null, 96, 20, 96, 30, 180, 140, 140, 72, 22];
-/* a soma das fixas (694) + 250 de piso para o extrato: abaixo disso a mesa rola na horizontal dentro do modal */
-const PISO_DA_MESA = 1046;
+/* COMPLETO COMBINADO 01/12 (achado do gate `inteiroDe` da cena conferencia@1366x768: o extrato "PIX ENVIADO · FORNECEDOR … EXEMPLO" pedia 521px
+   e tinha 504 depois do Tipo + NF): pela P159e quem cede é o lado do sistema — a Descrição 180→162 (corta com "…" e o inteiro no `title`). */
+export const LARGURAS_CONFERENCIA: readonly (number | null)[] = [null, 96, 20, 96, 30, 162, 140, 140, 72, 22];
+/* a soma das fixas (778) + 250 de piso para o extrato: abaixo disso a mesa rola na horizontal dentro do modal */
+const PISO_DA_MESA = 1028;
 /* P159e (mock `mock-casar-abas-v1.html`): a LINHA de movimento 18px a 10px (era 19 a 10,5 desde o P159a); o dia e o fechamento 22px (`TDC_DESTAQUE`) */
 const TDC = 'h-[18px] px-[5px] py-0 text-[10px] leading-[17px] whitespace-nowrap overflow-hidden text-ellipsis';
 const TDC_NUM = cn(TDC, 'text-right tabular-nums');
