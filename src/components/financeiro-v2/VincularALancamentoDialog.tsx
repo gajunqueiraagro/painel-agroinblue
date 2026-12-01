@@ -17,6 +17,8 @@ import { LEGENDA_DOS_MOTIVOS, MotivosEmIcones } from '@/components/shared/Motivo
 import { ContaBancariaSelect } from '@/components/shared/ContaBancariaSelect';
 import { useContasBancariasLeves } from '@/hooks/useContasBancariasLeves';
 import { cn } from '@/lib/utils';
+import { formatarNF, formatMoeda } from '@/lib/calculos/formatters';
+import { RotuloDoStatus, statusDaLinha } from '@/components/financeiro-v2/TabelaDaLista';
 import type { Consulta } from '@/lib/financeiro/nfeConsultas';
 import { lancamentosParaVincular } from '@/lib/financeiro/boleto/vincularApi';
 import { hojeLocal } from '@/lib/datas/hojeLocal';
@@ -28,7 +30,8 @@ import {
 const TH = 'sticky top-0 z-10 h-[22px] bg-primary px-1 text-left text-[9.5px] font-medium text-primary-foreground whitespace-nowrap';
 const TD = 'h-[19px] px-1 text-[10px] leading-none whitespace-nowrap overflow-hidden text-ellipsis border-b border-border/40';
 const NUM = 'text-right tabular-nums';
-const valorBR = (v: number | null) => (v == null ? '—' : v.toLocaleString('pt-BR', { minimumFractionDigits: 2, maximumFractionDigits: 2 }));
+/* NF-FORMATO-01: o valor pelo formatador da casa ("R$ 0.000,00"); o nº da NF pelo `formatarNF` */
+const valorBR = (v: number | null) => (v == null ? '—' : formatMoeda(v));
 /** o CPF/CNPJ na tela: só o meio (LGPD: nunca inteiro) */
 export function mascararDocumento(doc: string | null): string {
   const d = (doc ?? '').replace(/\D/g, '');
@@ -36,7 +39,6 @@ export function mascararDocumento(doc: string | null): string {
   if (d.length === 11) return `***.${d.slice(3, 6)}.${d.slice(6, 9)}-**`;
   return '—';
 }
-const ROTULO_STATUS: Record<string, string> = { previsto: 'previsto', programado: 'programado', agendado: 'agendado', realizado: 'pago', conciliado: 'conciliado' };
 
 export interface ArquivoParaVincular extends LidoParaVincular { arquivo: string;
   /** Chat 10:27: por que o arquivo não foi lido (ex.: "PDF escaneado") — o topo diz e a busca recebe o foco */
@@ -109,17 +111,19 @@ export function VincularALancamentoDialog({ clienteId, lido, aoFechar, aoEscolhe
         data-perto={c.id === perto || undefined}
         role="radio" aria-checked={marcado} data-testid="vincular-candidato" data-id={c.id}>
         <td className={TD}><span className={cn('inline-block h-[10px] w-[10px] rounded-full border align-middle', marcado ? 'border-[3px] border-primary' : 'border-muted-foreground')} /></td>
-        {/* PADRAO-UI §3 (ordem fixa, Chat 30/11 07:37): Comp. · Venc. · Pgto. · Descrição · Fornecedor · Conta · NF · Parc. · Valor · Situação · Δ · Por quê */}
+        {/* PADRAO-UI §3 (ordem fixa, Chat 30/11 07:37; Faz. 01/12 08:40): Comp. · Venc. · Pgto. · Descrição · Fornecedor · Conta · Faz. · NF · Parc. · Valor · Situação · Δ · Por quê */}
         <td className={cn(TD, 'tabular-nums')}>{dataBR(c.competencia ?? null)}</td>
         <td className={cn(TD, 'tabular-nums')}>{dataBR(c.vencimento)}</td>
         <td className={cn(TD, 'tabular-nums')}>{pago ? dataBR(c.pagamento) : '—'}</td>
         <td className={TD} title={c.descricao ?? undefined}>{c.descricao ?? '—'}</td>
         <td className={TD} title={c.fornecedor ?? undefined}>{c.fornecedor ?? '—'}</td>
         <td className={TD} title={c.conta ?? undefined}>{c.conta ?? '—'}</td>
-        <td className={cn(TD, 'tabular-nums', c.porDocumento && 'font-semibold text-emerald-700')} title={c.nf ? `NF ${c.nf}${c.parcela ? ' (da compra)' : ''}` : 'sem NF'}>{c.nf ?? '—'}</td>
+        <td className={cn(TD, 'text-center font-medium text-muted-foreground')} title={c.fazendaNome ?? undefined} data-testid="vincular-faz">{c.fazendaCodigo ?? '—'}</td>
+        <td className={cn(TD, 'tabular-nums', c.porDocumento && 'font-semibold text-emerald-700')} title={c.nf ? `NF ${formatarNF(c.nf)}${c.parcela ? ' (da compra)' : ''}` : 'sem NF'}>{c.nf ? formatarNF(c.nf) : '—'}</td>
         <td className={cn(TD, 'tabular-nums')} title={c.parcela ? `parcela ${c.parcela.k} de ${c.parcela.n} · a compra soma ${valorBR(c.parcela.soma)}` : 'à vista'}>{c.parcela ? `${c.parcela.k}/${c.parcela.n}` : '—'}</td>
         <td className={cn(TD, NUM)}>{valorBR(Math.abs(c.valor))}</td>
-        <td className={TD}>{ROTULO_STATUS[c.status] ?? c.status}</td>
+        {/* STATUS-COR-UNICA-01 (Chat 01/12 08:38): o status com as CORES do Financeiro — o MESMO rótulo da lista de Lançamentos */}
+        <td className={TD} data-testid="vincular-status"><RotuloDoStatus st={statusDaLinha(c.status, c.conciliado === true)} /></td>
         <td className={cn(TD, NUM, c.difValor && Math.abs(c.difValor) > 0.005 ? 'text-amber-700' : '')}>
           {c.difValor == null ? '—' : `${c.difValor > 0.005 ? '+' : ''}${valorBR(c.difValor)}`}
         </td>
@@ -175,12 +179,12 @@ export function VincularALancamentoDialog({ clienteId, lido, aoFechar, aoEscolhe
         </div>
         <div ref={corpoRef} className="min-h-0 overflow-auto px-3 pb-1.5" data-testid="vincular-corpo">
           <table className="w-full min-w-[1040px] table-fixed border-collapse">
-            {/* Chat 30/11 07:37 (PADRÃO-UI §3, ordem fixa): Comp. · Venc. · Pgto. · Descrição · Fornecedor · Conta · NF · Parc. · Valor · Situação · Δ · Por quê */}
+            {/* Chat 30/11 07:37 (PADRÃO-UI §3, ordem fixa; Faz. 01/12 08:40): Comp. · Venc. · Pgto. · Descrição · Fornecedor · Conta · Faz. · NF · Parc. · Valor · Situação · Δ · Por quê — NF 64→76 ("000.000.000") */}
             <colgroup><col style={{ width: 22 }} /><col style={{ width: 70 }} /><col style={{ width: 70 }} /><col style={{ width: 70 }} /><col /><col style={{ width: 110 }} />
-              <col style={{ width: 84 }} /><col style={{ width: 64 }} /><col style={{ width: 38 }} /><col style={{ width: 90 }} /><col style={{ width: 70 }} /><col style={{ width: 86 }} /><col style={{ width: 100 }} /></colgroup>
+              <col style={{ width: 84 }} /><col style={{ width: 34 }} /><col style={{ width: 76 }} /><col style={{ width: 38 }} /><col style={{ width: 90 }} /><col style={{ width: 70 }} /><col style={{ width: 104 }} /><col style={{ width: 100 }} /></colgroup>
             <thead><tr>
               <th className={TH} /><th className={TH}>Comp.</th><th className={TH}>Venc.</th><th className={TH}>Pgto.</th><th className={TH}>Descrição</th><th className={TH}>Fornecedor</th>
-              <th className={TH}>Conta</th><th className={TH}>NF</th><th className={TH}>Parc.</th><th className={cn(TH, NUM)}>Valor</th><th className={TH}>Situação</th><th className={cn(TH, NUM)}>Δ valor</th><th className={TH}>Por quê <Ajuda titulo="Por quê (os ícones)" className="ml-0.5 align-middle" oQueE={LEGENDA_DOS_MOTIVOS}
+              <th className={TH}>Conta</th><th className={cn(TH, 'text-center')} title="Fazenda">Faz.</th><th className={TH}>NF</th><th className={TH}>Parc.</th><th className={cn(TH, NUM)}>Valor</th><th className={TH}>Situação</th><th className={cn(TH, NUM)}>Δ valor</th><th className={TH}>Por quê <Ajuda titulo="Por quê (os ícones)" className="ml-0.5 align-middle" oQueE={LEGENDA_DOS_MOTIVOS}
                 porQue="Cada ícone é um motivo da linha; a frase inteira aparece ao passar o mouse." comoFazer="Verde bate, âmbar difere: confira os âmbar antes de ligar." /></th>
             </tr></thead>
             <tbody>

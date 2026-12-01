@@ -95,8 +95,13 @@ const ASSINATURA: Record<string, string> = { 'caixa-1': '8591035d6c3d97bd2416cca
   'caixa-3': '5bc9417f740e11bb8f85dfdb14150dbf',
   /* CAIXA-LEITURA-GUIA-01: o boleto do DARF leva o período de apuração (a competência da guia guardada) */
   'caixa-4': '8ef46af8529213c33a3807326649f644',
-  /* NF-CARTAO-SUGERE-01 (D2, Code 5, 30/11): o lerNFe guarda o grupo `card` do pagamento (bandeira, credenciadora, cAut). As leituras caixa-4 se releem. */
-  'caixa-5': '064a9619cb2f19c660a90f8f176b3462' };
+  /* caixa-5 (Code 1, 01/12, CAIXA-DANFSE-01 + energia Elektro): a NFS-e do padrão nacional (DANFSe) passa a ser lida (antes "Sem linha
+     digitável nem chave de nota"); a fatura de energia lê o layout da Elektro (R$ antes da data, a UC do "Seu Código", a instalação). As
+     leituras caixa-4 guardadas se releem. */
+  'caixa-5': 'f340eae5a012d22c839a9cec2ff2d4d4',
+  /* caixa-6 (COMPLETO COMBINADO 01/12): o caixa-5 + o NF-CARTAO-SUGERE-01 (D2, Code 5, 30/11: o lerNFe guarda o grupo `card` do
+     pagamento — bandeira, credenciadora, cAut). As leituras caixa-5 se releem. */
+  'caixa-6': 'aa54a220ed09f1fbd34668ae7be402b0' };
 
 describe('a versão do leitor', () => {
   it('o leitor de hoje tem a assinatura desta versão (mudou um arquivo do leitor = suba LEITOR_VERSAO)', () => {

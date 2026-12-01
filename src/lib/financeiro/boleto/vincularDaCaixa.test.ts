@@ -77,3 +77,14 @@ describe('CAIXA-VINCULAR-01 — o porquê e a sugestão', () => {
   });
 });
 
+
+describe('Chat 01/12 08:52 (3) — o selo nunca diz "valor difere R$ 0,00"', () => {
+  /* o boleto do FIDC (outro CNPJ) com o valor IGUAL ao da parcela: não é "exato" (outro beneficiário), mas o VALOR é exato */
+  const fidc: LidoParaVincular = { valor: 464.10, vencimento: '2025-04-26', documento: '99.888.777/0001-66', nome: 'SB CREDITO FIDC' };
+  const parcela = lanc({ id: 'p', descricao: 'Medicamentos Bovinos 1/4', fornecedor: 'Agro Exemplo', documento: CNPJ, valor: 464.10, vencimento: '2025-04-26', status: 'realizado' });
+  it('diferença 0,00 → "valor exato"; até R$ 0,05 → "valor exato (centavos R$ 0,02)"; acima → "valor difere"', () => {
+    expect(fraseDaSugestao(avaliar(fidc, parcela)).selo).toBe('valor exato');
+    expect(fraseDaSugestao(avaliar({ ...fidc, valor: 942.21 }, lanc({ ...parcela, valor: 942.23 }))).selo).toBe('valor exato (centavos R$ 0,02)');
+    expect(fraseDaSugestao(avaliar({ ...fidc, valor: 942.00 }, lanc({ ...parcela, valor: 942.23 }))).selo).toBe('valor difere R$ 0,23');
+  });
+});

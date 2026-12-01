@@ -22,6 +22,9 @@ export interface LidoParaVincular {
   nome: string | null;
   /** Chat 29/11 10:30 (Berrante 19954): o nº do documento que o arquivo traz (o nome "BOLETO19954.PDF", a leitura) — casa com o nº da NF */
   numeroDoc?: string | null;
+  /** CAIXA-DANFSE-01 / energia (Gabriel 01/12, Elektro): os números da UNIDADE da fatura (a UC e a instalação) — o lançamento da conta de
+   *  energia os cita na DESCRIÇÃO ("Energia UC-2.373.581.045-06", "Energia - UC 32646496"): casa por eles, de qualquer jeito escritos */
+  uc?: readonly string[] | null;
 }
 export type SituacaoDoLancamento = 'a_pagar' | 'pago';
 export interface LancamentoParaVincular {
@@ -43,6 +46,10 @@ export interface LancamentoParaVincular {
   financiamentoId?: string | null;
   nf?: string | null;
   parcela?: { k: number; n: number; soma: number } | null;
+  /** STATUS-COR-UNICA-01 (Chat 01/12 08:40): a coluna Faz. (o código; o nome no title) e o conciliado (o selo do Financeiro) */
+  fazendaCodigo?: string | null;
+  fazendaNome?: string | null;
+  conciliado?: boolean;
 }
 export type Beneficiario = 'cnpj' | 'raiz' | 'nome' | null;
 export interface Candidato extends LancamentoParaVincular {
@@ -102,6 +109,7 @@ export function notaDaCompraInteira(lido: Pick<LidoParaVincular, 'valor'>, l: Pi
 }
 export function avaliar(lido: LidoParaVincular, l: LancamentoParaVincular, termo?: string | null): Candidato {
   const beneficiario = mesmoBeneficiario(lido, l);
+  const porUc = ucNaDescricao(lido, l);
   /* Chat 30/11 07:37 (NF 763.364 = 5 × 330,40): a NOTA INTEIRA se compara com a SOMA das parcelas da compra, nunca com a parcela sozinha */
   const daCompraInteira = notaDaCompraInteira(lido, l);
   const difValor = lido.valor == null ? null : daCompraInteira ? 0 : Math.round((Math.abs(l.valor) - lido.valor) * 100) / 100;
@@ -109,15 +117,17 @@ export function avaliar(lido: LidoParaVincular, l: LancamentoParaVincular, termo
   const valorExato = difValor != null && Math.abs(difValor) <= MEIO_CENTAVO;
   const valorPerto = difValor != null && lido.valor != null && lido.valor > 0 && Math.abs(difValor) <= lido.valor * FOLGA_DE_VALOR + MEIO_CENTAVO;
   const naJanela = difDias != null && Math.abs(difDias) <= JANELA_DIAS;
-  const exato = !!beneficiario && valorExato && naJanela;
+  /* a UC da fatura na descrição do lançamento é EXATO no mês (±10 d) mesmo com o valor ainda estimado (o previsto da conta de energia) */
+  const exato = (!!beneficiario && valorExato && naJanela) || (!!porUc && naJanela);
   /* o nº do documento do arquivo = o nº do documento do lançamento (sem zeros e pontos): provável mesmo sem a leitura do valor */
   /* o nº da NF da COMPRA (de qualquer irmã) também confere — e vale mais que valor e data */
   const porDocumento = mesmoNumero(lido.numeroDoc, l.numeroDocumento) || mesmoNumero(lido.numeroDoc, l.nf);
   /* Chat 11:16 (2): VALOR EXATO + o fornecedor/descrição que bate com o que o operador digitou (a guia da Vivo sem CNPJ lido) também é provável */
   const casaTermo = !!termo && normalizarParaBusca(termo).split(' ').filter((p) => p.length >= 3)
     .some((p) => normalizarParaBusca(`${l.fornecedor ?? ''} ${l.descricao ?? ''}`).includes(p));
-  const provavel = (!!beneficiario && valorPerto && naJanela) || porDocumento || (valorExato && casaTermo);
+  const provavel = (!!beneficiario && valorPerto && naJanela) || porDocumento || (valorExato && casaTermo) || !!porUc;
   const partes: string[] = [];
+  if (porUc) partes.push(`UC ${porUc} na descrição`);
   if (porDocumento) partes.push(`nº do documento ${soDigitos(lido.numeroDoc).replace(/^0+/, '')} = ${l.nf ?? l.numeroDocumento}`);
   if (daCompraInteira && l.parcela) partes.push(`NF = ${l.parcela.n} × ${valorBR(Math.abs(l.valor))}`);
   /* Chat 11:16 (3): sem o CNPJ lido NÃO é "outro fornecedor" — é "fornecedor não lido no documento"; "outro" só com o CNPJ lido diferente */
@@ -128,6 +138,12 @@ export function avaliar(lido: LidoParaVincular, l: LancamentoParaVincular, termo
   else if (valorPerto && difValor != null) partes.push(`valor ${difValor > 0 ? '+' : '−'}${valorBR(Math.abs(difValor))}`);
   if (difDias != null) partes.push(naJanela ? (difDias === 0 ? 'mesmo dia' : `${difDias > 0 ? '+' : '−'}${Math.abs(difDias)} d`) : `fora dos ±${JANELA_DIAS} dias`);
   return { ...l, beneficiario, difValor, difDias, exato, provavel, porDocumento, porque: partes.join(' · ') };
+}
+
+/** a UC/instalação da fatura que a descrição do lançamento cita (só os dígitos, ≥ 6: "UC-2.373.581.045-06" = "237358104506"); null = nenhuma */
+export function ucNaDescricao(lido: Pick<LidoParaVincular, 'uc'>, l: Pick<LancamentoParaVincular, 'descricao'>): string | null {
+  const desc = soDigitos(l.descricao);
+  return (lido.uc ?? []).find((u) => { const d = soDigitos(u); return d.length >= 6 && desc.includes(d); }) ?? null;
 }
 
 const ordem = (a: Candidato, b: Candidato) =>
@@ -170,12 +186,18 @@ export function melhorSugestao(lido: LidoParaVincular, ls: readonly LancamentoPa
   return ordenarCandidatos(lido, ls).maisProvaveis[0] ?? null;
 }
 
+/** até aqui a diferença é de centavos (arredondamento do boleto): o selo diz "valor exato (centavos …)", nunca "valor difere" */
+export const CENTAVOS_EXATO = 0.05;
 /** a linha da Caixa mostra PARA ONDE vai: o selo (pago em / a pagar), o lançamento e o porquê inteiro no title */
 export function fraseDaSugestao(c: Candidato): { selo: string; tom: 'ok' | 'ambar'; texto: string; titulo: string } {
   const pago = situacaoDe(c.status) === 'pago';
   const selo = c.exato ? (pago ? `pago ${dataBR(c.pagamento ?? c.vencimento)}` : `a pagar ${dataBR(c.vencimento)}`)
     : c.porDocumento && c.difValor == null ? `nº doc ${c.numeroDocumento ?? ''}`
-      : fraseDaDiferenca(c.difValor, Math.abs(c.valor) - (c.difValor ?? 0));
+      /* Chat 01/12 08:52 (3): diferença 0,00 é valor EXATO (o "não exato" é outro critério: o CNPJ do FIDC, a data) — nunca "valor difere R$ 0,00";
+         até R$ 0,05 também, com a nota dos centavos */
+      : c.difValor != null && Math.abs(c.difValor) <= MEIO_CENTAVO ? 'valor exato'
+        : c.difValor != null && Math.abs(c.difValor) <= CENTAVOS_EXATO ? `valor exato (centavos R$ ${valorBR(Math.abs(c.difValor))})`
+          : fraseDaDiferenca(c.difValor, Math.abs(c.valor) - (c.difValor ?? 0));
   const texto = `${valorBR(Math.abs(c.valor))} · ${c.descricao ?? c.fornecedor ?? 'lançamento'}`;
   /* o title começa pelo que a célula mostra (selo + texto) e completa: quem corta com "…" tem o texto inteiro no title */
   const titulo = [selo, texto, c.fornecedor, `venc ${dataBR(c.vencimento)}`, pago ? `pago em ${dataBR(c.pagamento)}` : c.status, c.conta, c.porque]
@@ -259,6 +281,8 @@ export interface MotivoDoCandidato { chave: 'valor' | 'numero' | 'fornecedor' | 
 export function motivosDoCandidato(c: Candidato, lido: LidoParaVincular): MotivoDoCandidato[] {
   const out: MotivoDoCandidato[] = [];
   if (c.porDocumento) out.push({ chave: 'numero', tom: 'bate', frase: `nº do documento ${soDigitos(lido.numeroDoc).replace(/^0+/, '')} = ${c.numeroDocumento ?? ''}` });
+  const uc = ucNaDescricao(lido, c);
+  if (uc) out.push({ chave: 'numero', tom: 'bate', frase: `UC ${uc} na descrição do lançamento` });
   if (c.beneficiario) out.push({ chave: 'fornecedor', tom: 'bate', frase: ROTULO_DO_BENEFICIARIO[c.beneficiario] });
   else if (!soDigitos(lido.documento)) {
     out.push({ chave: 'nao_lido', tom: 'neutro', frase: 'fornecedor não lido no documento' });

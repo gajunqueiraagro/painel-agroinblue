@@ -17,6 +17,7 @@ import { lerFaturaConsumo, type FaturaLida } from '@/lib/financeiro/consumo/lerF
 import { lerPosicaoOperacoes, type PosicaoLida } from '@/lib/financeiro/consumo/lerPosicaoOperacoes';
 import { lerDarf, lerGfd, lerRelacaoFgts, type GfdLida, type RelacaoFgtsLida } from '@/lib/folha/lerGuiasDaFolha';
 import type { ItemDoDanfe } from '@/lib/financeiro/nfe/danfe';
+import { lerDanfse, type NfseLida } from '@/lib/financeiro/nfse/lerDanfse';
 
 /** A leitura de UM arquivo pela caixa (injetável: a bancada e os testes passam a sua). */
 export type LeituraDaCaixa =
@@ -32,6 +33,8 @@ export type LeituraDaCaixa =
   | { k: 'gfd'; gfd: GfdLida }
   /** CAIXA-FOLHA-RATEIO-01: a relação de trabalhadores do FGTS (antes "Não sei": o leitor existia e a Caixa não o chamava) */
   | { k: 'relacao'; relacao: RelacaoFgtsLida }
+  /** CAIXA-DANFSE-01: a NFS-e do padrão nacional (o DANFSe do Emissor Nacional) */
+  | { k: 'nfse'; nfse: NfseLida }
   | { k: 'nada'; frase: string }
   | { k: 'senha'; errada: boolean }
   | { k: 'erro'; frase: string };
@@ -88,6 +91,10 @@ export const lerDaCaixaCom = (pdfjs?: PdfjsMinimo): LerArquivoDaCaixa => async (
   }
   const n = await lerNota(bytes.slice(0), { pdfjs });
   if (n.ok && n.nota.chave) return { k: 'nota', nota: resumoDaNota(n.nota) };
+  /* CAIXA-DANFSE-01 (Gabriel 01/12, Khronos): a NFS-e do padrão nacional — antes "Sem linha digitável nem chave de nota" */
+  const nfse = paginas ? lerDanfse(paginas) : null;
+  if (nfse && nfse.ok === true) return { k: 'nfse', nfse: nfse.nfse };
+  if (nfse && nfse.ok === false && nfse.motivo === 'incompleta') return { k: 'nada', frase: nfse.frase };
   /* FOLHA-NA-CAIXA-01: o recibo do contador (3º tipo); o que só PARECE folha (layout que o lerFolha não lê) avisa */
   const f = paginas ? lerFolha(paginas) : null;
   if (f && f.ok === true) return { k: 'folha', folha: f.folha };

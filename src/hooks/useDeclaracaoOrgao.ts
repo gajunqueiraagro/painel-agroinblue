@@ -280,6 +280,8 @@ export function useDeclaracaoOrgao(opcoes: { clienteId: string | null; hoje: str
     /* IAGRO-DECLARACAO-REGISTRADA (Chat 30/11 16:52): a declaração JÁ REGISTRADA no órgão (fora do sistema, por terceiro) vale SEM o saldo:
        ela traz o estoque anterior e o atual. Sem a evolução registrada aqui, não há "registrado" a comparar; a referência é a data do registro. */
     const doSistema = f.declaracao !== null && f.fluxo !== 'a_declarar';
+    /* IAGRO-ENCERRADA-COMPROVANTE (Chat 01/12 08:00): o comprovante datado depois do prazo é aceito e fica marcado "fora do prazo" */
+    const foraDoPrazo = a.data > prazoDaEtapa(etapa);
     const caminho = `${clienteId}/orgao/${etapa.id}/${fazendaId}/declaracao_aprovada.pdf`;
     const s = await api.subirPdf(caminho, arquivo);
     if (s.ok === false) return s.erro;
@@ -303,7 +305,7 @@ export function useDeclaracaoOrgao(opcoes: { clienteId: string | null; hoje: str
     });
     const sistema = { F: sistemaContraDeclarado('F'), M: sistemaContraDeclarado('M') };
     const r = await api.declarar(alvo.id, { referencia: doSistema ? f.dataDosNumeros : a.data, desde: desde.data ?? null, linhas, sistema,
-      declarado_no_orgao: { numero: a.numero, data: a.data, registrado: doSistema ? f.proposta?.linhas ?? null : null, ...(doSistema ? {} : { fora_do_sistema: true }) } },
+      declarado_no_orgao: { numero: a.numero, data: a.data, registrado: doSistema ? f.proposta?.linhas ?? null : null, ...(doSistema ? {} : { fora_do_sistema: true }), ...(foraDoPrazo ? { fora_do_prazo: true } : {}) } },
       caminho, alvo.versao);
     if (r.ok === false) return r.erro;
     await recarregarDeclaracoes();
@@ -311,13 +313,14 @@ export function useDeclaracaoOrgao(opcoes: { clienteId: string | null; hoje: str
       const orgao = [...linhas.F, ...linhas.M].reduce((acc, l) => acc + (l.proposto ?? 0), 0);
       const dif = [...sistema.F, ...sistema.M].reduce((acc, g) => acc + g.dif, 0);
       const data = `${a.data.slice(8, 10)}/${a.data.slice(5, 7)}/${a.data.slice(0, 4)}`;
-      return `Declaração já registrada no órgão reconhecida (nº ${a.numero}, ${data}, fora do sistema): vale o declarado, ${orgao.toLocaleString('pt-BR')} cab.`
+      return `Declaração já registrada no órgão reconhecida (nº ${a.numero}, ${data}, fora do sistema${foraDoPrazo ? ', fora do prazo' : ''}): vale o declarado, ${orgao.toLocaleString('pt-BR')} cab.`
         + (sistema.F.length + sistema.M.length ? ` Sistema ${dif === 0 ? 'igual' : `${dif > 0 ? '+' : '−'}${Math.abs(dif).toLocaleString('pt-BR')} cab.`}: veja a Dif. por faixa.` : '');
     }
     /* curta (a linha da frase não corta): o detalhe por faixa fica gravado com a declaração (declarado_no_orgao.registrado) */
+    const declaradaNo = foraDoPrazo ? 'Declarada fora do prazo' : 'Declarada';
     return mud.length
-      ? `Declarada (nº ${a.numero}): o órgão difere do registrado em ${mud.length} ${mud.length === 1 ? 'faixa' : 'faixas'} — vale o declarado.`
-      : `Declarada (nº ${a.numero}): igual ao registrado.`;
+      ? `${declaradaNo} (nº ${a.numero}): o órgão difere do registrado em ${mud.length} ${mud.length === 1 ? 'faixa' : 'faixas'} — vale o declarado.`
+      : `${declaradaNo} (nº ${a.numero}): igual ao registrado.`;
   }, [porFazenda, clienteId, etapa, desde.data, api, recarregarDeclaracoes]);
 
   /** REGISTRAR a evolução: grava esta versão (a trilha da RPC guarda autor e hora) — a tela abre o PDF em seguida. */
@@ -368,10 +371,12 @@ export function useDeclaracaoOrgao(opcoes: { clienteId: string | null; hoje: str
   /** Soltar o PDF do órgão numa fazenda: lê (comprovante OU extrato), sobe e grava as linhas. Não reconheceu = nada grava. */
   const soltarPdf = useCallback((fazendaId: string, arquivo: File) => fazer(`pdf:${fazendaId}`, async () => {
     if (!clienteId || !etapa) return 'Escolha o cliente e a etapa.';
-    if (encerrada) return 'Etapa encerrada: só leitura.';
     const linhas = await lerPdf(arquivo);
     const aprovada = lerDeclaracaoAprovada(linhas);
     if (aprovada.ok && ehDaEtapa(aprovada.aprovada, etapa.fim)) return encerrar(fazendaId, aprovada.aprovada, arquivo);
+    /* IAGRO-ENCERRADA-COMPROVANTE (Chat 01/12 08:00): a etapa encerrada não DECLARA pelo sistema, mas REGISTRA o que já aconteceu no
+       órgão — só o comprovante da declaração desta campanha entra (acima); saldo, extrato e comprovante anterior, não. */
+    if (encerrada) return 'Etapa encerrada: aqui só entra o comprovante da declaração feita no órgão nesta campanha. Nada foi gravado.';
     const daDeclaracao = lerComprovanteDaDeclaracao(linhas);
     if (daDeclaracao) {
       /* o Comprovante da Declaração Semestral: serve à DATA da última declaração (guardada com a fonte; o arquivo vai junto) */

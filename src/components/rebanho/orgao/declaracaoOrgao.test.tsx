@@ -402,6 +402,35 @@ describe('REBANHO-ORGAO-01 F3 v3 — a tela da declaração', () => {
       .toMatch(/^Declaração já registrada no órgão reconhecida \(nº 99990002, 10\/11\/2026, fora do sistema\): vale o declarado, 134 cab\./);
   });
 
+  it('IAGRO-ENCERRADA-COMPROVANTE (Chat 01/12 08:00): a etapa ENCERRADA aceita o comprovante da declaração feita no órgão (o resto não) e marca "fora do prazo"', async () => {
+    const declaracao = (data: string, campanha: string) => ['Comprovante da Declaração Semestral de Rebanhos',
+      `Declaração: | 99990003 | Usuário Registro: | FULANO | Data do Registro: | ${data} 09:10:00`,
+      `Produtor: | 00000000000 - FULANO | Campanha: | DECLARAÇÃO DE REBANHO ${campanha} - EXEMPLO`, 'ESPÉCIE: | BOVINO | TRANSF. DE ERA',
+      '0 A 12 MESES | 15 | 6 | 0 | 0 | 0 | 0 | 21', '13 A 24 MESES | 20 | 0 | 0 | 0 | 0 | 0 | 20', '25 A 36 MESES | 30 | 0 | 0 | 0 | 0 | 0 | 30',
+      'ACIMA DE 36 MESES | 40 | 0 | 2 | 0 | 0 | 0 | 38', '0 A 12 MESES | 11 | 5 | 0 | 0 | 0 | 0 | 16', '13 A 24 MESES | 2 | 0 | 0 | 0 | 0 | 0 | 2',
+      '25 A 36 MESES | 3 | 0 | 0 | 0 | 0 | 0 | 3', 'ACIMA DE 36 MESES | 4 | 0 | 0 | 0 | 0 | 0 | 4', 'TOTAL | 125 | 11 | 2 | 0 | 0 | 0 | 134'];
+    render(<DeclaracaoOrgao clienteId="cli" clienteNome="Cliente Teste" api={api} lerPdf={lerPdf} hoje="2026-12-01" />);
+    fireEvent.click(await screen.findByRole('button', { name: 'novembro' }));
+    await waitFor(() => expect(screen.getByTestId('prazo').textContent).toBe('etapa encerrada em 30/11/2026 · só leitura'));
+    fireEvent.click(within(screen.getByTestId('seletor-fazenda')).getAllByRole('button')[0]);
+    fireEvent.click(await screen.findByText('Fazenda Alfa'));             // a fazenda escolhida (como o Gabriel escolhe a Sto. Expedito)
+    expect(screen.getByTestId('soltar-pdf-orgao').textContent).toMatch(/Soltar comprovante/);
+    /* a declaração de OUTRA campanha (maio) não entra na encerrada: nada grava */
+    lerPdf.mockImplementation(async () => declaracao('04/05/2026', 'MAIO/2026'));
+    await soltar();
+    await waitFor(() => expect(screen.getByTestId('frase-da-declaracao').textContent).toMatch(/^Etapa encerrada: aqui só entra o comprovante da declaração/));
+    expect(api.gravar).not.toHaveBeenCalled();
+    expect(api.declarar).not.toHaveBeenCalled();
+    /* a desta campanha, registrada no órgão DEPOIS do prazo (02/12): aceita e marcada */
+    lerPdf.mockImplementation(async () => declaracao('02/12/2026', 'NOVEMBRO/2026'));
+    await soltar();
+    await waitFor(() => expect(api.declarar).toHaveBeenCalledTimes(1));
+    expect(api.declarar.mock.calls[0][1]).toMatchObject({ declarado_no_orgao: { numero: '99990003', data: '2026-12-02', fora_do_sistema: true, fora_do_prazo: true } });
+    await waitFor(() => expect(screen.getByTestId('fluxo').textContent).toMatch(/declarada ✓ .* · fora do prazo$/));
+    expect(screen.getByTestId('frase-da-declaracao').textContent).toMatch(/\(nº 99990003, 02\/12\/2026, fora do sistema, fora do prazo\)/);
+    expect(screen.getByTestId('faixa-so-leitura')).toBeTruthy();         // declarada: agora sim, só leitura
+  });
+
   it('o comprovante de OUTRA campanha (a anterior) NÃO encerra: só dá a data da última declaração', async () => {
     await comSaldo();
     lerPdf.mockImplementation(async () => ['Comprovante da Declaração Semestral de Rebanhos',
@@ -422,8 +451,9 @@ describe('REBANHO-ORGAO-01 F3 v3 — a tela da declaração', () => {
     await waitFor(() => expect(api.fatos).toHaveBeenCalledTimes(1));
     fireEvent.click(screen.getByRole('button', { name: 'maio' }));
     await waitFor(() => expect(screen.getByTestId('prazo').textContent).toBe('etapa encerrada em 02/06/2026 · só leitura'));
-    await waitFor(() => expect(screen.getByTestId('faixa-so-leitura').getAttribute('title')).toMatch(/sem declaração marcada no sistema/));
-    expect(screen.queryByTestId('input-pdf-orgao')).toBeNull();
+    /* IAGRO-ENCERRADA-COMPROVANTE: sem declaração marcada, a encerrada aceita o comprovante do órgão (nada de "Só leitura" mudo) */
+    await waitFor(() => expect(screen.getByTestId('soltar-pdf-orgao').textContent).toMatch(/Soltar comprovante/));
+    expect(screen.queryByTestId('faixa-so-leitura')).toBeNull();
     expect(api.fatos).toHaveBeenCalledTimes(1);
     fireEvent.click(screen.getByRole('button', { name: 'novembro' }));
     fireEvent.click(within(screen.getByTestId('seletor-fazenda')).getAllByRole('button')[0]);

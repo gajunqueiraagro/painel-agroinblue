@@ -24,6 +24,7 @@ import { ROTULO_DO_TIPO, competenciaBR, fraseDaLinhaDaFolha } from '@/lib/folha/
 import type { FolhaAnaliticaLida } from '@/lib/folha/lerFolhaAnalitica';
 import { TITULO_DA_ANALITICA, fraseDaLinhaDaAnalitica, rotuloDaAnalitica } from '@/lib/folha/analiticaNaCaixa';
 import type { FaturaLida } from '@/lib/financeiro/consumo/lerFaturaConsumo';
+import type { NfseLida } from '@/lib/financeiro/nfse/lerDanfse';
 import type { PosicaoLida } from '@/lib/financeiro/consumo/lerPosicaoOperacoes';
 import type { GfdLida, QuemPaga, RelacaoFgtsLida } from '@/lib/folha/lerGuiasDaFolha';
 import type { RateioDaLinha } from './rateioNaCaixa';
@@ -62,6 +63,8 @@ export type Lido =
   | { k: 'gfd'; gfd: GfdLida }
   /** CAIXA-FOLHA-RATEIO-01: a relação de trabalhadores do FGTS */
   | { k: 'relacao'; relacao: RelacaoFgtsLida }
+  /** CAIXA-DANFSE-01: a NFS-e do padrão nacional */
+  | { k: 'nfse'; nfse: NfseLida }
   | { k: 'nada'; frase: string }
   | { k: 'senha'; errada: boolean }
   | { k: 'erro'; frase: string };
@@ -75,7 +78,7 @@ export type Acao = 'lancar_nota' | 'vincular_nota' | 'vincular_boleto' | 'guarda
 
 /** CAIXA-GUARDAR-01: o motivo do boleto tirado da caixa pelo "Desfazer" do guardado (a trilha do boleto o guarda). */
 export const MOTIVO_DO_DESFEITO = 'guardado por engano — desfeito';
-export type TipoDaLinha = 'nota' | 'boleto' | 'folha' | 'fatura' | 'posicao' | 'guia' | 'nada' | 'lendo' | 'senha' | 'erro' | 'sem_anexo' | 'recusado' | 'gmail';
+export type TipoDaLinha = 'nota' | 'servico' | 'boleto' | 'folha' | 'fatura' | 'posicao' | 'guia' | 'nada' | 'lendo' | 'senha' | 'erro' | 'sem_anexo' | 'recusado' | 'gmail';
 
 export interface LinhaDaCaixa {
   chave: string;
@@ -101,6 +104,8 @@ export interface LinhaDaCaixa {
   posicao: PosicaoLida | null;
   gfd: GfdLida | null;
   relacao: RelacaoFgtsLida | null;
+  /** CAIXA-DANFSE-01: a NFS-e (DANFSe do padrão nacional) lida */
+  nfse: NfseLida | null;
   /** CAIXA-FOLHA-RATEIO-01: o documento é da OUTRA parte de um rateio (comprovante): o pacote e os lançamentos a que ele se anexa */
   rateio: RateioDaLinha | null;
   /** O boleto que JÁ está gravado na caixa (o grupo "guardados", ou o "já está no sistema"). */
@@ -170,7 +175,7 @@ function base(chave: string, tipo: TipoDaLinha, fontes: string[], arquivo: strin
   noSistema: LinhaDaCaixa['noSistema'], acoes: Acao[]): LinhaDaCaixa {
   return {
     chave, tipo, fontes, arquivo, arquivoTitulo, emitente: null, vencimento: null, valor: null, antigo: false, noSistema, acoes,
-    nota: null, notaNoSistema: null, boleto: null, previa: null, folha: null, resumo: null, analitica: null, fatura: null, posicao: null, gfd: null, relacao: null, rateio: null, boletoGuardadoId: null, feito: false,
+    nota: null, notaNoSistema: null, boleto: null, previa: null, folha: null, resumo: null, analitica: null, fatura: null, posicao: null, gfd: null, relacao: null, nfse: null, rateio: null, boletoGuardadoId: null, feito: false,
   };
 }
 
@@ -253,7 +258,7 @@ export function linhaDoBoleto(chave: string, fontes: string[], arquivo: string, 
 }
 
 /** A linha de um arquivo lido que não é boleto nem nota, ainda lendo, com senha ou com erro. */
-export function linhaSemConteudo(chave: string, fonte: string, nome: string, lido: Exclude<Lido, { k: 'nota' } | { k: 'boletos' } | { k: 'folha' } | { k: 'resumo' } | { k: 'analitica' } | { k: 'fatura' } | { k: 'posicao' } | { k: 'gfd' } | { k: 'relacao' }>): LinhaDaCaixa {
+export function linhaSemConteudo(chave: string, fonte: string, nome: string, lido: Exclude<Lido, { k: 'nota' } | { k: 'boletos' } | { k: 'folha' } | { k: 'resumo' } | { k: 'analitica' } | { k: 'fatura' } | { k: 'posicao' } | { k: 'gfd' } | { k: 'relacao' } | { k: 'nfse' }>): LinhaDaCaixa {
   switch (lido.k) {
     case 'lendo': return base(chave, 'lendo', [fonte], nome, nome, { selo: null, texto: 'lendo o arquivo…', titulo: 'lendo o arquivo…' }, []);
     case 'senha': {
@@ -356,6 +361,23 @@ export function linhaDaRelacao(chave: string, fonte: string, nome: string, r: Re
   };
 }
 
+/** CAIXA-DANFSE-01 (Gabriel 01/12, Khronos) — a linha da NFS-e do padrão nacional: "Nota de serviço · nº" · o emitente · o valor · a emissão (na
+ *  coluna do vencimento: a NFS-e não tem vencimento; o lançamento manda no dele). O tomador (o produtor) e o contrato no title. A ação é a de
+ *  qualquer arquivo: o "Escolher outro…" acha o lançamento (pelo valor perto da emissão e pelo nº) e anexa a NFS-e como NF com o nº e o CNPJ. */
+export function linhaDaNfse(chave: string, fonte: string, nome: string, n: NfseLida): LinhaDaCaixa {
+  const emitente = n.emitente.nome ?? 'Prestador';
+  const tomador = n.tomador.nome ? `tomador: ${n.tomador.nome}` : 'tomador não lido';
+  const contrato = n.contrato ? ` · contrato ${n.contrato}${n.referencia ? ` (${n.referencia.slice(5, 7)}/${n.referencia.slice(0, 4)})` : ''}` : '';
+  const t = `NFS-e nº ${n.numero} · ${n.descricao ?? 'serviço'}`;
+  return {
+    ...base(chave, 'servico', [fonte], nome, nome,
+      { selo: { texto: 'lida', tom: 'cinza' }, texto: t,
+        titulo: `${t} · emitida em ${dataCurta(n.emissao)}${n.municipio ? ` (${n.municipio})` : ''} · ${tomador}${contrato}. Ache o lançamento em "Escolher outro…".` },
+      ['ignorar']),
+    emitente: `${emitente} · NFS-e ${n.numero}`, valor: n.valor, vencimento: null, nfse: n,
+  };
+}
+
 export const FRASE_NEM_BOLETO_NEM_NOTA = 'Sem linha digitável nem chave de nota.';
 /** CAIXA-FOLHA-AVISO-01: o PDF que parece recibo de pagamento, enquanto a Folha não é lida pela Caixa. */
 export const FRASE_FOLHA_AINDA_NAO = 'Folha ainda não é lida aqui — fale com o consultor.';
@@ -412,6 +434,9 @@ export function linhasDasFontes(fontes: readonly FonteParaMontar[], notas: Recor
       linhas.push(linhaDaGfd(`gfd:${f.chave}`, f.chave, f.nome, l.gfd));
     } else if (l.k === 'relacao') {
       linhas.push(linhaDaRelacao(`relacao:${f.chave}`, f.chave, f.nome, l.relacao));
+    } else if (l.k === 'nfse') {
+      const linha = linhaDaNfse(`nfse:${f.chave}`, f.chave, f.nome, l.nfse);
+      linhas.push(feitos.has(linha.chave) ? comoFeito(linha) : linha);
     } else {
       linhas.push(linhaSemConteudo(f.chave, f.chave, f.nome, l));
     }

@@ -43,8 +43,11 @@ describe('NOTAS-RECEITA F3.4 — a tela', () => {
     expect(linhaDe(4).dataset.situacao).toBe('cancelada');
     const rodape = screen.getByTestId('receita-rodape').textContent ?? '';
     expect(rodape).toContain('4 notas');
-    expect(rodape).toContain('Total R$ 600,00');
+    expect(rodape).toContain('Total R$\u00a0600,00');
     expect(rodape).toContain('1 pedem ciência · 1 a lançar');
+    /* NF-FORMATO-01 (Chat 30/11 17:05): o Nº no padrão da NF (9 dígitos, zeros à esquerda, pontos) e o Valor "R$ 0.000,00" (o formatador da casa) */
+    const celulas = Array.from(linhaDe(1).querySelectorAll('td')).map((td) => td.textContent);
+    expect(celulas.slice(3, 5)).toEqual(['000.000.001', 'R$\u00a0100,00']);
   });
   it('T2 "Lançar" lê o XML e entrega UM arquivo ao "Da nota fiscal"', async () => {
     const aoLancar = vi.fn();
@@ -91,7 +94,8 @@ describe('NOTAS-RECEITA F3.4 — a tela', () => {
     abrir();
     fireEvent.click(within(linhaDe(1)).getByTestId('receita-ver'));
     const d = screen.getByTestId('receita-dados');
-    expect(d.textContent).toContain('R$ 100,00');
+    expect(d.textContent).toContain('R$\u00a0100,00');
+    expect(d.textContent).toContain('Nota 000.000.001 ·');
     expect(d.textContent).toContain('Nova');
     expect(d.textContent).not.toContain('<nfeProc');
   });

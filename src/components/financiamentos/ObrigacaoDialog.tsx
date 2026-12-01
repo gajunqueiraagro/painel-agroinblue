@@ -47,7 +47,8 @@ import { DocumentosNaCriacao } from '@/components/financiamentos/DocumentosNaCri
 import { useCliente } from '@/contexts/ClienteContext';
 import { useLarguraDaJanela } from '@/hooks/useLarguraDaJanela';
 import { mostraResumo } from '@/lib/financiamentos/consorcio';
-import { lerNotasDasCompras, numeroCurto } from '@/lib/financiamentos/notasDasCompras';
+import { lerNotasDasCompras } from '@/lib/financiamentos/notasDasCompras';
+import { formatarNF, formatMoeda } from '@/lib/calculos/formatters';
 import { numeroDaNotaDaCompra } from '@/lib/financeiro/documentosPendentes';
 import { perguntarRegraFazenda } from '@/lib/financeiro/regraFazenda';
 import { ATIVIDADES } from '@/lib/financeiro/ultimaAtividade';
@@ -955,8 +956,15 @@ export function ObrigacaoDialog({ open, onOpenChange, onSalvo, modo = 'criar', f
     queryFn: async () => (await lerNotasDasCompras(clienteId, [financiamentoId ?? '']))?.get(financiamentoId ?? '') ?? [],
   });
   const nfDoResumo = ehEdicao
-    ? (notasGravadas?.length ? `NF ${numeroCurto(notasGravadas[0].numero)}${notasGravadas.length > 1 ? ` +${notasGravadas.length - 1}` : ''}` : null)
-    : (() => { const n = numeroDaNotaDaCompra(pendentesDaCriacao, ''); return n ? `NF ${numeroCurto(n)}` : null; })();
+    ? (notasGravadas?.length ? `NF ${formatarNF(notasGravadas[0].numero)}${notasGravadas.length > 1 ? ` +${notasGravadas.length - 1}` : ''}` : null)
+    : (() => { const n = numeroDaNotaDaCompra(pendentesDaCriacao, ''); return n ? `NF ${formatarNF(n)}` : null; })();
+  /* PARCELA-LEVAR-ALTERACAO-01 (b) — o Resumo lê a MESMA safra que o campo mostra: na edição a safra é das PARCELAS (a escolhida, senão a
+     comum a todas; "varia" = "—"), nunca a do contrato (que não tem a coluna) — antes dizia "Safra —" com o campo em "Safra 26/27 Pecuária" */
+  const safraIdDoResumo = !ehEdicao ? (classificacao.safra_id || null)
+    : escolhaDasParcelas.safra_id !== undefined ? escolhaDasParcelas.safra_id
+    : comumDasParcelas.safra_id.tipo === 'igual' ? (comumDasParcelas.safra_id.valor || null) : null;
+  const safraDoResumo = safraIdDoResumo
+    ? (safras.find(x => x.id === safraIdDoResumo)?.nome ?? lancamentosDoContrato?.nomes?.[safraIdDoResumo] ?? null) : null;
   const contagemDaAba = (a: Aba): number => (a === 'parcelas' ? parcelas.length
     : a === 'documentos' ? (ehEdicao ? (notasGravadas?.length ?? 0) : pendentesDaCriacao.length) : 0);
 
@@ -1799,13 +1807,13 @@ export function ObrigacaoDialog({ open, onOpenChange, onSalvo, modo = 'criar', f
                 <Linha rotulo="Conta" valor={nomeConta} />
                 <Linha rotulo="Compra em" valor={dataBR(form.data_contrato)} />
                 <div className="mt-1 flex h-5 items-center justify-end border-t pt-1">
-                  <span className={`text-[11px] font-bold ${NUM}`} data-testid="resumo-valor-total">{form.valor_total > 0 ? `R$ ${brl(form.valor_total)}` : '—'}</span>
+                  <span className={`text-[11px] font-bold ${NUM}`} data-testid="resumo-valor-total">{form.valor_total > 0 ? formatMoeda(form.valor_total) : '—'}</span>
                 </div>
-                <Linha rotulo="Parcelas" valor={parcelas.length > 0 && valorParcela != null ? `${parcelas.length} × R$ ${brl(valorParcela)}` : null} />
+                <Linha rotulo="Parcelas" valor={parcelas.length > 0 && valorParcela != null ? `${parcelas.length} × ${formatMoeda(valorParcela)}` : null} />
                 <Linha rotulo="1ª · última" valor={form.data_primeira_parcela && ultimaParcela ? `${dataCurta(form.data_primeira_parcela)} · ${dataCurta(ultimaParcela)}` : null} />
                 <Linha rotulo="NF" valor={nfDoResumo} />
                 <Linha rotulo="Classificação" valor={nomeParcela} />
-                <Linha rotulo="Safra" valor={safras.find(x => x.id === classificacao.safra_id)?.nome ?? null} />
+                <Linha rotulo="Safra" valor={safraDoResumo} />
                 <div className="mb-0.5 mt-2 border-t pt-1 text-[11px] font-semibold text-foreground">O que falta</div>
                 {/* a MESMA lista que trava o Salvar; cada item leva à aba dele; nada rola — o resto no title */}
                 <div className="min-h-0 flex-1 overflow-hidden leading-[15px]" data-testid="o-que-falta">
