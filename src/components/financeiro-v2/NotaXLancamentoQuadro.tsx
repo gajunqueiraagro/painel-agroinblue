@@ -20,9 +20,10 @@ import type { LancamentoJaLancado } from '@/lib/financeiro/nfe/jaLancada';
 import { completarCadastroPeloXml, fornecedorPeloDocumento, liberacoesDiretasDoFornecedor, notaJaLancada } from '@/lib/financeiro/nfeConsultas';
 import { aplicarTroca, simularTroca } from '@/lib/financeiro/trocarFornecedor';
 import { validarDocumento } from '@/lib/fornecedores/documentoFiscal';
-import { formatNFNumber } from '@/lib/financeiro/documentoHelper';
+import { formatarNF, formatMoeda } from '@/lib/calculos/formatters';
 
-const reais = (cent: number) => (cent / 100).toLocaleString('pt-BR', { minimumFractionDigits: 2, maximumFractionDigits: 2 });
+/* NF-FORMATO-01: o valor pelo formatador da casa (`formatMoeda`, "R$ 0.000,00"); o local de antes saiu */
+const reais = (cent: number) => formatMoeda(cent / 100);
 const data = (iso: string | null) => (iso && /^\d{4}-\d{2}-\d{2}/.test(iso) ? `${iso.slice(8, 10)}/${iso.slice(5, 7)}/${iso.slice(0, 4)}` : '—');
 const ROTULO_DO_STATUS: Record<string, string> = { realizado: 'pago', conciliado: 'conciliado', programado: 'programado', agendado: 'agendado', previsto: 'previsto' };
 /** até 3 duplicatas à vista; mais que isso rola dentro do quadro (a altura é fixa: o modal não cresce com a nota) */
@@ -121,7 +122,7 @@ export function NotaXLancamentoQuadro({ clienteId, nota, notaFornecedorId, lanca
     if (!lancamento.id || !notaFornecedorId) return;
     setOcupado(true); setErro(null);
     try {
-      const r = await aplicarTroca(clienteId, [lancamento.id], notaFornecedorId, `NF ${formatNFNumber(nota.numero) || nota.numero} é da filial ${filial?.notaFinal}`);
+      const r = await aplicarTroca(clienteId, [lancamento.id], notaFornecedorId, `NF ${formatarNF(nota.numero)} é da filial ${filial?.notaFinal}`);
       if ('erro' in r) { setErro(r.erro); return; }
       if (!r.ok || r.recusa) { setErro(r.recusa ?? 'O fornecedor não foi trocado.'); return; }
       setTroca(null);
@@ -211,7 +212,7 @@ export function NotaXLancamentoQuadro({ clienteId, nota, notaFornecedorId, lanca
             ) : !donos ? 'lendo…' : quadro.semDonoCent > 0 ? <>sem quem pague <b className="tabular-nums">{reais(quadro.semDonoCent)}</b></> : 'todas com quem pague'}
           </span>
           <span className="min-w-0 truncate text-amber-800" data-testid="nota-x-este-sem-duplicata"
-            title={quadro.esteSemDuplicata && lancamento.valorCent ? `O lançamento (R$ ${reais(lancamento.valorCent)}) não tem o valor de nenhuma duplicata desta nota.` : undefined}>
+            title={quadro.esteSemDuplicata && lancamento.valorCent ? `O lançamento (${reais(lancamento.valorCent)}) não tem o valor de nenhuma duplicata desta nota.` : undefined}>
             {quadro.esteSemDuplicata && lancamento.valorCent ? `o lançamento (${reais(lancamento.valorCent)}) não bate com nenhuma duplicata` : ''}
           </span>
           {participacaoPct !== null ? (

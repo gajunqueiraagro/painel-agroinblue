@@ -29,7 +29,8 @@ import { contratoDaLista, ehCompraParcelada, ENCERRADOS, type ContratoDaLista } 
 import { faixaDaLinha, lerTelaDaLinha, rotuloDaLinha, type ItemDaFaixa, type LinhaDoCadastro } from '@/lib/financiamentos/linhaDeCredito';
 import { useLinhasDeCredito } from '@/hooks/useLinhasDeCredito';
 import { LinhaCreditoDialog } from '@/components/financiamentos/LinhaCreditoDialog';
-import { chaveDeOrdem, lerNotasDasCompras, numeroCurto, rotuloDasNotas, textoDasNotasParaBusca, type NotaDaCompra } from '@/lib/financiamentos/notasDasCompras';
+import { chaveDeOrdem, lerNotasDasCompras, rotuloDasNotas, textoDasNotasParaBusca, type NotaDaCompra } from '@/lib/financiamentos/notasDasCompras';
+import { formatarNF, formatMoeda } from '@/lib/calculos/formatters';
 import { Dialog, DialogContent, DialogTitle } from '@/components/ui/dialog';
 import { TD_REGUA, TD_REGUA_NUM, TH_REGUA } from '@/components/ui/regua-tabela';
 import { SeletorDePeriodo } from '@/components/ui/seletor-de-periodo';
@@ -887,6 +888,8 @@ export default function FinanciamentosListaPage({ onNovo, onDetalhe, onVoltar }:
                   — cinco colunas sem largura (o `table-fixed` as faz iguais): a Descrição ocupa 3 (`colSpan`), o Credor 2. Nada depende do dado. */}
               <colgroup>
                 <col style={{ width: 58 }} data-testid="col-data" />
+                {/* NF-FORMATO-01 (gate 01/12): a célula leva SÓ o nº "000.000.000" (o cabeçalho já diz NF) e cabe nos 76; com 104 a 918px
+                    Descrição e Credor cortavam no cabeçalho. O chip de várias notas corta com o inteiro no title, como antes. */}
                 <col style={{ width: 76 }} data-testid="col-nf" />
                 <col data-testid="col-sobra" /><col data-testid="col-sobra" /><col data-testid="col-sobra" />
                 <col data-testid="col-sobra" /><col data-testid="col-sobra" />
@@ -941,9 +944,9 @@ export default function FinanciamentosListaPage({ onNovo, onDetalhe, onVoltar }:
                       {(() => {
                         const notas = notasDasCompras?.get(f.id); const r = rotuloDasNotas(notas);
                         if (!notas?.length) return <span className="text-muted-foreground">—</span>;
-                        if (!r.extras) return <span className="tabular-nums" title={`NF ${notas[0].numero}`}>{r.texto}</span>;
+                        if (!r.extras) return <span className="tabular-nums" title={`NF ${r.texto}`}>{r.texto}</span>;
                         return (
-                          <button type="button" data-testid="chip-nf" title={`${r.texto} +${r.extras} · ${notas.length} notas: ${notas.map((n) => numeroCurto(n.numero)).join(', ')}`}
+                          <button type="button" data-testid="chip-nf" title={`NF ${r.texto} +${r.extras} · ${notas.length} notas: ${notas.map((n) => formatarNF(n.numero)).join(', ')}`}
                             className="block max-w-full truncate rounded-full bg-sky-50 px-1.5 text-[10px] font-semibold tabular-nums text-sky-800 hover:bg-sky-100"
                             onClick={(e) => { e.stopPropagation(); setNotasAbertas({ compra: f.descricao, notas }); }}
                             onKeyDown={(e) => e.stopPropagation()}>
@@ -1009,17 +1012,18 @@ export default function FinanciamentosListaPage({ onNovo, onDetalhe, onVoltar }:
           </div>
           <div className="max-h-[60vh] overflow-auto rounded border">
             <table className="w-full table-fixed border-collapse">
-              <colgroup><col style={{ width: 110 }} /><col style={{ width: 78 }} /><col /><col style={{ width: 96 }} /></colgroup>
+              {/* NF-FORMATO-01: "NF 000.182.657 · s. 1" pede 140 (era 110 com o nº curto); o Emitente cede */}
+              <colgroup><col style={{ width: 140 }} /><col style={{ width: 78 }} /><col /><col style={{ width: 96 }} /></colgroup>
               <thead className="sticky top-0 bg-primary"><tr>
                 <th className={TH_REGUA}>Nota</th><th className={TH_REGUA}>Emissão</th><th className={TH_REGUA}>Emitente</th><th className={`${TH_REGUA} text-right`}>Valor da nota</th>
               </tr></thead>
               <tbody>
                 {notasAbertas?.notas.map((n) => (
                   <tr key={n.documentoId} className="border-b" data-testid="minimodal-nota">
-                    <td className={TD_REGUA}>NF {n.numero}{n.serie ? <span className="text-muted-foreground"> · s. {n.serie}</span> : null}</td>
+                    <td className={TD_REGUA}>NF {formatarNF(n.numero)}{n.serie ? <span className="text-muted-foreground"> · s. {n.serie}</span> : null}</td>
                     <td className={`${TD_REGUA} text-[9.5px] text-muted-foreground`}>{n.emissao ? format(new Date(n.emissao + 'T12:00:00'), 'dd/MM/yyyy') : '—'}</td>
                     <td className={`${TD_REGUA} truncate`} title={n.emitente ?? undefined}>{n.emitente ?? '—'}</td>
-                    <td className={TD_REGUA_NUM}>{n.valorCent == null ? '—' : (n.valorCent / 100).toLocaleString('pt-BR', { minimumFractionDigits: 2, maximumFractionDigits: 2 })}</td>
+                    <td className={TD_REGUA_NUM}>{n.valorCent == null ? '—' : formatMoeda(n.valorCent / 100)}</td>
                   </tr>
                 ))}
               </tbody>

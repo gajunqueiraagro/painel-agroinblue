@@ -1,0 +1,136 @@
+/**
+ * CARTAO-FATURA-03 (mock aprovado 30/11, ui-validar/cartao-fatura-03-aprovado.html; ajustes do Chat 08:46/08:48) — a fatura NUMA TABELA SÓ.
+ * PURO: lê os grupos da prévia (`gruposDaFatura`) e diz, por linha, a SITUAÇÃO (o ícone, o filtro e a frase do ⓘ), a conta e a fazenda que a
+ * linha mostra, a CONTA QUE FECHA da fatura e o PEDIDO ao modal padrão. Nada grava.
+ *  · ✓ já lançado (a conta e a fazenda REAIS do lançamento) · ⇄ mover · Δ ajustar · + lançar · − anuidade e desconto se anulam ·
+ *    ⇢ pagamento (transferência, casa com o débito no banco);
+ *  · lançar, ajustar e mover = o MODAL PADRÃO preenchido pela linha (Chat 08:46: nada na linha, nada em lote): o novo leva conta do cartão,
+ *    valor, data da compra (competência), vencimento da fatura, descrição, a sugestão do histórico; o existente abre ELE MESMO com o cartão e
+ *    o vencimento da fatura (e o valor da fatura quando a diferença é de valor) — quem grava é o Salvar do modal.
+ */
+import type { FaturaLida } from './lerFaturaOurocard';
+import type { LinhaDoGrupo } from './gruposDaFatura';
+
+export type Situacao = 'ja_lancado' | 'mover' | 'ajustar' | 'lancar' | 'anulam' | 'pagamento';
+/** os chips do mock, na ordem: "Todas" e um por situação (o anulam conta em "encargos") */
+export type Chip = 'todas' | 'ja_lancado' | 'mover' | 'ajustar' | 'lancar' | 'encargos' | 'pagamento';
+export const ORDEM_DOS_CHIPS: readonly Chip[] = ['todas', 'ja_lancado', 'mover', 'ajustar', 'lancar', 'encargos', 'pagamento'];
+export const ROTULO_DO_CHIP: Record<Chip, string> = {
+  todas: 'Todas', ja_lancado: '✓ já lançado', mover: '⇄ mover', ajustar: 'Δ ajustar', lancar: '+ lançar', encargos: 'encargos', pagamento: 'pagamento',
+};
+export const ICONE: Record<Situacao, string> = { ja_lancado: '✓', mover: '⇄', ajustar: 'Δ', lancar: '+', anulam: '−', pagamento: '⇢' };
+/** o rótulo do botão da linha que abre o modal padrão (só as 3 que mudam algo) */
+export const GESTO_DO_MODAL: Partial<Record<Situacao, string>> = { lancar: '+ lançar', ajustar: 'Δ ajustar', mover: '⇄ mover' };
+
+const ddmmaaaa = (iso: string | null | undefined) => (iso && /^\d{4}-\d{2}-\d{2}/.test(iso) ? `${iso.slice(8, 10)}/${iso.slice(5, 7)}/${iso.slice(0, 4)}` : '—');
+const reais = (cent: number) => (cent / 100).toLocaleString('pt-BR', { minimumFractionDigits: 2, maximumFractionDigits: 2 });
+
+export function situacaoDaLinha(x: LinhaDoGrupo): Situacao {
+  if (x.gesto === 'transferencia') return 'pagamento';
+  if (x.gesto === 'mover') return 'mover';
+  if (x.gesto === 'ajustar') return 'ajustar';
+  if (x.gesto === 'lancar') return 'lancar';
+  return x.grupo === 'encargos' ? 'anulam' : 'ja_lancado';
+}
+export const chipDaSituacao = (s: Situacao): Exclude<Chip, 'todas'> => (s === 'anulam' ? 'encargos' : s);
+/** a linha de encargo a lançar (anuidade sem o desconto, IOF, juros) aparece em "+ lançar" e em "encargos" */
+export function passaNoChip(x: LinhaDoGrupo, chip: Chip): boolean {
+  if (chip === 'todas') return true;
+  const s = situacaoDaLinha(x);
+  if (chip === 'encargos') return x.grupo === 'encargos';
+  return chipDaSituacao(s) === chip;
+}
+export function contagemDosChips(linhas: readonly LinhaDoGrupo[]): Record<Chip, number> {
+  const c: Record<Chip, number> = { todas: 0, ja_lancado: 0, mover: 0, ajustar: 0, lancar: 0, encargos: 0, pagamento: 0 };
+  for (const x of linhas) for (const k of ORDEM_DOS_CHIPS) if (passaNoChip(x, k)) c[k] += 1;
+  return c;
+}
+
+/** a frase do ⓘ (o mock D: uma frase por situação, com a data e o cartão) */
+export function fraseDaLinha(x: LinhaDoGrupo, vencimento: string | null, nomeDaConta: (id: string) => string): string {
+  const s = situacaoDaLinha(x);
+  const venc = ddmmaaaa(vencimento);
+  const e = x.existente;
+  switch (s) {
+    case 'ja_lancado':
+      return x.grupo === 'parcela_casa' && x.linha.parcela
+        ? `Casa com a parcela ${x.linha.parcela.k}/${x.linha.parcela.n} já lançada neste cartão${e ? `, venc. ${ddmmaaaa(e.vencimento)}` : ''}. Nada a fazer.`
+        : `Já lançado neste cartão, mesmo valor${e ? `, venc. ${ddmmaaaa(e.vencimento)}` : ''}. Nada a fazer.`;
+    case 'mover':
+      return `Está lançado em ${e ? nomeDaConta(e.contaId) : 'outra conta'}${e ? ` (venc. ${ddmmaaaa(e.vencimento)})` : ''} — ⇄ mover abre o lançamento com este cartão e o venc. ${venc}.`;
+    case 'ajustar':
+      return `${x.oQueFaz.replace(/ · ajustar\?$/, '')} — Δ ajustar abre o lançamento com o venc. ${venc}${diferencaDeValor(x) ? ` e o valor da fatura (${reais(x.linha.valorCent)})` : ''}.`;
+    case 'lancar':
+      return `Não está no sistema: + lançar abre o Novo lançamento neste cartão, venc. ${venc}${x.sugestao ? ` (sugestão: ${x.sugestao.rotulo}, do mesmo estabelecimento em 12 meses)` : ''}.`;
+    case 'anulam':
+      return 'A anuidade e o desconto dela se anulam: nada a lançar.';
+    case 'pagamento':
+      return 'Pagamento da fatura = transferência: casa com o débito no banco, nunca é saída.';
+  }
+}
+const diferencaDeValor = (x: LinhaDoGrupo) => !!x.existente && x.existente.valorCent !== Math.abs(x.linha.valorCent);
+
+/** o que a linha mostra em Conta e Fazenda: a REAL do lançamento (✓ ⇄ Δ), a sugestão (+, em azul itálico) ou o que falta */
+export interface ContaDaLinha { conta: string; fazenda: string; tom: 'real' | 'sugestao' | 'falta' | 'nenhum' }
+export function contaDaLinha(x: LinhaDoGrupo, nomeDoPlano: (id: string) => string | null, nomeDaFazenda: (id: string) => string | null): ContaDaLinha {
+  const s = situacaoDaLinha(x);
+  if (s === 'pagamento') return { conta: 'Transferência', fazenda: '—', tom: 'nenhum' };
+  if (s === 'anulam') return { conta: '—', fazenda: '—', tom: 'nenhum' };
+  if (s === 'lancar') {
+    if (!x.sugestao) return { conta: 'escolher no modal', fazenda: '—', tom: 'falta' };
+    return { conta: x.sugestao.rotulo, fazenda: x.sugestao.fazendaId ? nomeDaFazenda(x.sugestao.fazendaId) ?? '—' : '—', tom: 'sugestao' };
+  }
+  const e = x.existente;
+  return {
+    conta: e?.planoContaId ? nomeDoPlano(e.planoContaId) ?? '—' : '—',
+    fazenda: e?.fazendaId ? nomeDaFazenda(e.fazendaId) ?? '—' : '—',
+    tom: 'real',
+  };
+}
+
+/** "A conta que fecha": saldo anterior + créditos/pagamentos (−) + compras e encargos (+) = total da fatura */
+export interface ContaQueFecha { texto: string; fecha: boolean | null }
+export function contaQueFecha(f: Pick<FaturaLida, 'saldoAnteriorCent' | 'totalCent' | 'linhas'>): ContaQueFecha {
+  const creditos = f.linhas.filter((l) => l.valorCent < 0).reduce((s, l) => s + l.valorCent, 0);
+  const debitos = f.linhas.filter((l) => l.valorCent > 0).reduce((s, l) => s + l.valorCent, 0);
+  const anterior = f.saldoAnteriorCent ?? 0;
+  const calculado = anterior + creditos + debitos;
+  const partes = `anterior ${reais(anterior)} − pagamentos ${reais(-creditos)} + compras ${reais(debitos)} = ${reais(calculado)}`;
+  if (f.totalCent == null) return { texto: `${partes} · total da fatura não lido`, fecha: null };
+  const fecha = calculado === f.totalCent;
+  return { texto: `${partes} · fatura ${reais(f.totalCent)} ${fecha ? '✓ fecha' : `✗ difere ${reais(calculado - f.totalCent)}`}`, fecha };
+}
+
+/** o pedido ao MODAL PADRÃO: o Novo preenchido pela linha, ou o lançamento existente aberto com o que a fatura diz */
+export type PedidoDoModal =
+  | { k: 'novo'; prefill: {
+      conta_bancaria_id: string; valor: number; data_competencia: string; data_vencimento?: string; descricao: string; tipo_operacao: string;
+      status_transacao: string; forma_pagamento: string; plano_conta_id?: string; fazenda_id?: string } }
+  | { k: 'editar'; id: string; mudar: { conta_bancaria_id: string; data_vencimento?: string; valor?: number } };
+
+export function pedidoDoModal(x: LinhaDoGrupo, contaDoCartao: string, vencimento: string | null): PedidoDoModal | null {
+  const s = situacaoDaLinha(x);
+  if (s === 'lancar') {
+    const entrada = x.linha.valorCent < 0;
+    return { k: 'novo', prefill: {
+      conta_bancaria_id: contaDoCartao, valor: Math.abs(x.linha.valorCent) / 100, data_competencia: x.linha.dataCompra,
+      ...(vencimento ? { data_vencimento: vencimento } : {}), descricao: x.linha.descricao, tipo_operacao: entrada ? '1-Entradas' : '2-Saídas',
+      status_transacao: 'programado', forma_pagamento: 'Cartão de crédito',
+      ...(x.sugestao ? { plano_conta_id: x.sugestao.planoContaId } : {}), ...(x.sugestao?.fazendaId ? { fazenda_id: x.sugestao.fazendaId } : {}),
+    } };
+  }
+  if ((s === 'ajustar' || s === 'mover') && x.existente) {
+    return { k: 'editar', id: x.existente.id, mudar: {
+      conta_bancaria_id: contaDoCartao, ...(vencimento ? { data_vencimento: vencimento } : {}),
+      ...(s === 'ajustar' && diferencaDeValor(x) ? { valor: Math.abs(x.linha.valorCent) / 100 } : {}),
+    } };
+  }
+  return null;
+}
+
+/** o rodapé: quantas e o que falta fazer (cada uma pelo modal) */
+export function rodapeDaTabela(linhas: readonly LinhaDoGrupo[]): string {
+  const c = contagemDosChips(linhas);
+  const falta = [c.lancar ? `${c.lancar} lançar` : null, c.ajustar ? `${c.ajustar} ajustar` : null, c.mover ? `${c.mover} mover` : null].filter(Boolean);
+  return `${c.todas} linhas · ✓ ${c.ja_lancado} · ${falta.length ? `faltam ${falta.join(' · ')}` : 'nada a fazer'}`;
+}

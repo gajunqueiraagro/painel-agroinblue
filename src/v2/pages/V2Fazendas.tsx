@@ -148,9 +148,6 @@ export function V2Fazendas({ fichaDoPastoParaAbrir = null, onFichaDoPastoAberta,
     [fazendasDoConsolidado, pastos, mesCorrente],
   );
 
-  // Callback ref, NÃO useRef: useRef não dispara re-render quando o nó monta, e o
-  // portal do PastosTab renderizaria contra null na primeira passada.
-  const [hostBarra, setHostBarra] = useState<HTMLDivElement | null>(null);
   const [activeTab, setActiveTab] = useState<TabKey>(fichaDoPastoParaAbrir ? 'pastos' : 'resumo');
   /* UI-PADRAO-01 (item 1, Gabriel 29/11) — entrar na tela = a LISTA do cliente: a fazenda da barra lateral deixava o operador direto numa
      ficha, perdido. Com mais de uma fazenda, a tela passa ao Global (a lista); ao sair SEM ter escolhido uma, volta a fazenda de antes.
@@ -700,7 +697,9 @@ export function V2Fazendas({ fichaDoPastoParaAbrir = null, onFichaDoPastoAberta,
     // PR-PASTOS-LISTA-01 — largura alinhada ao padrao do V2ImportLancamentosExcel:
     // max-w em PIXEL (nao %) e sem mx-auto. O max-w-2xl anterior (672px) vinha de uma
     // versao anterior e sufocava a aba Pastos, que lista dezenas de linhas.
-    <div className="px-4 py-4 w-full max-w-[1100px]">
+    // CADASTRO-PASTOS-LAYOUT: a casca NUNCA rola para o lado (só a tabela rola por dentro) — `overflow-x-clip` não cria rolagem e deixa o
+    // cabeçalho `sticky` funcionar.
+    <div className="px-4 py-4 w-full min-w-0 max-w-[1100px] overflow-x-clip">
       {/* PR-UI-PADROES-01 / A3 — cabeçalho FIXO: título, subtítulo, ações e abas
           permanecem visíveis ao rolar. A aba Pastos lista dezenas de linhas; sem isso
           o operador perde de vista em que fazenda está. Um bloco só (título + abas)
@@ -792,8 +791,6 @@ export function V2Fazendas({ fichaDoPastoParaAbrir = null, onFichaDoPastoAberta,
             </button>
           ))}
         </div>
-        {/* Slot da barra da aba ativa. Vazio nas demais abas — não ocupa espaço. */}
-        <div ref={setHostBarra} className="flex h-full min-w-0 items-center" data-desloca-livre="" />
       </div>
       </div>
 
@@ -937,7 +934,11 @@ export function V2Fazendas({ fichaDoPastoParaAbrir = null, onFichaDoPastoAberta,
         </div>
       )}
 
-      {activeTab === 'pastos' && <PastosTab hostBarra={hostBarra} fichaInicial={fichaDoPastoParaAbrir} onFichaInicialAberta={onFichaDoPastoAberta}
+      {/* CADASTRO-PASTOS-LAYOUT (Gabriel 01/12 13:38): a barra da aba Pastos (Lista|Grupos|Áreas · ⓘ · Inativos · divergência · ⋯ · + Novo pasto)
+          entra no TOPO DO MIOLO da aba, nunca na faixa das abas — ao lado das abas, abas (≈505 px) + barra (≈560 px) passavam da área útil
+          (1126; 1366 com a divergência e o zoom) e a PÁGINA rolava para o lado (título e coluna Pasto sumiam, o "+ Novo" cortava). No miolo,
+          ele começa no mesmo lugar das outras abas (check:ui-desloca). */}
+      {activeTab === 'pastos' && <PastosTab semRecuo fichaInicial={fichaDoPastoParaAbrir} onFichaInicialAberta={onFichaDoPastoAberta}
         aoAbrirPastoNoMapa={aoAbrirPastoNoMapa} />}
 
       {activeTab === 'rebanho' && <AbaRebanhoInicial />}

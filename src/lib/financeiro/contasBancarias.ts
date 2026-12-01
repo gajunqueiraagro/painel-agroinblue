@@ -55,6 +55,8 @@ export interface ContaBancariaCadastro {
   updated_by?: string | null;
   /** CARTAO-LANCAMENTO-01 — só cartão: o dia de fechamento e o de vencimento da fatura, digitados (nulo = não informado) */
   dia_fechamento?: number | null;
+  /** NF-CARTAO-SUGERE-01 (D1) — a bandeira do cartão ('visa', 'mastercard', …); vazia = a sugestão da nota lê do nome */
+  bandeira?: string | null;
   dia_vencimento?: number | null;
 }
 
@@ -258,6 +260,8 @@ export interface FormularioConta {
   contaVinculada: string;
   /** CARTAO-LANCAMENTO-01 — só cartão, digitados (texto do campo; vazio = nulo) */
   diaFechamento: string; diaVencimento: string;
+  /** NF-CARTAO-SUGERE-01 (D1) — só cartão; '' = sem bandeira no cadastro */
+  bandeira: string;
   /** CONTA-INATIVAR-DATA-01 — "Inativa desde", ISO "AAAA-MM-01" (o DatePicker da casa, levado ao dia 1º); só vale com a conta inativa */
   inativaDesde: string;
 }
@@ -290,6 +294,7 @@ export function formularioDaConta(c: ContaBancariaCadastro | null, fazendaPadrao
     formato: c ? formatoNaTela(c) : null,
     contaVinculada: tipo === 'inv' ? limpo(c?.consolida_em_conta_id) : limpo(internaDaConta),
     diaFechamento: c?.dia_fechamento != null ? String(c.dia_fechamento) : '', diaVencimento: c?.dia_vencimento != null ? String(c.dia_vencimento) : '',
+    bandeira: limpo(c?.bandeira),
     inativaDesde: limpo(c?.inativa_desde).slice(0, 10),
   };
 }
@@ -333,6 +338,8 @@ export function dadosDoFormulario(f: FormularioConta): Record<string, unknown> {
     /* CARTAO-LANCAMENTO-01 — os dias só existem no cartão; nas outras contas vão nulos (trocar o tipo apaga) */
     dia_fechamento: f.tipo === 'cartao' ? diaDoCampo(f.diaFechamento) : null,
     dia_vencimento: f.tipo === 'cartao' ? diaDoCampo(f.diaVencimento) : null,
+    /* NF-CARTAO-SUGERE-01 (D1) — a bandeira só existe no cartão */
+    bandeira: f.tipo === 'cartao' ? t(f.bandeira) : null,
     /* CONTA-INATIVAR-DATA-01 — a data só vai com a conta inativa; reativar manda nulo (o escritor limpa a data, com a trilha) */
     inativa_desde: f.ativa ? null : t(f.inativaDesde),
   };

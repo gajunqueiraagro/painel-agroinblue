@@ -30,6 +30,9 @@ export interface FaturaLida {
   valor: number | null;
   /** a unidade consumidora (matrícula / instalação / código do cliente) */
   uc: string | null;
+  /** CAIXA-DANFSE-01 / energia (Gabriel 01/12, Elektro): o 2º número da unidade que a fatura imprime sem rótulo (a instalação, ao lado do
+   *  vencimento) — o lançamento pode citar um OU outro na descrição */
+  instalacao?: string | null;
   medidor: string | null;
   titular: string | null;
   endereco: string | null;
@@ -79,12 +82,21 @@ export function lerFaturaConsumo(paginas: string[][]): LeituraDaFatura {
   let medidor: string | null = null; let consumoKwh: number | null = null; let debito: string | null = null; let uc: string | null = null;
   for (let i = 0; i < linhas.length; i++) {
     const c = celulas(linhas[i]);
-    /* "Novembro / 2026 | 16/12/2026 | R$ 61,29" */
+    /* "Novembro / 2026 | 16/12/2026 | R$ 61,29" (Energisa) ou "Novembro/2026 | R$1.150,03 | 16/12/2026" (Elektro): a data e o R$ em qualquer ordem */
     const ref = semAcento(c[0] ?? '').match(/^([a-z]+)\s*\/\s*(\d{4})$/);
-    if (!referencia && ref && MESES.includes(ref[1]) && iso(c[1] ?? '') && /^R\$/.test(c[2] ?? '')) {
+    const dataRef = c.slice(1, 3).find((x) => iso(x)); const rsRef = c.slice(1, 3).find((x) => /^R\$/.test(x));
+    if (!referencia && ref && MESES.includes(ref[1]) && dataRef && rsRef) {
       referencia = `${ref[2]}-${String(MESES.indexOf(ref[1]) + 1).padStart(2, '0')}`;
-      vencimento = iso(c[1]);
-      valor = valorDoRecibo((c[2] ?? '').replace(/^R\$\s*/, ''));
+      vencimento = iso(dataRef);
+      valor = valorDoRecibo(rsRef.replace(/^R\$\s*/, ''));
+      continue;
+    }
+    /* Elektro: "Seu Código | Controle Nº | Vencimento | Total R$" e, na linha de baixo, a UC ("2.373.581.045-06"), o controle, o vencimento e o total */
+    if (!uc && /^seu codigo$/.test(semAcento(c[0] ?? '')) && linhas[i + 1]) {
+      const v = celulas(linhas[i + 1]);
+      if (v[0] && /^[\d.\-]{6,}$/.test(v[0])) uc = v[0];
+      if (!vencimento) vencimento = v.map(iso).find((x) => !!x) ?? null;
+      if (valor === null) { const r = v.find((x) => /^R\$/.test(x)); if (r) valor = valorDoRecibo(r.replace(/^R\$\s*/, '')); }
       continue;
     }
     /* a leitura: "24/10/2026 | 24/11/2026 | 31 | 22/12/2026"; o titular antes, o endereço depois */
@@ -108,12 +120,20 @@ export function lerFaturaConsumo(paginas: string[][]): LeituraDaFatura {
     if (!uc && rot) uc = rot[1];
   }
   if (!uc && debito) uc = debito.split('-')[0];
+  /* Elektro: a instalação vem SEM rótulo, numa linha "<6 a 10 dígitos> | <o vencimento>" (lido só com o vencimento já lido) */
+  let instalacao: string | null = null;
+  if (vencimento) {
+    for (const l of linhas) {
+      const c = celulas(l);
+      if (c.length === 2 && /^\d{6,10}$/.test(c[0]) && iso(c[1]) === vencimento && c[0] !== (uc ?? '').replace(/\D/g, '')) { instalacao = c[0]; break; }
+    }
+  }
   const boleto = acharBoletoNoTexto(linhas.join('\n'));
   return {
     ok: true,
     fatura: {
       tipo: 'energia', chave, concessionaria: { nome: nomeConc, cnpj: chave.slice(6, 20) }, numero: chave.slice(25, 34), serie: chave.slice(22, 25),
-      referencia, vencimento, valor, uc, medidor, titular, endereco, consumoKwh, leitura, debitoAutomatico: debito,
+      referencia, vencimento, valor, uc, instalacao, medidor, titular, endereco, consumoKwh, leitura, debitoAutomatico: debito,
       linhaDigitavel: boleto && boleto.tipo === 'arrecadacao' ? boleto.linha : null,
     },
   };

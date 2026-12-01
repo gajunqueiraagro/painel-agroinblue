@@ -35,7 +35,7 @@ describe('a fatura de energia', () => {
     if (r.ok === false) throw new Error(r.frase);
     expect(r.fatura).toEqual({
       tipo: 'energia', chave: CHAVE, concessionaria: { nome: 'CONCESSIONARIA EXEMPLO DE ENERGIA S.A.', cnpj: '11222333000181' },
-      numero: '000012345', serie: '001', referencia: '2026-03', vencimento: '2026-04-16', valor: 61.29, uc: '0000000001', medidor: 'X0000000001',
+      numero: '000012345', serie: '001', referencia: '2026-03', vencimento: '2026-04-16', valor: 61.29, uc: '0000000001', instalacao: null, medidor: 'X0000000001',
       titular: 'TITULAR EXEMPLO DA SILVA', endereco: 'RUA DO TITULAR, 10 - SITIO - 00000000', consumoKwh: 19,
       leitura: { anterior: '2026-02-24', atual: '2026-03-24', dias: 28 }, debitoAutomatico: '0000000001-1', linhaDigitavel: null,
     });

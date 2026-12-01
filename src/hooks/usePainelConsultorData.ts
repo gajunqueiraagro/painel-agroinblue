@@ -129,6 +129,8 @@ import {
 import { calcularIndicadoresEficienciaArea, calcularArrHaAcumulado, calcularArrHaMensal,
          calcularRazaoEstoqueAcumulada, mediaIgnorandoZero } from '@/lib/calculos/eficienciaArea';
 import type { StatusPilares } from '@/hooks/useStatusPilares';
+import { useStatusPilaresAno } from '@/hooks/useStatusPilaresAno';
+import { mesCompletoNoGlobal } from '@/lib/painel/mesCompleto';
 
 interface Params {
   ano: number;
@@ -903,6 +905,15 @@ export function usePainelConsultorData({ ano, mes, viewMode = 'mes', carregarMet
     clienteAtual?.id,
     enabled,
   );
+  /* VG-SR-REBANHO-01 (Gabriel 30/11 13:55, Santa Rita: Rebanho/Lotação "—" com o mês FECHADO) — quem entra no fechamento do mês é a regra única
+     do REBANHO-SEM-GADO-01 (`_fn_fazenda_rebanho_no_mes`), que o `get_status_pilares_ano` aplica: a fazenda sem pasto/saldo/movimento sai
+     "não se aplica". O "mês completo" do Global desconta essas (era: fechadas ≥ todas as `tem_pecuaria`, e a Faz. São João travava). */
+  const { data: statusAno } = useStatusPilaresAno(clienteAtual?.id, ano, enabled && isGlobal);
+  const naoSeAplicaPorMes = useMemo(() => {
+    const n = Array(12).fill(0);
+    for (const c of statusAno) if (c.p1 === 'nao_aplicavel' && c.mes >= 1 && c.mes <= 12) n[c.mes - 1] += 1;
+    return n;
+  }, [statusAno]);
 
   // Área do ano anterior — necessária para deltaAno de UA/ha e kg vivo/ha.
   // useSnapshotAreaAnual não tem param `enabled`; carrega incondicionalmente.
@@ -2032,12 +2043,12 @@ export function usePainelConsultorData({ ano, mes, viewMode = 'mes', carregarMet
     if (isPeriodo) {
       for (let i = 0; i <= idx; i++) {
         const comP1 = fazendasComP1PorMes[i] ?? 0;
-        if (comP1 < totalFazendasAtivas) return false;
+        if (!mesCompletoNoGlobal(comP1, naoSeAplicaPorMes[i] ?? 0, totalFazendasAtivas)) return false;
       }
       return true;
     }
     const comP1 = fazendasComP1PorMes[idx] ?? 0;
-    return comP1 >= totalFazendasAtivas;
+    return mesCompletoNoGlobal(comP1, naoSeAplicaPorMes[idx] ?? 0, totalFazendasAtivas);
   })();
   const incompletoOverride = isGlobal && !dadosCompletos && !loading && !preservarMetaQuandoGlobalIncompleto;
 

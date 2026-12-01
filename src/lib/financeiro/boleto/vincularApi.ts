@@ -14,7 +14,9 @@ import { FOLGA_DE_VALOR, JANELA_DIAS, type LancamentoParaVincular, type LidoPara
 const db = () => supabase as any;
 const LIMITE = 300;
 const COLUNAS = 'id, descricao, valor, data_vencimento, data_pagamento, data_competencia, financiamento_id, status_transacao, conta_bancaria_id, numero_documento, favorecido_id, '
-  + 'favorecido:financeiro_fornecedores!fk_flv2_favorecido_tenant(nome, cpf_cnpj)';
+  + 'favorecido:financeiro_fornecedores!fk_flv2_favorecido_tenant(nome, cpf_cnpj), '
+  /* STATUS-COR-UNICA-01 (Chat 01/12 08:38/08:40): a fazenda (o CÓDIGO da lista de Lançamentos) e a marca de conciliado (o selo do Financeiro) */
+  + 'fazenda_id, conciliado_em, fazenda:fazendas!financeiro_lancamentos_v2_fazenda_id_fkey(codigo, nome)';
 const DIA = 86_400_000;
 const somaDias = (iso: string, n: number) => new Date(Date.parse(`${iso.slice(0, 10)}T12:00:00Z`) + n * DIA).toISOString().slice(0, 10);
 const txt = (o: unknown, k: string): string | null => {
@@ -37,12 +39,14 @@ function paraLancamento(x: unknown, contas: Map<string, string>): LancamentoPara
   const valor = Number(x && typeof x === 'object' ? Reflect.get(x, 'valor') : NaN);
   if (!id || !Number.isFinite(valor)) return null;
   const f = x && typeof x === 'object' ? Reflect.get(x, 'favorecido') : null;
+  const fz = x && typeof x === 'object' ? Reflect.get(x, 'fazenda') : null;
   const conta = txt(x, 'conta_bancaria_id');
   return {
     id, descricao: txt(x, 'descricao'), fornecedor: txt(f, 'nome'), documento: txt(f, 'cpf_cnpj'), valor,
     vencimento: txt(x, 'data_vencimento'), pagamento: txt(x, 'data_pagamento'), status: txt(x, 'status_transacao') ?? '', numeroDocumento: txt(x, 'numero_documento'), fornecedorId: txt(x, 'favorecido_id'),
     competencia: txt(x, 'data_competencia'), financiamentoId: txt(x, 'financiamento_id'), nf: null, parcela: null,
     conta: conta ? contas.get(conta) || null : null,
+    fazendaCodigo: txt(fz, 'codigo'), fazendaNome: txt(fz, 'nome'), conciliado: !!txt(x, 'conciliado_em'),
   };
 }
 
@@ -150,7 +154,9 @@ export async function lancamentosPerto(clienteId: string, lidos: readonly LidoPa
       + `valor.gte.${(v * (1 - FOLGA_DE_VALOR)).toFixed(2)},valor.lte.${(v * (1 + FOLGA_DE_VALOR)).toFixed(2)})`;
   });
   const numeros = [...new Set(lidos.map((l) => l.numeroDoc).filter((n): n is string => !!n))].slice(0, 20);
-  if (!janelas.length && !numeros.length) return { ok: true, valor: [] };
+  /* energia (Gabriel 01/12, Elektro): a UC/instalação da fatura na DESCRIÇÃO do lançamento — como impressa e só os dígitos */
+  const ucs = [...new Set(lidos.flatMap((l) => l.uc ?? []).flatMap((u) => [u, u.replace(/\D/g, '')]).filter((u) => u.replace(/\D/g, '').length >= 6))].slice(0, 20);
+  if (!janelas.length && !numeros.length && !ucs.length) return { ok: true, valor: [] };
   try {
     const contas = await nomesDasContas(clienteId);
     const r = janelas.length ? await base(clienteId).or([...new Set(janelas)].slice(0, 60).join(',')).limit(LIMITE) : { data: [], error: null };
@@ -158,6 +164,14 @@ export async function lancamentosPerto(clienteId: string, lidos: readonly LidoPa
     const achados = (Array.isArray(r.data) ? r.data : []).map((x: unknown) => paraLancamento(x, contas)).filter((x: LancamentoParaVincular | null): x is LancamentoParaVincular => !!x);
     /* Chat 10:30: o lançamento com o MESMO nº de documento do arquivo (o boleto escaneado não tem valor nem vencimento lidos) */
     for (const n of numeros) for (const p of await porNumeroDoDocumento(clienteId, n, contas)) if (!achados.some((a: LancamentoParaVincular) => a.id === p.id)) achados.push(p);
+    if (ucs.length) {
+      const u = await base(clienteId).or(ucs.map((x) => `descricao.ilike.%${x.replace(/[%,()]/g, '')}%`).join(',')).limit(LIMITE);
+      if (u.error) return { ok: false, motivo: motivoDoErro(u.error) };
+      for (const x of Array.isArray(u.data) ? u.data : []) {
+        const p = paraLancamento(x, contas);
+        if (p && !achados.some((a: LancamentoParaVincular) => a.id === p.id)) achados.push(p);
+      }
+    }
     return { ok: true, valor: await comACompra(clienteId, achados) };
   } catch (e) { return { ok: false, motivo: motivoDoErro(e) }; }
 }

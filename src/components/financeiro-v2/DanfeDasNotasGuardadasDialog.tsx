@@ -10,9 +10,9 @@ import { Dialog, DialogContent, DialogDescription, DialogTitle } from '@/compone
 import { Button } from '@/components/ui/button';
 import { QUADRO_REGUA, TD_REGUA, TD_REGUA_NUM, TD_REGUA_TEXTO, TH_REGUA } from '@/components/ui/regua-tabela';
 import { buscarNaReceitaPelaChave, horaCurta, proximaBuscaDoTitular, candidatasDoDanfe, danfeDaCandidata, FRASE_SEM_XML, titularesComCertificado, type CandidataDoDanfe, type ResultadoDoDanfe } from '@/lib/fiscal/danfeDasNotasGuardadas';
-import { numeroDaNota } from '@/lib/financeiro/nfe/formatos';
 import { dataBR } from '@/lib/datas/dataBR';
 import { cn } from '@/lib/utils';
+import { formatarNF } from '@/lib/calculos/formatters';
 
 interface Linha { c: CandidataDoDanfe; r: ResultadoDoDanfe | null; gravada: boolean }
 /* FILA 12:04: a Situação curta ("sem XML guardado" cabe inteira) + a coluna da ação ("Buscar na Receita") */
@@ -52,7 +52,7 @@ export function DanfeDasNotasGuardadasDialog({ clienteId, onClose, ler = candida
     setBuscando(c.chave); setFrase(null);
     try {
       const r = await buscar(comCertificado, c.chave);
-      setFrase(`NF ${c.doc.numero ? numeroDaNota(c.doc.numero) : '—'}: ${r.frase}`);
+      setFrase(`NF ${c.doc.numero ? formatarNF(c.doc.numero) : '—'}: ${r.frase}`);
       if (r.ok) { const g = await gerar(clienteId, c, true); setLinhas((l) => (l ? l.map((x, k) => (k === i ? { ...x, r: g } : x)) : l)); }
     } finally { setBuscando(null); }
   };
@@ -113,7 +113,7 @@ export function DanfeDasNotasGuardadasDialog({ clienteId, onClose, ler = candida
                 <tbody>
                   {(linhas ?? []).map((l, i) => (
                     <tr key={l.c.chave} className="h-[19px] border-b border-border/50" data-testid="danfe-guardadas-linha">
-                      <td className={TD_REGUA_NUM}>{l.c.doc.numero ? numeroDaNota(l.c.doc.numero) : '—'}</td>
+                      <td className={TD_REGUA_NUM}>{l.c.doc.numero ? formatarNF(l.c.doc.numero) : '—'}</td>
                       <td className={TD_REGUA}>{dataBR(l.c.doc.data_emissao)}</td>
                       <td className={TD_REGUA_TEXTO} title={l.c.doc.emitente_nome ?? undefined}>{l.c.doc.emitente_nome ?? '—'}</td>
                       <td className={TD_REGUA_NUM} title="Os lançamentos que recebem o PDF (o do XML e os ligados a ele)">{1 + l.c.ligados.length}</td>

@@ -86,7 +86,7 @@ describe('o diálogo Ligar entrega da Caixa', () => {
       emitenteDocumento="11222333000181" emitenteNome="Sementes Sintéticas" aoFechar={vi.fn()} aoLigar={aoLigar}
       carregar={vi.fn().mockResolvedValue({ ok: true, valor: [rem('30436', { citaACompra: true }), rem('30500')] })} ligar={ligar} idsDaCompra={ids} />);
     const linhas = await screen.findAllByTestId('ligar-entrega-linha');
-    expect(linhas.map((l) => l.textContent)).toEqual(['30.43618/11/202618.800,00cita esta compra', '30.50018/11/202618.800,00sem referência · confira']);
+    expect(linhas.map((l) => l.textContent)).toEqual(['000.030.43618/11/2026R$\u00a018.800,00cita esta compra', '000.030.50018/11/2026R$\u00a018.800,00sem referência · confira']);   // NF-FORMATO-01: nº 000.000.000 e "R$ 0.000,00"
     expect(screen.getByTestId('ligar-entrega-gravar').textContent).toBe('Ligar 1 entrega');
     fireEvent.click(screen.getByTestId('ligar-entrega-gravar'));
     await waitFor(() => expect(aoLigar).toHaveBeenCalledTimes(1));

@@ -9,7 +9,7 @@ import { Dialog, DialogContent, DialogDescription, DialogTitle } from '@/compone
 import { Button } from '@/components/ui/button';
 import { Checkbox } from '@/components/ui/checkbox';
 import { cn } from '@/lib/utils';
-import { reais } from '@/lib/financeiro/nfe/formatos';
+import { formatarNF, formatMoeda } from '@/lib/calculos/formatters';
 import { lancamentosDaCompra, remessasNaCaixa, type RemessaNaCaixa } from '@/lib/fiscal/entregasDaCaixa';
 import { ligarRemessasACompra, type ResultadoDoLigar } from '@/lib/fiscal/ligarACompra';
 import type { Consulta } from '@/lib/financeiro/nfeConsultas';
@@ -17,7 +17,6 @@ import type { Consulta } from '@/lib/financeiro/nfeConsultas';
 const TH = 'h-[24px] px-1.5 py-0 text-left text-[10px] font-medium text-primary-foreground whitespace-nowrap';
 const TD = 'h-[24px] px-1.5 py-0 text-[11px] leading-none';
 const dataBr = (x: string | null) => (x && /^\d{4}-\d{2}-\d{2}/.test(x) ? `${x.slice(8, 10)}/${x.slice(5, 7)}/${x.slice(0, 4)}` : '—');
-const nfFalada = (n: string) => n.replace(/\B(?=(\d{3})+(?!\d))/g, '.');
 
 export function LigarEntregaDaCaixaDialog({ clienteId, lancamentoId, compra, emitenteDocumento, emitenteNome, aoFechar, aoLigar,
   carregar = remessasNaCaixa, ligar = ligarRemessasACompra, idsDaCompra = lancamentosDaCompra }: {
@@ -70,7 +69,7 @@ export function LigarEntregaDaCaixaDialog({ clienteId, lancamentoId, compra, emi
         <DialogTitle className="text-[13px] font-semibold">Ligar entrega da Caixa · {emitenteNome || '—'}</DialogTitle>
         <DialogDescription className="text-[11px] text-muted-foreground">
           Remessas de entrega futura deste fornecedor que estão na Caixa e ainda não estão em nenhum lançamento.
-          {compra ? ` A que cita a compra (NF ${nfFalada(compra.nf)}) vem marcada; as sem referência, confira.` : ' Sem a NF da compra aqui: confira cada uma.'}
+          {compra ? ` A que cita a compra (NF ${formatarNF(compra.nf)}) vem marcada; as sem referência, confira.` : ' Sem a NF da compra aqui: confira cada uma.'}
           {' '}Ligar não cria lançamento nem muda valor.
         </DialogDescription>
         <div className="min-h-0 flex-1 overflow-auto rounded border" data-testid="ligar-entrega-rolagem">
@@ -92,10 +91,10 @@ export function LigarEntregaDaCaixaDialog({ clienteId, lancamentoId, compra, emi
               <tbody>
                 {remessas.map((r) => (
                   <tr key={r.chave} className="border-b border-border/50" data-testid="ligar-entrega-linha" data-cita={r.citaACompra ? '' : undefined}>
-                    <td className={TD}><Checkbox checked={marcadas.has(r.chave)} onCheckedChange={() => alternar(r.chave)} aria-label={`Ligar a NF ${nfFalada(r.numero)}`} className="h-3.5 w-3.5" /></td>
-                    <td className={cn(TD, 'tabular-nums font-medium')}>{nfFalada(r.numero)}</td>
+                    <td className={TD}><Checkbox checked={marcadas.has(r.chave)} onCheckedChange={() => alternar(r.chave)} aria-label={`Ligar a NF ${formatarNF(r.numero)}`} className="h-3.5 w-3.5" /></td>
+                    <td className={cn(TD, 'tabular-nums font-medium')}>{formatarNF(r.numero)}</td>
                     <td className={cn(TD, 'text-[10px] tabular-nums')}>{dataBr(r.emissao)}</td>
-                    <td className={cn(TD, 'text-right tabular-nums')}>{reais(r.valorCent)}</td>
+                    <td className={cn(TD, 'text-right tabular-nums')}>{formatMoeda(r.valorCent / 100)}</td>
                     <td className={cn(TD, 'truncate', r.citaACompra ? 'text-emerald-700' : 'text-amber-700')}
                       title={r.citaACompra ? 'A remessa cita esta compra (a referência dentro da nota)' : 'A remessa não cita nenhuma nota: confira se é desta compra'}>
                       {r.citaACompra ? 'cita esta compra' : 'sem referência · confira'}</td>
@@ -107,7 +106,7 @@ export function LigarEntregaDaCaixaDialog({ clienteId, lancamentoId, compra, emi
         </div>
         <div className="flex h-[26px] shrink-0 items-center gap-2">
           <span className="min-w-0 flex-1 truncate text-[11px]" data-testid="ligar-entrega-resultado"
-            title={resultado?.falhas.map((f) => `NF ${f.numero}: ${f.frase}`).join(' · ') || undefined}>
+            title={resultado?.falhas.map((f) => `NF ${formatarNF(f.numero)}: ${f.frase}`).join(' · ') || undefined}>
             {resultado ? `${resultado.ligadas} ${resultado.ligadas === 1 ? 'entrega ligada' : 'entregas ligadas'}${resultado.falhas.length ? ` · ${resultado.falhas.length} não ligou (veja o motivo)` : ''}` : ''}
           </span>
           <Button type="button" size="sm" variant="outline" className="h-[26px] px-3 text-[11px]" disabled={gravando} onClick={aoFechar}>{resultado ? 'Fechar' : 'Cancelar'}</Button>

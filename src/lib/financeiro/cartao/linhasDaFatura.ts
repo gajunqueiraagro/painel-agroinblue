@@ -24,6 +24,8 @@ export interface LancamentoNoCartao {
   fornecedor: string | null; parcela: { k: number; n: number } | null; status: string;
   /** CARTAO-FATURA-GRAVAR: o `updated_at` lido (a string do banco) — vai como `lido_em` no mover/ajustar ("mudou desde a leitura") */
   atualizadoEm?: string | null;
+  /** CARTAO-FATURA-03 (ajuste do Chat ao mock): a linha ✓ mostra a conta do plano e a fazenda REAIS do lançamento */
+  planoContaId?: string | null; fazendaId?: string | null;
 }
 
 export type Decisao = 'transferencia' | 'anuidade_par' | 'ja_lancado' | 'ja_lancado_diferenca' | 'parcela' | 'parcela_diferenca' | 'lanca';

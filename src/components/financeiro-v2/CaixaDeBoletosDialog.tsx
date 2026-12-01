@@ -45,12 +45,14 @@ import type { Divisao } from '@/lib/pdf/dividirPdf';
 import type { CaixaApi, ItemDaCaixa } from '@/lib/financeiro/boleto/caixaApi';
 import type { ParcelaApi } from '@/lib/financeiro/boleto/boletoDaParcela';
 import { dataBR, valorBR, type Selo, type Tom } from '@/lib/financeiro/boleto/caixaDeBoletos';
+import { formatarNF, formatMoeda } from '@/lib/calculos/formatters';
 import { textoDaChegada, textoDoAtualizar } from '@/lib/financeiro/boleto/chegadasDaCaixa';
 import { fraseDaSugestao, numeroDoNomeDoArquivo, virouDoVinculado } from '@/lib/financeiro/boleto/vincularDaCaixa';
 import { lancamentosParaVincular, lancamentosPerto } from '@/lib/financeiro/boleto/vincularApi';
 import { casaNaCaixa, filtrarGrupos, termoDaCaixa, textoDeNDeM } from '@/lib/financeiro/boleto/buscaDaCaixa';
 import { useSugestoesDeVinculo, lidoDaLinha, numeroDoArquivoDaLinha, type SugestaoDaLinha } from '@/hooks/useSugestoesDeVinculo';
 import { VincularALancamentoDialog } from '@/components/financeiro-v2/VincularALancamentoDialog';
+import { FRASE_HEIC, ehFoto, paraACaixa } from '@/lib/pdf/fotoComoPdf';
 import { ConfirmarAlvoDialog, MinicardDoAlvo, type LidoDaLinha, type OpcoesDoConfirmar, type PedidoDeConfirmacao } from '@/components/financeiro-v2/AlvoDaCaixa';
 import { documentoDaLinha, oQueFaltou } from '@/lib/financeiro/boleto/documentoLido';
 import { lerAlvos } from '@/lib/financeiro/boleto/vincularApi';
@@ -59,9 +61,10 @@ import {
   type AbaDaCaixaV2, type Acao, type GrupoDaCaixa, type LinhaDaCaixa, type ResumoDaNota,
 } from '@/lib/financeiro/boleto/caixaPorEmail';
 
-/** PDF e XML (o boleto e a nota), vários de uma vez. */
+/** PDF e XML (o boleto e a nota) e FOTO (PNG/JPG, CAIXA-IMAGEM-01: vira PDF de 1 página e o OCR lê), vários de uma vez; HEIC diz como fazer. */
 export const REGRA_DA_CAIXA: RegraDeAceite = {
-  tipos: ['pdf', 'xml'], varios: true, tamanhoMaxBytes: TAMANHO_MAXIMO, frases: { tipo: fraseDeFormatoNaoAceito(['pdf', 'xml']) },
+  tipos: ['pdf', 'xml', 'png', 'jpg'], varios: true, tamanhoMaxBytes: TAMANHO_MAXIMO,
+  frases: { tipo: (a) => (a && /\.hei[cf]$/i.test(a.name) ? FRASE_HEIC : fraseDeFormatoNaoAceito(['pdf', 'xml', 'png', 'jpg'])) },
 };
 /** A partir desta largura da janela o arquivo aparece AO LADO da lista (abaixo, por cima). */
 export const LARGURA_DO_PAINEL_AO_LADO = 1366;
@@ -77,7 +80,7 @@ const TH = cn(TH_REGUA, 'sticky top-0 z-10 bg-primary text-left');
 const TH_NUM = cn(TH, 'text-right');
 const LINHA = 'h-[19px] border-b border-border/40';
 const TIPO: Record<LinhaDaCaixa['tipo'], Selo> = {
-  nota: { texto: 'Nota fiscal', tom: 'azul' }, boleto: { texto: 'Boleto', tom: 'ok' }, folha: { texto: 'Folha', tom: 'azul' }, fatura: { texto: 'Fatura', tom: 'azul' }, posicao: { texto: 'Posição', tom: 'cinza' }, guia: { texto: 'Guia', tom: 'ok' }, nada: { texto: 'Não sei', tom: 'cinza' },
+  nota: { texto: 'Nota fiscal', tom: 'azul' }, servico: { texto: 'NFS-e', tom: 'azul' }, boleto: { texto: 'Boleto', tom: 'ok' }, folha: { texto: 'Folha', tom: 'azul' }, fatura: { texto: 'Fatura', tom: 'azul' }, posicao: { texto: 'Posição', tom: 'cinza' }, guia: { texto: 'Guia', tom: 'ok' }, nada: { texto: 'Não sei', tom: 'cinza' },
   lendo: { texto: 'lendo…', tom: 'cinza' }, senha: { texto: 'Boleto?', tom: 'ambar' }, erro: { texto: 'Erro', tom: 'vermelho' },
   sem_anexo: { texto: 'Sem anexo', tom: 'cinza' }, recusado: { texto: 'Recusado', tom: 'vermelho' }, gmail: { texto: 'Gmail', tom: 'ambar' },
 };
@@ -270,7 +273,8 @@ function LinhaAResolver({ l, selecionada, ocupado, sugestoes, arquivos, aoVer, a
       <td className={TD_REGUA}><VerEBaixar arquivos={arquivos} aoVer={aoVer} aoBaixar={aoBaixar} /></td>
       <td className={TD_REGUA_TEXTO} title={l.emitente ?? undefined}>{l.emitente ?? '—'}</td>
       <td className={cn(TD_REGUA_NUM, 'text-left')}>{dataBR(l.vencimento)}</td>
-      <td className={TD_REGUA_NUM}>{valorBR(l.valor)}</td>
+      {/* NF-FORMATO-01: o valor no formatador da casa, "R$ 0.000,00" */}
+      <td className={TD_REGUA_NUM}>{l.valor == null ? '—' : formatMoeda(l.valor)}</td>
       <td className={TD_REGUA} title={noSistema.titulo} data-testid="no-sistema">
         <span className="flex min-w-0 items-center">
           {noSistema.selo && <SeloDaCaixa s={noSistema.selo} />}
@@ -384,8 +388,8 @@ function PainelDoArquivo({ vista, arquivo, carregando, aoNovaAba, aoBaixar, larg
     const n = vista.nota;
     corpo = (
       <div className="grid content-start gap-1 p-3 text-[10px]" data-testid="nota-ao-lado">
-        <b className="text-[11px]">NF {n.numero} · {n.emitente ?? '—'}</b>
-        <span>Valor: {valorBR(n.valor)} · 1º vencimento: {dataBR(n.vencimento)}</span>
+        <b className="text-[11px]">NF {formatarNF(n.numero)} · {n.emitente ?? '—'}</b>
+        <span>Valor: {n.valor == null ? '—' : formatMoeda(n.valor)} · 1º vencimento: {dataBR(n.vencimento)}</span>
         <span className="break-all text-muted-foreground">Chave: {n.chave}</span>
         <span className="text-muted-foreground">O XML não abre cru: "Lançar nota" mostra a nota inteira na prévia do "+ Da nota".</span>
       </div>
@@ -528,7 +532,8 @@ export function CaixaDeBoletosDialog({ clienteId, clienteNome, aoFechar, api, pa
     setConfirmando({ linha: l, pedido: { rotulo, ids, lido: lidoDe(l),
       /* Chat 10:33: o documento lido (fatura/guia/nota) mostra o que muda; o arquivo não lido diz o que faltou e pede o tipo */
       /* a NOTA não muda valor/vencimento da parcela (a NF manda pelo cadastro da compra): sem o "o que muda"; ela oferece ligar a TODAS as parcelas */
-      documento: l.boleto || l.nota ? null : documentoDaLinha(l), faltou: ids.length ? oQueFaltou(l) : [], notaSoberana: !!l.nota }, executar });
+      documento: l.boleto || l.nota ? null : documentoDaLinha(l), faltou: ids.length ? oQueFaltou(l) : [], notaSoberana: !!l.nota,
+      nomeDoArquivo: l.arquivo }, executar });
 
   const linhas = useMemo(() => caixa.grupos.flatMap((g) => g.linhas), [caixa.grupos]);
   const vinculos = useSugestoesDeVinculo(clienteId, linhas, caixa.beneficiarioDaFonte, vincular?.perto ?? lancamentosPerto);
@@ -700,12 +705,17 @@ export function CaixaDeBoletosDialog({ clienteId, clienteNome, aoFechar, api, pa
             </Button>
           </div>
           <AreaDeArquivo modo="lote" regra={REGRA_DA_CAIXA} className="h-7 shrink-0" testId="soltar-na-caixa" inputTestId="input-da-caixa"
-            convite="Clique ou arraste PDFs de boletos ou notas (e XML de nota)" rotuloDoBotao="Escolher arquivos"
+            convite="Clique ou arraste PDFs de boletos ou notas, XML de nota ou foto (PNG/JPG)" rotuloDoBotao="Escolher arquivos"
             onArquivos={(_a, vereditos) => {
               const bons = vereditos.filter((v) => !v.motivo).map((v) => v.arquivo);
               const ruim = vereditos.find((v) => v.motivo);
-              if (bons.length) { caixa.receber(bons); setAba('a_resolver'); }
               setFrase(ruim ? `${ruim.arquivo.name}: ${ruim.motivo}` : null);
+              /* CAIXA-IMAGEM-01: a foto vira PDF de 1 página antes de entrar (a Caixa e o banco só conhecem PDF/XML; o OCR lê o PDF-imagem) */
+              if (bons.length && !bons.some((b) => ehFoto(b.name))) { caixa.receber(bons); setAba('a_resolver'); }
+              else if (bons.length) void paraACaixa(bons).then(({ aceitos, recusada }) => {
+                if (aceitos.length) { caixa.receber(aceitos); setAba('a_resolver'); }
+                if (recusada) setFrase(recusada);
+              });
             }} />
           <div className="flex min-h-0 flex-1 gap-1.5">
             <div className="min-h-0 min-w-0 flex-1 overflow-auto rounded-md border border-border bg-card" data-testid="quadro-da-caixa" data-desloca-livre>

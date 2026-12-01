@@ -11,7 +11,7 @@ const FATURA: FaturaLida = {
 };
 const linha = (o: Partial<LinhaDaCaixa>): LinhaDaCaixa => ({ chave: 'x', tipo: 'fatura', fontes: ['e1'], arquivo: 'fatura.pdf', arquivoTitulo: 'fatura.pdf',
   emitente: null, vencimento: null, valor: null, antigo: false, noSistema: { selo: null, texto: '', titulo: '' }, acoes: ['ignorar'], nota: null,
-  notaNoSistema: null, boleto: null, previa: null, folha: null, resumo: null, analitica: null, fatura: null, posicao: null, gfd: null, relacao: null,
+  notaNoSistema: null, boleto: null, previa: null, folha: null, resumo: null, analitica: null, fatura: null, posicao: null, gfd: null, relacao: null, nfse: null,
   rateio: null, boletoGuardadoId: null, feito: false, ...o });
 /* o previsto real: "Conta energia - BTG", Energisa SEM CNPJ, R$ 100,00 estimado, venc 16/12/2026, Previsto, 1 anexo "Outro" */
 const PREVISTO = { id: '29f60eb1', descricao: 'Conta energia - BTG', fornecedor: 'Energisa', documento: null, valor: 100, vencimento: '2026-12-16',

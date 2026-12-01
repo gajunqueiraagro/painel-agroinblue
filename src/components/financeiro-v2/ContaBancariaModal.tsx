@@ -26,6 +26,8 @@ import { DatePicker, formatIsoToBr } from '@/components/ui/date-picker';
 import { CampoMoeda } from '@/components/ui/campo-moeda';
 import { AreaDeArquivo } from '@/components/ui/area-de-arquivo';
 import { cn } from '@/lib/utils';
+import { ROTULO_DA_BANDEIRA, bandeiraDaConta } from '@/lib/financeiro/contaSugerida';
+
 import { REGRA_ARQUIVO_DO_DOCUMENTO } from '@/hooks/useLancamentoDocumentos';
 import { anexarSaldoDocumento, cancelarSaldoDocumento, useSaldoDocumentos } from '@/hooks/useExtratoDaConta';
 import { invalidarDono } from '@/hooks/useResumoConciliacao';
@@ -38,6 +40,9 @@ import {
   listaDaPreviaInativar, mudancas, mudaOSaldoInicial, nomeDaConta, primeiroDoMes, proximoCodigoLivre, subtituloDaConta, tipoContaDoFormulario,
   type BancoReferencia, type ContaBancariaCadastro, type FormatoNaTela, type FormularioConta, type TipoNaTela,
 } from '@/lib/financeiro/contasBancarias';
+
+/** NF-CARTAO-SUGERE-01 (D1) — as bandeiras (a lista do leiaute da NF-e) */
+const OPCOES_BANDEIRA = Object.entries(ROTULO_DA_BANDEIRA).map(([value, label]) => ({ value, label }));
 
 export type AbaDaConta = 'dados' | 'gerente' | 'saldo' | 'importacao';
 const ABAS: Array<{ valor: AbaDaConta; rotulo: string }> = [
@@ -169,6 +174,8 @@ export function ContaBancariaModal({ aberto, onFechar, clienteId, clienteNome, c
     queryFn: () => (conta ? diasDoCartao(conta.id) : Promise.resolve([])),
   });
   const sugeridoPelasFaturas = diaDoVencimentoDoCartao(null, diasDasFaturas.data ?? [])?.dia ?? null;
+  /* NF-CARTAO-SUGERE-01 (D1) — a bandeira escrita no NOME do cartão (a sugestão do campo vazio) */
+  const bandeiraPeloNome = cartao ? bandeiraDaConta({ id: '', nome_conta: form.nome, nome_exibicao: null, tipo_conta: 'cartao' }) : null;
   const explicacao = explicacaoDaFatura(diaDoCampo(form.diaFechamento), diaDoCampo(form.diaVencimento) ?? sugeridoPelasFaturas, hojeLocal());
   const autorId = painel.data?.ultima_alteracao?.por ?? null;
   const autor = useQuery({
@@ -372,7 +379,22 @@ export function ContaBancariaModal({ aberto, onFechar, clienteId, clienteNome, c
                 </>)}
                 {campo('titular', 'Titular', { span: 'col-span-2' })}
                 {campo('titularDocumento', 'CPF ou CNPJ do titular')}
-                {campo('chavePix', 'Chave Pix', { desabilitado: cartao })}
+                {/* NF-CARTAO-SUGERE-01 (D1) — no cartão, a Chave Pix (que ele não usa) dá lugar à BANDEIRA, no mesmo lugar e tamanho; vazia, o
+                    nome do cartão sugere ("pelo nome: Visa · usar") */}
+                {cartao ? (
+                  <div className="min-w-0">
+                    <Rotulo texto="Bandeira" />
+                    <div className="relative">
+                      <SearchableSelect value={form.bandeira} onValueChange={(v) => muda('bandeira', v)} semTodos allValue="" allLabel="Selecione" placeholder="Selecione"
+                        options={OPCOES_BANDEIRA} dense triggerClassName={REGUA_CAMPO} />
+                      {!form.bandeira && bandeiraPeloNome && (
+                        <button type="button" className="absolute right-7 top-1/2 -translate-y-1/2 whitespace-nowrap text-[9px] text-muted-foreground underline"
+                          onClick={() => muda('bandeira', bandeiraPeloNome.bandeira)} data-testid="usar-bandeira-do-nome"
+                          title="A bandeira escrita no nome do cartão — clique para gravar no cadastro">{ROTULO_DA_BANDEIRA[bandeiraPeloNome.bandeira]} · usar</button>
+                      )}
+                    </div>
+                  </div>
+                ) : campo('chavePix', 'Chave Pix')}
                 <label className="col-span-4 min-w-0">
                   <Rotulo texto="Observação" />
                   <Textarea className="h-[44px] min-h-0 resize-none px-2 py-1 text-[11px]" value={form.observacao} onChange={e => muda('observacao', e.target.value)} />

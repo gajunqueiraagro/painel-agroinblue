@@ -31,7 +31,8 @@ import { Ajuda } from '@/components/ui/ajuda';
 import type { AvisoNFe, NotaLida } from '@/lib/financeiro/nfe/tipos';
 import { proporLancamento, type FazendaComIE, type PropostaDeLancamento } from '@/lib/financeiro/nfe/proporLancamento';
 import { resolverEmitente, type FornecedorParaResolver, type ResolucaoEmitente } from '@/lib/financeiro/nfe/resolverEmitente';
-import { dataCurta, diaMes, documentoFormatado, numeroDaNota, reais } from '@/lib/financeiro/nfe/formatos';
+import { dataCurta, diaMes, documentoFormatado, reais } from '@/lib/financeiro/nfe/formatos';
+import { formatarNF, formatMoeda } from '@/lib/calculos/formatters';
 import {
   aliasesDasFazendas, fazendaPeloHistoricoDoFornecedor, fazendasDoTomador, fornecedorPeloNome, iePorFazenda, notaJaLancada, notaJaRegistrada, sugestaoPelosItens, type OcorrenciaDaNota,
 } from '@/lib/financeiro/nfeConsultas';
@@ -430,11 +431,11 @@ export function NovoDeXmlDialog({ open, onClose, clienteId, fazendas, fornecedor
                     e corta com o nome inteiro no `title`; Fazenda corta com `title`. */}
                 {estreito ? (<>
                   <col style={{ width: 84 }} /><col style={{ width: 78 }} /><col />
-                  <col style={{ width: 90 }} /><col style={{ width: 82 }} /><col style={{ width: 118 }} />
+                  <col style={{ width: 90 }} /><col style={{ width: 96 }} /><col style={{ width: 118 }} />
                   <col style={{ width: 92 }} /><col style={{ width: 104 }} />
                 </>) : (<>
                 <col style={{ width: 92 }} /><col style={{ width: 74 }} /><col /><col style={{ width: 124 }} />
-                <col style={{ width: 118 }} /><col style={{ width: 88 }} /><col style={{ width: 160 }} />
+                <col style={{ width: 118 }} /><col style={{ width: 96 }} /><col style={{ width: 160 }} />
                 <col style={{ width: 104 }} /><col style={{ width: 110 }} />
                 </>)}
               </colgroup>
@@ -460,7 +461,7 @@ export function NovoDeXmlDialog({ open, onClose, clienteId, fazendas, fornecedor
                   const linha: LinhaDeNota = lancada ? { ...l, lancada: true } : l;
                   const sit = situacaoDaNota(linha);
                   if (sit === 'recusada') {
-                    const quem = l.nota ? `NF ${numeroDaNota(l.nota.numero)}` : l.arquivoNome;
+                    const quem = l.nota ? `NF ${formatarNF(l.nota.numero)}` : l.arquivoNome;
                     const frase = errosDaChave[l.id] ?? fraseDaRecusaDaNota(l.recusa);
                     return (
                       <tr key={l.id} className="border-t bg-destructive/5" data-testid="xml-linha" data-situacao="recusada">
@@ -500,12 +501,12 @@ export function NovoDeXmlDialog({ open, onClose, clienteId, fazendas, fornecedor
                   const emitenteNome = n.emitente.nome || fornecedores.find((f) => f.id === d.proposta.favorecidoId)?.nome || '—';
                   return (
                     <tr key={l.id} className="border-t" data-testid="xml-linha" data-situacao={sit}>
-                      <td className={`${TD} tabular-nums`}>{numeroDaNota(n.numero)}</td>
+                      <td className={`${TD} tabular-nums`}>{formatarNF(n.numero)}</td>
                       <td className={`${TD} text-center tabular-nums`}>{pelaChave ? '—' : dataInteira(n.emissao)}</td>
                       <td className={TD} title={`${pelaChave ? `${emitenteNome} · pela chave digitada` : n.emitente.nome}${estreito ? ` · ${documentoFormatado(n.emitente.documento)}` : ''}`}>{emitenteNome}</td>
                       {!estreito && <td className={`${TD} tabular-nums`}>{documentoFormatado(n.emitente.documento)}</td>}
                       <td className={`${TD} ${DIVISOR} ${l.fazenda ? '' : 'text-muted-foreground'}`} title={l.fazenda?.nome ?? 'Fazenda não identificada pela inscrição estadual.'}>{l.fazenda?.nome ?? '—'}</td>
-                      <td className={`${TD} text-right tabular-nums`}>{pelaChave ? '—' : reais(n.totais.notaCent)}</td>
+                      <td className={`${TD} text-right tabular-nums`}>{pelaChave ? '—' : formatMoeda(n.totais.notaCent / 100)}</td>
                       <td className={TD} title={resumoDasDuplicatas(d.proposta)}>{resumoDasDuplicatas(d.proposta)}</td>
                       <td className={`${TD} ${DIVISOR} ${s.cor}`} data-testid="xml-situacao"
                         title={sit === 'nao_verificada' ? l.naoVerificada ?? s.texto
