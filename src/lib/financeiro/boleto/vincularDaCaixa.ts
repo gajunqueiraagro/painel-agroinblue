@@ -186,12 +186,18 @@ export function melhorSugestao(lido: LidoParaVincular, ls: readonly LancamentoPa
   return ordenarCandidatos(lido, ls).maisProvaveis[0] ?? null;
 }
 
+/** até aqui a diferença é de centavos (arredondamento do boleto): o selo diz "valor exato (centavos …)", nunca "valor difere" */
+export const CENTAVOS_EXATO = 0.05;
 /** a linha da Caixa mostra PARA ONDE vai: o selo (pago em / a pagar), o lançamento e o porquê inteiro no title */
 export function fraseDaSugestao(c: Candidato): { selo: string; tom: 'ok' | 'ambar'; texto: string; titulo: string } {
   const pago = situacaoDe(c.status) === 'pago';
   const selo = c.exato ? (pago ? `pago ${dataBR(c.pagamento ?? c.vencimento)}` : `a pagar ${dataBR(c.vencimento)}`)
     : c.porDocumento && c.difValor == null ? `nº doc ${c.numeroDocumento ?? ''}`
-      : fraseDaDiferenca(c.difValor, Math.abs(c.valor) - (c.difValor ?? 0));
+      /* Chat 01/12 08:52 (3): diferença 0,00 é valor EXATO (o "não exato" é outro critério: o CNPJ do FIDC, a data) — nunca "valor difere R$ 0,00";
+         até R$ 0,05 também, com a nota dos centavos */
+      : c.difValor != null && Math.abs(c.difValor) <= MEIO_CENTAVO ? 'valor exato'
+        : c.difValor != null && Math.abs(c.difValor) <= CENTAVOS_EXATO ? `valor exato (centavos R$ ${valorBR(Math.abs(c.difValor))})`
+          : fraseDaDiferenca(c.difValor, Math.abs(c.valor) - (c.difValor ?? 0));
   const texto = `${valorBR(Math.abs(c.valor))} · ${c.descricao ?? c.fornecedor ?? 'lançamento'}`;
   /* o title começa pelo que a célula mostra (selo + texto) e completa: quem corta com "…" tem o texto inteiro no title */
   const titulo = [selo, texto, c.fornecedor, `venc ${dataBR(c.vencimento)}`, pago ? `pago em ${dataBR(c.pagamento)}` : c.status, c.conta, c.porque]
