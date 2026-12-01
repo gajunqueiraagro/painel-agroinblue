@@ -916,11 +916,15 @@ export function CentralOperacoesComerciais({ initialOcId, onAbrirOperacao }: Cen
                 className={cn('w-full', dtIni || dtFim ? 'border-[#9fb3d6] bg-[#eef3fb]' : 'border-[#1a2742] bg-white', 'text-[10.5px] text-[#1a2742]')} />
             </div>
             {/* a fazenda, em memoria. Com a lateral numa fazenda ela manda: o select mostra a dela, apagado. */}
-            <div className="min-w-0" data-testid="filtro-fazenda" title={fazendaSel ? 'a fazenda vem do seletor lateral' : undefined}>
+            {/* com a lateral numa fazenda o campo fica apagado e mostra o CÓDIGO dela ("PUR"; sem código, o nome) — nunca o nome cortado com "…"
+                fora de tabela (REGRA DE CORTE; gate a 1.093/1.126); o nome inteiro no title */}
+            <div className="min-w-0" data-testid="filtro-fazenda"
+              title={fazendaSel ? `${fazendas[fazendaSel]?.nome ?? fazendaAtual?.nome ?? '—'} — a fazenda vem do seletor lateral` : undefined}>
               <label className={LBL_DO_FILTRO}>Fazenda</label>
               <SearchableSelect value={fazendaSel ?? fFazenda} onValueChange={setFFazenda} disabled={!!fazendaSel} allValue="__all__" allLabel="Todas"
-                options={[...(fazendaSel && !fazendas[fazendaSel] ? [{ value: fazendaSel, label: fazendaAtual?.nome ?? '—' }] : []),
-                  ...fazendaOptions.map(f => ({ value: f.id, label: f.nome }))]}
+                options={fazendaSel
+                  ? [{ value: fazendaSel, label: fazendas[fazendaSel]?.codigo || fazendas[fazendaSel]?.nome || fazendaAtual?.nome || '—' }]
+                  : fazendaOptions.map(f => ({ value: f.id, label: f.nome }))}
                 placeholder="Buscar fazenda..." triggerClassName={campoDoFiltro(!fazendaSel && fFazenda !== '__all__')} />
             </div>
             <div className="min-w-0">

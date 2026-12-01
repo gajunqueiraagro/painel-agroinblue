@@ -3113,7 +3113,7 @@ if (tela === 'mesclar') {
       ['bois', 'vacas', 'novilhas', 'touros', 'garrotes'], ['touros'], ['vacas'], ['novilhas', 'vacas'], ['bois'], [], ['vacas']];
     const OPS = CATS.map((c, i) => ({ id: `oc${String(i).padStart(2, '0')}-0000-0000-0000-000000000000`, numero: 63 - i, versao: 1,
       data_operacao: `2026-${String(11 - Math.floor(i / 4)).padStart(2, '0')}-${String(28 - (i % 4) * 7).padStart(2, '0')}`, tipo_operacao: 'abate',
-      contraparte_id: CP[i % 4][0], fazenda_id: FAZ[i % 3].id, status_comercial: i % 3 === 0 ? 'programada' : 'fechada', rascunho: i % 3 === 0,
+      contraparte_id: CP[i % 4][0], fazenda_id: FAZ[i % 3].id, status_comercial: i % 3 === 0 ? 'programada' : 'fechada', rascunho: i % 7 === 6,
       entrega_encerrada: i % 2 === 1, qtd_negociada: c.length ? 30 + i * 7 : null, peso_total_negociado_kg: null,
       valor_acordado: c.length ? 99999.99 + i * 23456.78 : null, valor_total: null, modelo_financeiro: 'titulo' }));
     const LOTES = OPS.flatMap((o, i) => CATS[i].map((cat, k) => ({ operacao_id: o.id, qtd_negociada: 10 + k * 3, peso_medio_negociado_kg: 498.37 + i * 11.11 + k,

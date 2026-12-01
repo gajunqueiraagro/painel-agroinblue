@@ -2657,9 +2657,9 @@ const CENARIOS = [
       const oc = await p.locator('[data-testid="oc-numero"]').allTextContents();
       if (oc.some((t) => !/^(\d{4,}|—)$/.test(t.trim()))) throw new Error(`coluna OC fora do número: ${oc.slice(0, 3).join(', ')}`);
     } })),
-  { nome: 'central-oc-periodo', url: 'tela=central-oc&barra=32', tamanhos: [[1366, 768], [1440, 800]], botoesDentro: '[data-testid="seletor-de-periodo-atalhos"]',
+  { nome: 'central-oc-periodo', url: 'tela=central-oc&barra=32', tamanhos: [[1366, 768], [1440, 800]], botoesDentro: '[data-testid="oc-periodo-atalhos"]',
     antes: async (p) => { await p.locator('[data-testid="oc-numero"]').first().waitFor(); await p.locator('[data-testid="oc-periodo"]').click();
-      await p.locator('[data-testid="seletor-de-periodo-popup"]').waitFor(); await p.waitForTimeout(300); } },
+      await p.locator('[data-testid="oc-periodo-popup"]').waitFor(); await p.waitForTimeout(300); } },
   { nome: 'oc-cc-recebimento-parcial', url: 'tela=oc-cc', tamanhos: TAMANHOS_DO_CONSORCIO,
     soRegras: ['corte', 'quebra', 'numero', 'sobreposicao', 'italico', 'cabecalho', 'valor', 'altura', 'rolagem', 'tabela'] },
   /* OC-CORRECOES-01 C3 — o Buscar com as tres datas INTEIRAS (dd/mm/aaaa): este entra com a regra "data", medido SO' no modal (a conta

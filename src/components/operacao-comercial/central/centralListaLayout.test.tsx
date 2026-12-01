@@ -180,7 +180,8 @@ describe('OC-LISTA-LAYOUT-01 — o filtro de fazenda, em memoria', () => {
     const s = selectDeFazenda();
     expect(s.disabled).toBe(true);
     expect(s.value).toBe('faz-a');
-    expect(FONTE).toContain("title={fazendaSel ? 'a fazenda vem do seletor lateral' : undefined}");
+    /* OC-LISTA-LAYOUT-01 (gate a 1.093/1.126): apagado, o campo mostra o CÓDIGO da fazenda (nunca o nome cortado); o nome inteiro no title */
+    expect(screen.getByTestId('filtro-fazenda').getAttribute('title')).toBe('Faz. 3 Muchachas — a fazenda vem do seletor lateral');
   });
 });
 

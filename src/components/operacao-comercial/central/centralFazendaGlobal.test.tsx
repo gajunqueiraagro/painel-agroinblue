@@ -96,7 +96,8 @@ describe('coluna Faz', () => {
     montar();
     await waitFor(() => expect(visiveis()).toEqual([OC_A]));
     expect(screen.queryByText('Faz')).toBeNull();
-    expect(screen.queryByText('PUR')).toBeNull();
+    /* a sigla some da TABELA (o filtro de fazenda, apagado, mostra o código dela — OC-LISTA-LAYOUT-01) */
+    expect(Array.from(document.querySelectorAll('tbody td')).some((td) => td.textContent === 'PUR')).toBe(false);
   });
 });
 
