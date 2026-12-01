@@ -35,7 +35,7 @@ import { chipDaAprovacao, contarEtapas, entraNaEtapa, lancadoPorTexto, motivoSem
 import { supabase } from '@/integrations/supabase/client';
 import { notificarLancamentosMudaram, useFinanceiroV2, type LancamentoV2 } from '@/hooks/useFinanceiroV2';
 import { LancamentoV2Dialog } from '@/components/financeiro-v2/LancamentoV2Dialog';
-import { PageHeader } from '@/components/ui/page-header';
+import { CabecalhoDaTela } from '@/components/ui/cabecalho-da-tela';
 import { Segmentado } from '@/components/ui/segmentado';
 import { TextoReservado, reservaDeNumero } from '@/components/ui/regua-tabela';
 import { ChipsDeStatus, STATUS_DISPONIVEIS, STATUS_INICIAIS, alternarNaLista, pilulasDosStatus } from '@/components/financeiro-v2/ChipsDeStatus';
@@ -80,6 +80,8 @@ import { triggerXlsxDownload } from '@/lib/xlsxDownload';
 import { COR_SINAL } from '@/lib/oc/contaCorrente';
 import { STATUS_FILTRO_COR, STATUS_FILTRO_LABEL } from '@/lib/financeiro/statusFinanceiro';
 import { formatMoeda } from '@/lib/calculos/formatters';
+import { PontoProntoPagar } from '@/components/financeiro-v2/PontoProntoPagar';
+import { codigoProntoDaLinha, corProntoDaLinha, formaEfetivaDaLinha, semNfDaLinha } from '@/lib/financeiro/prontoParaPagar';
 import { larguraMinimaCpr, maiorValorCpr, reguaDaCpr, FORNECEDOR_MAXIMO_CPR, SUBCENTRO_MAXIMO_CPR, type Regua } from '@/lib/financeiro/cprLargura';
 import { ORDEM_PADRAO_CPR, ROTULO_DA_COLUNA_CPR, faixaDosVencidosCpr, numeroCurtoDoDocCpr, ordenarLinhasCpr, proximaOrdemCpr, saldoPorLinhaCpr, saldoAntesDoGrupoCpr, type ChavesDaLinhaCpr, type ColunaCpr, type OrdemCpr } from '@/lib/financeiro/cprOrdem';
 import { CprVencidosDialog } from '@/components/financeiro-v2/CprVencidosDialog';
@@ -211,7 +213,8 @@ const RESERVA_DO_VALOR_NA_FAIXA = `R$\u00a0${reservaDeNumero(10)},99`;
    status a 10,5px; a linha do dia e o fim do período a 12px negrito (ponto 7), nada maior. Safra e Faz. (ampliado) com as datas. */
 /* CPR-LAYOUT-04 (Gabriel 24/11 07:28) — a linha a 11px e 22px de altura; as DATAS a 10px cinza; o cabeçalho a 10,5; as faixas seguem a
    12px negrito. O status a 10px (abaixo da linha, como as datas). */
-const FONTE_LINHA = 'text-[11px]';
+/* CPR-REGUA-01 (UI-FONTES-REGUA-01): o texto da linha a 10,5 (era 11) */
+const FONTE_LINHA = 'text-[10.5px]';
 const FONTE_STATUS = 'text-[10px]';
 const FONTE_DATA = 'text-[10px]';
 const FONTE_NF = 'text-[10px]';
@@ -373,7 +376,7 @@ export function ContasPagarReceberTab({ onIntensiveToggle, onAbrirFinanciamento,
   const [statusLigados, setStatusLigados] = useState<string[]>(retorno?.statusLigados ?? STATUS_INICIAIS);
   const [lancEdicao, setLancEdicao] = useState<LancamentoV2 | null>(null);
   /* P152 — o "NF nnnn" abre o lançamento direto na aba Documentos (a regra de abrir a nota mora lá) */
-  const [abaDoModal, setAbaDoModal] = useState<'documentos' | undefined>(undefined);
+  const [abaDoModal, setAbaDoModal] = useState<'documentos' | 'pagamento' | undefined>(undefined);
   const [abrindo, setAbrindo] = useState(false);
   /* Ampliar/Recolher — estado LOCAL; sair da tela desliga (o shell volta a mostrar a lateral). */
   const [ampliado, setAmpliado] = useState(retorno?.ampliado ?? false);
@@ -644,21 +647,27 @@ export function ContasPagarReceberTab({ onIntensiveToggle, onAbrirFinanciamento,
   /* CPR-LAYOUT-04 — o filtro Pagamento (Prontos · Faltando) lê a regra do banco (FIN-PRONTO-PAGAR-02: `fn_pronto_para_pagar_estado`, a MESMA
      regra da lista — o documento entra, o previsto não é pronto nem faltando), SÓ com o filtro ligado e
      sobre os ids já visíveis (uma ida por leva). Ainda não lido = não filtra; falhou = não filtra e o chip DIZ (P146). */
+  /* CPR-REGUA-01 (adendo Chat 20:25, Gabriel 17:23: "falta o campo informando que tem boleto, pix… prontos para pagar") — a MESMA leitura
+     agora vale SEMPRE (não só com o filtro): a coluna Forma desenha o ponto + a sigla pela linha do banco (pronto_pagar · pronto_cor ·
+     forma_efetiva), com os MESMOS leitores da lista de Lançamentos (`codigoProntoDaLinha` & cia.). Nenhum cálculo novo. */
   const comPagamento = filtros.pagamento.length > 0;
-  const { data: prontaPorId, isError: prontoFalhou } = useQuery({
+  const { data: prontoDoBanco, isError: prontoFalhou } = useQuery({
     queryKey: ['cpr-pronto', clienteId, idsVisiveis.length, idsVisiveis[0] ?? ''],
-    enabled: !!clienteId && idsVisiveis.length > 0 && comPagamento,
-    queryFn: async (): Promise<Map<string, boolean | null>> => {
-      const mapa = new Map<string, boolean | null>();
+    enabled: !!clienteId && idsVisiveis.length > 0,
+    queryFn: async (): Promise<Map<string, object>> => {
+      const mapa = new Map<string, object>();
       for (let i = 0; i < idsVisiveis.length; i += 500) {
         const { data, error } = await (supabase as any).rpc('fn_pronto_para_pagar_estado', { p_ids: idsVisiveis.slice(i, i + 500) });
         if (error) throw error;
-        const leva: { lancamento_id: string; pronto_pagar: string | null }[] = data ?? [];
-        for (const r of leva) mapa.set(r.lancamento_id, prontaDoCodigoCpr(r.pronto_pagar));
+        const leva: { lancamento_id: string; pronto_pagar: string | null; pronto_cor: string | null; forma_efetiva: string | null }[] = data ?? [];
+        for (const r of leva) mapa.set(r.lancamento_id, r);
       }
       return mapa;
     },
   });
+  const prontaPorId = useMemo(() => (prontoDoBanco
+    ? new Map([...prontoDoBanco].map(([id, r]): [string, boolean | null] => [id, prontaDoCodigoCpr(codigoProntoDaLinha(r))]))
+    : undefined), [prontoDoBanco]);
   /* CPR-LAYOUT-04 — O FILTRO CORTA AS LINHAS ANTES DO RECORTE: cartões, lista, PDF e Excel leem o mesmo resultado. Com filtro, o saldo
      corrido fica vazio (ele é do caixa inteiro, não das contas filtradas) e o motivo vai no `title`. */
   const filtroLigado = algumFiltroCpr(filtros);
@@ -740,7 +749,11 @@ export function ContasPagarReceberTab({ onIntensiveToggle, onAbrirFinanciamento,
     tetoDoValor.current = { chave, valor };
     return valor;
   }, [clienteId, periodo.de, periodo.ate, contaSel, recorte, serie]);
-  const regua = useMemo(() => reguaDaCpr(ampliado, maiorValor, aprovacao.ligado), [ampliado, maiorValor, aprovacao.ligado]);
+  /* CPR-REGUA-01 — com UMA conta escolhida, a coluna Banco SOME (todas as linhas diriam a mesma conta; ela já está escrita no cabeçalho) */
+  const regua = useMemo(() => {
+    const r = reguaDaCpr(ampliado, maiorValor, aprovacao.ligado);
+    return contaSel != null ? { ...r, banco: 0 } : r;
+  }, [ampliado, maiorValor, aprovacao.ligado, contaSel]);
 
   /**
    * Os grupos de vencimento.
@@ -921,7 +934,7 @@ export function ContasPagarReceberTab({ onIntensiveToggle, onAbrirFinanciamento,
    * entregaria um objeto parecido e incompleto. `buscarLancamentoPorId` é o mesmo
    * `select('*').eq('id',…)` que o Extrato Gerencial faz, já dentro do hook.
    */
-  const abrir = async (id: string, aba?: 'documentos') => {
+  const abrir = async (id: string, aba?: 'documentos' | 'pagamento') => {
     if (!catalogosProntos) return;
     setAbaDoModal(aba);
     setAbrindo(true);
@@ -1622,6 +1635,20 @@ export function ContasPagarReceberTab({ onIntensiveToggle, onAbrirFinanciamento,
                 <span data-testid="cpr-nf-texto" title={docDaLinhaCpr.titulo || doc}>{nfCurta}</span>
               ))}
             </span>
+            {/* CPR-REGUA-01 — a coluna FORMA (a MESMA da lista de Lançamentos: o ponto do pronto para pagar + a sigla; o clique abre o lançamento
+                na aba que resolve). Sem leitura ainda = a sigla sem ponto (o lugar do ponto reservado). */}
+            <span style={larg(regua.forma)} className={cn(FONTE_STATUS, 'whitespace-nowrap')} data-celula-forma onClick={(e) => e.stopPropagation()}>
+              {(() => {
+                const r = prontoDoBanco?.get(l.id);
+                return (
+                  <PontoProntoPagar codigo={r ? codigoProntoDaLinha(r) : null} cor={r ? corProntoDaLinha(r) : null}
+                    forma={(r ? formaEfetivaDaLinha(r) : null) ?? l.forma_pagamento ?? null}
+                    vencimento={l.data_vencimento ?? null} status={l.status_transacao ?? null} semNfMotivo={semNfDaLinha(l)}
+                    clienteId={clienteId ?? null} lancamentoId={l.id} descricao={l.descricao ?? ''}
+                    onAbrir={(aba) => { void abrir(l.id, aba); }} />
+                );
+              })()}
+            </span>
             {/* ⚠ PÍLULA SEM BORDA (FIN-LISTA-VISUAL-01): o mapa de COR marca o status; a palavra nunca corta. */}
             <span style={larg(regua.status)} className="text-center" data-celula-status>
               <span className={cn(
@@ -1751,24 +1778,24 @@ export function ContasPagarReceberTab({ onIntensiveToggle, onAbrirFinanciamento,
       )}
 
       {/* ── CABEÇALHO CONGELADO (A21 + A3 + A26) — `shrink-0`, fora do scrollport ── */}
-      {!ampliado && (
-      <div className="shrink-0 px-4 pt-2 pb-2 space-y-2">
-        <div className="flex items-start justify-between gap-3">
-          <PageHeader
-            titulo="Contas a Pagar e Receber"
-            subtitulo="O que vence, quando, somando todas as contas — pelo vencimento, não pelo pagamento"
-          />
-          <div className="flex shrink-0 items-center gap-2">
-            {isFetching && <span className="text-[10px] text-muted-foreground">carregando…</span>}
-            {/* a conta escolhida fica escrita no cabeçalho enquanto o filtro estiver ligado ("se escolher banco, tem que aparecer ali") */}
-            {contaSel != null && (
-              <span data-testid="cpr-conta-no-cabecalho" title={nomeConta(contaSel)}
-                className="uma-linha-que-rola max-w-[260px] rounded-md bg-primary px-2 py-[2px] text-[11px] font-medium text-primary-foreground">
-                Conta: {nomeConta(contaSel)}
-              </span>
-            )}
-          </div>
-        </div>
+      {!ampliado && (<>
+      {/* CPR-REGUA-01 (Gabriel 01/12 17:16) — o cabeçalho NAVY padrão (`CabecalhoDaTela`, o mesmo de Lançamentos): uma linha de 40px; o
+          subtítulo explicativo vai no ⓘ (title), não ocupa linha. A conta escolhida e o "carregando…" à direita, na mesma linha. */}
+      <CabecalhoDaTela testId="cpr-cabecalho-navy"
+        titulo={<span className="inline-flex items-center gap-1.5">Contas a pagar/receber
+          <span className="cursor-help text-[11px] font-normal text-[#9FB0C8]" data-testid="cpr-como-ler"
+            title="O que vence, quando, somando todas as contas — pelo vencimento, não pelo pagamento">ⓘ</span></span>}
+        acoes={<>
+          {isFetching && <span className="text-[10px] text-[#9FB0C8]">carregando…</span>}
+          {/* a conta escolhida fica escrita no cabeçalho enquanto o filtro estiver ligado ("se escolher banco, tem que aparecer ali") */}
+          {contaSel != null && (
+            <span data-testid="cpr-conta-no-cabecalho" title={nomeConta(contaSel)}
+              className="uma-linha-que-rola max-w-[260px] rounded-md bg-white/15 px-2 py-[2px] text-[11px] font-medium text-white">
+              Conta: {nomeConta(contaSel)}
+            </span>
+          )}
+        </>} />
+      <div className="shrink-0 px-4 pt-1.5 pb-1.5 space-y-1.5">
 
         {/* BARRA 1 — UMA linha, sem quebra: visão · período (atalho + as duas datas) · conta. */}
         <div className="flex flex-nowrap items-center gap-2 whitespace-nowrap" data-testid="cpr-barra-periodo">
@@ -1900,7 +1927,7 @@ export function ContasPagarReceberTab({ onIntensiveToggle, onAbrirFinanciamento,
         </div>
         {ctlEtapas}
       </div>
-      )}
+      </>)}
 
       {/* ── CORPO — Lista ou Fluxo, no mesmo cartão e na mesma caixa ──
           ⚠ O CARTÃO É O MESMO PARA AS DUAS VISÕES, de propósito: trocar de visão não pode
@@ -1999,6 +2026,7 @@ export function ContasPagarReceberTab({ onIntensiveToggle, onAbrirFinanciamento,
                 {regua.faz > 0 && <span style={larg(regua.faz)}>Faz.</span>}
                 {regua.banco > 0 && cabecalhoOrdenavel('banco', larg(regua.banco))}
                 {cabecalhoOrdenavel('nf', larg(regua.nf))}
+                <span style={larg(regua.forma)} title="A forma de pagamento e o ponto do pronto para pagar (verde pronto · âmbar falta algo · vermelho falta e vence em até 2 dias · cinza previsão)">Forma</span>
                 {cabecalhoOrdenavel('status', larg(regua.status), 'center')}
                 {regua.aprov != null && cabecalhoOrdenavel('aprovacao', larg(regua.aprov), 'center')}
                 {regua.lancado != null && cabecalhoOrdenavel('lancado', larg(regua.lancado))}
@@ -2124,13 +2152,13 @@ function CardResumo({ rotulo, contagem, classeContagem, titulo, valor, classeVal
   return (
     <div data-testid={testId} className={cn('flex min-w-0 h-[40px] items-center gap-1 rounded-md border border-l-[3px] px-1 py-[3px]', borda)}>
       <div className="min-w-0 flex-1">
-        <div className="flex text-[10px] leading-[12px] text-muted-foreground" title={titulo ?? rotulo}
+        <div className="flex text-[9.5px] leading-[12px] text-muted-foreground" title={titulo ?? rotulo}
           data-testid={testId ? `${testId}-rotulo` : undefined}>
           <span className="uma-linha-que-rola min-w-0">{rotulo}</span>
           {contagem && <span className={cn('shrink-0 whitespace-pre tabular-nums', classeContagem)} data-testid={testId ? `${testId}-contagem` : undefined}>{' '}{contagem}</span>}
         </div>
         <div data-testid={testId ? `${testId}-valor` : undefined} data-valor-do-cartao
-          className={cn('whitespace-nowrap text-[12px] font-medium leading-[18px] tabular-nums', classeValor)}>
+          className={cn('whitespace-nowrap text-[15px] font-semibold leading-[20px] tabular-nums', classeValor)}>
           {valor}
         </div>
       </div>
