@@ -6,11 +6,12 @@ import { AbrindoANota } from '@/components/financeiro-v2/AbrindoANota';
 import { usePermissions } from '@/hooks/usePermissions';
 import { CabecalhoDaTela } from '@/components/ui/cabecalho-da-tela';
 import { SeletorDePeriodo } from '@/components/ui/seletor-de-periodo';
+import { CaixaDeFiltros, LBL_DO_FILTRO, campoDoFiltro } from '@/components/filtros/CaixaDeFiltros';
 import { rotuloDoIntervalo, type AtividadeDaSafra, type Intervalo } from '@/lib/periodo/intervaloDeDatas';
 import { useBpoAtivo } from '@/hooks/useBpoAtivo';
 import { moedaComSinal, ResumoDaListaV2 } from '@/components/financeiro-v2/ResumoDaListaV2';
 import { CarregandoMini, VeuDoCarregando } from '@/components/marca/Atualizando';
-import { chipsDosFiltros, periodoDosAnosEMeses, textoDosAnosEMeses, textoDosAtivos, type FiltroDaCaixa } from '@/lib/financeiro/filtrosAtivosDaLista';
+import { chipsDosFiltros, periodoDosAnosEMeses, textoDosAnosEMeses, type FiltroDaCaixa } from '@/lib/financeiro/filtrosAtivosDaLista';
 import type { ErroDeFormato } from '@/lib/financeiro/formatoDoLancamento';
 import { useState, useEffect, useCallback, useMemo, useRef } from 'react';
 import { formatMoeda } from '@/lib/calculos/formatters';
@@ -140,10 +141,10 @@ const CHAVE_ESTADO_FIN = 'financeiro_v2_state';
 
 /* a reserva dos totais do topo: o maior valor que a faixa mostra (dezenas de milhões) */
 const RESERVA_TOTAL = 'R$ 00.000.000,00';
-/* LANC-FILTROS-02a — a régua da caixa de filtros (UI-FONTES-REGUA-01): rótulo 9,5 · campo 24px a 10,5; no padrão cinza, ativo azul claro */
-const LBL = 'mb-px block text-[9.5px] leading-[11px] text-[#5b6577]';
-const campoCls = (ativo: boolean) => cn('h-6 w-full rounded-md border px-[7px] text-[10.5px] font-normal',
-  ativo ? 'border-[#9fb3d6] bg-[#eef3fb] text-[#1a2742]' : 'border-[#c5cdd9] bg-[#eef1f6]');
+/* LANC-FILTROS-02a — a régua da caixa de filtros (UI-FONTES-REGUA-01): rótulo 9,5 · campo 24px a 10,5; no padrão cinza, ativo azul claro.
+   OC-LISTA-LAYOUT-01: a régua e a caixa moram em `components/filtros/CaixaDeFiltros` (a mesma nas Operações Comerciais) */
+const LBL = LBL_DO_FILTRO;
+const campoCls = campoDoFiltro;
 const AS_DUAS_ATIVIDADES: readonly AtividadeDaSafra[] = ['pecuaria', 'agricultura'];
 const ROTULO_DATA_POR: Readonly<Record<string, string>> = { financeira: 'Financeira', competencia: 'Competência', vencimento: 'Vencimento', pagamento: 'Pagamento' };
 const ROTULO_TIPO: Readonly<Record<string, string>> = { '1-Entradas': 'Entradas', '2-Saídas': 'Saídas', '3-Transferências': 'Transferências' };
@@ -2450,15 +2451,7 @@ export function FinanceiroV2Tab({ onBack, filtroAnoInicial, filtroMesInicial, on
                reservada dos avisos (P94: chips da OC, frases da conferência, os 2 avisos; recolhida, também os chips dos ativos) · recolher/abrir ·
                Exibir ▾ (Class., Sem caixa, Pagamento — D5) · Colunas (as contas do Ampliado) · Exportar · Ampliar. Período no lugar de Ano/Mês
                (o MESMO `SeletorDePeriodo compacto` do DRE; vai ao banco como `de`/`ate`, lote 118770). */
-            <div data-testid="filtros-da-lista" data-recolhida={filtrosRecolhidos ? 'sim' : 'nao'}
-              className="shrink-0 rounded-[10px] border border-[#c5cdd9] bg-white px-2.5 pb-1.5 pt-1">
-              <div className="flex h-[26px] min-w-0 items-center gap-2" data-testid="cabecalho-dos-filtros">
-                <b className="flex-none text-[11px] font-semibold text-[#1a2742]">Filtros</b>
-                <span className="w-[52px] flex-none rounded-[9px] bg-[#eef3fb] text-center text-[10px] leading-[15px] text-[#2d5fb8] tabular-nums" data-testid="filtros-ativos">
-                  {textoDosAtivos(chipsDaCaixa.ativos)}
-                </span>
-                <button type="button" onClick={handleLimparFiltros} data-testid="btn-limpar"
-                  className={cn('flex-none text-[10.5px] hover:underline', chipsDaCaixa.ativos > 0 ? 'text-[#2d5fb8]' : 'text-[#8b96aa]')}>Limpar</button>
+            <CaixaDeFiltros ativos={chipsDaCaixa.ativos} onLimpar={handleLimparFiltros} recolhida={filtrosRecolhidos} meio={<>
                 {/* P94 — O LUGAR DOS AVISOS DO FILTRO, RESERVADO (veio da faixa dos totais): sempre desenhado, com a largura que sobra; o aviso que
                     aparece ou some não move nada. Recolhida, os chips dos filtros ativos (até 3 e "+N") moram no começo dele. */}
                 <span data-testid="avisos-do-filtro" data-desloca className="flex h-5 min-w-0 flex-1 items-center"
@@ -2494,6 +2487,7 @@ export function FinanceiroV2Tab({ onBack, filtroAnoInicial, filtroMesInicial, on
                   ))}
                  </span>
                 </span>
+              </>} acoes={
                 <span className="flex flex-none items-center gap-1.5" data-testid="bloco-acoes">
                   <button type="button" data-testid="recolher-filtros" aria-expanded={!filtrosRecolhidos} onClick={() => setFiltrosRecolhidos(v => !v)}
                     className="w-[58px] flex-none text-left text-[10.5px] text-[#2d5fb8] hover:underline">{filtrosRecolhidos ? '▾ abrir' : '▴ recolher'}</button>
@@ -2571,7 +2565,7 @@ export function FinanceiroV2Tab({ onBack, filtroAnoInicial, filtroMesInicial, on
                   {/* no Ampliado o cabeçalho navy não entra: o "+ Novo" mora aqui */}
                   {modoIntensivo && menuNovo()}
                 </span>
-              </div>
+              }>
 
               {/* a grade: L1 Período (2) · Data por · Tipo · Status · Fazenda | L2 Atividade · Safra · Cultura · Conta origem · Conta destino ·
                   Documento | L3 Macro · Grupo · Centro · Subcentro · Produto · Fornecedor (com a linha CNPJ · cidade/UF SEMPRE reservada).
@@ -2756,7 +2750,7 @@ export function FinanceiroV2Tab({ onBack, filtroAnoInicial, filtroMesInicial, on
                 </div>
               </div>
               )}
-            </div>
+            </CaixaDeFiltros>
       )}
 
       {/**

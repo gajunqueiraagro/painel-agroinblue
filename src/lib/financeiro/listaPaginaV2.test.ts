@@ -193,7 +193,10 @@ describe('a ligação na tela (lida da fonte)', () => {
     expect(chamadas).toHaveLength(1);   // o celular; o computador usa o campo da régua (LANC-FILTROS-02a)
     for (const c of chamadas) expect(c).toContain('h-6');
     expect(tela).toContain("size=\"compact\" triggerClassName={cn(campoCls(fornecedorFiltro !== '__all__'), '!text-[10.5px]')}");
-    expect(tela).toContain("const campoCls = (ativo: boolean) => cn('h-6 w-full rounded-md border");
+    /* OC-LISTA-LAYOUT-01: a régua do campo mora na caixa de filtros da casa (a mesma das Operações Comerciais) */
+    expect(tela).toContain('const campoCls = campoDoFiltro;');
+    expect(readFileSync(resolve(__dirname, '../../components/filtros/CaixaDeFiltros.tsx'), 'utf8'))
+      .toContain("export const campoDoFiltro = (ativo: boolean) => cn('h-6 w-full rounded-md border");
     expect(tela).not.toContain('!text-[8px]');
     expect(tela).not.toContain('placeholder:!text-[9px]');
   });
