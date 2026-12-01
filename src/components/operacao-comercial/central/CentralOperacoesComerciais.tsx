@@ -938,7 +938,7 @@ export function CentralOperacoesComerciais({ initialOcId, onAbrirOperacao }: Cen
             <div className="min-w-0">
               <label className={LBL_DO_FILTRO}>Contraparte</label>
               <Input value={busca} onChange={e => setBusca(e.target.value)} placeholder="Buscar…" data-testid="filtro-contraparte-oc"
-                className={cn(campoDoFiltro(busca.trim() !== ''), '!text-[10.5px] placeholder:!text-[10.5px]', busca.trim() === '' && 'bg-white')} />
+                className={cn(campoDoFiltro(busca.trim() !== ''), busca.trim() === '' && 'bg-white')} />
             </div>
             {/* na ordem das colunas: Entrega, Comercializacao, Pagamento */}
             <div className="min-w-0">

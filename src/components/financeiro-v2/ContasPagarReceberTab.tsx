@@ -1783,7 +1783,7 @@ export function ContasPagarReceberTab({ onIntensiveToggle, onAbrirFinanciamento,
           subtítulo explicativo vai no ⓘ (title), não ocupa linha. A conta escolhida e o "carregando…" à direita, na mesma linha. */}
       <CabecalhoDaTela testId="cpr-cabecalho-navy"
         titulo={<span className="inline-flex items-center gap-1.5">Contas a pagar/receber
-          <span className="cursor-help text-[11px] font-normal text-[#9FB0C8]" data-testid="cpr-como-ler"
+          <span className="cursor-help text-[10px] font-normal text-[#9FB0C8]" data-testid="cpr-como-ler"
             title="O que vence, quando, somando todas as contas — pelo vencimento, não pelo pagamento">ⓘ</span></span>}
         acoes={<>
           {isFetching && <span className="text-[10px] text-[#9FB0C8]">carregando…</span>}
