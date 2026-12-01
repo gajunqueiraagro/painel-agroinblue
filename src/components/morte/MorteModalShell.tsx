@@ -34,6 +34,7 @@ import { Label } from '@/components/ui/label';
 import { Segmentado } from '@/components/ui/segmentado';
 import { DatePicker } from '@/components/ui/date-picker';
 import { CampoMoeda, brl } from '@/components/ui/campo-moeda';
+import { ROTULO_DA_BASE, totalDoValor, trocarDeBase, type BaseDoValor } from '@/lib/rebanho/valorDaMovimentacao';
 import type { Categoria } from '@/types/cattle';
 import { META_VISUAL } from '@/lib/statusOperacional';
 import { LancamentoModalEnvelope } from '@/components/lancamento/LancamentoModalEnvelope';
@@ -188,29 +189,19 @@ export function MorteModalShell({
      ⚠ ESTADO LOCAL de proposito. O Dialog desmonta o conteudo ao fechar, entao reabrir
      noutro lancamento reinicia base e digitado — sem efeito de sincronizacao para
      manter, que e' onde esse tipo de campo costuma quebrar. */
-  const [baseValor, setBaseValor] = useState<'kg' | 'cab' | 'total'>(isEdicao ? 'total' : 'kg');
+  /* CONSUMO-VALOR-KG-ARROBA-01 D4 — as 4 formas do valor da movimentação (+ por @), a MESMA regra do Consumo (`lib/rebanho/valorDaMovimentacao`) */
+  const [baseValor, setBaseValor] = useState<BaseDoValor>(isEdicao ? 'total' : 'kg');
   const [valorDigitado, setValorDigitado] = useState<number | null>(isEdicao ? valorMorte : null);
 
-  /* Multiplicador da base. NULL quando a conta nao tem como acontecer — por kg sem peso
-     ou sem quantidade, por cabeca sem quantidade.
-     ⚠ NULL, E NAO ZERO. Zero faria o total virar R$ 0,00 e afirmar um valor que ninguem
-     informou; e gravar o digitado como se fosse total seria pior, porque multiplicaria
-     silenciosamente por um. */
-  const fatorBase = baseValor === 'total' ? 1
-    : baseValor === 'cab' ? (morteQtd > 0 ? morteQtd : null)
-    : (morteQtd > 0 && mortePeso > 0 ? morteQtd * mortePeso : null);
-
-  const totalCalculado = valorDigitado != null && fatorBase != null
-    ? Math.round(valorDigitado * fatorBase * 100) / 100
-    : null;
+  /* ⚠ NULL, E NAO ZERO, quando a conta nao existe (por kg/@ sem peso ou sem quantidade, por cabeca sem quantidade) — a regra mora
+     em `totalDoValor`, a mesma do Consumo. */
+  const totalCalculado = totalDoValor(baseValor, valorDigitado, morteQtd, mortePeso);
 
   /* O total resultante e' o que sobe para o payload. Sem digitacao ou sem base
      calculavel, sobe null — e a lista branca de `adicionarLancamento` omite o campo. */
   useEffect(() => { setValorMorte(totalCalculado); }, [totalCalculado, setValorMorte]);
 
-  const ROTULO_BASE: Record<'kg' | 'cab' | 'total', string> = {
-    kg: 'por kg', cab: 'por cabeça', total: 'total',
-  };
+  const ROTULO_BASE = ROTULO_DA_BASE;
 
   return (
     <LancamentoModalEnvelope
@@ -372,8 +363,10 @@ export function MorteModalShell({
               <div className="min-w-0">
                 <Label className="text-[10px] text-muted-foreground">Valor (base)</Label>
                 {/* UI-SELETOR-PADRAO-01 D1 — lista fixa de até 3 opções = o Segmentado da casa (um clique, sem abrir) */}
-                <div className="mt-[3px]"><Segmentado altura={28} fonte={11} valor={baseValor} onEscolher={v => setBaseValor(v)}
-                  opcoes={[{ valor: 'kg', rotulo: 'por kg' }, { valor: 'cab', rotulo: 'por cabeça' }, { valor: 'total', rotulo: 'total' }]} /></div>
+                {/* CONSUMO-VALOR-KG-ARROBA-01 D4 — 4 opções (+ por @); trocar de base converte o número e mantém o total */}
+                <div className="mt-[3px]"><Segmentado altura={28} fonte={10} valor={baseValor}
+                  onEscolher={v => { setValorDigitado(d => trocarDeBase(baseValor, v, d, morteQtd, mortePeso) ?? (v === 'total' ? totalCalculado : null)); setBaseValor(v); }}
+                  opcoes={[{ valor: 'kg', rotulo: 'kg' }, { valor: 'arroba', rotulo: '@' }, { valor: 'cab', rotulo: 'cab.' }, { valor: 'total', rotulo: 'total' }]} /></div>
               </div>
               <div className="min-w-0">
                 {/* ⚠ REFERENCIA, NAO CAIXA. O valor grava em `valor_total` e NAO gera

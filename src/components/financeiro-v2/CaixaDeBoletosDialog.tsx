@@ -683,12 +683,19 @@ export function CaixaDeBoletosDialog({ clienteId, clienteNome, aoFechar, api, pa
               <span className={cn('inline-block w-[10px] text-center', caixa.atualizando && 'animate-spin')} data-testid="atualizar-caixa-icone" aria-hidden>↻</span>Atualizar
             </Button>
             {/* Chat 12:15: reler de uma vez as que o leitor não entendeu (o OCR de hoje alcança o que já estava na Caixa) */}
-            {aba === 'a_resolver' && linhas.some(podeLerDeNovo) && (
-              <Button variant="outline" size="sm" className="h-[22px] flex-none px-2 text-[10px]" data-testid="reler-nao-lidos"
-                title="lê de novo os arquivos que o leitor não entendeu (PDF escaneado: o OCR); nada se duplica"
-                onClick={() => { const ls = linhas.filter(podeLerDeNovo); setFrase(`Lendo de novo ${ls.length} arquivo${ls.length === 1 ? '' : 's'}…`); caixa.lerDeNovo(ls); }}>
-                Reler <TextoReservado texto={String(linhas.filter(podeLerDeNovo).length)} reserva="99" /></Button>
-            )}
+            {/* NADA SE DESLOCA (01/12, achado do check:ui-desloca): o lugar do "Reler N" é RESERVADO em toda aba — fora da A ler (ou sem
+                nada a reler) ele fica invisível e sem clique, e o "Atualizar" não anda 69,5 px ao trocar de aba */}
+            {(() => {
+              const releveis = aba === 'a_resolver' ? linhas.filter(podeLerDeNovo) : [];
+              const ativo = releveis.length > 0;
+              return (
+                <Button variant="outline" size="sm" className={cn('h-[22px] flex-none px-2 text-[10px]', !ativo && 'invisible')}
+                  data-testid={ativo ? 'reler-nao-lidos' : 'reler-nao-lidos-reservado'} disabled={!ativo} tabIndex={ativo ? undefined : -1} aria-hidden={!ativo || undefined}
+                  title="lê de novo os arquivos que o leitor não entendeu (PDF escaneado: o OCR); nada se duplica"
+                  onClick={() => { if (!ativo) return; setFrase(`Lendo de novo ${releveis.length} arquivo${releveis.length === 1 ? '' : 's'}…`); caixa.lerDeNovo(releveis); }}>
+                  Reler <TextoReservado texto={String(releveis.length)} reserva="99" /></Button>
+              );
+            })()}
             <Button variant="outline" size="sm" className="h-[22px] flex-none px-2 text-[10px]" onClick={() => setEnderecoAberto(true)} data-testid="abrir-endereco-de-boletos">
               E-mail de entrada
             </Button>

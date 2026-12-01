@@ -1217,7 +1217,9 @@ const CENARIOS = [
         await p.locator('[data-testid="procurar-historico-quadro"] tbody button[role="checkbox"]').first().click(); await espera(p); }]] },
   /* CONC-SUGESTOES-V2 (mock aprovado 25/11) — marcar a EXATA e a possível de outro banco não mexe em nada: a linha do banco, as faixas, o rodapé */
   { nome: 'casar-sugestoes-v2-marcar', url: 'tela=sugestoes-casar&v=trsantana', tamanhos: [...TAMANHOS_DO_P92, [1280, 720]],
-    antes: async (p) => { await p.locator('[data-testid="faixa-exata"]').waitFor(); await p.locator('[data-testid="procurar-historico-achado"]').first().waitFor(); await espera(p); },
+    /* CASAR-SUGESTOES-LIMPAS-01: a de outro banco vem recolhida em "N de outros bancos" — abre ANTES de medir (como o operador faz) */
+    antes: async (p) => { await p.locator('[data-testid="faixa-exata"]').waitFor(); await p.locator('[data-testid="procurar-historico-achado"]').first().waitFor();
+      await p.locator('[data-testid="mostrar-outros-bancos"]').click(); await p.locator('[data-testid="do-motor"]').first().waitFor(); await espera(p); },
     presos: '[data-testid="linha-do-banco"], [data-testid="faixa-exata"], [data-testid="faixa-possiveis"], [data-testid="sugestoes-rodape"] > *, [data-testid="sugestoes-lista"] thead th',
     estados: [['a exata', async (p) => { await p.locator('[data-testid="exata"] button[role="checkbox"]').first().click(); await espera(p); }],
       ['e a de outro banco', async (p) => { await p.locator('[data-testid="do-motor"] button[role="checkbox"]').first().click(); await espera(p); }]] },

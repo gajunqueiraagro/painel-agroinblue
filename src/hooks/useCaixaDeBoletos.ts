@@ -70,6 +70,13 @@ let sequencia = 0;
 const tipoDoNome = (nome: string): 'xml' | 'pdf' => (/\.xml$/i.test(nome) ? 'xml' : 'pdf');
 const SEM_PARTE: ParteDoBoleto = { documento: null, nome: null, confira: false };
 
+/** Chat 30/11 14:55 — o arquivo arrastado que JÁ ESTÁ na Caixa (o mesmo arquivo, resolvido ou ignorado antes): onde ele está */
+export function fraseDoJaResolvido(nome: string, estado: string): string {
+  const onde = estado === 'dispensado' ? 'em Ignorados' : 'em Resolvidos';
+  const como = estado === 'folha' ? ' (como folha)' : estado === 'nota' ? ' (como nota)' : estado === 'boleto' ? ' (como boleto)' : estado === 'vinculado' ? ' (anexado a um lançamento)' : '';
+  return `"${nome}" já estava na Caixa e já foi resolvido${como}: está ${onde}. Nada foi duplicado.`;
+}
+
 export function useCaixaDeBoletos(clienteId: string | null, opcoes: {
   api?: CaixaApi; parcela?: ParcelaApi; ler?: LerArquivoDaCaixa; entrada?: EntradaEmailApi; hoje?: string; podeLancar?: boolean;
   /** OCR-BOLETO-IMAGEM-01 (Chat 11:14; função do Code 6): o PDF-imagem passa pelo OCR da casa (o motor da NPR) */
@@ -367,8 +374,14 @@ export function useCaixaDeBoletos(clienteId: string | null, opcoes: {
         if (!vivo.current) return;
         if (up.ok === false) { setErro(`"${n.arquivo.name}" não subiu para a Caixa (fica só nesta tela): ${up.erro}`); continue; }
       }
-      /* já resolvido ou ignorado antes: a linha de lá vale; aqui fica só a desta sessão */
-      if (reg.dados.estado !== 'a_ler' && reg.dados.estado !== 'nao_reconhecido') continue;
+      /* já resolvido ou ignorado antes: a linha de lá vale. Chat 30/11 14:55 (Vera, "1 PARC 13 SAL 3M NOV 2026.pdf", já guardado e resolvido
+         como folha em 27/11): a cópia arrastada SAI da lista local (antes ficava "guardando na Caixa…" para sempre e o "Anexar ao rateio"
+         dela dava "ainda não está guardado") e a frase diz onde o arquivo está */
+      if (reg.dados.estado !== 'a_ler' && reg.dados.estado !== 'nao_reconhecido') {
+        setLocais((xs) => xs.filter((x) => x.chave !== n.chave));
+        setErro(fraseDoJaResolvido(n.arquivo.name, reg.dados.estado));
+        continue;
+      }
       pedidos.current.add(`ler:${reg.dados.id}`);
       void lerFonte(reg.dados.id, async () => ({ bytes, nome: n.arquivo.name }), tipo, undefined, reg.dados.id);
       setLocais((xs) => xs.filter((x) => x.chave !== n.chave));

@@ -347,5 +347,17 @@ describe('CAIXA-VINCULAR-01 — a linha diz para onde vai; nada escolhido sozinh
     await waitFor(() => expect(entrada.baixar.mock.calls.filter((c) => String(c[0]).endsWith('e2')).length).toBe(antesBaixar + 1));
     await waitFor(() => expect(ler.mock.calls.length).toBeGreaterThan(antesLer));
   });
+
+  it('R2 (01/12, check:ui-desloca) o lugar do "Reler N" é RESERVADO: em Ignorados ele fica invisível e sem clique — o "Atualizar" não anda', async () => {
+    montar();
+    await pronto();
+    await waitFor(() => expect(screen.getByTestId('reler-nao-lidos')).toBeTruthy(), { timeout: 4000 });
+    fireEvent.click(screen.getByRole('button', { name: /^Ignorados/ }));
+    await waitFor(() => expect(screen.queryByTestId('reler-nao-lidos')).toBeNull());
+    const reservado = screen.getByTestId('reler-nao-lidos-reservado');
+    expect(reservado.className).toMatch(/\binvisible\b/);
+    expect(reservado).toHaveProperty('disabled', true);
+    expect(reservado.getAttribute('tabindex')).toBe('-1');
+  });
 });
 

@@ -181,4 +181,19 @@ describe('FOLHA-NA-CAIXA-01 — a Caixa com o recibo do contador', () => {
     const r = await lerDaCaixaCom(pdfjs)(new TextEncoder().encode('%PDF falso').buffer, 'pdf');
     expect(r).toMatchObject({ k: 'folha', folha: { layout: 'sci', tipo: '13_1', competencia: '2026-11', total: 730, pessoas: [{ codigo: '12', paginas: [1], valor: 730 }] } });
   });
+
+  it('Chat 30/11 14:55 (Vera): arrastar de novo o arquivo JÁ RESOLVIDO — sai de "guardando na Caixa…", nada sobe de novo e a frase diz onde ele está', async () => {
+    const reg = vi.fn<NonNullable<EntradaEmailApi['registrarArrastado']>>(async () => ({ ok: true, dados: { id: 'arr-v', storagePath: 'cli/entrada/v.pdf', jaExistia: true, estado: 'folha' } }));
+    entrada.todas.mockResolvedValue({ ok: true, dados: [] });
+    api.subirArquivo.mockReset(); api.subirArquivo.mockResolvedValue({ ok: true, dados: true });
+    render(<CaixaDeBoletosDialog clienteId="cli" api={api} parcela={parcela} ler={ler} entrada={{ ...entrada, registrarArrastado: reg }} hoje="2026-11-30"
+      aoFechar={() => {}} folha={{ api: folhaApi, dividir }} />);
+    const arquivo = new File(['%PDF folha 13'], '1 PARC 13 SAL 3M NOV 2026.pdf', { type: 'application/pdf' });
+    fireEvent.change(await screen.findByTestId('input-da-caixa'), { target: { files: [arquivo] } });
+    await waitFor(() => expect(reg).toHaveBeenCalledTimes(1));
+    await waitFor(() => expect(screen.queryByText(/guardando na Caixa/)).toBeNull());
+    expect(api.subirArquivo).not.toHaveBeenCalled();
+    expect(screen.getByText(/já estava na Caixa e já foi resolvido \(como folha\): está em Resolvidos/)).toBeTruthy();
+  });
 });
+

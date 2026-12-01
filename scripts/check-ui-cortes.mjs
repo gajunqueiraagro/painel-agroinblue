@@ -2492,6 +2492,11 @@ const CENARIOS = [
     antes: async (p) => { await p.getByRole('tab', { name: /Pagamento/ }).click(); await p.getByRole('combobox').filter({ hasText: 'À vista' }).first().click();
       await p.getByRole('option', { name: 'Parcelada' }).click(); await p.locator('[data-testid="grade-de-parcelas"]').waitFor({ timeout: 8000 }); await p.waitForTimeout(400); } },
   /* UI-SELETOR-PADRAO-01 (mock aprovado 28/11 09:40) — o modal Morte na régua; o Motivo ABERTO (o seletor com a busca) e o "Outro" digitado */
+  /* CONSUMO-VALOR-KG-ARROBA-01 (mock aprovado 30/11 16:31) — o valor da movimentação no painel de 300 px (com preço, a sugestão sem preço, a
+     edição, o teto) e a lista Saídas › Cons. com o rodapé ("13 cab.", "9 sem valor", "média …") */
+  ...['padrao', 'sugestao', 'edicao', 'teto'].map((x) => ({ nome: `valor-mov-${x}`, url: `tela=valor-mov&v=${x}`, tamanhos: [[1000, 600], [1168, 640], [1440, 800]],
+    regiao: '[data-testid="valor-mov-painel"]', botoesDentro: '[data-testid="valor-mov-painel"]' })),
+  { nome: 'valor-mov-lista', url: 'tela=valor-mov&v=lista', tamanhos: [[1000, 600], [1168, 640], [1440, 800], [1920, 1080]], regiao: '[data-testid="valor-mov-lista"]' },
   ...['', 'outro'].map((x) => ({ nome: `morte-modal${x ? `-${x}` : ''}`, url: `tela=morte&v=${x}`, tamanhos: [[1000, 600], [1126, 579], [1280, 720], [1440, 800], [1920, 1080]] })),
   /* o menu ABERTO se mede no PAINEL (o padrão das cenas de seletor aberto: `fechamento-grupo-*`) — o painel fica por cima dos campos de propósito */
   { nome: 'morte-modal-motivo-aberto', url: 'tela=morte&v=', tamanhos: [[1126, 579], [1440, 800]], regiao: '[data-testid="searchable-select-painel"]',
@@ -2954,6 +2959,12 @@ const CENARIOS = [
     antes: async (p) => { await clicar('[data-testid="procurar-historico-botao"]')(p); await p.locator('[data-testid="procurar-historico-achado"]').first().waitFor(); } },
   /* P153b — o caso da Guariroba (sintético): a sugestão "mesmo fornecedor · valor difere" e o histórico com Casar, Casar e trocar conta,
      Criar igual e o selo "outra conta"; e a lista ordenada por valor (a seta no cabeçalho, nada se mexe fora dele) */
+  /* CASAR-SUGESTOES-LIMPAS-01 (30/11) — o caso do print, sintético: a combinação no topo, ocultos e outros bancos recolhidos; e abertos (nada some) */
+  { nome: 'casar-sugestoes-limpas', url: 'tela=sugestoes-casar&v=limpas', tamanhos: TAMANHOS_DO_P92, regiao: '[data-testid="sugestoes-casar"]',
+    antes: async (p) => { await p.locator('[data-testid="faixa-combinacao"]').waitFor(); await p.waitForTimeout(400); } },
+  { nome: 'casar-sugestoes-limpas-abertos', url: 'tela=sugestoes-casar&v=limpas', tamanhos: TAMANHOS_DO_P92, regiao: '[data-testid="sugestoes-casar"]',
+    antes: async (p) => { await p.locator('[data-testid="mostrar-ocultos"]').click(); await p.locator('[data-testid="mostrar-outros-bancos"]').click();
+      await p.waitForTimeout(400); } },
   { nome: 'casar-sugestoes-guariroba', url: 'tela=sugestoes-casar&v=guariroba', tamanhos: TAMANHOS_DO_P92, regiao: '[data-testid="sugestoes-casar"]',
     antes: async (p) => { await clicar('[data-testid="procurar-historico-botao"]')(p); await p.locator('[data-testid="procurar-historico-achado"]').first().waitFor(); } },
   { nome: 'casar-sugestoes-guariroba-por-valor', url: 'tela=sugestoes-casar&v=guariroba', tamanhos: TAMANHOS_DO_P92, regiao: '[data-testid="sugestoes-casar"]',

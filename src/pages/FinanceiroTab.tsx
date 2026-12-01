@@ -276,7 +276,17 @@ export function totaisDaLista(lancamentos: Lancamento[]) {
     acc.qtd += l.quantidade;
     acc.pesoVivoTotal += pesoVivoLinha;
     acc.arrobasTotal += c.pesoTotalArrobas;
-    acc.valorTotal += recebidoNF(l);
+    const valorLinha = recebidoNF(l);
+    acc.valorTotal += valorLinha;
+    /* CONSUMO-VALOR-KG-ARROBA-01 D5 — R$/@, R$/kg e R$/cab do TOTAL só com as linhas que TÊM valor: a linha sem valor ("—") ficava no
+       denominador e afundava a média (13 consumos, 4 com valor). Quantas não têm vai para o rodapé ("9 sem valor"). */
+    if (valorLinha > 0) {
+      acc.qtdComValor += l.quantidade;
+      acc.pesoVivoComValor += pesoVivoLinha;
+      acc.arrobasComValor += c.pesoTotalArrobas;
+    } else {
+      acc.linhasSemValor += 1;
+    }
     /* REND do TOTAL é média PONDERADA PELA CARCAÇA — 112-GO, item 4: quilos de
        carcaça sobre quilos de peso vivo, não a média dos percentuais. Um lote de 200
        cabeças e um de 18 pesam igual numa média simples, e não é isso que o
@@ -290,18 +300,20 @@ export function totaisDaLista(lancamentos: Lancamento[]) {
       acc.pesoVivoComPar += pesoVivoLinha;
     }
     return acc;
-  }, { qtd: 0, pesoVivoTotal: 0, arrobasTotal: 0, valorTotal: 0, carcacaComPar: 0, pesoVivoComPar: 0 });
+  }, { qtd: 0, pesoVivoTotal: 0, arrobasTotal: 0, valorTotal: 0, carcacaComPar: 0, pesoVivoComPar: 0,
+    qtdComValor: 0, pesoVivoComValor: 0, arrobasComValor: 0, linhasSemValor: 0 });
   const pesoVivoMedio = totals.qtd > 0 ? totals.pesoVivoTotal / totals.qtd : 0;
   const arrobaMedio = totals.qtd > 0 ? totals.arrobasTotal / totals.qtd : 0;
   const rendPonderado = totals.pesoVivoComPar > 0
     ? (totals.carcacaComPar / totals.pesoVivoComPar) * 100 : 0;
-  const liqArroba = totals.arrobasTotal > 0 ? totals.valorTotal / totals.arrobasTotal : 0;
-  const liqCabeca = totals.qtd > 0 ? totals.valorTotal / totals.qtd : 0;
-  const liqKgTotal = totals.pesoVivoTotal > 0 ? totals.valorTotal / totals.pesoVivoTotal : 0;
-  return { totals, pesoVivoMedio, arrobaMedio, rendPonderado, liqArroba, liqCabeca, liqKgTotal };
+  const liqArroba = totals.arrobasComValor > 0 ? totals.valorTotal / totals.arrobasComValor : 0;
+  const liqCabeca = totals.qtdComValor > 0 ? totals.valorTotal / totals.qtdComValor : 0;
+  const liqKgTotal = totals.pesoVivoComValor > 0 ? totals.valorTotal / totals.pesoVivoComValor : 0;
+  return { totals, pesoVivoMedio, arrobaMedio, rendPonderado, liqArroba, liqCabeca, liqKgTotal, linhasSemValor: totals.linhasSemValor };
 }
 
-function UnifiedTable({ lancamentos, onEdit, showTipo, subTipo, isGlobal, fazendaMap }: { lancamentos: Lancamento[]; onEdit: (l: Lancamento) => void; showTipo?: boolean; subTipo?: string; isGlobal?: boolean; fazendaMap?: Map<string, string> }) {
+/** exportada para a bancada de tela (scripts/ui-cortes, cena `valor-mov-lista` — CONSUMO-VALOR-KG-ARROBA-01) */
+export function UnifiedTable({ lancamentos, onEdit, showTipo, subTipo, isGlobal, fazendaMap }: { lancamentos: Lancamento[]; onEdit: (l: Lancamento) => void; showTipo?: boolean; subTipo?: string; isGlobal?: boolean; fazendaMap?: Map<string, string> }) {
   /* ⚠ O VALOR DA VENDA BOITEL E PROJECAO ATE O ABATE — PR-OC-VENDA-VALOR-A-VALIDAR-01.
      Sem a marca, R$ 574.292,00 de uma projecao aparecia com o mesmo peso visual de uma
      venda liquidada, na mesma coluna e com o mesmo Realizado ao lado. Derivado do fato e
@@ -403,7 +415,7 @@ function UnifiedTable({ lancamentos, onEdit, showTipo, subTipo, isGlobal, fazend
           const rendimentoExibido = getRendimentoExibido(l);
           return (
             <tr key={l.id} className="border-b border-border/70 leading-none hover:bg-muted/30">
-              <td className={`${TABLE_BODY_CELL} text-[9px] sticky left-0 z-20 bg-card border-r border-border/60 md:static md:border-r-0`}>{format(parseISO(l.data), 'dd/MM/yy')}</td>
+              <td className={`${TABLE_BODY_CELL} text-[9px] sticky left-0 z-20 bg-card border-r border-border/60 md:static md:border-r-0`}>{format(parseISO(l.data), 'dd/MM/yyyy')}</td>
               {showTipo && <td className={`${TABLE_BODY_CELL} truncate text-[9px]`}>{tipoInfo?.icon} {tipoInfo?.label || l.tipo}</td>}
               <td className={`${TABLE_BODY_CELL} text-right font-bold text-[9px]`}>{l.quantidade}</td>
               <td className={`${TABLE_BODY_CELL} truncate text-[9px]`}>{cat}</td>
@@ -448,7 +460,7 @@ function UnifiedTable({ lancamentos, onEdit, showTipo, subTipo, isGlobal, fazend
         })}
       </tbody>
       {lancamentos.length > 1 && (() => {
-        const { totals, pesoVivoMedio, arrobaMedio, rendPonderado, liqArroba, liqCabeca, liqKgTotal }
+        const { totals, pesoVivoMedio, arrobaMedio, rendPonderado, liqArroba, liqCabeca, liqKgTotal, linhasSemValor }
           = totaisDaLista(lancamentos);
         /* ⚠ `financeiro-table-foot` EXISTIA NO CSS E NENHUM `tfoot` A USAVA — sticky
            bottom-0 pronto desde sempre, ligado agora (ZOOT-LISTA-02). A linha TOTAL é a
@@ -459,22 +471,25 @@ function UnifiedTable({ lancamentos, onEdit, showTipo, subTipo, isGlobal, fazend
             <tr className="bg-primary text-primary-foreground">
               <td className={`${TABLE_FOOT_CELL} sticky left-0 z-20 bg-primary border-r border-primary-foreground/15 md:static md:border-r-0`}>TOTAL</td>
               {showTipo && <td className={TABLE_FOOT_CELL}></td>}
-              <td className={`${TABLE_FOOT_CELL} text-right`}>{totals.qtd.toLocaleString('pt-BR')}</td>
-              <td className={TABLE_FOOT_CELL}></td>
+              <td className={`${TABLE_FOOT_CELL} whitespace-nowrap text-right`}>{totals.qtd.toLocaleString('pt-BR')} cab.</td>
+              {/* D5 — quantas linhas não têm valor: as médias em R$ ao lado são só das que têm */}
+              <td className={`${TABLE_FOOT_CELL} whitespace-nowrap opacity-80`} data-testid="lista-total-sem-valor">
+                {linhasSemValor > 0 ? `${linhasSemValor} sem valor` : ''}</td>
               {isCompra && <td className={TABLE_FOOT_CELL}></td>}
               {showFornecedorCol && <td className={TABLE_FOOT_CELL}></td>}
               {showMotivoCol && <td className={TABLE_FOOT_CELL}></td>}
               {showMotivoCol && <td className={TABLE_FOOT_CELL}></td>}
               {showOrigemDestinoCol && <td className={TABLE_FOOT_CELL}></td>}
               {isGlobal && <td className={TABLE_FOOT_CELL}></td>}
-              <td className={`${TABLE_FOOT_CELL} text-right`}>{fmtValor(pesoVivoMedio)}</td>
+              {/* D5 — o peso e a @ do TOTAL são MÉDIAS por cabeça: o rótulo diz */}
+              <td className={`${TABLE_FOOT_CELL} whitespace-nowrap text-right`} title="Peso vivo médio por cabeça">{pesoVivoMedio > 0 ? `média ${fmtValor(pesoVivoMedio)}` : fmtValor(pesoVivoMedio)}</td>
               {showRendimento && (
                 <td className={`${TABLE_FOOT_CELL} text-right opacity-80`}
                     title="Rendimento efetivo: soma das carcaças ÷ soma do peso vivo, só das linhas que têm as duas.">
                   {rendPonderado ? `${rendPonderado.toFixed(1)}%` : '—'}
                 </td>
               )}
-              <td className={`${TABLE_FOOT_CELL} text-right opacity-80`}>{fmtValor(arrobaMedio)}</td>
+              <td className={`${TABLE_FOOT_CELL} whitespace-nowrap text-right opacity-80`} title="@ média por cabeça (kg ÷ 30)">{arrobaMedio > 0 ? `média ${fmtValor(arrobaMedio)}` : fmtValor(arrobaMedio)}</td>
               <td className={`${TABLE_FOOT_CELL} text-right`}>{fmtValor(totals.valorTotal)}</td>
               <td className={`${TABLE_FOOT_CELL} text-right`}>{fmtValor(liqArroba)}</td>
               {showLiqKg && <td className={`${TABLE_FOOT_CELL} text-right`}>{fmtValor(liqKgTotal)}</td>}
@@ -535,7 +550,7 @@ function AbateTable({ lancamentos, onEdit, isGlobal, fazendaMap }: { lancamentos
           const cat = CATEGORIAS.find(ca => ca.value === l.categoria)?.label ?? l.categoria;
           return (
             <tr key={l.id} className="border-b border-border/70 leading-none hover:bg-muted/30">
-              <td className={`${TABLE_BODY_CELL} text-[9px] sticky left-0 z-20 bg-card border-r border-border/60 md:static md:border-r-0`}>{format(parseISO(l.data), 'dd/MM/yy')}</td>
+              <td className={`${TABLE_BODY_CELL} text-[9px] sticky left-0 z-20 bg-card border-r border-border/60 md:static md:border-r-0`}>{format(parseISO(l.data), 'dd/MM/yyyy')}</td>
               <td className={`${TABLE_BODY_CELL} text-right font-bold text-[9px]`}>{l.quantidade}</td>
               <td className={`${TABLE_BODY_CELL} truncate text-[9px]`}>{cat}</td>
               <td className={`${TABLE_BODY_CELL} truncate text-[9px]`}>{l.fazendaDestino || '-'}</td>
@@ -886,7 +901,7 @@ export function FinanceiroTab({ lancamentos, onEditar, onRemover, subAbaInicial,
                   const cfg = getStatusBadge(l);
                   return (
                     <tr key={l.id} onClick={() => setDetalheId(l.id)} className="border-b border-border/70 leading-none hover:bg-muted/30 cursor-pointer transition-colors">
-                      <td className={`${TABLE_BODY_CELL} text-[9px]`}>{format(parseISO(l.data), 'dd/MM/yy')}</td>
+                      <td className={`${TABLE_BODY_CELL} text-[9px]`}>{format(parseISO(l.data), 'dd/MM/yyyy')}</td>
                       <td className={`${TABLE_BODY_CELL} text-right font-bold text-[9px]`}>{l.quantidade}</td>
                       <td className={`${TABLE_BODY_CELL} truncate text-[9px]`}>{catOrigem}</td>
                       <td className={`${TABLE_BODY_CELL} truncate text-[9px]`}>{catDestino}</td>

@@ -124,6 +124,8 @@ import { TooltipProvider } from '@/components/ui/tooltip';
 import { ConciliarDiferencaModal } from '@/components/conciliacao/ConciliarDiferencaModal';
 import { lerSimulacao } from '@/lib/conciliacao/conciliarDiferenca';
 import { PlanejamentoFinanceiroTab } from '@/pages/PlanejamentoFinanceiroTab';
+import { UnifiedTable } from '@/pages/FinanceiroTab';
+import { ValorDaMovimentacao } from '@/components/rebanho/ValorDaMovimentacao';
 import { PainelConsultorTab } from '@/pages/PainelConsultorTab';
 import { V2PlanejamentoVisaoGeral } from '@/v2/pages/V2PlanejamentoVisaoGeral';
 import V2FechamentoPeriodo from '@/v2/pages/V2FechamentoPeriodo';
@@ -608,6 +610,40 @@ if (tela === 'mesclar') {
   montar(<FornecedorFormDialog open onClose={() => {}} editing={linha as any} allFornecedores={[]} fazendas={[{ id: 'f1', nome: 'Faz. Exemplo' }] as any} clienteId="cli" onSaved={() => {}}
     lerCadastro={async () => []} lerLinha={async () => linha}
     lerUso={async () => ({ cadastradoEm: '2026-01-05T10:00:00Z', lancamentos: 6, comprasParceladas: 1, documentos: 4, ultimoLancamento: '2026-09-30' } as any)} />);
+} else if (tela === 'valor-mov') {
+  /* CONSUMO-VALOR-KG-ARROBA-01 (mock aprovado 30/11 16:31) — o VALOR DA MOVIMENTAÇÃO no painel de 300 px do modal (`v=padrao` com preço de
+     estoque, `sugestao` sem preço com a sugestão e a fonte, `edicao` com o total gravado, `teto` valores no teto) e a lista Saídas › Cons.
+     (`v=lista`: 13 consumos SINTÉTICOS, 4 com valor — o rodapé com "13 cab.", "9 sem valor" e as médias). */
+  const painel = (el: React.ReactNode) => (
+    <div className="flex h-full items-start justify-center bg-muted p-6">
+      <div className="w-[300px] rounded-md border border-border bg-card p-2.5" data-testid="valor-mov-painel">
+        <div className="mb-1.5 border-b border-border pb-1 text-[10px] font-semibold text-primary">VALOR DO CONSUMO</div>{el}
+      </div>
+    </div>
+  );
+  if (v === 'lista') {
+    const L = (k: number, data: string, cat: string, peso: number, valor?: number) => ({ id: `c${k}`, data, tipo: 'consumo', categoria: cat, quantidade: 1,
+      cenario: 'realizado', statusOperacional: 'realizado', pesoMedioKg: peso, valorTotal: valor, observacao: k % 4 === 0 ? 'Doação ao asilo da cidade vizinha' : 'Consumo Interno' });
+    const LS = [L(1, '2026-01-22', 'vacas', 450), L(2, '2026-03-04', 'bois', 430), L(3, '2026-04-17', 'vacas', 480), L(4, '2026-04-20', 'desmama_f', 200),
+      L(5, '2026-04-30', 'desmama_f', 140), L(6, '2026-06-09', 'novilhas', 380), L(7, '2026-06-09', 'bois', 380), L(8, '2026-08-14', 'novilhas', 500),
+      L(9, '2026-09-11', 'bois', 450, 4000), L(10, '2026-10-09', 'vacas', 480, 5000), L(11, '2026-11-06', 'vacas', 350, 4025), L(12, '2026-11-12', 'vacas', 490, 5635),
+      L(13, '2026-11-20', 'vacas', 499.99, 999999.99)];
+    montar(<div className="h-full overflow-auto bg-card p-2" data-testid="valor-mov-lista"><UnifiedTable lancamentos={LS} onEdit={() => {}} subTipo="consumo" /></div>);
+  } else {
+    const Painel = () => {
+      const [, setTotal] = React.useState<number | null>(null);
+      return v === 'sugestao'
+        ? <ValorDaMovimentacao qtd={1} pesoKgCab={350} onTotal={setTotal} padraoKg={null}
+            avisoSemPadrao="Sem preço de estoque para Desmama fêmea em 11/2026. Informe o valor."
+            sugestao={{ precoKg: 12, fonte: { tipo: 'valor_rebanho', anoMes: '2026-10' } }}
+            notas={<p className="leading-tight text-muted-foreground">Entra na DRE como receita interna (Consumo Interno e Doações) e sai do estoque. Não movimenta caixa nem conta bancária.</p>} />
+        : v === 'edicao' ? <ValorDaMovimentacao qtd={1} pesoKgCab={350} onTotal={setTotal} totalInicial={4025} padraoKg={12} fontePadrao="Vacas, 11/2026" />
+        : v === 'teto' ? <ValorDaMovimentacao qtd={999} pesoKgCab={999.99} onTotal={setTotal} padraoKg={99.99} fontePadrao="Desmama fêmea, 11/2026" />
+        : <ValorDaMovimentacao qtd={1} pesoKgCab={480} onTotal={setTotal} padraoKg={12} fontePadrao="Vacas, 10/2026"
+            notas={<p className="leading-tight text-muted-foreground">Entra na DRE como receita interna (Consumo Interno e Doações) e sai do estoque. Não movimenta caixa nem conta bancária.</p>} />;
+    };
+    montar(painel(<Painel />));
+  }
 } else if (tela === 'morte') {
   /* UI-SELETOR-PADRAO-01 (mock aprovado 28/11 09:40) — o modal Morte na régua (sem o bloco grande de cima): `v=` '' o formulário,
      `outro` o "Outro" com o motivo digitado (o campo aparece embaixo). Categorias e fazenda SINTÉTICAS, nome de fazenda longo. */
@@ -1979,6 +2015,46 @@ if (tela === 'mesclar') {
       rpc: (fn: string) => fn === 'fn_conciliacao_historico_buscar' ? HIST_V2 : fn === 'fn_candidatos_conciliacao' ? MOTOR : fn === 'fn_vencimentos_declarados' ? DECL : null };
     montar(<SugestoesCasarModal open onClose={() => {}} onCasar={() => {}} onCasarSelecionados={() => {}} sugestoes={[]} clienteId="cli" extratoId="e1"
       onCasarDoMotor={() => {}} onCriarIgual={() => {}} onCasarDoHistorico={() => {}} contaBancariaId="sic" nomeConta="Sicredi Lavoura" extrato={casoV2.ext} />);
+  } else if (v === 'limpas') {
+    /* CASAR-SUGESTOES-LIMPAS-01 (Chat 30/11 17:18) — o caso do print do Gabriel, SINTÉTICO: BB 03/11/2026, débito −3.484,38 com o nome de uma
+       pessoa. Possíveis: a folha (out) e o 13º 1ª parc. da MESMA pessoa (a combinação marcada no topo), os de outra pessoa; recolhidos: 3 parcelas
+       de financiamento de 2027–2028 (valor longe) e, à parte, uma CPR e uma mensalidade de OUTRO banco. Nomes e números inventados. */
+    const EXT_L = { data: '2026-11-03', historico: 'PIX ENVIADO FULANO SINTETICO PERES', valor: -3484.38 };
+    const PF = 'Fulano Sintetico Peres'; const PB = 'Beltrana Sintetica de Oliveira Lima';
+    const cl = (id: string, venc: string, comp: string, valor: number, forn: string, desc: string, st = 'programado'): CandidatoSugestao => ({ lancamento_id: id,
+      valor_assinado: valor, data_vencimento: venc, competencia: comp, descricao: desc, fornecedor: forn, favorecido_id: forn === PF ? 'pf' : 'pb',
+      status_transacao: st, ja_conciliado: false });
+    const SUGS_L: Sugestao[] = [
+      { tipo: 'mesmo_fornecedor', motivo: 'mesmo fornecedor · valor difere: previsto 1.560,00', diasDiff: 1, vencido: false, valorDiferente: true,
+        lancamentos: [cl('l1', '2026-11-02', '2026-10-01', -1560, PF, 'Folha Pagamento', 'previsto')] },
+      { tipo: 'nome_valor', motivo: 'nome · valor diferente', diasDiff: 2, vencido: false, valorDiferente: true,
+        lancamentos: [cl('l2', '2026-11-05', '2026-10-01', -518, PB, 'Folha Pagamento', 'previsto')] },
+      { tipo: 'nome_valor', motivo: 'nome · valor diferente', diasDiff: 27, vencido: false, valorDiferente: true,
+        lancamentos: [cl('l3', '2026-11-30', '2026-11-01', -270.17, PF, '13º Salário 1ª Parcela 2026')] },
+      { tipo: 'nome_valor', motivo: 'nome · valor diferente', diasDiff: 27, vencido: false, valorDiferente: true,
+        lancamentos: [cl('l4', '2026-11-30', '2026-11-01', -462.71, PB, '13º Salário 1ª Parcela 2026')] },
+    ];
+    const ml = (id: string, o: Record<string, unknown>) => ({ id, descricao: 'Parcela sintética', favorecido: 'Banco Sintético S.A.', numero_documento: null,
+      data_referencia: '2026-11-03', valor: '0', status: 'programado', ja_conciliado: '0.00', saldo: '0', delta_valor: '0', delta_dias: 0, score: 40,
+      pre_marcado: false, ambiguo: false, indisponivel: false, motivo_indisponivel: null, transferencia_id: null, contraparte_nome: null, competencia: null,
+      vencimento: null, pagamento: null, vencido: false, dias_atraso: null, conta_bancaria_id: 'bb', conta_nome: 'Banco do Brasil', outra_conta: false,
+      documento_casa: null, exata: false, origem: 'lancamento', parcela_id: null, parcela_rotulo: null, dias_uteis: null, ...o });
+    const parc = (pid: string, rot: string, venc: string, valor: string, o: Record<string, unknown> = {}) =>
+      ml(`${pid}-a`, { descricao: rot, parcela_id: pid, parcela_rotulo: rot, vencimento: venc, valor, saldo: valor, ...o });
+    const MOTOR_L = [
+      parc('fa', 'Pronaf sintético · 4/10 · venc. 01/03', '2027-03-01', '39069.68'),
+      parc('fb', 'Vagão sintético · 3/6 · venc. 15/08', '2027-08-15', '51572.57'),
+      parc('fc', 'Pronaf sintético · 5/10 · venc. 01/03', '2028-03-01', '37526.34'),
+      parc('fd', 'CPR sintética · 1/1 · venc. 05/02', '2027-02-05', '3250.00', { favorecido: 'Outro Banco Sintético S.A.', outra_conta: true,
+        conta_bancaria_id: 'it', conta_nome: 'Itaú Sintético' }),
+      ml('ms', { descricao: 'Mensalidade escolar', favorecido: 'Colégio Sintético Ltda', vencimento: '2026-11-03', valor: '3826.03', saldo: '3826.03',
+        outra_conta: true, conta_bancaria_id: 'sic', conta_nome: 'Sicredi Sintético', status: 'previsto' }),
+    ];
+    g.__bancoBancada = { from: () => [],
+      rpc: (fn: string) => fn === 'fn_candidatos_conciliacao' ? MOTOR_L : fn === 'fn_vencimentos_declarados' ? [] : fn === 'fn_conciliacao_historico_buscar'
+        ? { total: 0, resumo: null, achados: [] } : null };
+    montar(<SugestoesCasarModal open onClose={() => {}} onCasar={() => {}} onCasarSelecionados={() => {}} sugestoes={SUGS_L} clienteId="cli" extratoId="e1"
+      onCasarDoMotor={() => {}} onCriarIgual={() => {}} onCasarDoHistorico={() => {}} contaBancariaId="bb" nomeConta="Banco do Brasil" extrato={EXT_L} />);
   } else if (v === 'guariroba') {
     /* P153b — O CASO que abriu a frente, SINTÉTICO: BB 07/10, "PAGAMENTO FATURA DE ÁGUA - AGUAS GUARIROBA SA", −142,72; a sugestão nova
        ("mesmo fornecedor · valor difere: previsto 500,00", calculada pelo motor de verdade) e o histórico com os quatro casos: em aberto
