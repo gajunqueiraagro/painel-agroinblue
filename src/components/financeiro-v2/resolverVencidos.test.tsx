@@ -99,6 +99,11 @@ describe('VENCIDOS-RESOLVER-01', () => {
     const cartao = screen.getAllByTestId('vencidos-linha').find((t) => t.getAttribute('data-caso') === 'cartao');
     expect(within(cartao!).getByTestId('vencidos-acao').textContent).toBe('Abrir · a proposta da fatura ainda não chegou');
     expect(screen.getByTestId('vencidos-rodape').textContent).toContain('7 vencidos');
+    /* REGRA DE CORTE: toda célula que corta tem o title COMEÇANDO pelo texto visível inteiro (a explicação vem depois) */
+    const cortaveis = [...screen.getByTestId('vencidos-tabela').querySelectorAll('td.truncate')];
+    expect(cortaveis.length).toBeGreaterThan(20);
+    const n = (t: string | null) => (t ?? '').replace(/\s+/g, ''); // a margem do selo não é espaço no texto
+    for (const td of cortaveis) expect([n(td.getAttribute('title')), n(td.textContent)]).toSatisfy(([t, x]: [string, string]) => t.startsWith(x));
   });
 
   it('V3 Casar: prévia e o vínculo com o valor do vencido; a recusa fica', async () => {

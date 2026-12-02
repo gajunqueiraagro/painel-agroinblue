@@ -31,6 +31,13 @@ const FILTROS: { valor: Filtro; rotulo: string }[] = [
 const noFiltro = (v: VencidoProposto, f: Filtro) => f === 'todos' || (f === 'contrato' ? v.caso === 'pago_direto' || v.caso === 'saldo_contrato' : v.caso === f);
 const dataBR = (iso: string | null) => (iso && /^\d{4}-\d{2}-\d{2}/.test(iso) ? `${iso.slice(8, 10)}/${iso.slice(5, 7)}/${iso.slice(0, 4)}` : '—');
 const mesAno = (iso: string | null) => (iso && /^\d{4}-\d{2}/.test(iso) ? `${iso.slice(5, 7)}/${iso.slice(0, 4)}` : '—');
+/** o title da Prova: o texto VISÍVEL inteiro primeiro (a regra de corte), a explicação depois */
+const tituloDaProva = (v: VencidoProposto, recusa: string | undefined) => {
+  const visivel = [v.mesVizinhoPago ? 'mês vizinho pago' : null, recusa ?? v.prova ?? (v.mesVizinhoPago ? v.vizinho : '—'), v.nomeDifere && !recusa ? '≠ nome' : null]
+    .filter(Boolean).join(' ');
+  const extra = [v.mesVizinhoPago && v.vizinho ? `mês vizinho pago: ${v.vizinho}` : null, v.nomeDifere ? 'o nome do banco não é o do fornecedor: confira' : null].filter(Boolean).join(' · ');
+  return extra ? `${visivel} — ${extra}` : visivel;
+};
 const semMoeda = (v: number) => formatMoeda(v).replace(/^R\$\s?/, '');
 const STATUS: Record<string, string> = { previsto: 'Previsto', programado: 'Programado' };
 /** as larguras da régua fixa (soma 1168, o mock): o Produto e o Fornecedor cedem ("…" + title); valor, data, status, selo e ação nunca cortam */
@@ -179,7 +186,8 @@ export function ResolverVencidosDialog({ clienteId, aberto, aoFechar, nomeDaCont
                     const viz = v.caso === 'sem_pista' ? doGrupo.filter((x) => x.mesVizinhoPago).length : 0;
                     return (
                       <tr key={`g-${v.caso}`} className="h-[22px] bg-muted/60" data-testid={`vencidos-grupo-${v.caso}`}>
-                        <td colSpan={11} className="truncate px-2 text-[10px] font-semibold" title={selo.grupo}>
+                        <td colSpan={11} className="truncate px-2 text-[10px] font-semibold"
+                          title={`${selo.rotulo} · ${doGrupo.length} · ${formatMoeda(soma)} — ${selo.grupo}${viz > 0 ? ` · ${viz} com a parcela/mês vizinho pago` : ''}`}>
                           {selo.rotulo} · {doGrupo.length} · {formatMoeda(soma)}<span className="font-normal text-muted-foreground"> — {selo.grupo}{viz > 0 ? ` · ${viz} com a parcela/mês vizinho pago` : ''}</span>
                         </td>
                       </tr>
@@ -194,13 +202,13 @@ export function ResolverVencidosDialog({ clienteId, aberto, aoFechar, nomeDaCont
                         onCheckedChange={(c) => setMarcados((m) => { const n = new Set(m); if (c === true) n.add(v.id); else n.delete(v.id); return n; })} /></td>
                       <td className="whitespace-nowrap px-1 tabular-nums">{dataBR(v.vencimento)}</td>
                       <td className="whitespace-nowrap px-1 tabular-nums">{mesAno(v.competencia)}</td>
-                      <td className="truncate px-1" title={v.descricao ?? ''}>{v.descricao ?? '—'}</td>
-                      <td className="truncate px-1" title={v.fornecedor ?? ''}>{v.fornecedor ?? '—'}</td>
-                      <td className="truncate px-1" title={v.conta ?? ''}>{v.conta ?? '—'}</td>
+                      <td className="truncate px-1" title={v.descricao ?? '—'}>{v.descricao ?? '—'}</td>
+                      <td className="truncate px-1" title={v.fornecedor ?? '—'}>{v.fornecedor ?? '—'}</td>
+                      <td className="truncate px-1" title={v.conta ?? '—'}>{v.conta ?? '—'}</td>
                       <td className="whitespace-nowrap px-1 text-right tabular-nums">{semMoeda(v.valor)}</td>
                       <td className="whitespace-nowrap px-1">{STATUS[v.status ?? ''] ?? v.status ?? '—'}</td>
                       <td className="px-1"><span className={`inline-block h-4 whitespace-nowrap rounded-[3px] px-1 text-[9.5px] font-bold leading-4 ${selo.classe}`}>{selo.rotulo}</span></td>
-                      <td className="truncate px-1 text-muted-foreground" title={[v.prova, v.mesVizinhoPago && v.vizinho ? `mês vizinho pago: ${v.vizinho}` : null, v.nomeDifere ? 'o nome do banco não é o do fornecedor: confira' : null].filter(Boolean).join(' · ')}>
+                      <td className="truncate px-1 text-muted-foreground" title={tituloDaProva(v, recusa)}>
                         {v.mesVizinhoPago && <span className="mr-1 inline-block h-[14px] rounded-[3px] bg-[#fff1d6] px-1 text-[9px] font-semibold leading-[14px] text-[#8a5a00]">mês vizinho pago</span>}
                         {recusa ? <span className="font-medium text-destructive" data-testid="vencidos-recusa">{recusa}</span> : (v.prova ?? (v.mesVizinhoPago ? v.vizinho : '—'))}
                         {v.nomeDifere && !recusa && <b className="ml-1 text-[#8a5a00]" data-testid="vencidos-nome-difere">≠ nome</b>}
@@ -234,9 +242,10 @@ export function ResolverVencidosDialog({ clienteId, aberto, aoFechar, nomeDaCont
                 <tbody>
                   <tr className="h-[20px]"><td className="px-1.5 text-muted-foreground">Data</td><td className="px-1.5">venc. {dataBR(casando.vencimento)}</td><td className="px-1.5">{dataBR(casando.parData)}</td></tr>
                   <tr className="h-[20px]"><td className="px-1.5 text-muted-foreground">Valor</td><td className="px-1.5 tabular-nums">{formatMoeda(casando.valor)}</td><td className="px-1.5">o mesmo (até R$ 0,05)</td></tr>
-                  <tr className="h-[20px]"><td className="px-1.5 text-muted-foreground">Quem</td><td className="truncate px-1.5" title={casando.fornecedor ?? ''}>{casando.fornecedor ?? '—'}</td>
-                    <td className="truncate px-1.5" title={casando.prova ?? ''}>{casando.prova ?? '—'}{casando.nomeDifere && <b className="ml-1 text-[#8a5a00]">≠ nome</b>}</td></tr>
-                  <tr className="h-[20px]"><td className="px-1.5 text-muted-foreground">Conta</td><td className="truncate px-1.5">{casando.conta ?? '—'}</td><td className="truncate px-1.5">{(casando.parContaId && nomeDaConta(casando.parContaId)) || '—'}</td></tr>
+                  <tr className="h-[20px]"><td className="px-1.5 text-muted-foreground">Quem</td><td className="truncate px-1.5" title={casando.fornecedor ?? '—'}>{casando.fornecedor ?? '—'}</td>
+                    <td className="truncate px-1.5" title={`${casando.prova ?? '—'}${casando.nomeDifere ? ' ≠ nome — o nome do banco não é o do fornecedor: confira' : ''}`}>{casando.prova ?? '—'}{casando.nomeDifere && <b className="ml-1 text-[#8a5a00]">≠ nome</b>}</td></tr>
+                  <tr className="h-[20px]"><td className="px-1.5 text-muted-foreground">Conta</td><td className="truncate px-1.5" title={casando.conta ?? '—'}>{casando.conta ?? '—'}</td>
+                    <td className="truncate px-1.5" title={(casando.parContaId && nomeDaConta(casando.parContaId)) || '—'}>{(casando.parContaId && nomeDaConta(casando.parContaId)) || '—'}</td></tr>
                 </tbody>
               </table>
               {recusas.get(casando.id) && <p className="text-[11px] font-medium text-destructive" data-testid="vencidos-casar-recusa">{recusas.get(casando.id)}</p>}
@@ -266,7 +275,7 @@ export function ResolverVencidosDialog({ clienteId, aberto, aoFechar, nomeDaCont
                   <colgroup><col /><col style={{ width: 96 }} /><col style={{ width: 230 }} /></colgroup>
                   <thead className="sticky top-0"><tr className="h-[22px] bg-primary text-left text-[9.5px] font-medium text-primary-foreground"><th className="px-1.5">Produto</th><th className="px-1.5 text-right">Valor</th><th className="px-1.5">Ação</th></tr></thead>
                   <tbody>{selecionados.map((v) => (
-                    <tr key={v.id} className="h-[20px] border-b border-border/50"><td className="truncate px-1.5" title={v.descricao ?? ''}>{v.descricao ?? '—'}</td>
+                    <tr key={v.id} className="h-[20px] border-b border-border/50"><td className="truncate px-1.5" title={v.descricao ?? '—'}>{v.descricao ?? '—'}</td>
                       <td className="whitespace-nowrap px-1.5 text-right tabular-nums">{semMoeda(v.valor)}</td><td className="truncate px-1.5" title={acaoDoVencido(v, nomeDaConta)}>{acaoDoVencido(v, nomeDaConta)}</td></tr>
                   ))}</tbody>
                 </table>
