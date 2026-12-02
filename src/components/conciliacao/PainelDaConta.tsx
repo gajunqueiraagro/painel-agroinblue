@@ -31,7 +31,7 @@ import { buscarSugestoesDoMes, type RespostaDoMotor } from '@/lib/conciliacao/lo
 import { PreviaDaFatura } from '@/components/conciliacao/PreviaDaFatura';
 import { SugestoesDoMovimento } from '@/components/conciliacao/SugestoesDoMovimento';
 import {
-  MAX_CARTOES_NA_FAIXA, arquivosDoMes, formatoDoArquivo, ordenarArquivos, periodoCurto, resumoDosArquivos, sobreposicoesDePeriodo,
+  MAX_CARTOES_NA_FAIXA, arquivosDoMes, faturaAnexada, formatoDoArquivo, ordenarArquivos, periodoCurto, resumoDosArquivos, sobreposicoesDePeriodo,
   type ArquivoDoMes, type ColunaDosArquivos, type ComprovanteDoMes, type FormatoDoArquivo,
 } from '@/lib/conciliacao/arquivosDoMes';
 import { anexarSaldoDocumento, cancelarSaldoDocumento, importacoesDoMes, urlAssinadaSaldoDocumento, useImportacoesDaConta } from '@/hooks/useExtratoDaConta';
@@ -140,6 +140,18 @@ export function PainelDaConta(props: PainelDaContaProps) {
   const passoAberto = direita.k === 'passo' ? direita.id : null;
   const arquivoAberto = direita.k === 'arquivo' || direita.k === 'desfazer' ? arquivos.find((a) => a.chave === direita.chave) ?? null : null;
   const voltarAoPasso = () => setDireita({ k: 'passo', id: passoInicial(passos) });
+  /* CARTAO-FATURA-05: a fatura anexada do mês abre no leitor pelos BYTES do bucket (sem baixar); falhou = diz e o arrastar segue */
+  const anexada = faturaAnexada(arquivos);
+  const [lendoAnexada, setLendoAnexada] = useState(false);
+  const [anexadaFalhou, setAnexadaFalhou] = useState(false);
+  const lerAnexada = async (a: ArquivoDoMes) => {
+    if (!a.caminho) return;
+    setLendoAnexada(true); setAnexadaFalhou(false);
+    const b = await bytesDoComprovante(a.caminho);
+    setLendoAnexada(false);
+    if (!b) { setAnexadaFalhou(true); return; }
+    setDireita({ k: 'fatura', arquivo: new File([b], a.nome, { type: 'application/pdf' }) });
+  };
   const desfazer = (a: ArquivoDoMes) => (a.origem === 'importacao' ? setAlvoDesfazer({ id: a.id, nome_arquivo: a.nome }) : setDireita({ k: 'desfazer', chave: a.chave }));
   const baixar = (a: ArquivoDoMes) => { if (a.caminho) void baixarComprovante(a.caminho, a.nome); };
   /* a LISTA dos arquivos (CONC-PAINEL-02 ajuste): é o trabalho do passo "Extrato"/"Fatura"; o investimento (sem esse passo) a abre sozinha */
@@ -198,8 +210,20 @@ export function PainelDaConta(props: PainelDaContaProps) {
                   </table>
                 )}
             </div>
-            <AreaDeArquivo regra={REGRA_DO_PAINEL} className="h-[48px] w-[200px] justify-center px-2.5 text-[10px]" testId="painel-arrastar" detalhe=""
-              convite="Arraste aqui OFX, PDF ou foto" onArquivos={([f]) => { if (f) setDireita({ k: 'soltou', arquivo: f }); }} />
+            {/* CARTAO-FATURA-05 — no cartão com a fatura JÁ anexada: ler ela (o mesmo leitor, sem baixar); arrastar outra fica embaixo */}
+            {tipo === 'cartao' && anexada && clienteId ? (
+              <div className="grid w-[200px] gap-1" style={{ gridTemplateRows: '22px 22px' }}>
+                <button type="button" className="h-[22px] truncate rounded border border-[#1f56b8] bg-[#1f56b8] px-2 text-[10px] font-semibold text-white disabled:opacity-60"
+                  title={anexadaFalhou ? 'Não consegui abrir a fatura anexada: tente de novo ou arraste o arquivo' : `Ler a fatura anexada: ${anexada.nome} — já está no sistema, sem baixar`}
+                  disabled={lendoAnexada} onClick={() => void lerAnexada(anexada)} data-testid="painel-ler-anexada" data-falhou={anexadaFalhou ? 'sim' : 'nao'}>
+                  {lendoAnexada ? 'Abrindo a fatura…' : anexadaFalhou ? 'Não abriu — tentar de novo' : 'Ler a fatura anexada'}</button>
+                <AreaDeArquivo regra={REGRA_DO_PAINEL} className="h-[22px] w-[200px] justify-center px-2 text-[10px]" testId="painel-arrastar" detalhe=""
+                  convite="ou arraste outro arquivo" onArquivos={([f]) => { if (f) setDireita({ k: 'soltou', arquivo: f }); }} />
+              </div>
+            ) : (
+              <AreaDeArquivo regra={REGRA_DO_PAINEL} className="h-[48px] w-[200px] justify-center px-2.5 text-[10px]" testId="painel-arrastar" detalhe=""
+                convite="Arraste aqui OFX, PDF ou foto" onArquivos={([f]) => { if (f) setDireita({ k: 'soltou', arquivo: f }); }} />
+            )}
           </div>
 
           {/* ─── corpo: passos (430) | trabalho (550) ─── */}

@@ -1879,7 +1879,8 @@ export function LancamentoV2Dialog({
   const handleStatusChange = (v: string) => {
     statusTouchedRef.current = true;
     setStatusTransacao(v);
-    setDataPagamento(atual => pagamentoAoTrocarStatus(v, atual, pagamentoTravado));
+    /* CARTAO-REGRA-01: entrar em Realizado traz o VENCIMENTO para confirmar (no cartão = o da fatura) */
+    setDataPagamento(atual => pagamentoAoTrocarStatus(v, atual, pagamentoTravado, dataVencimento));
   };
 
   /* ⚠ A MÁSCARA DO VALOR MUDOU DE ARQUIVO — FIN-VALOR-CALC-01a: ela e a conta no campo moram em `CampoValorComConta`.

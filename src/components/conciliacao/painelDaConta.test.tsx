@@ -182,6 +182,19 @@ describe('o painel (componente)', () => {
     return props;
   };
 
+  it('CARTAO-FATURA-05: o CARTÃO com a fatura JÁ anexada oferece "Ler a fatura anexada" (sem baixar) — abre o leitor com o arquivo do bucket', async () => {
+    montar({ conta: { id: 'c2', nome: 'Cartão Exemplo', tipoConta: 'cartao' }, linha: LINHA({ tem: false, banco: 0, sistema: 0, extrato: null, dif: null, tipo: 'cartao' }),
+      comprovantes: [{ ...COMPROVANTE, contaId: 'c2', nome: 'Fatura Exemplo 10-2031.pdf', caminho: 'cli/saldos/c2/2031-09/d1.pdf' }] });
+    const ler = await screen.findByTestId('painel-ler-anexada');
+    expect(ler.getAttribute('title')).toContain('Fatura Exemplo 10-2031.pdf');
+    fireEvent.click(ler);
+    expect((await screen.findByTestId('stub-fatura')).textContent).toBe('c2:Fatura Exemplo 10-2031.pdf');
+  });
+  it('CARTAO-FATURA-05: conta corrente e cartão SEM PDF anexado não oferecem (o arrastar de sempre)', async () => {
+    montar({ comprovantes: [] , conta: { id: 'c2', nome: 'Cartão Exemplo', tipoConta: 'cartao' }, linha: LINHA({ tem: false, banco: 0, sistema: 0, extrato: null, dif: null, tipo: 'cartao' }) });
+    await screen.findByTestId('painel-arrastar');
+    expect(screen.queryByTestId('painel-ler-anexada')).toBeNull();
+  });
   it('o bug da FASE 0: conta SEM importação e com o comprovante do mês — o painel MOSTRA o arquivo (era "Nenhum arquivo importado")', async () => {
     montar();
     const arq = await screen.findByTestId('painel-arquivo');

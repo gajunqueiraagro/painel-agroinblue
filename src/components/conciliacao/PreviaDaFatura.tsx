@@ -28,10 +28,10 @@ import { useGravarDaFatura, type FaseDoGravar } from '@/hooks/useGravarDaFatura'
 import { faturaApiDoBanco, type FaturaApi } from '@/lib/financeiro/cartao/faturaApi';
 import { fraseDoDesfazer, itensDoLote, respostaDoGravar } from '@/lib/financeiro/cartao/gravarDaFatura';
 import type { LinhaDoGrupo } from '@/lib/financeiro/cartao/gruposDaFatura';
-import type { LancamentoNoCartao } from '@/lib/financeiro/cartao/linhasDaFatura';
+import { parcelaDaDescricao, type LancamentoNoCartao } from '@/lib/financeiro/cartao/linhasDaFatura';
 import {
-  ICONE, ORDEM_DOS_CHIPS, ROTULO_DO_CHIP, camposDoDetalhe, contaQueFecha, contagemDosChips, deltaDaLinha, descricaoCurta, emOrdemDeFazer,
-  fraseDaLinha, loteDeAjustes, outrosCandidatos, passaNoChip, pedidoDoModal, rodapeDaTabela, situacaoDaLinha, type Chip, type LoteDeAjustes,
+  ICONE, ORDEM_DAS_ACOES, ROTULO_DA_ACAO, acaoDaLinha, camposDoDetalhe, contaQueFecha, contagemDasAcoes, descricaoCurta, duplicataProvavel, emOrdemDeFazer,
+  loteDaFatura, outrosCandidatos, pagoNoVencimento, pedidoDaAcao, pedidoDoModal, rodapeDaTabela, totalDoPortador, type AcaoDaLinha, type AjusteDoLote, type LoteDeAjustes,
   type PedidoDoModal, type Situacao,
 } from '@/lib/financeiro/cartao/situacaoDaFatura';
 import type { LinhasDoPdf } from '@/lib/oc/leitura/linhasDoPdf';
@@ -109,6 +109,15 @@ const TD26 = 'h-[26px]';
 const COR_DO_ICONE: Record<Situacao, string> = {
   ja_lancado: 'text-[#15803d]', ajustar: 'text-[#b45309]', mover: 'text-[#7c3aed]', lancar: 'text-[#1d4ed8]', anulam: 'text-[#64748b]', pagamento: 'text-[#64748b]',
 };
+const CHIPS_DA_ACAO: ReadonlyArray<AcaoDaLinha | 'todas'> = ['todas', ...ORDEM_DAS_ACOES];
+const ROTULO_DO_CAMPO: Record<AjusteDoLote['campo'], string> = { valor: 'Valor', conta: 'Conta', vencimento: 'Vencimento', status: 'Status', pagamento: 'Data de pagamento' };
+const LEGENDA_DA_ACAO = 'A ação de cada linha: o quê · de → para (a frase inteira no title). Trocar conta/cartão e mudar vencimento/valor vão no "Aplicar"; marcar pago e lançar abrem o modal padrão já preenchido.';
+const COR_DA_ACAO: Record<AcaoDaLinha, string> = { conta: 'text-[#7c3aed]', cartao: 'text-[#7c3aed]', venc: 'text-[#b45309]', valor: 'text-[#b45309]', pago: 'text-[#15803d]', lancar: 'text-[#1d4ed8]', nada: 'text-[#64748b]' };
+/* as cores e os nomes do status como no Financeiro */
+const COR_DO_STATUS: Record<string, string> = { realizado: '#15803d', conciliado: '#0f766e', previsto: '#64748b', programado: '#1d4ed8', agendado: '#7c3aed' };
+const ROTULO_DO_STATUS_FIN: Record<string, string> = { realizado: 'Realizado', conciliado: 'Conciliado', previsto: 'Previsto', programado: 'Programado', agendado: 'Agendado' };
+const semParcelaNoFim = (d: string) => d.replace(/\s+\d{1,2}\/\d{1,2}\s*$/, '');
+const parcelaDoLancamento = (e: LancamentoNoCartao) => { const q = e.parcela ?? parcelaDaDescricao(e.descricao); return q ? `${q.k}/${q.n}` : ''; };
 const LEGENDA = '✓ já lançado · Δ ajustar · ⇄ mover · + lançar · − se anulam · ⇢ pagamento';
 const ROTULO_DO_BOTAO: Partial<Record<Situacao, string>> = { ajustar: 'Ajustar…', mover: 'Mover…', lancar: 'Lançar…' };
 const FUNDO_FATURA = 'bg-[#fffdf5]'; const FUNDO_SISTEMA = 'bg-[#f6f8fc]';
@@ -212,7 +221,7 @@ function AplicarAjustes({ lote, linhas, aoFechar, aoGravar }: {
               return (
                 <tr key={`${a.ordem}-${a.campo}`} className="border-b border-[#edf0f4]" data-testid="fatura-aplicar-linha" data-campo={a.campo}>
                   <td className={cn(TD_REGUA_TEXTO, TD26)} title={x?.existente?.descricao ?? ''}>{descricaoCurta(x?.existente?.descricao ?? '')}</td>
-                  <td className={cn(TD_REGUA, TD26)}>{a.campo === 'valor' ? 'valor' : 'vencimento'}</td>
+                  <td className={cn(TD_REGUA, TD26)}>{ROTULO_DO_CAMPO[a.campo]}</td>
                   <td className={cn(TD_REGUA_NUM, TD26)}>{a.hoje}</td>
                   <td className={cn(TD_REGUA_NUM, TD26, 'font-semibold')}>{a.fica}</td>
                   <td className={cn(TD_REGUA_TEXTO, TD26)} title={a.porque}>{a.porque}</td>
@@ -252,7 +261,8 @@ export function PreviaDaFaturaVista({ estado, aoVoltar, aoTentarDeNovo, clienteI
   abrirNoModal?: (p: PedidoDoModal) => void;
 }) {
   const pronta = estado.fase === 'pronta' ? estado : null;
-  const [chip, setChip] = useState<Chip>('todas');
+  const [chip, setChip] = useState<AcaoDaLinha | 'todas'>('todas');
+  const [portador, setPortador] = useState<string | null>(null);
   const [busca, setBusca] = useState('');
   const [aberta, setAberta] = useState<number | null>(null);
   const [aplicando, setAplicando] = useState<number[] | null>(null);
@@ -261,15 +271,34 @@ export function PreviaDaFaturaVista({ estado, aoVoltar, aoTentarDeNovo, clienteI
   const nomeDaFazenda = useCallback((id: string) => fazendas.find((f) => f.id === id)?.nome ?? null, [fazendas]);
   const g = useGravarDaFatura({ clienteId, contaId, api, aoMudou: aoTentarDeNovo, pronta, escolhas: SEM_ESCOLHAS, fazendaDaConta: semFazendaForcada });
   const todas = useMemo(() => emOrdemDeFazer(pronta?.grupos.linhas ?? []), [pronta]);
-  const contagem = useMemo(() => contagemDosChips(todas), [todas]);
-  const linhas = todas.filter((x) => passaNoChip(x, chip) && (!busca.trim() || casaNaBusca(`${x.linha.descricao} ${x.existente?.descricao ?? ''}`, busca)));
+  const vencDaFatura = pronta?.fatura.vencimento ?? null;
+  /* CARTAO-FATURA-06 (mock v4): a AÇÃO de cada linha em frase, os chips no mesmo vocabulário, o portador (final) e a duplicata */
+  const acoes = useMemo(() => new Map(todas.map((x) => [x.linha.ordem, acaoDaLinha(x, contaId, vencDaFatura, nomeDaConta)])), [todas, contaId, vencDaFatura, nomeDaConta]);
+  const contagem = useMemo(() => contagemDasAcoes([...acoes.values()]), [acoes]);
+  const usados = useMemo(() => new Set(todas.flatMap((x) => (x.existente ? [x.existente.id] : []))), [todas]);
+  const duplicatas = useMemo(() => new Map(todas.map((x) => [x.linha.ordem, duplicataProvavel(x, pronta?.existentes ?? [], usados)])), [todas, pronta, usados]);
+  const finais = useMemo(() => [...new Set(todas.map((x) => x.linha.finalCartao).filter((f): f is string => !!f))], [todas]);
+  const linhas = todas.filter((x) => (chip === 'todas' || acoes.get(x.linha.ordem)?.acao === chip) && (!portador || x.linha.finalCartao === portador)
+    && (!busca.trim() || casaNaBusca(`${x.linha.descricao} ${x.existente?.descricao ?? ''}`, busca)));
+  const pago = pronta ? pagoNoVencimento(pronta.existentes ?? [], contaId, vencDaFatura) : 0;
+  const totalFatura = pronta?.fatura.totalCent ?? null;
   const fecha = pronta ? contaQueFecha(pronta.fatura) : null;
   const vencimento = pronta?.fatura.vencimento ?? null;
-  const lote = useMemo(() => loteDeAjustes(todas, contaId, vencimento), [todas, contaId, vencimento]);
-  const nVao = new Set(lote.vao.map((a) => a.ordem)).size;
+  const lote = useMemo(() => loteDaFatura(todas, contaId, vencimento, nomeDaConta), [todas, contaId, vencimento, nomeDaConta]);
+  const nVao = new Set([...lote.vao.map((a) => a.ordem), ...lote.soPagar]).size;
   const nomes = { nomeDaConta, nomeDoPlano, nomeDaFazenda, nf: formatarNF };
   const linhaAberta = aberta == null ? null : todas.find((x) => x.linha.ordem === aberta) ?? null;
-  const loteDe = (ordens: number[] | null): LoteDeAjustes => (ordens ? { vao: lote.vao.filter((a) => ordens.includes(a.ordem)), confira: [] } : lote);
+  /* CARTAO-FATURA-06 (lote 119510 no ar): "Marcar pago" vai no lote — o Aplicar mostra Status e Data de pagamento antes × depois */
+  const pagoComoCampos = (ordens: readonly number[]) => ordens.flatMap((o) => {
+    const e = todas.find((x) => x.linha.ordem === o)?.existente;
+    const status: AjusteDoLote = { ordem: o, lancamentoId: e?.id ?? '', campo: 'status', hoje: e ? ROTULO_DO_STATUS_FIN[e.status] ?? e.status : '', fica: 'Realizado', porque: 'a fatura foi paga' };
+    const pagamento: AjusteDoLote = { ordem: o, lancamentoId: e?.id ?? '', campo: 'pagamento', hoje: dma(null), fica: dma(vencimento), porque: 'o vencimento desta fatura' };
+    return e ? [status, pagamento] : [];
+  });
+  const loteDe = (ordens: number[] | null) => {
+    const so = ordens ? lote.soPagar.filter((o) => ordens.includes(o)) : lote.soPagar;
+    return { vao: [...(ordens ? lote.vao.filter((a) => ordens.includes(a.ordem)) : lote.vao), ...pagoComoCampos(so)], confira: ordens ? [] : lote.confira, soPagar: so };
+  };
   const gravarLote = async (ordens: number[] | null, simular: boolean): Promise<RespostaDoAplicar> => {
     if (!pronta) return { ok: false, recusa: { frase: 'a fatura não está lida' }, recusas: new Map() };
     const { itens } = itensDoLote(loteDe(ordens), todas);
@@ -302,61 +331,93 @@ export function PreviaDaFaturaVista({ estado, aoVoltar, aoTentarDeNovo, clienteI
         )}
         {pronta && fecha && (
           <>
-            {/* A CONTA QUE FECHA, numa linha de 22 px (o cabeçalho da fatura no title) */}
-            <p className={cn('flex h-[22px] flex-none items-center whitespace-nowrap border-b border-[#e2e8f0] px-3 text-[10.5px] tabular-nums',
-              fecha.fecha === false ? 'text-destructive' : fecha.fecha ? 'text-[#15803d]' : 'text-[#55657a]')}
-              title={`${cabecalhoDaFatura(pronta.fatura)} · A conta que fecha: ${fecha.texto}`} data-testid="fatura-conta-fecha"
-              data-fecha={fecha.fecha === null ? 'sem-total' : fecha.fecha ? 'sim' : 'nao'}>{fecha.texto}</p>
+            {/* CARTAO-FATURA-06 (mock v4) — a faixa × o SISTEMA em CAMPOS rótulo │ valor (nunca texto e número juntos): o total da fatura × o
+                PAGO neste vencimento no sistema (a conta da Conciliação) = a diferença; verde só com diferença zero */}
+            <div className="flex h-[22px] flex-none items-center gap-1.5 whitespace-nowrap border-b border-[#e2e8f0] px-3 text-[10.5px] tabular-nums"
+              title={`${cabecalhoDaFatura(pronta.fatura)} · A conta do PDF: ${fecha.texto}`} data-testid="fatura-conta-fecha"
+              data-fecha={totalFatura == null ? 'sem-total' : totalFatura === pago ? 'sim' : 'nao'}>
+              <span className="text-[#64748b]">Vencimento</span><span className="mr-2.5 font-semibold" data-testid="fatura-faixa-venc">{dma(vencimento)}</span>
+              <span className="text-[#64748b]">Total da fatura</span><span className="mr-2.5 min-w-[64px] text-right font-semibold" data-testid="fatura-faixa-total">{reais(totalFatura)}</span>
+              <span className="text-[#64748b]">Pago neste vencimento no sistema</span><span className="mr-2.5 min-w-[64px] text-right font-semibold" data-testid="fatura-faixa-pago">{reais(pago)}</span>
+              <span className="text-[#64748b]">Diferença</span>
+              <span className={cn('min-w-[64px] text-right font-semibold', totalFatura != null && totalFatura - pago === 0 ? 'text-[#15803d]' : 'text-destructive')}
+                data-testid="fatura-faixa-dif">{totalFatura == null ? '—' : reais(totalFatura - pago)}</span>
+            </div>
             {pronta.avisos.length > 0 && <p className="flex-none px-3 pt-1 text-[10px] text-amber-700" data-testid="fatura-avisos">{pronta.avisos.join(' ')}</p>}
-            {/* os chips e a busca: 30 px, a contagem com lugar reservado (nada se desloca) */}
+            {/* os chips no vocabulário da AÇÃO (contagem com lugar reservado: nada se desloca) e a busca */}
             <div className="flex h-[30px] flex-none items-center gap-1 px-3" data-testid="fatura-grupos">
-              {ORDEM_DOS_CHIPS.map((k) => (
-                <button key={k} type="button" onClick={() => setChip(k)} title={`${ROTULO_DO_CHIP[k]} · ${contagem[k]}`}
+              {CHIPS_DA_ACAO.map((k) => (
+                <button key={k} type="button" onClick={() => setChip(k)} title={`${k === 'todas' ? 'Todas' : ROTULO_DA_ACAO[k]} · ${contagem[k]}`}
                   className={cn('h-[20px] whitespace-nowrap rounded-[10px] border px-2 text-[10px] tabular-nums',
                     k === chip ? 'border-primary bg-primary text-primary-foreground' : 'border-[#c5cdd9] bg-white text-[#0f172a]')}
                   data-testid={`fatura-grupo-${k}`} data-ligado={k === chip ? 'sim' : 'nao'}>
-                  {ROTULO_DO_CHIP[k]} <b><TextoReservado texto={String(contagem[k])} reserva="99" /></b>
+                  {k === 'todas' ? 'Todas' : ROTULO_DA_ACAO[k]} <b><TextoReservado texto={String(contagem[k])} reserva="99" /></b>
                 </button>
               ))}
               <span className="flex-1" />
               <Input value={busca} onChange={(e) => setBusca(e.target.value)} placeholder="Buscar…" aria-label="Buscar na fatura"
                 className="h-[22px] w-[200px] flex-none bg-card px-2 text-[10px]" data-testid="fatura-busca" />
             </div>
+            {/* o PORTADOR (o final na fatura): filtro + o subtotal do bloco do PDF em campos (uma linha por portador no cadastro) */}
+            <div className="flex h-[22px] flex-none items-center gap-1.5 whitespace-nowrap px-3 text-[10px] tabular-nums" data-testid="fatura-portador">
+              <span className="text-[#64748b]">Portador</span>
+              {[null, ...finais].map((f) => (
+                <button key={f ?? 'todos'} type="button" onClick={() => setPortador(f)}
+                  className={cn('h-[18px] rounded-[9px] border px-2', portador === f ? 'border-primary bg-primary text-primary-foreground' : 'border-[#c5cdd9] bg-white')}
+                  data-testid={`fatura-portador-${f ?? 'todos'}`}>{f ?? 'Todos'}</button>
+              ))}
+              {portador && <>
+                <span className="ml-2 text-[#64748b]">Total do portador na fatura</span>
+                <span className="min-w-[64px] text-right font-semibold" data-testid="fatura-portador-total">{reais(totalDoPortador(todas, portador))}</span>
+              </>}
+            </div>
             <div className="min-h-0 flex-1 overflow-y-auto overflow-x-hidden px-3" data-testid="fatura-quadro">
               <table className="w-full table-fixed border-collapse" data-testid="fatura-tabela">
-                <colgroup><col style={{ width: 70 }} /><col /><col style={{ width: 38 }} /><col style={{ width: 80 }} /><col /><col style={{ width: 80 }} />
-                  <col style={{ width: 84 }} /><col style={{ width: 66 }} /><col style={{ width: 50 }} /><col style={{ width: 76 }} /></colgroup>
+                <colgroup><col style={{ width: 34 }} /><col style={{ width: 70 }} /><col /><col style={{ width: 30 }} /><col style={{ width: 66 }} />
+                  <col /><col style={{ width: 30 }} /><col style={{ width: 72 }} /><col style={{ width: 108 }} /><col style={{ width: 70 }} /><col style={{ width: 70 }} />
+                  <col style={{ width: 68 }} /><col style={{ width: 66 }} /><col style={{ width: 216 }} /></colgroup>
                 <thead className="sticky top-0 z-[1] bg-primary">
-                  <tr><th className={cn(TH_REGUA, 'text-right')}>Data</th><th className={TH_REGUA}>Descrição da fatura</th><th className={cn(TH_REGUA, 'text-center')}>Parc.</th>
-                    <th className={cn(TH_REGUA, 'text-right')}>Valor fatura</th><th className={TH_REGUA}>Lançamento no sistema</th><th className={cn(TH_REGUA, 'text-right')}>NF</th>
-                    <th className={cn(TH_REGUA, 'text-right')}>Valor sistema</th><th className={cn(TH_REGUA, 'text-right')}>Δ</th>
-                    <th className={cn(TH_REGUA, 'text-center')}><span title={LEGENDA} data-testid="fatura-legenda">Sit. ⓘ</span></th><th className={TH_REGUA} /></tr>
+                  <tr><th className={cn(TH_REGUA, 'text-center')}>Final</th><th className={cn(TH_REGUA, 'text-right')}>Data compra</th><th className={TH_REGUA}>Descrição (fatura)</th>
+                    <th className={cn(TH_REGUA, 'text-center')}>Parc.</th><th className={cn(TH_REGUA, 'text-right')}>Valor fatura</th>
+                    <th className={TH_REGUA}>Lançamento</th><th className={cn(TH_REGUA, 'text-center')}>Parc.</th><th className={cn(TH_REGUA, 'text-right')}>NF</th>
+                    <th className={TH_REGUA}>Conta onde está</th><th className={cn(TH_REGUA, 'text-right')}>Comp.</th><th className={cn(TH_REGUA, 'text-right')}>Venc.</th>
+                    <th className={TH_REGUA}>Status</th><th className={cn(TH_REGUA, 'text-right')}>Valor sist.</th>
+                    <th className={TH_REGUA}><span title={LEGENDA_DA_ACAO} data-testid="fatura-legenda">O que fazer ⓘ</span></th></tr>
                 </thead>
                 <tbody>
                   {linhas.map((x) => {
-                    const s = situacaoDaLinha(x); const e = x.existente;
-                    const frase = fraseDaLinha(x, vencimento, nomeDaConta);
-                    const pedido = abrirNoModal ? pedidoDoModal(x, contaId, vencimento) : null;
-                    const rotulo = ROTULO_DO_BOTAO[s];
-                    const gesto = rotulo ? (s === 'ajustar' ? () => setAberta(x.linha.ordem) : pedido && abrirNoModal ? () => abrirNoModal(pedido) : null) : null;
-                    const delta = deltaDaLinha(x, vencimento);
-                    const sistema = e ? descricaoCurta(e.descricao) : s === 'pagamento' ? 'Transferência' : s === 'lancar' ? 'não está no sistema' : '';
+                    const e = x.existente; const ac = acoes.get(x.linha.ordem); const dup = duplicatas.get(x.linha.ordem) ?? null;
+                    const pedido = abrirNoModal ? pedidoDaAcao(x, contaId, vencimento, ac?.acao ?? 'nada') : null;
+                    const onde = e ? (e.contaId === contaId ? 'este cartão' : nomeDaConta(e.contaId)) : '';
+                    const sistema = e ? descricaoCurta(semParcelaNoFim(e.descricao)) : x.linha.tipo === 'pagamento' ? 'Transferência' : 'não está no sistema';
+                    const kn = e ? parcelaDoLancamento(e) : '';
+                    const curta = dup ? `Duplicado: também em ${nomeDaConta(dup.contaId)}` : ac?.curta ?? '';
+                    const inteira = dup ? `Duplicado: o mesmo lançamento também está em ${nomeDaConta(dup.contaId)} (${descricaoCurta(dup.descricao)}, ${reais(dup.valorCent)}, ${dup.status}). Juntar: fica o com NF, nesta conta (a função do Juntar vem do LANC-DUPLICATA-01)`
+                      : ac?.inteira ?? '';
                     return (
                       <tr key={x.linha.ordem} className="cursor-pointer border-b border-[#edf0f4] hover:bg-[#f5f8fc]" onClick={() => setAberta(x.linha.ordem)}
-                        data-testid="fatura-linha" data-situacao={s} data-ordem={x.linha.ordem}>
+                        data-testid="fatura-linha" data-acao={ac?.acao} data-duplicado={dup ? 'sim' : 'nao'} data-ordem={x.linha.ordem}>
+                        <td className={cn(TD_REGUA, TD26, 'text-center tabular-nums')}>{x.linha.finalCartao ?? ''}</td>
                         <td className={cn(TD_REGUA_NUM, TD26)}>{dma(x.linha.dataCompra)}</td>
                         <td className={cn(TD_REGUA_TEXTO, TD26)} title={x.linha.descricao}>{x.linha.descricao}</td>
                         <td className={cn(TD_REGUA, TD26, 'text-center tabular-nums')}>{x.linha.parcela ? `${x.linha.parcela.k}/${x.linha.parcela.n}` : ''}</td>
                         <td className={cn(TD_REGUA_NUM, TD26, FUNDO_FATURA)}>{reais(x.linha.valorCent)}</td>
                         <td className={cn(TD_REGUA_TEXTO, TD26, FUNDO_SISTEMA, !e && 'text-[#64748b]')} title={e?.descricao ?? sistema} data-testid="fatura-linha-sistema">{sistema}</td>
+                        <td className={cn(TD_REGUA, TD26, FUNDO_SISTEMA, 'text-center tabular-nums')}>{kn}</td>
                         <td className={cn(TD_REGUA_NUM, TD26, FUNDO_SISTEMA)} data-testid="fatura-linha-nf">{e?.nf ? formatarNF(e.nf) : ''}</td>
+                        <td className={cn(TD_REGUA_TEXTO, TD26, FUNDO_SISTEMA)} title={onde} data-testid="fatura-linha-onde">{onde}</td>
+                        <td className={cn(TD_REGUA_NUM, TD26, FUNDO_SISTEMA)}>{e ? dma(e.competencia) : ''}</td>
+                        <td className={cn(TD_REGUA_NUM, TD26, FUNDO_SISTEMA, e && vencimento && e.vencimento !== vencimento && 'font-semibold text-[#b45309]')}
+                          data-testid="fatura-linha-venc">{e ? dma(e.vencimento) : ''}</td>
+                        <td className={cn(TD_REGUA, TD26, FUNDO_SISTEMA)} style={{ color: e ? COR_DO_STATUS[e.status] ?? '#334155' : undefined }} data-testid="fatura-linha-status">
+                          {e ? ROTULO_DO_STATUS_FIN[e.status] ?? e.status : ''}</td>
                         <td className={cn(TD_REGUA_NUM, TD26, FUNDO_SISTEMA)}>{e ? reais(e.valorCent) : ''}</td>
-                        <td className={cn(TD_REGUA_NUM, TD26, 'font-semibold text-[#b45309]')} data-testid="fatura-linha-delta">{delta}</td>
-                        <td className={cn(TD_REGUA, TD26, 'text-center')}>
-                          <span className={cn('text-[12px] font-bold', COR_DO_ICONE[s])} title={frase} aria-label={frase} data-testid="fatura-linha-info">{ICONE[s]}</span></td>
-                        <td className={cn(TD_REGUA, TD26, 'text-right')}>
-                          {rotulo && gesto && <button type="button" className={cn(BOTAO, 'border-primary bg-primary text-primary-foreground')}
-                            onClick={(ev) => { ev.stopPropagation(); gesto(); }} data-testid="fatura-linha-abrir">{rotulo}</button>}</td>
+                        <td className={cn(TD_REGUA_TEXTO, TD26, 'font-semibold', dup ? 'text-destructive' : COR_DA_ACAO[ac?.acao ?? 'nada'])} title={inteira} data-testid="fatura-linha-acao">
+                          {pedido && !dup && ac && ac.acao !== 'nada'
+                            ? <button type="button" className="max-w-full truncate text-left hover:underline" onClick={(ev) => { ev.stopPropagation(); abrirNoModal?.(pedido); }}
+                                data-testid="fatura-linha-abrir">{curta}</button>
+                            : curta}
+                        </td>
                       </tr>
                     );
                   })}

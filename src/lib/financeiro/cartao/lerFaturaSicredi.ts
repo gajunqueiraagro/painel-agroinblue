@@ -114,8 +114,11 @@ export function lerFaturaSicredi(linhasDoPdf: readonly string[]): FaturaLida {
     }
     if (!descricao) { out.avisos.push(`Linha sem descrição: "${l}"`); continue; }
     const valorCent = centavos(`${valor[1]}${valor[2]}`);
+    /* CARTAO-FATURA-05 (caso real Sicredi 10/2026): a anuidade de CADA cartão vem no bloco do titular com o final do cartão NA LINHA DE
+       BAIXO ("Anuidade Diferenc 11/12" · "27/set 21:02 | R$ 20,83" · "3213") — esse final manda sobre o do bloco */
+    const finalAbaixo = /^\d{4}$/.exec((linhas[i + 1] ?? '').trim());
     out.linhas.push({ ordem: out.linhas.length + 1, secao: '', dataCompra, descricao, pais: null, valorCent, parcela, exterior: null,
-      tipo: tipoDe(descricao, valorCent), titular, finalCartao: finalAtual });
+      tipo: tipoDe(descricao, valorCent), titular, finalCartao: finalAbaixo ? finalAbaixo[0] : finalAtual });
   }
 
   const soma = out.linhas.reduce((s, x) => s + x.valorCent, out.saldoAnteriorCent ?? 0);
