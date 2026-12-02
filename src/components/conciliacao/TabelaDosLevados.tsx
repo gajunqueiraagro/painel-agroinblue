@@ -1,29 +1,31 @@
 /**
- * CONC-CRIAR-COM-NOTA-02 E2 (homologação 09:48, caso Edson: 5 NFs num PIX de −6.000,00) — o "Casar com o banco" com N lançamentos é uma
- * TABELA, UMA LINHA POR LANÇAMENTO (o desenho do Casar do mock do processo do Code 2, `fin-baixa-01-processo-v2` p2b): o EXTRATO numa faixa
- * de largura total em cima; Venc. · Descrição · Fornecedor · NF · Status · Valor · Aplicado (editável) · Fica (inteira / parcial · falta /
- * a mais) · ✕; o rodapé com o total aplicado × o extrato × a diferença.
- * Só DESENHA: o valor de cada campo e o remover são do modal (o mesmo estado `levados`, o mesmo Conciliar — nada de regra nova de gravação).
- * Regra de corte: tabela — texto com "…" e o inteiro no `title`; número, valor, data e NF nunca cortam (larguras medidas para o teto).
- * CONC-CASAR-1X1-TABELA-01 (Gabriel 19/11 07:23, caso Luiz Gustavo) — o 1:1 usa ESTA tabela (uma linha) e ela ganhou Faz. (código, o nome no
- * `title`) · Ativ. (Pec./Agri./Adm./Silv., do escopo do plano) · Plano (o subcentro). Com NF o Aplicado é o valor da NF e não se edita (R2).
- * CONC-SUGESTOES-V2 C (mock aprovado 25/11): fonte 11px, linha 26px, cabeçalho 10px SEM caixa alta; Venc. · Pgto. · Δ dias logo no começo; o
- * EXTRATO é a 1ª linha DA MESMA GRADE ("Banco": Pgto. = a data do banco, o nome sem caixa alta, o CNPJ na coluna Fornecedor, Valor sob Valor);
- * vencimento ESTIMADO (nada o declara, lote 114390) = "~" cinza itálico e Δ dias neutro.
+ * CASAR-MODAL-REGUA-01 v3 (mock aprovado, Gabriel 02/12 15:48: "EXTRATO em cima, SISTEMA em 2 andares") — o "Casar com o banco" em DOIS
+ * BLOCOS empilhados com o rótulo vertical (o padrão dos cards do Financeiro):
+ *  · EXTRATO · real (azul): Data · Histórico do banco (INTEIRO, quebra, nunca "…") · Valor — na MESMA grade do 1º andar do sistema (a data do
+ *    banco sobre o Pgto., o histórico sobre a Descrição, o valor sobre o Valor);
+ *  · SISTEMA (verde), por lançamento, 2 andares: (1) Comp. · Venc. · Pgto. · Descrição · NF · Valor · Status (o de HOJE do lançamento) ·
+ *    Aplicar (o campo + o gesto do modal + ✕); (2) Fornecedor · Nome no banco (✓ confere / ≠ nome: o nome do fornecedor no texto do banco,
+ *    `nomeNoBanco`) · Fazenda · Atividade · Plano de contas.
+ *  · rodapé navy: N lançamentos · aplicado × extrato × diferença (o "Fica" saiu da linha).
+ * REGRAS SOBERANAS (15:33): uma informação por coluna; data menor que o texto (9,5 × 10,5); título com o alinhamento do dado; Fornecedor e
+ * Plano nunca cortam (quebram); o extrato não tem "favorecido" (não se inventa campo). Só DESENHA: o valor de cada campo e o remover são
+ * do modal (o mesmo estado `levados`, o mesmo Conciliar — nenhuma regra nova de gravação).
+ * Abaixo de 1100px (a regra do P101) o 1º andar perde Comp. e Pgto. (o Pgto. é a data do banco, logo acima; a competência vai ao title da Descrição).
  */
 import type { ReactNode } from 'react';
-import { nomeDoHistorico, documentoDoHistorico, formatarDocumento } from '@/lib/conciliacao/nomeDoHistorico';
-import { nomeDoExtratoSemCaixa } from '@/lib/conciliacao/motorAmpliado';
 import { cn } from '@/lib/utils';
 import { useLarguraDaJanela } from '@/hooks/useLarguraDaJanela';
 import { formatNFNumber } from '@/lib/financeiro/documentoHelper';
 import { STATUS_FILTRO_LABEL, STATUS_PALETA } from '@/lib/financeiro/statusFinanceiro';
+import { nomeNoBanco } from '@/lib/conciliacao/sugestoesLimpas';
 
 export interface LinhaDoLevado {
   lancamento_id: string; data_vencimento?: string | null; descricao: string | null; fornecedor?: string | null;
   numero_documento?: string | null; status_transacao?: string | null; valor_assinado: number; valorTexto: string;
   /** CONC-CASAR-1X1-TABELA-01 — a fazenda (código; o nome no title), a atividade (escopo do plano) e o plano (subcentro) */
   fazendaCodigo?: string | null; fazendaNome?: string | null; escopoNegocio?: string | null; subcentro?: string | null;
+  /** CASAR-MODAL-REGUA-01 v3 — a competência e o pagamento do PRÓPRIO lançamento (do complemento) */
+  competencia?: string | null; data_pagamento?: string | null;
   /** R2 — com NF o aplicado é o valor da NF: o campo não se edita (a diferença se resolve na caixa da NF) */
   travadoNaNf?: boolean;
   /** CONC-SUGESTOES-V2 C — vencimento estimado (nenhum boleto, duplicata, cartão ou contrato o declara) */
@@ -38,27 +40,26 @@ export function atividadeCurta(escopo: string | null | undefined): string {
   if (e === 'silvicultura') return 'Silv.';
   return '—';
 }
-/* as larguras: Venc. dd/mm/aaaa 72 · NF 000.000.000 84 · Faz. 40 · Ativ. 38 · Plano 140 · Status 76 · Valor/Aplicado "99.999.999,99" 96/124 · Fica "parcial · falta 99.999.999,99" */
-/* ajuste 2 (OK do Edson): sem vão entre Fica e ✕ — o ✕ vai NA célula do Fica, logo depois do selo; a coluna tem a largura do MAIOR texto que o
-   conjunto pode mostrar ("parcial · falta <o maior valor>"), fixa enquanto se edita (nada anda); a sobra vai para a Descrição */
-/* CONC-SUGESTOES-V2 C: + Pgto. 72 e Δ dias 40 depois do Venc.; a 11px as datas pedem 70, o Fornecedor e o Plano cedem (120 cada) */
-/* gate 26/11 (814px: a Descrição ficava com 2px; 1126: 35px): datas a 10px (régua) — Venc. 70 (o estimado "~dd/mm/aaaa" itálico pede 70), Pgto. 62;
-   Δ dias 32, NF 76 (só na larga), Status 70, Valor 92, Aplicado 94; na larga Fornecedor 104 e Plano 84 (texto: "…" e o inteiro no title) */
-export const COLUNAS_DOS_LEVADOS: readonly (number | null)[] = [70, 62, 32, null, 104, 76, 40, 38, 84, 70, 92, 94];
-/* CASAR-1X1 abaixo de 1000px (a regra do P101; o gate de 19/11 15:20: a 750 e 814 a tabela ficava mais larga que o modal, rolava de lado
-   e o foco no Aplicado deslocava tudo) — saem Fornecedor · Faz. · Ativ. · Plano (índices abaixo) e o `title` da Descrição leva os quatro.
-   A conta a 750: o modal tem 712 − 24 de recuo = 688px; sem as 4 ficam 452 + o Fica, e a Descrição ainda tem ~100px. */
-/* gate 26/11: com Pgto. e Δ dias (C) a larga a 1000px deixava a Descrição com 6px — as colunas extras só de 1100px (1126/1280 seguem largas) */
-export const LARGURA_MINIMA_DAS_COLUNAS_EXTRAS = 1100;
-/* gate 26/11: abaixo de 1000px também sai a NF (vai ao `title` da Descrição, como Fornecedor · Faz. · Ativ. · Plano) — a 750 a Descrição pede os 76px */
-const SO_NA_JANELA_LARGA: readonly number[] = [4, 5, 6, 7, 8];
-/** a largura do Fica + ✕ para este conjunto: o selo mais largo possível (10px tabular ≈ 5,6 px por caractere + recuos) + o ✕ */
-export function larguraDoFica(levados: readonly { valor_assinado: number }[]): number {
-  const maior = Math.max(0, ...levados.map((l) => Math.abs(l.valor_assinado)));
-  const texto = `parcial · falta ${fmt(maior)}`;
-  /* a 11px ≈ 6,2 px por caractere */
-  return Math.ceil(texto.length * 6.2) + 12 + 20;
+/** CASAR-MODAL-REGUA-01 v3 — a atividade por extenso (a coluna tem lugar: nada abreviado) */
+export function atividadeInteira(escopo: string | null | undefined): string {
+  const e = (escopo ?? '').trim().toLowerCase();
+  if (e === 'pecuaria') return 'Pecuária';
+  if (e === 'agricultura') return 'Agricultura';
+  if (e === 'administrativo') return 'Administrativo';
+  if (e === 'silvicultura') return 'Silvicultura';
+  return '—';
 }
+/** "Nome no banco": o fornecedor está no texto do banco? sem fornecedor não há o que conferir */
+export function nomeNoBancoDaLinha(fornecedor: string | null | undefined, historico: string | null | undefined): 'confere' | 'difere' | 'sem' {
+  if (!fornecedor?.trim()) return 'sem';
+  return nomeNoBanco(fornecedor, historico) ? 'confere' : 'difere';
+}
+/* 1º andar (e o extrato na mesma grade): Comp. 72 · Venc. 72 · Pgto. 72 · Descrição (o resto) · NF 86 · Valor 84 · Status 96 · Aplicar 136
+   (campo 92 + gesto 16 + ✕ 16 + recuos); 2º andar: Fornecedor (metade do resto) · Nome no banco 104 · Fazenda 64 · Atividade 96 · Plano (o resto) */
+export const LARGURA_MINIMA_DAS_COLUNAS_EXTRAS = 1100;
+const ANDAR_1_LARGO: readonly (number | null)[] = [72, 72, 72, null, 86, 84, 96, 136];
+const ANDAR_1_ESTREITO: readonly (number | null)[] = [72, null, 86, 84, 96, 136];
+const ANDAR_2: readonly (number | null)[] = [null, 104, 64, 96, null];
 const PALETA: Record<string, { texto: string } | undefined> = {
   previsto: STATUS_PALETA.previsto, programado: STATUS_PALETA.programado, agendado: STATUS_PALETA.agendado,
   realizado: STATUS_PALETA.realizado, conciliado: STATUS_PALETA.conciliado,
@@ -81,7 +82,25 @@ export function oQueFica(valor: number, aplicado: number): { texto: string; clas
   return { tipo: 'a_mais', texto: `a mais ${fmt(d)}`, classe: 'bg-rose-50 text-rose-700' };
 }
 
-export function TabelaDosLevados({ extrato, nomeConta, levados, onValor, onRemover, somenteLeitura, rotuloDoCampo, acaoNoCampo }: {
+const TH = 'h-[18px] px-1.5 text-[10px] font-semibold text-slate-600 whitespace-nowrap';
+const TD = 'h-[24px] px-1.5 text-[10.5px] leading-[13px] align-middle';
+const TD_DATA = cn(TD, 'whitespace-nowrap text-[9.5px] tabular-nums');
+const TD_NUM = cn(TD, 'whitespace-nowrap text-right tabular-nums');
+
+function Bloco({ rotulo, sub, tom, children, testid }: { rotulo: string; sub?: string; tom: 'extrato' | 'sistema'; children: ReactNode; testid: string }) {
+  return (
+    <div data-testid={testid} className={cn('grid grid-cols-[28px_minmax(0,1fr)] overflow-hidden rounded-[10px] border-[1.5px]',
+      tom === 'extrato' ? 'border-[#7f9cc7] bg-[#eaf1fb]' : 'border-[#9fb59a] bg-[#f2f7f0]')}>
+      <div className={cn('flex rotate-180 flex-col items-center justify-center gap-0.5 whitespace-nowrap py-2 text-[9.5px] font-extrabold tracking-[0.08em] [writing-mode:vertical-rl]',
+        tom === 'extrato' ? 'bg-[#c9daf1] text-[#1f3d6b]' : 'bg-[#d6e6d1] text-[#2f5228]')} data-testid={`${testid}-rotulo`}>
+        <span>{rotulo}</span>{sub && <span className="text-[8.5px] font-semibold tracking-[0.04em]">{sub}</span>}
+      </div>
+      <div className="min-w-0 px-2 py-1">{children}</div>
+    </div>
+  );
+}
+
+export function TabelaDosLevados({ extrato, levados, onValor, onRemover, somenteLeitura, rotuloDoCampo, acaoNoCampo }: {
   extrato: { data: string | null; historico: string | null; valor: number };
   nomeConta?: string | null;
   levados: readonly LinhaDoLevado[];
@@ -98,124 +117,126 @@ export function TabelaDosLevados({ extrato, nomeConta, levados, onValor, onRemov
   const dif = Math.round((aplicado - banco) * 100) / 100;
   const inteiras = levados.filter((l) => oQueFica(l.valor_assinado, valorDoCampo(l.valorTexto)).tipo === 'inteira').length;
   const parciais = levados.filter((l) => oQueFica(l.valor_assinado, valorDoCampo(l.valorTexto)).tipo === 'parcial').length;
-  /* CONC-SUGESTOES-V2 C (régua UI-FONTES-REGUA-01): cabeçalho 10px sem caixa alta, 22px; linha 26px a 11px */
-  const th = 'h-[22px] px-1 text-[10px] font-semibold leading-tight';
+  const aMais = levados.filter((l) => oQueFica(l.valor_assinado, valorDoCampo(l.valorTexto)).tipo === 'a_mais').length;
   const larga = useLarguraDaJanela() >= LARGURA_MINIMA_DAS_COLUNAS_EXTRAS;
-  const colunas = COLUNAS_DOS_LEVADOS.filter((_, i) => larga || !SO_NA_JANELA_LARGA.includes(i));
-  /* estreita: o `title` da Descrição leva o que saiu da linha */
-  const tituloDaDescricao = (l: LinhaDoLevado, nf?: string | null): string | undefined => {
-    if (larga) return l.descricao ?? undefined;
-    const partes = [l.descricao ?? '—'];
-    if (nf && nf !== '—') partes.push(`NF: ${nf}`);
-    if (l.fornecedor) partes.push(`Fornecedor: ${l.fornecedor}`);
-    if (l.fazendaCodigo || l.fazendaNome) partes.push(`Fazenda: ${l.fazendaNome || l.fazendaCodigo}`);
-    if (l.escopoNegocio) partes.push(`Atividade: ${atividadeCurta(l.escopoNegocio)}`);
-    if (l.subcentro) partes.push(`Plano: ${l.subcentro}`);
-    return partes.join(' · ');
-  };
-  const cor = (v: number) => (v < 0 ? 'text-rose-600' : 'text-emerald-600');
-  const nomeDoBanco = nomeDoExtratoSemCaixa(extrato.historico, nomeDoHistorico(extrato.historico, extrato.data));
-  const doc = documentoDoHistorico(extrato.historico);
-  const docDoBanco = doc ? formatarDocumento(doc) : '';
+  const andar1 = larga ? ANDAR_1_LARGO : ANDAR_1_ESTREITO;
+  const cols1 = <colgroup>{andar1.map((w, i) => <col key={i} style={w ? { width: w } : undefined} />)}</colgroup>;
+  const cor = (v: number) => (v < 0 ? 'text-rose-600' : 'text-emerald-700');
+  /* o extrato na grade do 1º andar: data sob a coluna do Pgto. (estreita: a 1ª), histórico sobre Descrição + NF, valor sobre Valor */
+  const vaziasAntesDaData = larga ? 2 : 0;
   return (
-    <div className="space-y-1.5" data-testid="tabela-dos-levados">
-      <table className="w-full table-fixed border-separate border-spacing-0 text-[11px]" data-testid="levados-tabela">
-        <colgroup>{colunas.map((w, i) => <col key={i} style={w ? { width: w } : undefined} />)}<col style={{ width: larguraDoFica(levados) }} /></colgroup>
-        <thead><tr className="bg-primary text-primary-foreground">
-          <th className={cn(th, 'text-center')}>Venc.</th><th className={cn(th, 'text-center')}>Pgto.</th>
-          <th className={cn(th, 'text-right')} title="dias entre o pagamento no banco e o vencimento (− = antes; ~ = vencimento estimado)">Δ dias</th>
-          <th className={cn(th, 'text-left')}>Descrição</th>{larga && <th className={cn(th, 'text-left')}>Fornecedor</th>}
-          {larga && <th className={cn(th, 'text-right')}>NF</th>}
-          {larga && <><th className={cn(th, 'text-center')}>Faz.</th><th className={cn(th, 'text-center')}>Ativ.</th><th className={cn(th, 'text-left')}>Plano</th></>}
-          <th className={cn(th, 'text-center')}>Status</th><th className={cn(th, 'text-right')}>Valor</th>
-          <th className={cn(th, 'text-right')}>Aplicado</th><th className={cn(th, 'text-left')}>Fica</th>
-        </tr></thead>
-        <tbody>
-          {/* o EXTRATO: a 1ª linha da MESMA grade (ALINHAMENTO SOBERANO: data sob data, valor sob valor) */}
-          <tr className="h-[28px] bg-[#eaf0fa] font-semibold" data-testid="levados-extrato">
-            {/* a linha do banco não tem vencimento: a célula DECLARA (`data-sem-data`, a exceção do gate de datas) e mostra o selo "Banco" */}
-            <td className="border-b-2 border-primary px-1" data-sem-data=""><span className="rounded-[3px] bg-primary px-1 text-[9.5px] font-bold leading-[13px] text-primary-foreground">Banco</span></td>
-            <td className="whitespace-nowrap border-b-2 border-primary px-1 text-center text-[10px] tabular-nums">{dataBR(extrato.data)}</td>
-            <td className="border-b-2 border-primary" />
-            <td className="truncate border-b-2 border-primary px-1"
-              title={[nomeDoBanco, extrato.historico].filter((x, i, a) => !!x && a.indexOf(x) === i).join('\n') || undefined}
-              data-testid="levados-extrato-historico">{nomeDoBanco || extrato.historico || '—'}</td>
-            {larga && <td className="whitespace-nowrap border-b-2 border-primary px-1 text-[9px] tabular-nums" data-testid="levados-extrato-documento">{docDoBanco}</td>}
-            {larga && <td className="border-b-2 border-primary" />}
-            {larga && <><td className="border-b-2 border-primary" /><td className="border-b-2 border-primary" /><td className="border-b-2 border-primary" /></>}
-            <td className="border-b-2 border-primary" />
-            <td className={cn('whitespace-nowrap border-b-2 border-primary px-1 text-right tabular-nums', cor(extrato.valor))} data-testid="levados-extrato-valor">{fmt(extrato.valor)}</td>
-            <td className="border-b-2 border-primary" /><td className="border-b-2 border-primary" />
-          </tr>
-          {levados.length === 0 && (
-            <tr className="h-[26px]"><td colSpan={colunas.length + 1} className="px-1 italic text-muted-foreground" data-testid="levados-vazio">nenhum lançamento levado</td></tr>
-          )}
-          {levados.map((l) => {
-            const st = (l.status_transacao ?? '').trim().toLowerCase();
-            const fica = oQueFica(l.valor_assinado, valorDoCampo(l.valorTexto));
-            const nf = l.numero_documento ? (formatNFNumber(l.numero_documento) || l.numero_documento) : '—';
-            const dd = deltaDias(extrato.data, l.data_vencimento);
-            return (
-              <tr key={l.lancamento_id} className="h-[26px] border-b" data-testid="levado-linha">
-                {l.vencEstimado
-                  /* o "~" é desenho (CSS), fora do texto: a célula segue uma data dd/mm/aaaa para quem lê e para o gate */
-                  ? <td className="whitespace-nowrap border-b px-1 text-center text-[10px] italic tabular-nums text-muted-foreground before:content-['~']" title={TITULO_ESTIMADO} data-testid="levado-linha-venc-estimado">{dataBR(l.data_vencimento)}</td>
-                  : <td className="whitespace-nowrap border-b px-1 text-center text-[10px] tabular-nums">{dataBR(l.data_vencimento)}</td>}
-                <td className="whitespace-nowrap border-b px-1 text-center text-[10px] tabular-nums text-muted-foreground" title="a data do pagamento no banco">{dataBR(extrato.data)}</td>
-                <td className={cn('whitespace-nowrap border-b px-1 text-right tabular-nums', l.vencEstimado || dd == null ? 'text-muted-foreground' : dd < 0 ? 'text-sky-700' : dd > 0 ? 'text-amber-700' : 'text-emerald-700')}
-                  title={l.vencEstimado ? `contra vencimento estimado — ${TITULO_ESTIMADO}` : undefined} data-testid="levado-linha-delta-dias">
-                  {dd == null ? '—' : `${dd > 0 ? '+' : dd < 0 ? '−' : ''}${Math.abs(dd)}`}</td>
-                <td className="truncate border-b px-1" title={tituloDaDescricao(l, nf)} data-testid="levado-linha-descricao">{l.descricao ?? '—'}</td>
-                {larga && <td className="truncate border-b px-1 text-muted-foreground" title={l.fornecedor ?? undefined} data-testid="levado-linha-fornecedor">{l.fornecedor || '—'}</td>}
-                {larga && <td className="whitespace-nowrap border-b px-1 text-right tabular-nums" data-testid="levado-linha-nf">{nf}</td>}
-                {larga && <>
-                  <td className="whitespace-nowrap border-b px-1 text-center" title={l.fazendaNome ?? undefined} data-testid="levado-linha-fazenda">{l.fazendaCodigo || '—'}</td>
-                  <td className="whitespace-nowrap border-b px-1 text-center" data-testid="levado-linha-atividade">{atividadeCurta(l.escopoNegocio)}</td>
-                  <td className="truncate border-b px-1" title={l.subcentro ?? undefined} data-testid="levado-linha-plano">{l.subcentro || '—'}</td>
-                </>}
-                <td className={cn('whitespace-nowrap border-b px-1 text-center font-medium', PALETA[st]?.texto ?? 'text-muted-foreground')}>
-                  {st ? (STATUS_FILTRO_LABEL[st] ?? l.status_transacao) : '—'}
-                </td>
-                <td className={cn('whitespace-nowrap border-b px-1 text-right tabular-nums', cor(l.valor_assinado))}>{fmt(l.valor_assinado)}</td>
-                <td className="border-b px-0.5"><div className="flex items-center gap-0.5">
-                  <input value={l.valorTexto} readOnly={l.travadoNaNf || somenteLeitura?.(l.lancamento_id)} inputMode="decimal"
-                    title={l.travadoNaNf ? 'Com NF, o aplicado é o valor da NF e não muda: a diferença se resolve na caixa da NF, embaixo.' : undefined}
-                    data-travado={l.travadoNaNf ? 'nf' : undefined}
-                    onChange={(e) => onValor(l.lancamento_id, e.target.value)}
-                    aria-label={rotuloDoCampo?.(l) ?? `Valor aplicado em ${l.descricao ?? 'lançamento'}`}
-                    className={cn('h-[22px] w-full min-w-0 rounded border px-1 text-right text-[11px] font-medium tabular-nums', cor(l.valor_assinado),
-                      l.travadoNaNf && 'cursor-not-allowed bg-muted')}
-                    data-testid="levado-linha-aplicado" />
-                  {acaoNoCampo?.(l)}
-                </div></td>
-                <td className="whitespace-nowrap border-b px-1">
-                  <span className={cn('whitespace-nowrap rounded px-1.5 py-[1px] text-[11px] tabular-nums', fica.classe)} data-testid="levado-linha-fica">{fica.texto}</span>
-                  <button type="button" onClick={() => onRemover(l.lancamento_id)} aria-label={`Remover ${l.descricao ?? 'lançamento'} deste casamento`}
-                    title="Tira este lançamento do casamento. Nada é apagado." className="rounded px-1 text-muted-foreground hover:bg-muted hover:text-foreground"
-                    data-testid="levado-linha-remover">✕</button>
-                </td>
-              </tr>
-            );
-          })}
-        </tbody>
-      </table>
+    <div className="space-y-2" data-testid="tabela-dos-levados">
+      <Bloco rotulo="EXTRATO" sub="real" tom="extrato" testid="bloco-extrato">
+        <table className="w-full table-fixed border-collapse" data-testid="levados-extrato-tabela">
+          {cols1}
+          <thead><tr>
+            {Array.from({ length: vaziasAntesDaData }, (_, i) => <th key={i} className={TH} />)}
+            <th className={cn(TH, 'text-left')}>Data</th>
+            <th className={cn(TH, 'text-left')} colSpan={2}>Histórico do banco</th>
+            <th className={cn(TH, 'text-right')}>Valor</th>
+            <th className={TH} /><th className={TH} />
+          </tr></thead>
+          <tbody><tr data-testid="levados-extrato">
+            {Array.from({ length: vaziasAntesDaData }, (_, i) => <td key={i} className={TD} data-sem-data="" />)}
+            <td className={TD_DATA}>{dataBR(extrato.data)}</td>
+            <td className={cn(TD, 'whitespace-normal break-words font-medium')} colSpan={2} data-testid="levados-extrato-historico">{extrato.historico || '—'}</td>
+            <td className={cn(TD_NUM, 'font-bold', cor(extrato.valor))} data-testid="levados-extrato-valor">{fmt(extrato.valor)}</td>
+            <td className={TD} /><td className={TD} />
+          </tr></tbody>
+        </table>
+      </Bloco>
+
+      <Bloco rotulo="SISTEMA" tom="sistema" testid="bloco-sistema">
+        {levados.length === 0 && <div className="px-1 py-1 text-[10.5px] italic text-muted-foreground" data-testid="levados-vazio">nenhum lançamento levado</div>}
+        {levados.map((l, k) => {
+          const st = (l.status_transacao ?? '').trim().toLowerCase();
+          const nf = l.numero_documento ? (formatNFNumber(l.numero_documento) || l.numero_documento) : '—';
+          const nome = nomeNoBancoDaLinha(l.fornecedor, extrato.historico);
+          const tituloDesc = [l.descricao ?? '—', !larga && l.competencia ? `Competência: ${dataBR(l.competencia)}` : null].filter(Boolean).join(' · ');
+          return (
+            <div key={l.lancamento_id} className={cn(k > 0 && 'mt-1 border-t border-[#c6d3c2] pt-1')} data-testid="levado-bloco">
+              <table className="w-full table-fixed border-collapse">
+                {cols1}
+                {k === 0 && <thead><tr>
+                  {larga && <th className={cn(TH, 'text-left')}>Comp.</th>}
+                  <th className={cn(TH, 'text-left')}>Venc.</th>
+                  {larga && <th className={cn(TH, 'text-left')}>Pgto.</th>}
+                  <th className={cn(TH, 'text-left')}>Descrição</th>
+                  <th className={cn(TH, 'text-right')}>NF</th>
+                  <th className={cn(TH, 'text-right')}>Valor</th>
+                  <th className={cn(TH, 'text-center')}>Status</th>
+                  <th className={cn(TH, 'text-right')}>Aplicar</th>
+                </tr></thead>}
+                <tbody><tr data-testid="levado-linha">
+                  {larga && <td className={TD_DATA} data-testid="levado-linha-competencia">{dataBR(l.competencia)}</td>}
+                  {l.vencEstimado
+                    /* o "~" é desenho (CSS), fora do texto: a célula segue uma data dd/mm/aaaa para quem lê e para o gate */
+                    ? <td className={cn(TD_DATA, "italic text-muted-foreground before:content-['~']")} title={TITULO_ESTIMADO} data-testid="levado-linha-venc-estimado">{dataBR(l.data_vencimento)}</td>
+                    : <td className={TD_DATA} data-testid="levado-linha-venc">{dataBR(l.data_vencimento)}</td>}
+                  {larga && <td className={TD_DATA} data-testid="levado-linha-pgto"
+                    title={l.data_pagamento ? undefined : 'Sem pagamento no lançamento: ao casar, o pagamento fica a data do banco.'}>
+                    {dataBR(l.data_pagamento)}</td>}
+                  <td className={cn(TD, 'truncate')} title={tituloDesc} data-testid="levado-linha-descricao">{l.descricao ?? '—'}</td>
+                  <td className={TD_NUM} data-testid="levado-linha-nf">{nf}</td>
+                  <td className={cn(TD_NUM, cor(l.valor_assinado))} data-testid="levado-linha-valor">{fmt(l.valor_assinado)}</td>
+                  <td className={cn(TD, 'whitespace-nowrap text-center')} data-testid="levado-linha-status">
+                    <span className={cn('font-medium', PALETA[st]?.texto ?? 'text-muted-foreground')}>{st ? (STATUS_FILTRO_LABEL[st] ?? l.status_transacao) : '—'}</span>
+                  </td>
+                  <td className={cn(TD, 'px-0.5')}><div className="flex items-center justify-end gap-0.5">
+                    <input value={l.valorTexto} readOnly={l.travadoNaNf || somenteLeitura?.(l.lancamento_id)} inputMode="decimal"
+                      title={l.travadoNaNf ? 'Com NF, o aplicado é o valor da NF e não muda: a diferença se resolve na caixa da NF, embaixo.' : undefined}
+                      data-travado={l.travadoNaNf ? 'nf' : undefined}
+                      onChange={(e) => onValor(l.lancamento_id, e.target.value)}
+                      aria-label={rotuloDoCampo?.(l) ?? `Valor aplicado em ${l.descricao ?? 'lançamento'}`}
+                      className={cn('h-[20px] w-[92px] min-w-0 rounded border bg-white px-1 text-right text-[10.5px] font-medium tabular-nums', cor(l.valor_assinado),
+                        l.travadoNaNf && 'cursor-not-allowed bg-muted')}
+                      data-testid="levado-linha-aplicado" />
+                    {acaoNoCampo?.(l)}
+                    <button type="button" onClick={() => onRemover(l.lancamento_id)} aria-label={`Remover ${l.descricao ?? 'lançamento'} deste casamento`}
+                      title="Tira este lançamento do casamento. Nada é apagado." className="h-[17px] w-[16px] shrink-0 rounded text-[10px] text-muted-foreground hover:bg-muted hover:text-foreground"
+                      data-testid="levado-linha-remover">✕</button>
+                  </div></td>
+                </tr></tbody>
+              </table>
+              <table className="mt-0.5 w-full table-fixed border-collapse border-t border-dashed border-[#c6d3c2]" data-testid="levado-andar-2">
+                <colgroup>{ANDAR_2.map((w, i) => <col key={i} style={w ? { width: w } : undefined} />)}</colgroup>
+                {k === 0 && <thead><tr>
+                  <th className={cn(TH, 'text-left')}>Fornecedor</th>
+                  <th className={cn(TH, 'text-center')}>Nome no banco</th>
+                  <th className={cn(TH, 'text-left')}>Fazenda</th>
+                  <th className={cn(TH, 'text-left')}>Atividade</th>
+                  <th className={cn(TH, 'text-left')}>Plano de contas</th>
+                </tr></thead>}
+                <tbody><tr>
+                  <td className={cn(TD, 'whitespace-normal break-words')} data-testid="levado-linha-fornecedor">{l.fornecedor || '—'}</td>
+                  <td className={cn(TD, 'whitespace-nowrap text-center')} data-testid="levado-linha-nome-banco" data-nome={nome}
+                    title={nome === 'confere' ? 'O nome do fornecedor está no histórico do banco.' : nome === 'difere' ? 'O nome do fornecedor NÃO aparece no histórico do banco: confira.' : 'Lançamento sem fornecedor.'}>
+                    {nome === 'confere' ? <span className="font-bold text-emerald-700">✓ confere</span>
+                      : nome === 'difere' ? <span className="font-bold text-amber-700">≠ nome</span> : <span className="text-muted-foreground">—</span>}
+                  </td>
+                  <td className={cn(TD, 'whitespace-nowrap')} title={l.fazendaNome ?? undefined} data-testid="levado-linha-fazenda">{l.fazendaCodigo || '—'}</td>
+                  <td className={cn(TD, 'whitespace-nowrap')} data-testid="levado-linha-atividade">{atividadeInteira(l.escopoNegocio)}</td>
+                  <td className={cn(TD, 'whitespace-normal break-words')} data-testid="levado-linha-plano">{l.subcentro || '—'}</td>
+                </tr></tbody>
+              </table>
+            </div>
+          );
+        })}
+      </Bloco>
 
       {/* o rodapé: total aplicado × extrato × diferença (o que o Conciliar vai conferir) */}
-      <table className="w-full table-fixed border-separate border-spacing-0 rounded bg-primary text-[11px] text-primary-foreground" data-testid="levados-rodape">
-        <colgroup><col /><col style={{ width: 150 }} /><col style={{ width: 70 }} /><col style={{ width: 120 }} /><col style={{ width: 80 }} /><col style={{ width: 110 }} /></colgroup>
-        <tbody><tr className="h-[28px]">
-          <td className="truncate px-2" title={`${levados.length} lançamentos · ${inteiras} inteiras · ${parciais} parciais`}>
-            {levados.length} lançamento{levados.length === 1 ? '' : 's'} · {inteiras} inteira{inteiras === 1 ? '' : 's'}{parciais ? ` + ${parciais} parcial${parciais === 1 ? '' : 's'}` : ''}
+      <table className="w-full table-fixed border-separate border-spacing-0 rounded-md bg-primary text-[10.5px] text-primary-foreground" data-testid="levados-rodape">
+        <colgroup><col /><col style={{ width: 160 }} /><col style={{ width: 160 }} /><col style={{ width: 160 }} /></colgroup>
+        <tbody><tr className="h-[24px]">
+          <td className="truncate px-2" title={`${levados.length} lançamentos · ${inteiras} inteiras · ${parciais} parciais · ${aMais} a mais`} data-testid="levados-resumo">
+            {levados.length} lançamento{levados.length === 1 ? '' : 's'} · {inteiras} inteira{inteiras === 1 ? '' : 's'}{parciais ? ` + ${parciais} parcial${parciais === 1 ? '' : 's'}` : ''}{aMais ? ` + ${aMais} a mais` : ''}
           </td>
-          <td className="whitespace-nowrap px-1 text-right">aplicado <b className="tabular-nums" data-testid="levados-total-aplicado">{fmt(aplicado)}</b></td>
-          <td className="px-1 text-right opacity-80">extrato</td>
-          <td className="whitespace-nowrap px-1 text-right font-semibold tabular-nums">{fmt(banco)}</td>
-          <td className="px-1 text-right opacity-80">diferença</td>
-          <td className={cn('whitespace-nowrap px-2 text-right font-semibold tabular-nums', Math.abs(dif) < 0.005 ? 'text-emerald-300' : 'text-amber-300')}
-            data-testid="levados-diferenca">{fmt(dif)}</td>
+          <td className="whitespace-nowrap px-2 text-right">aplicado <b className="tabular-nums" data-testid="levados-total-aplicado">{fmt(aplicado)}</b></td>
+          <td className="whitespace-nowrap px-2 text-right">extrato <b className="tabular-nums" data-testid="levados-total-extrato">{fmt(banco)}</b></td>
+          <td className="whitespace-nowrap px-2 text-right">diferença <b className={cn('tabular-nums', Math.abs(dif) < 0.005 ? 'text-emerald-300' : 'text-amber-300')}
+            data-testid="levados-diferenca">{fmt(dif)}</b></td>
         </tr></tbody>
       </table>
     </div>
   );
 }
-

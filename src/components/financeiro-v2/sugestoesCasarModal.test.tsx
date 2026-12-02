@@ -259,21 +259,23 @@ describe('casar com valor diferente abre o CasarComBancoModal com o valor do ban
       iniciais={[{ lancamento_id: 'amanda', descricao: 'Folha de Pagamento', fornecedor: 'Amanda Montes Camargo', valor_assinado: -3085, usarValorDoBanco: true }]} />);
     const campo = screen.getByLabelText('Valor de Folha de Pagamento') as HTMLInputElement;
     expect(campo.value).toBe('5.665,00');
-    expect(screen.getByTestId('levado-linha').querySelectorAll('td')[10].textContent).toBe('-3.085,00'); /* + Pgto. e Δ dias (CONC-SUGESTOES-V2 C) */
-    expect(screen.getByTestId('levado-linha-fica').textContent).toBe('a mais 2.580,00');
+    expect(screen.getByTestId('levado-linha-valor').textContent).toBe('-3.085,00');
+    /* CASAR-MODAL-REGUA-01 v3: o "Fica" foi ao rodapé */
+    expect(screen.getByTestId('levados-resumo').textContent).toBe('1 lançamento · 0 inteiras + 1 a mais');
+    expect(screen.getByTestId('levados-diferenca').textContent).toBe('0,00');
     expect(screen.getByTestId('usar-valor-banco')).toBeDisabled();
     await waitFor(() => expect(RPC.chamadas.length).toBeGreaterThan(0));
     expect(RPC.chamadas[0]).toMatchObject({ fn: 'fn_espelho_casar', args: { p_simular: true, p_itens: [{ lancamento_id: 'amanda', valor: 5665 }] } });
     /* voltar o campo ao valor antigo: inteira, e o ⇆ volta a valer */
     fireEvent.change(campo, { target: { value: '3.085,00' } });
-    expect(screen.getByTestId('levado-linha-fica').textContent).toBe('inteira');
+    expect(screen.getByTestId('levados-resumo').textContent).toBe('1 lançamento · 1 inteira');
     expect(screen.getByTestId('usar-valor-banco')).not.toBeDisabled();
   });
   it('sem a marca (o caminho de sempre), o campo nasce com o valor do lançamento (inteira)', () => {
     render(<CasarComBancoModal open onClose={() => {}} extrato={EXT} contaBancariaId="bb" onConciliado={() => {}}
       iniciais={[{ lancamento_id: 'amanda', descricao: 'Folha de Pagamento', valor_assinado: -3085 }]} />);
     expect((screen.getByLabelText('Valor de Folha de Pagamento') as HTMLInputElement).value).toBe('3.085,00');
-    expect(screen.getByTestId('levado-linha-fica').textContent).toBe('inteira');
+    expect(screen.getByTestId('levados-resumo').textContent).toBe('1 lançamento · 1 inteira');
     expect(screen.getByTestId('usar-valor-banco')).not.toBeDisabled();
   });
 });
