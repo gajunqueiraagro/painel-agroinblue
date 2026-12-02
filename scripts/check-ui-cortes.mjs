@@ -2351,6 +2351,17 @@ const CENARIOS = [
     } })),
   { nome: 'lancamento-voltar-a-vista', url: 'tela=lancamento&m=editar&v=salparcela', tamanhos: TAMANHOS_DO_CONTRATO, antes: clicarTexto('Pagamento') },
   { nome: 'lancamento-voltar-a-vista-paga', url: 'tela=lancamento&m=editar&v=salparcelapaga', tamanhos: TAMANHOS_DO_CONTRATO, antes: clicarTexto('Pagamento') },
+  /* RODAPE-MODAL-01 (Gabriel 30/11 09:28, o Reparo Máquinas 4/4): o RODAPÉ com os atalhos ligados juntos — casado + parcela paga (UM 🔒 com o ⓘ),
+     o chip "Parcela k/N", o Cancelar lançamento e o Salvar: nada se sobrepõe, nada corta (1126 e 1168 + os do contrato) */
+  { nome: 'lancamento-rodape-todos', url: 'tela=lancamento&m=editar&v=salparcelapaga&casado=1', tamanhos: [[1168, 640], ...TAMANHOS_DO_CONTRATO], antes: clicarTexto('Pagamento') },
+  /* RODAPE-MODAL-01 (Gabriel 01/12 16:16, Vera › Uniformes-EPI 1/2): parcela 1/2 + casado + conta de INVESTIMENTO, com a folha ligada — um 🔒 só,
+     o chip curto da parcela, nada por cima do "Cancelar lançamento"; e o "ligar a um funcionário…" NÃO aparece (a cena recusa se aparecer) */
+  { nome: 'lancamento-rodape-epi', url: 'tela=lancamento&m=editar&v=salparcelapaga&casado=1&pp=2&caso=epi', tamanhos: [[1366, 768], [1440, 900], ...TAMANHOS_DO_CONTRATO],
+    antes: async (p) => {
+      await clicarTexto('Pagamento')(p);
+      await p.locator('[data-testid="travas-do-lancamento"]').waitFor();
+      if (await p.locator('[data-testid="lanc-funcionario-ligar"]').count()) throw new Error('rodape-epi: "ligar a um funcionário…" numa conta de investimento');
+    } },
   { nome: 'lancamento-voltar-a-vista-confirmar', url: 'tela=lancamento&m=editar&v=salparcela', tamanhos: TAMANHOS_DO_CONTRATO, regiao: '[role="alertdialog"]',
     antes: async (p) => { await clicarTexto('Pagamento')(p); await p.locator('[data-testid="voltar-a-vista-botao"]').click(); await p.waitForTimeout(500); } },
   /* P143 — as parcelas da compra no bloco: 14 (a lista rola dentro do bloco, o resto fica), a prévia do "Juntar" das 6 soltas e a forma gravada

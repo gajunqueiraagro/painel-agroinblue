@@ -58,13 +58,16 @@ describe('o complemento das linhas', () => {
         subcentro: 'Manutenção Máquinas Pecuária', escopo_negocio: 'pecuaria' },
         { id: 'b', data_pagamento: null, fazenda_id: null, tipo_documento: null, numero_documento: null, subcentro: null, escopo_negocio: null }],
       fazendas: [{ id: 'fz1', nome: 'Fazenda Exemplo Retiro', codigo: 'RET' }],
+      /* CONC-EXATA-NAO-SUGERE (11:40): os documentos pela MESMA view da coluna Doc. da lista (a NF da compra na parcela) */
+      vw_lancamento_documentos: [{ lancamento_id: 'a', especie: 'nf', numero: '241542', cancelado: false, chave_acesso: null }],
     };
     const m = await lerComplementoDasLinhas('cli', ['a', 'b', 'a']);
     expect(m?.get('a')).toEqual({ dataPagamento: '2026-09-16', fazendaId: 'fz1', fazendaCodigo: 'RET', fazendaNome: 'Fazenda Exemplo Retiro',
-      tipoDocumento: 'Nota Fiscal', numeroDocumento: '000.120.001', subcentro: 'Manutenção Máquinas Pecuária', escopoNegocio: 'pecuaria' });
+      tipoDocumento: 'Nota Fiscal', numeroDocumento: '000.120.001', subcentro: 'Manutenção Máquinas Pecuária', escopoNegocio: 'pecuaria',
+      documentos: [{ especie: 'nf', numero: '241542', cancelado: false, chave_acesso: null }] });
     expect(m?.get('b')).toEqual({ dataPagamento: null, fazendaId: null, fazendaCodigo: null, fazendaNome: null, tipoDocumento: null, numeroDocumento: null,
-      subcentro: null, escopoNegocio: null });
-    expect(B.pedidos).toEqual(['financeiro_lancamentos_v2', 'fazendas']);
+      subcentro: null, escopoNegocio: null, documentos: [] });
+    expect(B.pedidos).toEqual(['financeiro_lancamentos_v2', 'fazendas', 'vw_lancamento_documentos']);
   });
   it('sem ids, nada vai ao banco; a leitura que falha devolve null (nunca "sem documento" calado)', async () => {
     expect((await lerComplementoDasLinhas('cli', []))?.size).toBe(0);
@@ -118,7 +121,7 @@ describe('as listas da Conciliação no tamanho da lista do Financeiro (sem a va
   /* UI-FONTE-GATE-01 (Chat 12/11 15:22) — Faz. e NF só quando alguma linha da lista tem o dado; vazias, a largura vai para Descrição/Fornecedor */
   it('colunasParaCasar: Faz. e NF só com dado na lista; a ordem e as outras larguras não mudam', async () => {
     const { colunasParaCasar, largurasParaCasar } = await import('@/components/conciliacao/TabelaParaCasar');
-    const vazia = { fazendaCodigo: null, fazendaNome: null, numeroDocumento: null };
+    const vazia = { fazendaCodigo: null, fazendaNome: null, tipoDocumento: null, numeroDocumento: null };
     expect(colunasParaCasar([vazia, vazia])).toEqual({ faz: false, nf: false });
     expect(colunasParaCasar([vazia, { ...vazia, fazendaNome: 'Fazenda X' }])).toEqual({ faz: true, nf: false });
     expect(colunasParaCasar([{ ...vazia, numeroDocumento: '518' }])).toEqual({ faz: false, nf: true });

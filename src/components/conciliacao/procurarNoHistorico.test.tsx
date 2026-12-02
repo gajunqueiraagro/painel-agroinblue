@@ -13,6 +13,9 @@ const M = vi.hoisted(() => ({ rpc: vi.fn() }));
 vi.mock('@/integrations/supabase/client', () => ({ supabase: { rpc: M.rpc,
   from: () => { const q = { select: () => q, eq: () => q, in: () => Promise.resolve({ data: [], error: null }) }; return q; } } }));
 
+/* CONC-PROCURAR-PERIODO-01: o período é o seletor padrão, que lê o cliente e as safras */
+vi.mock('@/contexts/ClienteContext', () => ({ useCliente: () => ({ clienteAtual: { id: 'cli' } }) }));
+vi.mock('@/hooks/useSafrasDoCliente', () => ({ useSafrasDoCliente: () => ({ safras: [], carregando: false }) }));
 import { ProcurarNoHistorico } from './ProcurarNoHistorico';
 
 const ACHADO = {
@@ -99,16 +102,15 @@ describe('o componente ProcurarNoHistorico', () => {
     expect(M.rpc.mock.calls[0][1]).not.toHaveProperty('p_documento');
   });
 
-  it('desmarcar um lugar e abrir o ano anterior mudam o pedido; Enter procura', async () => {
+  it('desmarcar um lugar muda o pedido; o período padrão é o seletor da casa ("desde jan/<ano>", sem fim); Enter procura', async () => {
     render(<ProcurarNoHistorico clienteId="cli" movimento={MOV_BB} onCriarIgual={() => {}} />);
     await screen.findByTestId('procurar-historico-achado'); /* a busca de abrir */
     M.rpc.mockClear();
     fireEvent.click(screen.getByTestId('procurar-onde-banco'));
-    fireEvent.click(screen.getByTestId('procurar-periodo'));
-    expect(screen.getByTestId('procurar-periodo')).toHaveTextContent('desde jan/2025');
+    expect(screen.getByTestId('procurar-periodo')).toHaveTextContent('desde jan/2026');
     fireEvent.keyDown(screen.getByTestId('procurar-historico-termo'), { key: 'Enter' });
     await waitFor(() => expect(M.rpc).toHaveBeenCalledTimes(1));
-    expect(M.rpc.mock.calls[0][1]).toMatchObject({ p_onde: ['descricao', 'fornecedor'], p_de: '2025-01-01' });
+    expect(M.rpc.mock.calls[0][1]).toMatchObject({ p_onde: ['descricao', 'fornecedor'], p_de: '2026-01-01', p_ate: null });
   });
 
   it('a recusa diz "Não consegui procurar" com "Tentar de novo" — nunca "nada achado"', async () => {

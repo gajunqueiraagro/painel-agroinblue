@@ -134,3 +134,12 @@ export function nomeNoBanco(fornecedor: string | null | undefined, textoDoBanco:
   const p = palavraDoFornecedor(fornecedor);
   return !!p && normalizarParaBusca(textoDoBanco ?? '').split(/[^a-z0-9]+/).includes(p);
 }
+
+/**
+ * CONC-EXATA-NAO-SUGERE (Chat 01/12 11:06) — a soma do fornecedor no mês só sobe MARCADA quando: o motor já respondeu, NÃO há exata
+ * (havendo, nada mais vem marcado além dela) e a soma BATE com o extrato (diferença de centavos). Senão é DICA: a faixa aparece, nada marcado.
+ */
+export const SOMA_PRE_MARCA_ATE = 0.05;
+export function somaVemMarcada(comb: Pick<Combinacao<unknown>, 'diferenca'> | null, motorRespondeu: boolean, nExatas: number): boolean {
+  return !!comb && motorRespondeu && nExatas === 0 && Math.abs(comb.diferenca) <= SOMA_PRE_MARCA_ATE;
+}

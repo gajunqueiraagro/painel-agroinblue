@@ -4,7 +4,7 @@
  * 13º da mesma pessoa e os de outra pessoa.
  */
 import { describe, it, expect } from 'vitest';
-import { limparPossiveis, nomeNoBanco, palavraDoFornecedor, diasAteODebito, type EntradaPossivel } from './sugestoesLimpas';
+import { limparPossiveis, nomeNoBanco, palavraDoFornecedor, diasAteODebito, somaVemMarcada, type EntradaPossivel } from './sugestoesLimpas';
 
 const MOV = { data: '2026-11-03', valor: -3484.38 };
 const E = (chave: string, venc: string | null, valor: number, mais: Partial<EntradaPossivel<string>> = {}): EntradaPossivel<string> => ({
@@ -81,5 +81,24 @@ describe('CASAR-SUGESTOES-LIMPAS-01 · o nome do fornecedor no texto do banco', 
     expect(palavraDoFornecedor('Banco Sintetico S.A.')).toBe('sintetico');
     expect(palavraDoFornecedor('Comercial Ana')).toBeNull();
     expect(nomeNoBanco(null, 'PIX')).toBe(false);
+  });
+});
+
+/* FOLHA × CONCILIAÇÃO (Chat 02/12 09:58, caso do print: extrato 03/11 −2.045,43 de uma funcionária) — o PREVISTO de 518,00 (venc. ~05/11,
+   "valor ≠") nunca vem pré-marcado quando há o "mesmo valor" do mesmo favorecido (o líquido do holerite, venc. ~05/12, 32 dias depois).
+   Dado sintético. */
+describe('FOLHA × CONCILIAÇÃO · a pré-marcação nunca escolhe o "valor ≠" havendo o "mesmo valor"', () => {
+  const MOV_FOLHA = { data: '2026-11-03', valor: -2045.43 };
+  const PREVISTO = E('previsto-out', '2026-11-05', 518.00, { nomeBate: true, fornecedor: 'Fulana Sintetica de Souza' });
+  const HOLERITE = E('holerite', '2026-12-05', 2045.43, { nomeBate: true, fornecedor: 'Fulana Sintetica de Souza' });
+  it('o mesmo valor vem em 1º (mesmo 32 dias depois: o nome está no banco, não recolhe) e nada vem marcado', () => {
+    const r = limparPossiveis([PREVISTO, HOLERITE], MOV_FOLHA);
+    expect(r.visiveis.map((e) => e.chave)).toEqual(['holerite', 'previsto-out']);
+    expect(somaVemMarcada(r.combinacao, true, 0)).toBe(false);
+  });
+  it('os dois no mesmo mês: a soma (2.563,43) não bate com o extrato → é dica, nada marcado', () => {
+    const r = limparPossiveis([PREVISTO, { ...HOLERITE, venc: '2026-11-05' }], MOV_FOLHA);
+    expect(r.combinacao?.soma).toBe(2563.43);
+    expect(somaVemMarcada(r.combinacao, true, 0)).toBe(false);
   });
 });

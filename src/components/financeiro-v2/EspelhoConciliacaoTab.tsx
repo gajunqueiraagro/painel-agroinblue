@@ -66,8 +66,8 @@ import { fornecedorDoMovimento, termosDosMovimentos } from '@/lib/conciliacao/fo
 import { useFornecedoresDoHistorico } from '@/hooks/useFornecedoresDoHistorico';
 import { SugestoesCasarModal, type Marcado } from '@/components/financeiro-v2/SugestoesCasarModal';
 import type { CandidatoConciliacao } from '@/hooks/useConciliacaoDoMes';
-import { useMotorAmpliadoDaMesa } from '@/hooks/useMotorAmpliadoDaMesa';
-import { estadoDaLinhaSemPar, type EstadoDaLinhaSemPar, type RespostaDoAmpliado } from '@/lib/conciliacao/motorAmpliado';
+import { MOTOR_DA_MESA_AO_ABRIR_ATE, useMotorAmpliadoDaMesa } from '@/hooks/useMotorAmpliadoDaMesa';
+import { estadoDaLinhaSemPar, textoDoChipExatas, type EstadoDaLinhaSemPar, type RespostaDoAmpliado } from '@/lib/conciliacao/motorAmpliado';
 import { EstadoDoSemPar } from '@/components/conciliacao/EstadoDoSemPar';
 import { nomeDoHistorico, documentoDoHistorico } from '@/lib/conciliacao/nomeDoHistorico';
 import type { AchadoDoHistorico, ModeloDoHistorico } from '@/lib/conciliacao/procurarNoHistorico';
@@ -2306,6 +2306,8 @@ export function EspelhoConciliacaoTab({ clienteId, contaId, ano, mes, mostrarCan
     [diasDaMesa, mostrarCandidatos]);
   const motorDaMesa = useMotorAmpliadoDaMesa(clienteId, idsSemPar, mostrarCandidatos);
   const nExatas = [...motorDaMesa.porLinha.values()].filter((r) => r.ok && r.candidatos.some((c) => c.exata && !c.indisponivel && c.origem !== 'nota')).length;
+  const chipExatas = textoDoChipExatas({ buscou: motorDaMesa.buscou, buscando: motorDaMesa.buscando, feitos: motorDaMesa.porLinha.size,
+    total: motorDaMesa.total, exatas: nExatas });
   const ehParcialDaMesa = (p: Pareado) => faltaDoExtrato(p.diferenca) != null;
   const chips = contagensDaMesa(diasDaMesa, ehParcialDaMesa);
   const nVencidos = mostrarCandidatos ? (data?.sistema_candidatos ?? []).filter((c) => c.vencido).length : 0;
@@ -2456,12 +2458,18 @@ export function EspelhoConciliacaoTab({ clienteId, contaId, ano, mes, mostrarCan
                     {rotulo} {chips[k === 'sem_par' ? 'semPar' : k]}
                   </button>
                 ))}
-                {/* CONC-SUGESTOES-V2 B: o contador das exatas (valor + CNPJ) — lugar reservado: "…" enquanto o motor responde */}
+                {/* CONC-SUGESTOES-V2 B: o contador das exatas (valor + CNPJ) — lugar reservado. CONC-EXATA-NAO-SUGERE (Chat 01/12): acima do teto
+                    o motor só roda pelo GESTO, e até lá o chip diz "—" (não buscado), nunca 0; o clique busca, com o progresso no lugar do número */}
                 {mostrarCandidatos && (
-                  <span className="inline-flex h-[17px] w-[78px] shrink-0 items-center justify-center whitespace-nowrap rounded-full border border-emerald-400/70 px-2 text-[10px] font-medium leading-[15px] text-emerald-200 tabular-nums"
-                    data-testid="chip-exatas" title="Movimentos sem par com sugestão exata (valor + CNPJ). Casar é sempre o seu clique.">
-                    ✓ Exatas {motorDaMesa.buscando && nExatas === 0 ? '…' : nExatas}
-                  </span>
+                  <button type="button" disabled={!chipExatas.podeBuscar} onClick={() => void motorDaMesa.buscar()}
+                    className={cn('inline-flex h-[17px] w-[118px] shrink-0 items-center justify-center whitespace-nowrap rounded-full border border-emerald-400/70 px-2 text-[10px] font-medium leading-[15px] text-emerald-200 tabular-nums',
+                      chipExatas.podeBuscar ? 'hover:bg-primary-foreground/10' : 'cursor-default')}
+                    data-testid="chip-exatas"
+                    title={chipExatas.podeBuscar
+                      ? `${motorDaMesa.total} movimentos sem par: acima de ${MOTOR_DA_MESA_AO_ABRIR_ATE} a busca das exatas não roda sozinha ao abrir. Clique para buscar (leva alguns segundos).`
+                      : 'Movimentos sem par com sugestão exata (valor + CNPJ). Casar é sempre o seu clique.'}>
+                    ✓ Exatas {chipExatas.texto}{chipExatas.podeBuscar ? ' · buscar' : ''}
+                  </button>
                 )}
                 {mostrarCandidatos && (
                   <button type="button" onClick={() => setMostrarVencidos((v) => !v)} data-testid="chip-vencidos" aria-pressed={mostrarVencidos}

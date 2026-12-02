@@ -196,3 +196,16 @@ export function fimDoMesSeguinte(dataISO: string | null | undefined): string | n
   return fim.toISOString().slice(0, 10);
 }
 
+
+/**
+ * CONC-PROCURAR-PERIODO-01 (Chat 01/12 11:02) — o período do "Procurar no histórico" é o SELETOR PADRÃO (`SeletorDePeriodo`, o do
+ * Financeiro). Três escolhas: o PADRÃO de sempre (desde 1º de jan do ano do movimento, SEM fim: o em aberto inclusive futuros — CONC-SUGESTOES-V2 A),
+ * "Todos" (sem data nenhuma) e um intervalo escolhido (de/até inclusivos). A busca é a de sempre (`fn_conciliacao_historico_buscar`).
+ */
+export type PeriodoDoHistorico = { tipo: 'padrao' } | { tipo: 'todos' } | { tipo: 'intervalo'; de: string; ate: string };
+export function parametrosDoPeriodo(p: PeriodoDoHistorico, anoDoMovimento: number): { p_de: string | null; p_ate: string | null } {
+  if (p.tipo === 'todos') return { p_de: null, p_ate: null };
+  if (p.tipo === 'intervalo') return { p_de: p.de, p_ate: p.ate };
+  return { p_de: `${anoDoMovimento}-01-01`, p_ate: null };
+}
+export const rotuloDoPadraoDoHistorico = (anoDoMovimento: number) => `desde jan/${anoDoMovimento}`;

@@ -23,8 +23,10 @@ import { fraseDaPreviaLigar } from '@/lib/folha/folhaTela';
 
 export const SEM_FUNCIONARIO = '__sem__';
 
-export function FuncionarioDoLancamento({ lancamentoId, clienteId, onAntesDeSair, onAbrirFuncionario }: {
+export function FuncionarioDoLancamento({ lancamentoId, clienteId, onAntesDeSair, onAbrirFuncionario, podeLigar = true }: {
   lancamentoId: string; clienteId: string;
+  /** RODAPE-MODAL-01 — o "ligar a um funcionário…" só nas contas de mão de obra (`contaPedeFuncionario`); o funcionário JÁ ligado aparece sempre */
+  podeLigar?: boolean;
   /** fecha o Editar lançamento antes de ir à Folha */
   onAntesDeSair?: () => void;
   /** dentro da Folha: troca a pessoa no Histórico em vez de navegar */
@@ -35,6 +37,7 @@ export function FuncionarioDoLancamento({ lancamentoId, clienteId, onAntesDeSair
   const navigate = useNavigate();
   const [aberto, setAberto] = useState(false);
   if (ok.data !== true) return null;
+  if (!atual && !podeLigar) return null;
 
   const irPara = (id: string) => {
     if (onAbrirFuncionario) { onAbrirFuncionario(id); return; }
