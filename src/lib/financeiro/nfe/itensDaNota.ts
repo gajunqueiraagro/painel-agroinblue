@@ -248,7 +248,7 @@ export function itensDoPdf(nota: NotaLida, extras: { seguroCent?: number; outras
     return { ...base, liquidoCent: liquidoDoItem(base) };
   });
   return {
-    origem: 'pdf', regime: null, itens,
+    origem: 'pdf', regime: null, itens: comDesoneradoDoDanfe(itens, nota.servico ? 0 : nota.totais.notaCent, nota.totais.descontoCent),
     totais: {
       produtosCent: nota.totais.produtosCent, descontoCent: nota.totais.descontoCent, freteCent: nota.totais.freteCent,
       seguroCent: extras.seguroCent ?? 0, outrasCent: extras.outrasCent ?? 0, ipiCent: temIpiPorItem ? ipi.reduce((s, v) => s + v, 0) : extras.ipiCent ?? 0,
@@ -260,6 +260,33 @@ export function itensDoPdf(nota: NotaLida, extras: { seguroCent?: number; outras
       ...((g) => (g ? { ibsCbs: g } : {}))(nota.servico ? null : ibsCbsTotalDaNota(nota.informacoesComplementares, nota.itens.map((i) => i.detalhe))),
     },
   };
+}
+
+/**
+ * NF-ITENS-DO-ANEXO-01 (FASE 0 01/12: 7 de 31 DANFEs da Vera com a soma dos itens = 1,2048 × a nota) — o ICMS DESONERADO no PDF: o DANFE
+ * deduz do total ("ICMS DESONERADO" nos totais; "Desc. ICMS Disp.: 614.55 X 100.00% X 17.00% = 104.46" no item) e a leitura do PDF não o
+ * traz. A mesma dedução do XML (`deduzDesonerado`), só quando é EXATA: nota sem desconto, a soma passa do total e a diferença é UMA alíquota
+ * de ICMS sobre cada item (± 1 centavo por item). Sem fechar exato, nada muda (a soma "não confere" fica à vista, nunca se força).
+ */
+export const ALIQUOTAS_DO_DESONERADO = [0.04, 0.07, 0.12, 0.17, 0.18, 0.19, 0.2] as const;
+export function comDesoneradoDoDanfe(itens: ItemFiscal[], notaCent: number, descontoCent: number): ItemFiscal[] {
+  if (!notaCent || descontoCent > 0 || !itens.length) return itens;
+  const soma = itens.reduce((s, i) => s + i.liquidoCent, 0);
+  const dif = soma - notaCent;
+  if (dif <= 0) return itens;
+  for (const aliq of ALIQUOTAS_DO_DESONERADO) {
+    const porItem = itens.map((i) => Math.round(i.liquidoCent * aliq));
+    const total = porItem.reduce((s, v) => s + v, 0);
+    if (Math.abs(total - dif) > itens.length) continue;
+    /* o arredondamento item a item: a sobra (≤ 1 centavo por item) vai ao maior, para a soma fechar EXATA com a nota */
+    const maior = porItem.indexOf(Math.max(...porItem));
+    porItem[maior] += dif - total;
+    return itens.map((i, k) => {
+      const icms: ImpostoDoItem = { ...(i.icms ?? { cst: i.cst ?? i.csosn, bcCent: 0, aliquota: null, valorCent: 0 }), desoneradoCent: porItem[k], deduzDesonerado: true };
+      return { ...i, icms, liquidoCent: liquidoDoItem({ ...i, icms }) };
+    });
+  }
+  return itens;
 }
 
 /** "Lote: 069/24 D.Fab: 01/05/26 D.Val: 31/07/28" -> o rastro. */

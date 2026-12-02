@@ -777,6 +777,13 @@ describe('NOTA-JA-LANCADA-01 — a nota que ja\' esta\' lancada', () => {
     fireEvent.keyDown(screen.getAllByTestId('nota-acao')[2], { key: 'Enter' });
     fireEvent.click(await screen.findByTestId('nota-acao-substituir'));
     expect(botaoAplicar().textContent).toBe('Aplicar: vincular 3 e substituir 1');
+    /* DA-NOTA-VALOR-NAO-ATUALIZA (01/12): a caixa "Atualizar as programadas" nasce MARCADA quando alguma difere — aqui o operador a DESMARCA:
+       só a substituída leva o valor da nota */
+    fireEvent.click(botaoAplicar(true));
+    const caixa = within(await screen.findByTestId('nota-atualizar-nao-pagas')).getByRole('checkbox');
+    expect(caixa.getAttribute('aria-checked')).toBe('true');
+    fireEvent.click(caixa);
+    await waitFor(() => expect(caixa.getAttribute('aria-checked')).toBe('false'));
     await completarPelaPrevia();
     await waitFor(() => expect(props.onCriado).toHaveBeenCalled());
     const pedido = pedidoGravado().pedido;
@@ -1068,6 +1075,31 @@ describe('P96a + P128b — juntar as soltas e completar pela prévia campo a cam
     por: ['numero'], parcelas: [], competencia: '2026-09-30' });
   /* NOTA-JA-LANCADA-FILIAL-01 (Gabriel 19/11, a Sendas NF 321.826: realizada 26 dias depois da emissão, outra filial) — o banco a devolve
      por 'janela'; a tela a mostra como "talvez esta?", em FICA DE FORA (nunca liga sozinha); "É esta" à mão liga e grava só ela */
+  it('DA-NOTA-VALOR-NAO-ATUALIZA (Gabriel 01/12, caso Mocellin com dados inventados): nota SEM duplicata reconhecida numa PROGRAMADA de outro valor → "1 difere", a caixa já marcada, sem cadeado, e o pedido leva o valor DA NOTA', async () => {
+    const PROGRAMADA = jaLancado(1, '2026-12-10', 'programado', { id: 'prog-1', descricao: 'Servico sintetico de aplicacao', valorCent: 180000, financiamentoId: null,
+      por: ['numero'], parcelas: [], competencia: '2026-11-30', fornecedorPor: 'cnpj' });
+    consultas.notaJaLancada.mockResolvedValue({ ok: true, valor: [PROGRAMADA] });
+    const { comoGravadores } = gravadoresFalsos();
+    const props = await abrir(montarNota({ fornecedores: [FORN], semDuplicata: true }), { g: comoGravadores, gj: falsos().gj });
+    await naAbaParcelas();
+    /* o operador RECONHECE a programada (o gesto do Gabriel): "Vincular a nota" */
+    const acao = screen.getAllByTestId('nota-acao').find((x) => x.getAttribute('data-acao') === 'deixar');
+    if (!acao) throw new Error('a programada achada pelo nº não nasceu "fica de fora"');
+    fireEvent.keyDown(acao, { key: 'Enter' });
+    fireEvent.click(await screen.findByTestId('nota-acao-vincular'));
+    /* a programada (não paga) nunca tem o cadeado */
+    await waitFor(() => expect(screen.queryByTestId('nota-ja-lancada-cadeado')).toBeNull());
+    await esperarOAplicar((b) => expect(b.textContent).toBe('Aplicar: vincular 1'), true);
+    const rotulo = await screen.findByTestId('nota-atualizar-nao-pagas');
+    expect(rotulo.textContent).toContain('(1 difere)');
+    expect(within(rotulo).getByRole('checkbox').getAttribute('aria-checked')).toBe('true');
+    await waitFor(() => expect(screen.getByTestId('nota-completar-revisar')).toBeEnabled());
+    fireEvent.click(screen.getByTestId('nota-completar-revisar'));
+    await waitFor(() => expect(props.onCriado).toHaveBeenCalled());
+    const pedido = pedidoGravado().pedido;
+    expect(pedido.map((x) => x.id)).toEqual(['prog-1']);
+    expect(pedido[0].valor).toBe(1966.56);
+  });
   it('JANELA o achado só pela janela larga vem "talvez esta?" e fica de fora; o operador vincula e o Aplicar liga só ele', async () => {
     const TALVEZ = jaLancado(1, '2026-10-30', 'realizado', { id: 'sendas-1', descricao: 'Compra cantina escritorio sintetica', valorCent: 196656, financiamentoId: null,
       por: ['janela'], parcelas: [], competencia: '2026-10-30', fornecedorPor: 'cnpj' });
@@ -1485,14 +1517,14 @@ describe('P163-2 — a nota já lançada em abas', () => {
     expect(screen.queryByTestId('nota-bloco-lancamento')).toBeNull();
     expect(screen.queryByRole('dialog', { name: 'O que a nota muda em cada parcela' })).toBeNull();
   });
-  it('"atualizar as não pagas" é a caixinha da aba 3: marcada, a programada leva valor e vencimento da nota no pedido', async () => {
+  it('"atualizar as não pagas" é a caixinha da aba 3: JÁ MARCADA quando a programada difere (DA-NOTA-VALOR-NAO-ATUALIZA, 01/12), a programada leva valor e vencimento da nota no pedido', async () => {
     consultas.notaJaLancada.mockResolvedValue({ ok: true, valor: QUATRO.map((x, i) => (i === 3 ? { ...x, valorCent: 48000 } : x)) });
     const { comoGravadores } = gravadoresFalsos();
     await abrir(montarNota({ fornecedores: [FORN] }), { g: comoGravadores });
     await naAbaParcelas();
     fireEvent.click(botaoAplicar(true));
     const caixa = within(await screen.findByTestId('nota-atualizar-nao-pagas')).getByRole('checkbox');
-    fireEvent.click(caixa);
+    expect(caixa.getAttribute('aria-checked')).toBe('true');
     await waitFor(() => expect(consultas.completarComANota.mock.calls.some((c) => c[1].some((x) => 'data_vencimento' in x))).toBe(true));
   });
   it('a aba Itens SEMPRE: sem itens legíveis, a frase e "Anexar o XML desta nota" — o XML da MESMA nota traz os itens (guardados pela chave)', async () => {

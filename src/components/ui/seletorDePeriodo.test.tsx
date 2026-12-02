@@ -24,7 +24,7 @@ describe('SeletorDePeriodo', () => {
     const pop = abrir();
     expect([...pop.querySelectorAll('[data-vista]')].map((b) => b.textContent)).toEqual(['Dias', 'Meses', 'Anos', 'Safras']);
     expect([...screen.getByTestId('seletor-de-periodo-atalhos').querySelectorAll('[data-atalho]')].map((b) => b.textContent)).toEqual(
-      ['Este mês', 'Próximo mês', 'Mês passado', 'Este ano', 'Ano passado', 'Últimos 12 meses', 'Safra']);
+      ['Mês passado', 'Este mês', 'Próximo mês', 'Ano passado', 'Este ano', 'Próximo ano', 'Safra']);   // FIN-FILTROS-LAYOUT-01
     expect(screen.getByTestId('seletor-de-periodo-aplicar').parentElement?.querySelector('[data-atalho="redefinir"]')?.textContent).toBe('Redefinir');
     expect(pop.querySelector('[data-atalho="selecionar-ano"]')).toBeNull();
     expect(within(screen.getByTestId('seletor-de-periodo-cal-inicio')).getByText('outubro 2026')).toBeTruthy();
@@ -179,7 +179,7 @@ describe('SeletorDePeriodo', () => {
     const mudar = vi.fn();
     render(<SeletorDePeriodo modo="mes" hoje={HOJE} valor={{ de: '2026-10-01', ate: '2026-10-31' }} onChange={mudar} atividades={['pecuaria']} />);
     const pop = abrir();
-    expect([...pop.querySelectorAll('[data-atalho]')].map((b) => b.textContent)).toEqual(['Este mês', 'Mês passado']);
+    expect([...pop.querySelectorAll('[data-atalho]')].map((b) => b.textContent)).toEqual(['Mês passado', 'Este mês']);
     expect(pop.querySelectorAll('[data-mes]')).toHaveLength(12);
     fireEvent.click(pop.querySelector('[data-mes="2026-3"]') ?? pop);
     fireEvent.click(screen.getByTestId('seletor-de-periodo-aplicar'));

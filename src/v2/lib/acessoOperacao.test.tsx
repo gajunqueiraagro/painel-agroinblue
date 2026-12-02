@@ -10,6 +10,8 @@ import { render, screen, fireEvent, waitFor } from '@testing-library/react';
 import { BrowserRouter } from 'react-router-dom';
 
 const quem = vi.hoisted(() => ({ isAdmin: false, perfil: 'gestor_cliente' as string | null }));
+/* OC-LISTA-LAYOUT-01 — o Período da caixa de filtros (SeletorDePeriodo) lê as safras do cadastro; aqui sem banco: nenhuma safra */
+vi.mock('@/hooks/useSafrasDoCliente', () => ({ useSafrasDoCliente: () => ({ safras: [] }) }));
 vi.mock('@/contexts/ClienteContext', () => ({
   useCliente: () => ({ isAdmin: quem.isAdmin, clienteAtual: quem.perfil === null ? null : { id: 'cli-1', nome: 'Cliente', perfil: quem.perfil } }),
 }));
