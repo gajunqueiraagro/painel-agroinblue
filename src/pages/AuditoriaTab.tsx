@@ -1,471 +1,261 @@
-import { useState, useEffect, useCallback, useMemo } from 'react';
+/**
+ * AUDITORIA-CENTRAL-01 (mock v1 aprovado, Gabriel 17:35) — a CENTRAL DE AUDITORIA: quem fez o quê, quando (nada se apaga). Tabela compacta
+ * (linha 26 px; cabeçalho e rodapé presos; só o corpo rola; o quadro tem altura até o fim da janela) com Data · Hora · Usuário · Ação · Tela ·
+ * O quê · O que mudou, em português (`src/lib/auditoria/central.ts`, o MESMO dicionário da aba Auditoria do lançamento). Filtros: período ·
+ * usuário · ação · tela (no banco) e a busca pelo registro (na página carregada). Clique na linha = o detalhe (Campo · Antes · Depois; o técnico
+ * recolhido; "Abrir o lançamento"). Substitui a lista antiga de cards ("EDITOU · financeiro · —").
+ */
+import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
+import { useSearchParams } from 'react-router-dom';
 import { supabase } from '@/integrations/supabase/client';
 import { useCliente } from '@/contexts/ClienteContext';
-import { useFazenda } from '@/contexts/FazendaContext';
-import { Card, CardContent, CardHeader, CardTitle } from '@/components/ui/card';
 import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
 import { DatePicker } from '@/components/ui/date-picker';
-import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@/components/ui/select';
-import { Badge } from '@/components/ui/badge';
-import { Sheet, SheetContent, SheetHeader, SheetTitle } from '@/components/ui/sheet';
-import { ScrollArea } from '@/components/ui/scroll-area';
-import { Separator } from '@/components/ui/separator';
-import { Search, Filter, ChevronDown, ChevronUp, Clock, User, FileText, AlertTriangle } from 'lucide-react';
-import { format } from 'date-fns';
-
 import { SearchableSelect } from '@/components/ui/searchable-select';
-interface AuditEntry {
-  id: string;
-  cliente_id: string;
-  fazenda_id: string | null;
-  usuario_id: string | null;
-  modulo: string;
-  acao: string;
-  tabela_origem: string;
-  registro_id: string | null;
-  resumo: string | null;
-  dados_anteriores: Record<string, any> | null;
-  dados_novos: Record<string, any> | null;
-  created_at: string;
-}
+import { Dialog, DialogContent, DialogDescription, DialogHeader, DialogTitle } from '@/components/ui/dialog';
+import { TITULO_MODAL } from '@/components/ui/regua-fontes';
+import { useAlturaAteOFim } from '@/hooks/useAlturaAteOFim';
+import { hojeLocal } from '@/lib/datas/hojeLocal';
+import { SELO_DA_ACAO, dataDaLinha, horaDaLinha } from '@/lib/auditoria/linhasDaTrilha';
+import {
+  agruparDaCentral, eventoDaCentral, linhaCasaNaBusca, type EventoDaCentral, type LinhaDaCentral, type LinhaDoAuditLog, tabelasDaTela, TELAS_DO_FILTRO,
+} from '@/lib/auditoria/central';
 
-interface Profile {
-  user_id: string;
-  nome: string;
-}
-
-const MODULOS = [
-  { value: 'all', label: 'Todos os módulos' },
-  { value: 'compra', label: 'Compra' },
-  { value: 'abate', label: 'Abate' },
-  { value: 'venda', label: 'Venda em Pé' },
-  { value: 'transferencia', label: 'Transferência' },
-  { value: 'consumo', label: 'Consumo' },
-  { value: 'morte', label: 'Morte' },
-  { value: 'nascimento', label: 'Nascimento' },
-  { value: 'financeiro', label: 'Financeiro' },
-  { value: 'chuva', label: 'Chuva' },
+/** o teto da janela lida (os mais recentes do período); acima dele o rodapé diz "os N mais recentes de M" */
+export const TETO_DA_CENTRAL = 2000;
+const TODOS = '__all__';
+const ACOES_DO_FILTRO = [
+  { value: 'criou', label: 'Criou' }, { value: 'editou', label: 'Editou' }, { value: 'cancelou', label: 'Cancelou' }, { value: 'conciliou', label: 'Conciliou' },
 ];
+const COLS: readonly number[] = [74, 40, 124, 70, 96];
+const COL_MUDOU = 300;
 
-const ACOES = [
-  { value: 'all', label: 'Todas as ações' },
-  { value: 'criou', label: 'Criou' },
-  { value: 'editou', label: 'Editou' },
-  { value: 'cancelou', label: 'Cancelou' },
-  { value: 'excluiu', label: 'Excluiu' },
-];
-
-const ACAO_COLORS: Record<string, string> = {
-  criou: 'bg-green-100 text-green-800 dark:bg-green-900/30 dark:text-green-400',
-  editou: 'bg-blue-100 text-blue-800 dark:bg-blue-900/30 dark:text-blue-400',
-  cancelou: 'bg-orange-100 text-orange-800 dark:bg-orange-900/30 dark:text-orange-400',
-  excluiu: 'bg-red-100 text-red-800 dark:bg-red-900/30 dark:text-red-400',
-};
-
-const HIDDEN_FIELDS = new Set([
-  'id', 'cliente_id', 'created_at', 'updated_at', 'created_by', 'updated_by',
-  'cancelado_por', 'cancelado_em', 'hash_importacao', 'transferencia_par_id',
-]);
-
-function diffObjects(oldObj: Record<string, any> | null, newObj: Record<string, any> | null) {
-  if (!oldObj || !newObj) return [];
-  const diffs: { field: string; old: any; new: any }[] = [];
-  const allKeys = new Set([...Object.keys(oldObj), ...Object.keys(newObj)]);
-  allKeys.forEach(key => {
-    if (HIDDEN_FIELDS.has(key)) return;
-    const o = oldObj[key];
-    const n = newObj[key];
-    if (JSON.stringify(o) !== JSON.stringify(n)) {
-      diffs.push({ field: key, old: o, new: n });
-    }
-  });
-  return diffs;
-}
-
-function formatValue(v: any): string {
-  if (v === null || v === undefined) return '—';
-  if (typeof v === 'boolean') return v ? 'Sim' : 'Não';
-  if (typeof v === 'number') return v.toLocaleString('pt-BR');
-  return String(v);
-}
+const menosDias = (iso: string, dias: number) => { const d = new Date(`${iso}T12:00:00`); d.setDate(d.getDate() - dias); return d.toISOString().slice(0, 10); };
+const emLotes = <T,>(xs: readonly T[], n: number): T[][] => { const out: T[][] = []; for (let i = 0; i < xs.length; i += n) out.push(xs.slice(i, i + n)); return out; };
+const texto = (v: unknown): string | null => (typeof v === 'string' && v.trim() ? v : null);
+const juntos = (l: LinhaDoAuditLog): Record<string, unknown> => ({
+  ...(l.dados_anteriores && typeof l.dados_anteriores === 'object' ? Object.fromEntries(Object.entries(l.dados_anteriores)) : {}),
+  ...(l.dados_novos && typeof l.dados_novos === 'object' ? Object.fromEntries(Object.entries(l.dados_novos)) : {}),
+});
 
 export function AuditoriaTab() {
   const { clienteAtual } = useCliente();
-  const { fazendas } = useFazenda();
-  const [entries, setEntries] = useState<AuditEntry[]>([]);
-  const [profiles, setProfiles] = useState<Profile[]>([]);
-  const [loading, setLoading] = useState(true);
-  const [showFilters, setShowFilters] = useState(false);
-  const [selectedEntry, setSelectedEntry] = useState<AuditEntry | null>(null);
+  const clienteId = clienteAtual?.id ?? null;
+  const [, setSearchParams] = useSearchParams();
+  const hoje = hojeLocal();
+  const [de, setDe] = useState(() => menosDias(hoje, 6));
+  const [ate, setAte] = useState(hoje);
+  const [usuario, setUsuario] = useState(TODOS);
+  const [acao, setAcao] = useState(TODOS);
+  const [tela, setTela] = useState(TODOS);
+  const [busca, setBusca] = useState('');
+  const [eventos, setEventos] = useState<EventoDaCentral[] | null>(null);
+  const [total, setTotal] = useState<number | null>(null);
+  const [falhou, setFalhou] = useState(false);
+  const [usuarios, setUsuarios] = useState<{ value: string; label: string }[]>([]);
+  const [aberta, setAberta] = useState<LinhaDaCentral | null>(null);
+  const pedido = useRef(0);
+  const quadro = useAlturaAteOFim();
 
-  // Filters
-  const [filtroModulo, setFiltroModulo] = useState('all');
-  const [filtroAcao, setFiltroAcao] = useState('all');
-  const [filtroFazenda, setFiltroFazenda] = useState('all');
-  const [filtroUsuario, setFiltroUsuario] = useState('all');
-  const [filtroDataDe, setFiltroDataDe] = useState('');
-  const [filtroDataAte, setFiltroDataAte] = useState('');
-  const [page, setPage] = useState(0);
-  const PAGE_SIZE = 50;
+  /* os usuários do cliente (o filtro) */
+  useEffect(() => {
+    if (!clienteId) return;
+    let vivo = true;
+    void (async () => {
+      const { data } = await (supabase as any).from('cliente_membros').select('user_id').eq('cliente_id', clienteId).eq('ativo', true);
+      const ids = (Array.isArray(data) ? data : []).map((m: { user_id: unknown }) => texto(m.user_id)).filter((x: string | null): x is string => x !== null);
+      if (!ids.length) { if (vivo) setUsuarios([]); return; }
+      const { data: perfis } = await supabase.from('profiles').select('user_id, nome').in('user_id', ids);
+      if (!vivo) return;
+      setUsuarios((perfis ?? []).map((p) => ({ value: p.user_id, label: p.nome || 'Sem nome' })).sort((a, b) => a.label.localeCompare(b.label, 'pt-BR')));
+    })();
+    return () => { vivo = false; };
+  }, [clienteId]);
 
-  const loadProfiles = useCallback(async () => {
-    if (!clienteAtual) return;
-    const { data } = await supabase
-      .from('profiles')
-      .select('user_id, nome');
-    if (data) setProfiles(data as Profile[]);
-  }, [clienteAtual]);
-
-  const loadEntries = useCallback(async () => {
-    if (!clienteAtual) return;
-    setLoading(true);
-    let query = supabase
-      .from('audit_log')
-      .select('*')
-      .eq('cliente_id', clienteAtual.id)
-      .order('created_at', { ascending: false })
-      .range(page * PAGE_SIZE, (page + 1) * PAGE_SIZE - 1);
-
-    if (filtroModulo !== 'all') query = query.eq('modulo', filtroModulo);
-    if (filtroAcao !== 'all') query = query.eq('acao', filtroAcao);
-    if (filtroFazenda !== 'all') query = query.eq('fazenda_id', filtroFazenda);
-    if (filtroUsuario !== 'all') query = query.eq('usuario_id', filtroUsuario);
-    if (filtroDataDe) query = query.gte('created_at', `${filtroDataDe}T00:00:00`);
-    if (filtroDataAte) query = query.lte('created_at', `${filtroDataAte}T23:59:59`);
-
-    const { data, error } = await query;
-    if (error) {
-      console.error('Erro ao carregar auditoria:', error);
-    } else {
-      setEntries(data as AuditEntry[]);
+  const carregar = useCallback(async () => {
+    if (!clienteId) return;
+    const meu = ++pedido.current;
+    setEventos(null); setFalhou(false);
+    try {
+      let q = (supabase as any).from('audit_log')
+        .select('id, created_at, usuario_id, modulo, acao, tabela_origem, registro_id, resumo, dados_anteriores, dados_novos', { count: 'exact' })
+        .eq('cliente_id', clienteId).gte('created_at', `${de}T00:00:00`).lte('created_at', `${ate}T23:59:59.999`)
+        .order('created_at', { ascending: false }).limit(TETO_DA_CENTRAL);
+      if (usuario !== TODOS) q = q.eq('usuario_id', usuario);
+      if (tela !== TODOS) q = q.in('tabela_origem', tabelasDaTela(tela));
+      if (acao === 'conciliou') q = q.eq('tabela_origem', 'conciliacao_bancaria_itens').eq('acao', 'criou');
+      else if (acao !== TODOS) q = q.eq('acao', acao);
+      const { data, error, count } = await q;
+      if (error) throw error;
+      const linhas: LinhaDoAuditLog[] = Array.isArray(data) ? data : [];
+      /* o que a página precisa para dizer o registro em português: os lançamentos (do documento, do vínculo, da conciliação), os fornecedores e os nomes */
+      const idsLanc = new Set<string>(); const idsForn = new Set<string>(); const idsUser = new Set<string>();
+      for (const l of linhas) {
+        if (l.usuario_id) idsUser.add(l.usuario_id);
+        const p = juntos(l);
+        const lanc = texto(p.lancamento_id); if (lanc) idsLanc.add(lanc);
+        const forn = texto(p.favorecido_id); if (forn) idsForn.add(forn);
+      }
+      const lancs = new Map<string, { descricao: string | null; valor: number | null; favorecidoId: string | null }>();
+      for (const lote of emLotes([...idsLanc], 200)) {
+        const { data: ls } = await (supabase as any).from('financeiro_lancamentos_v2').select('id, descricao, valor, favorecido_id').eq('cliente_id', clienteId).in('id', lote);
+        for (const x of Array.isArray(ls) ? ls : []) {
+          const v = Number(x.valor);
+          lancs.set(x.id, { descricao: texto(x.descricao), valor: x.valor !== null && Number.isFinite(v) ? v : null, favorecidoId: texto(x.favorecido_id) });
+          if (texto(x.favorecido_id)) idsForn.add(x.favorecido_id);
+        }
+      }
+      const forns = new Map<string, string>();
+      for (const lote of emLotes([...idsForn], 200)) {
+        const { data: fs } = await (supabase as any).from('financeiro_fornecedores').select('id, nome').eq('cliente_id', clienteId).in('id', lote);
+        for (const f of Array.isArray(fs) ? fs : []) if (texto(f.nome)) forns.set(f.id, f.nome);
+      }
+      const nomes = new Map<string, string>(usuarios.map((u) => [u.value, u.label]));
+      const faltam = [...idsUser].filter((id) => !nomes.has(id));
+      if (faltam.length) {
+        const { data: ps } = await supabase.from('profiles').select('user_id, nome').in('user_id', faltam);
+        for (const p of ps ?? []) if (p.nome) nomes.set(p.user_id, p.nome);
+      }
+      if (meu !== pedido.current) return;
+      const ctx = {
+        autor: (id: string | null) => (id ? nomes.get(id) ?? 'Usuário' : 'Sistema'),
+        lancamento: (id: string) => lancs.get(id), fornecedor: (id: string) => forns.get(id),
+        catalogos: { fornecedor: (id: string) => forns.get(id) },
+      };
+      setEventos(linhas.map((l) => eventoDaCentral(l, ctx)).filter((e): e is EventoDaCentral => e !== null));
+      setTotal(typeof count === 'number' ? count : linhas.length);
+    } catch (e) {
+      console.error('[Central de Auditoria] leitura falhou', e);
+      if (meu === pedido.current) { setFalhou(true); setEventos([]); setTotal(null); }
     }
-    setLoading(false);
-  }, [clienteAtual, page, filtroModulo, filtroAcao, filtroFazenda, filtroUsuario, filtroDataDe, filtroDataAte]);
+  }, [clienteId, de, ate, usuario, acao, tela, usuarios]);
 
-  useEffect(() => { loadProfiles(); }, [loadProfiles]);
-  useEffect(() => { setPage(0); }, [filtroModulo, filtroAcao, filtroFazenda, filtroUsuario, filtroDataDe, filtroDataAte]);
-  useEffect(() => { loadEntries(); }, [loadEntries]);
+  useEffect(() => { void carregar(); }, [carregar]);
 
-  const profileMap = useMemo(() => {
-    const m: Record<string, string> = {};
-    profiles.forEach(p => { m[p.user_id] = p.nome; });
-    return m;
-  }, [profiles]);
+  const linhas = useMemo(() => (eventos ? agruparDaCentral(eventos).filter((l) => linhaCasaNaBusca(l, busca)) : null), [eventos, busca]);
+  const eventosNaTela = linhas ? linhas.reduce((s, l) => s + l.eventos, 0) : 0;
 
-  const uniqueUsers = useMemo(() => {
-    const userIds = new Set(entries.map(e => e.usuario_id).filter(Boolean));
-    return Array.from(userIds).map(uid => ({
-      id: uid!,
-      nome: profileMap[uid!] || uid!.slice(0, 8),
-    }));
-  }, [entries, profileMap]);
-
-  const getUserName = (uid: string | null) => {
-    if (!uid) return 'Sistema';
-    return profileMap[uid] || uid.slice(0, 8);
+  const abrirLancamento = (id: string) => {
+    setAberta(null);
+    setSearchParams((p) => { const n = new URLSearchParams(p); n.set('flancId', id); return n; });
   };
-
-  const getFazendaName = (fid: string | null) => {
-    if (!fid) return '—';
-    return fazendas.find(f => f.id === fid)?.nome || fid.slice(0, 8);
-  };
-
-  const activeFilters = [filtroModulo, filtroAcao, filtroFazenda, filtroUsuario, filtroDataDe, filtroDataAte].filter(f => f && f !== 'all').length;
-
-  const diffs = useMemo(() => {
-    if (!selectedEntry) return [];
-    return diffObjects(selectedEntry.dados_anteriores, selectedEntry.dados_novos);
-  }, [selectedEntry]);
 
   return (
-    <div className="pb-24 w-full">
-      {/* Header with filter toggle */}
-      <div className="sticky top-0 z-20 bg-background border-b border-border/50 shadow-sm px-3 pt-2 pb-2">
-        <div className="flex items-center justify-between">
-          <div className="flex items-center gap-2">
-            <FileText className="h-4 w-4 text-primary" />
-            <span className="text-sm font-bold">Central de Auditoria</span>
-          </div>
-          <Button
-            variant="outline"
-            size="sm"
-            onClick={() => setShowFilters(!showFilters)}
-            className="gap-1"
-          >
-            <Filter className="h-3.5 w-3.5" />
-            Filtros
-            {activeFilters > 0 && (
-              <Badge variant="default" className="ml-1 h-5 min-w-5 text-[10px] px-1">
-                {activeFilters}
-              </Badge>
-            )}
-            {showFilters ? <ChevronUp className="h-3 w-3" /> : <ChevronDown className="h-3 w-3" />}
-          </Button>
+    <div className="flex min-h-0 flex-col gap-2 p-2 text-[11px]" data-testid="central-auditoria">
+      <div className="flex h-[26px] flex-none items-baseline gap-2">
+        <h2 className="text-[14px] font-semibold">Central de Auditoria</h2>
+        <span className="text-[11px] text-muted-foreground">quem fez o quê, quando — nada se apaga</span>
+      </div>
+      {/* os filtros: período · usuário · ação · tela · busca (lugares fixos; nada se desloca) */}
+      <div className="flex h-[28px] flex-none items-center gap-2" data-testid="central-filtros">
+        <span className="flex-none text-muted-foreground">Período</span>
+        <DatePicker value={de} onChange={(v) => { if (v) setDe(v); }} size="compact" className="w-[104px] flex-none" data-testid="central-de" />
+        <span className="flex-none text-muted-foreground">a</span>
+        <DatePicker value={ate} onChange={(v) => { if (v) setAte(v); }} size="compact" className="w-[104px] flex-none" data-testid="central-ate" />
+        <div className="w-[150px] flex-none" data-testid="central-usuario">
+          <SearchableSelect value={usuario} onValueChange={setUsuario} options={usuarios} allLabel="Usuário: todos" allValue={TODOS} dense placeholder="Buscar usuário…" />
         </div>
-
-        {/* Filters panel */}
-        {showFilters && (
-          <div className="mt-3 space-y-2 pt-2 border-t">
-            <div className="grid grid-cols-2 gap-2">
-              <Select value={filtroModulo} onValueChange={setFiltroModulo}>
-                <SelectTrigger className="h-8 text-xs">
-                  <SelectValue placeholder="Módulo" />
-                </SelectTrigger>
-                <SelectContent>
-                  {MODULOS.map(m => (
-                    <SelectItem key={m.value} value={m.value}>{m.label}</SelectItem>
-                  ))}
-                </SelectContent>
-              </Select>
-
-              <Select value={filtroAcao} onValueChange={setFiltroAcao}>
-                <SelectTrigger className="h-8 text-xs">
-                  <SelectValue placeholder="Ação" />
-                </SelectTrigger>
-                <SelectContent>
-                  {ACOES.map(a => (
-                    <SelectItem key={a.value} value={a.value}>{a.label}</SelectItem>
-                  ))}
-                </SelectContent>
-              </Select>
-            </div>
-
-            <div className="grid grid-cols-2 gap-2">
-              <SearchableSelect value={filtroFazenda} onValueChange={setFiltroFazenda} options={fazendas.map(f => ({ value: f.id, label: f.nome }))}
-                allValue="all" allLabel="Todas" placeholder="Buscar fazenda..." dense triggerClassName="h-8 text-xs" />
-
-              <Select value={filtroUsuario} onValueChange={setFiltroUsuario}>
-                <SelectTrigger className="h-8 text-xs">
-                  <SelectValue placeholder="Usuário" />
-                </SelectTrigger>
-                <SelectContent>
-                  <SelectItem value="all">Todos</SelectItem>
-                  {profiles.map(p => (
-                    <SelectItem key={p.user_id} value={p.user_id}>{p.nome}</SelectItem>
-                  ))}
-                </SelectContent>
-              </Select>
-            </div>
-
-            <div className="grid grid-cols-2 gap-2">
-              <div>
-                <label className="text-[10px] text-muted-foreground">De</label>
-                <DatePicker
-                  value={filtroDataDe}
-                  onChange={setFiltroDataDe}
-                  className="h-8 text-xs"
-                />
-              </div>
-              <div>
-                <label className="text-[10px] text-muted-foreground">Até</label>
-                <DatePicker
-                  value={filtroDataAte}
-                  onChange={setFiltroDataAte}
-                  className="h-8 text-xs"
-                />
-              </div>
-            </div>
-
-            {activeFilters > 0 && (
-              <Button
-                variant="ghost"
-                size="sm"
-                className="text-xs w-full"
-                onClick={() => {
-                  setFiltroModulo('all');
-                  setFiltroAcao('all');
-                  setFiltroFazenda('all');
-                  setFiltroUsuario('all');
-                  setFiltroDataDe('');
-                  setFiltroDataAte('');
-                }}
-              >
-                Limpar filtros
-              </Button>
-            )}
-          </div>
-        )}
+        <div className="w-[130px] flex-none" data-testid="central-acao">
+          <SearchableSelect value={acao} onValueChange={setAcao} options={ACOES_DO_FILTRO} allLabel="Ação: todas" allValue={TODOS} dense placeholder="Buscar ação…" />
+        </div>
+        <div className="w-[150px] flex-none" data-testid="central-tela">
+          <SearchableSelect value={tela} onValueChange={setTela} options={TELAS_DO_FILTRO.map((t) => ({ value: t, label: t }))} allLabel="Tela: todas" allValue={TODOS} dense placeholder="Buscar tela…" />
+        </div>
+        <Input value={busca} onChange={(e) => setBusca(e.target.value)} placeholder="Buscar no registro: lançamento, fornecedor, NF, valor…"
+          className="h-[24px] min-w-0 flex-1 text-[11px]" data-testid="central-busca" />
       </div>
 
-      {/* Entries list */}
-      <div className="px-3 pt-2 space-y-1.5">
-        {loading ? (
-          <div className="text-center py-8 text-muted-foreground text-sm">Carregando...</div>
-        ) : entries.length === 0 ? (
-          <div className="text-center py-8">
-            <AlertTriangle className="h-8 w-8 mx-auto text-muted-foreground/50 mb-2" />
-            <p className="text-sm text-muted-foreground">Nenhum registro encontrado</p>
-            <p className="text-xs text-muted-foreground/70 mt-1">
-              As ações nas tabelas auditadas (lançamentos zootécnicos, financeiro V2 e chuvas) já estão sendo registradas automaticamente.
-            </p>
-          </div>
-        ) : (
-          <>
-            {entries.map(entry => (
-              <Card
-                key={entry.id}
-                className="cursor-pointer hover:shadow-md transition-shadow"
-                onClick={() => setSelectedEntry(entry)}
-              >
-                <CardContent className="p-3">
-                  <div className="flex items-start justify-between gap-2">
-                    <div className="flex-1 min-w-0">
-                      <div className="flex items-center gap-1.5 mb-1">
-                        <span className={`inline-flex items-center px-1.5 py-0.5 rounded text-[10px] font-semibold ${ACAO_COLORS[entry.acao] || 'bg-muted text-muted-foreground'}`}>
-                          {entry.acao.toUpperCase()}
-                        </span>
-                        <Badge variant="outline" className="text-[10px] px-1.5 py-0 h-5">
-                          {entry.modulo}
-                        </Badge>
-                      </div>
-                      <p className="text-xs font-medium text-foreground truncate">
-                        {entry.resumo || '—'}
-                      </p>
-                      <div className="flex items-center gap-3 mt-1.5 text-[10px] text-muted-foreground">
-                        <span className="flex items-center gap-0.5">
-                          <Clock className="h-3 w-3" />
-                          {format(new Date(entry.created_at), 'dd/MM/yy HH:mm')}
-                        </span>
-                        <span className="flex items-center gap-0.5">
-                          <User className="h-3 w-3" />
-                          {getUserName(entry.usuario_id)}
-                        </span>
-                      </div>
-                    </div>
-                  </div>
-                </CardContent>
-              </Card>
-            ))}
-
-            {/* Pagination */}
-            <div className="flex items-center justify-center gap-2 py-4">
-              <Button
-                variant="outline"
-                size="sm"
-                disabled={page === 0}
-                onClick={() => setPage(p => Math.max(0, p - 1))}
-              >
-                Anterior
-              </Button>
-              <span className="text-xs text-muted-foreground">Página {page + 1}</span>
-              <Button
-                variant="outline"
-                size="sm"
-                disabled={entries.length < PAGE_SIZE}
-                onClick={() => setPage(p => p + 1)}
-              >
-                Próxima
-              </Button>
-            </div>
-          </>
-        )}
+      <div ref={quadro.ref} style={{ height: quadro.altura }} className="flex min-h-0 flex-col overflow-hidden rounded-md border border-border bg-card" data-testid="central-quadro">
+        <div className="min-h-0 flex-1 overflow-auto">
+          <table className="w-full table-fixed border-collapse">
+            <colgroup>{COLS.map((w, i) => <col key={i} style={{ width: w }} />)}<col /><col style={{ width: COL_MUDOU }} /></colgroup>
+            <thead className="sticky top-0 z-10"><tr className="h-[22px] bg-primary text-left text-[10px] font-medium text-primary-foreground">
+              <th className="px-1.5">Data</th><th className="px-1.5">Hora</th><th className="px-1.5">Usuário</th><th className="px-1.5">Ação</th>
+              <th className="px-1.5">Tela</th><th className="px-1.5">O quê</th><th className="px-1.5">O que mudou</th></tr></thead>
+            <tbody>
+              {linhas === null && <tr><td colSpan={7} className="h-[26px] px-2 text-muted-foreground">Lendo a trilha…</td></tr>}
+              {falhou && <tr><td colSpan={7} className="h-[26px] px-2 text-[#b42318]" data-testid="central-falhou">Não consegui ler a trilha. <button type="button" className="underline" onClick={() => void carregar()}>Tentar de novo</button></td></tr>}
+              {linhas !== null && !falhou && linhas.length === 0 && <tr><td colSpan={7} className="h-[26px] px-2 text-muted-foreground" data-testid="central-vazio">Nenhum evento no período com estes filtros.</td></tr>}
+              {linhas?.map((l) => {
+                const selo = SELO_DA_ACAO[l.acao];
+                return (
+                  <tr key={l.chave} className="h-[26px] cursor-pointer border-t border-border/70 hover:bg-muted/50" onClick={() => setAberta(l)} data-testid="central-linha" data-acao={l.acao}>
+                    <td className="whitespace-nowrap px-1.5 text-[10px] tabular-nums text-muted-foreground">{dataDaLinha(l.quando)}</td>
+                    <td className="whitespace-nowrap px-1.5 text-[10px] tabular-nums text-muted-foreground">{horaDaLinha(l.quando)}</td>
+                    <td className="truncate px-1.5" title={l.autor}>{l.autor}</td>
+                    <td className="px-1.5"><span className={`inline-block h-4 whitespace-nowrap rounded-[3px] px-1.5 text-[9.5px] font-bold leading-4 ${selo.classe}`}>{selo.rotulo}</span></td>
+                    <td className="truncate px-1.5 text-muted-foreground" title={l.tela}>{l.tela}</td>
+                    <td className="truncate px-1.5" title={l.oQue} data-testid="central-oque">{l.oQue}</td>
+                    <td className="px-1.5" data-testid="central-mudou">
+                      <span className="flex min-w-0 items-center gap-1">
+                        {l.eventos > 1 && <span className="flex-none text-[10px] tabular-nums text-muted-foreground" title={`${l.eventos} eventos do mesmo registro no mesmo minuto`}>{l.eventos}</span>}
+                        <span className="min-w-0 truncate" title={l.mudou}>{l.mudou}</span>
+                      </span>
+                    </td>
+                  </tr>
+                );
+              })}
+            </tbody>
+          </table>
+        </div>
+        <div className="flex h-[23px] flex-none items-center gap-3 bg-primary px-2 text-[10px] tabular-nums text-primary-foreground" data-testid="central-rodape">
+          <span>{linhas === null ? '—' : `${eventosNaTela.toLocaleString('pt-BR')} ${eventosNaTela === 1 ? 'evento' : 'eventos'} no período (os do mesmo registro e minuto numa linha)${total !== null && total > TETO_DA_CENTRAL ? ` · os ${TETO_DA_CENTRAL.toLocaleString('pt-BR')} mais recentes de ${total.toLocaleString('pt-BR')}` : ''}`}</span>
+          <span className="flex-1" />
+          <span className="opacity-80">clique numa linha para o detalhe</span>
+        </div>
       </div>
 
-      {/* Detail Sheet */}
-      <Sheet open={!!selectedEntry} onOpenChange={(open) => !open && setSelectedEntry(null)}>
-        <SheetContent side="bottom" className="h-[85vh]">
-          <SheetHeader>
-            <SheetTitle className="text-sm">Detalhes do Evento</SheetTitle>
-          </SheetHeader>
-          {selectedEntry && (
-            <ScrollArea className="h-[calc(85vh-60px)] pr-3">
-              <div className="space-y-4 pt-4">
-                {/* Summary */}
-                <div className="space-y-2">
-                  <div className="flex items-center gap-2">
-                    <span className={`inline-flex items-center px-2 py-0.5 rounded text-xs font-semibold ${ACAO_COLORS[selectedEntry.acao] || 'bg-muted text-muted-foreground'}`}>
-                      {selectedEntry.acao.toUpperCase()}
-                    </span>
-                    <Badge variant="outline" className="text-xs">{selectedEntry.modulo}</Badge>
-                  </div>
-                  <p className="text-sm font-medium">{selectedEntry.resumo || '—'}</p>
-                </div>
-
-                <Separator />
-
-                {/* Metadata */}
-                <div className="grid grid-cols-2 gap-3 text-xs">
-                  <div>
-                    <span className="text-muted-foreground">Data/Hora</span>
-                    <p className="font-medium">{format(new Date(selectedEntry.created_at), 'dd/MM/yyyy HH:mm:ss')}</p>
-                  </div>
-                  <div>
-                    <span className="text-muted-foreground">Usuário</span>
-                    <p className="font-medium">{getUserName(selectedEntry.usuario_id)}</p>
-                  </div>
-                  <div>
-                    <span className="text-muted-foreground">Fazenda</span>
-                    <p className="font-medium">{getFazendaName(selectedEntry.fazenda_id)}</p>
-                  </div>
-                  <div>
-                    <span className="text-muted-foreground">Tabela</span>
-                    <p className="font-medium">{selectedEntry.tabela_origem}</p>
-                  </div>
-                </div>
-
-                <Separator />
-
-                {/* Diffs */}
-                {selectedEntry.acao === 'editou' && diffs.length > 0 ? (
-                  <div>
-                    <h4 className="text-xs font-bold mb-2 text-muted-foreground uppercase tracking-wider">Alterações</h4>
-                    <div className="space-y-2">
-                      {diffs.map(d => (
-                        <div key={d.field} className="rounded-md border p-2 text-xs">
-                          <p className="font-semibold text-foreground mb-1">{d.field}</p>
-                          <div className="grid grid-cols-2 gap-2">
-                            <div>
-                              <span className="text-[10px] text-muted-foreground">Antes</span>
-                              <p className="text-red-600 dark:text-red-400 font-medium">{formatValue(d.old)}</p>
-                            </div>
-                            <div>
-                              <span className="text-[10px] text-muted-foreground">Depois</span>
-                              <p className="text-green-600 dark:text-green-400 font-medium">{formatValue(d.new)}</p>
-                            </div>
-                          </div>
-                        </div>
-                      ))}
-                    </div>
-                  </div>
-                ) : selectedEntry.acao === 'criou' && selectedEntry.dados_novos ? (
-                  <div>
-                    <h4 className="text-xs font-bold mb-2 text-muted-foreground uppercase tracking-wider">Dados do Registro</h4>
-                    <div className="space-y-1">
-                      {Object.entries(selectedEntry.dados_novos)
-                        .filter(([k]) => !HIDDEN_FIELDS.has(k))
-                        .map(([k, v]) => (
-                          <div key={k} className="flex justify-between text-xs py-0.5 border-b border-border/50">
-                            <span className="text-muted-foreground">{k}</span>
-                            <span className="font-medium text-foreground">{formatValue(v)}</span>
-                          </div>
-                        ))}
-                    </div>
-                  </div>
-                ) : selectedEntry.acao === 'cancelou' && selectedEntry.dados_anteriores ? (
-                  <div>
-                    <h4 className="text-xs font-bold mb-2 text-muted-foreground uppercase tracking-wider">Dados Cancelados</h4>
-                    <div className="space-y-1">
-                      {Object.entries(selectedEntry.dados_anteriores)
-                        .filter(([k]) => !HIDDEN_FIELDS.has(k))
-                        .map(([k, v]) => (
-                          <div key={k} className="flex justify-between text-xs py-0.5 border-b border-border/50">
-                            <span className="text-muted-foreground">{k}</span>
-                            <span className="font-medium text-foreground">{formatValue(v)}</span>
-                          </div>
-                        ))}
-                    </div>
-                  </div>
-                ) : (
-                  <p className="text-xs text-muted-foreground text-center py-4">
-                    Sem detalhes adicionais disponíveis para este evento.
-                  </p>
-                )}
-              </div>
-            </ScrollArea>
-          )}
-        </SheetContent>
-      </Sheet>
+      <DetalheDaCentral linha={aberta} onFechar={() => setAberta(null)} onAbrirLancamento={abrirLancamento} />
     </div>
+  );
+}
+
+/** o DETALHE: a frase grande, quando · quem · tela, o registro; Campo · Antes · Depois; o técnico recolhido; Fechar · Abrir o lançamento */
+export function DetalheDaCentral({ linha, onFechar, onAbrirLancamento }: { linha: LinhaDaCentral | null; onFechar: () => void; onAbrirLancamento: (id: string) => void }) {
+  const [tecnico, setTecnico] = useState(false);
+  useEffect(() => { setTecnico(false); }, [linha]);
+  const meta = linha ? `${dataDaLinha(linha.quando)} ${horaDaLinha(linha.quando)} · ${linha.autor} · ${linha.tela} — ${linha.oQue}` : '';
+  return (
+    <Dialog open={linha !== null} onOpenChange={(v) => { if (!v) onFechar(); }}>
+      <DialogContent className="flex h-[440px] max-w-[640px] flex-col gap-2 text-[11px]" data-testid="central-detalhe">
+        <DialogHeader>
+          <DialogTitle className={`${TITULO_MODAL} truncate`} title={linha?.mudou}>{linha?.mudou ?? ''}</DialogTitle>
+          <DialogDescription className="truncate text-[11px]" title={meta}>{meta}</DialogDescription>
+        </DialogHeader>
+        <div className="min-h-0 flex-1 overflow-auto rounded-md border">
+          <table className="w-full table-fixed border-collapse">
+            <colgroup><col style={{ width: 150 }} /><col /><col /></colgroup>
+            <thead className="sticky top-0"><tr className="h-[22px] bg-primary text-left text-[10px] font-medium text-primary-foreground">
+              <th className="px-1.5">Campo</th><th className="px-1.5">Antes</th><th className="px-1.5">Depois</th></tr></thead>
+            <tbody>
+              {linha && linha.campos.length === 0 && <tr><td colSpan={3} className="h-[22px] px-1.5 text-muted-foreground">Sem campo de gente mudado (o resto está no detalhe técnico).</td></tr>}
+              {linha?.campos.map((c, i) => (
+                <tr key={`${c.campo}-${i}`} className="h-[22px] border-t border-border/70" data-testid="central-detalhe-campo">
+                  <td className="truncate px-1.5 text-muted-foreground" title={c.campo}>{c.campo}</td>
+                  <td className="truncate px-1.5 text-muted-foreground" title={c.antes}>{c.antes}</td>
+                  <td className="truncate px-1.5 font-semibold text-[#1e7a4e]" title={c.depois}>{c.depois}</td>
+                </tr>
+              ))}
+            </tbody>
+          </table>
+          {tecnico && linha && (
+            <pre className="whitespace-pre-wrap break-all border-t px-1.5 py-1 text-[9.5px] text-muted-foreground" data-testid="central-tecnico">
+              {linha.tecnico.map((t) => `${t.rotulo}: ${typeof t.valor === 'string' ? t.valor : JSON.stringify(t.valor)}`).join('\n')}
+            </pre>
+          )}
+        </div>
+        <div className="flex h-[26px] flex-none items-center gap-2">
+          <button type="button" className="text-[10.5px] text-muted-foreground underline-offset-2 hover:underline" onClick={() => setTecnico((v) => !v)} data-testid="central-ver-tecnico">
+            {tecnico ? '▾ Detalhe técnico' : `▸ Detalhe técnico (${linha?.eventos ?? 0} ${linha?.eventos === 1 ? 'evento' : 'eventos'}) — recolhido`}
+          </button>
+          <span className="flex-1" />
+          <Button size="sm" variant="ghost" className="h-[24px] text-[11px]" onClick={onFechar}>Fechar</Button>
+          <Button size="sm" className="h-[24px] w-[140px] text-[11px]" disabled={!linha?.lancamentoId}
+            title={linha?.lancamentoId ? '' : 'Este evento não é de um lançamento.'}
+            onClick={() => { if (linha?.lancamentoId) onAbrirLancamento(linha.lancamentoId); }} data-testid="central-abrir-lancamento">Abrir o lançamento</Button>
+        </div>
+      </DialogContent>
+    </Dialog>
   );
 }

@@ -3783,6 +3783,50 @@ if (tela === 'mesclar') {
     montar(<Hospedeiro />);
   };
   void montarAuditoria();
+} else if (tela === 'central-auditoria') {
+  /* AUDITORIA-CENTRAL-01 — a Central de Auditoria com dado SINTÉTICO e longo (o pior caso): 40 linhas do audit_log (lançamento criado + NF + boleto
+     no mesmo minuto = 1 linha; editar de valor; cancelar com motivo comprido; conciliação; fornecedor; extrato), nomes e descrições de 100+
+     caracteres. `v=` '' · `vazio` (nenhum evento) · `detalhe` (o detalhe aberto na 1ª linha) */
+  const montarCentral = async () => {
+    const { AuditoriaTab } = await import('@/pages/AuditoriaTab');
+    const L = (i: number) => `00000000-0000-4000-8000-${String(i).padStart(12, '0')}`;
+    const desc = 'Diesel B S10 aditivado, Arla 32 granel e filtros de combustível sintéticos para a frota da fazenda (NF de exemplo)';
+    const forn = 'Comércio de Máquinas e Implementos Agrícolas Sintéticos do Exemplo e Região Ltda';
+    const quem = 'Maria Sintética da Silva Exemplo de Oliveira';
+    const base = '2026-12-02T';
+    const audit: any[] = [];
+    for (let i = 0; i < 8; i++) {
+      const h = String(20 - i).padStart(2, '0');
+      audit.push({ id: `c${i}`, created_at: `${base}${h}:10:05Z`, usuario_id: 'u1', modulo: 'financeiro', acao: 'criou', tabela_origem: 'financeiro_lancamentos_v2', registro_id: L(i), resumo: null,
+        dados_anteriores: null, dados_novos: { descricao: `${desc} ${i}`, valor: 1234567.89, favorecido_id: 'f1', cancelado: false } });
+      audit.push({ id: `d${i}`, created_at: `${base}${h}:10:20Z`, usuario_id: 'u1', modulo: 'financeiro', acao: 'criou', tabela_origem: 'financeiro_lancamento_documentos', registro_id: `doc${i}`, resumo: null,
+        dados_anteriores: null, dados_novos: { lancamento_id: L(i), especie: 'nf', numero: '000.123.456', nome: 'nota.pdf', url: 'https://exemplo/nota.pdf' } });
+      audit.push({ id: `b${i}`, created_at: `${base}${h}:10:40Z`, usuario_id: 'u1', modulo: 'financeiro', acao: 'criou', tabela_origem: 'financeiro_lancamento_documentos', registro_id: `bol${i}`, resumo: null,
+        dados_anteriores: null, dados_novos: { lancamento_id: L(i), especie: 'boleto', nome: 'boleto.pdf' } });
+      audit.push({ id: `e${i}`, created_at: `${base}${h}:05:00Z`, usuario_id: 'u1', modulo: 'financeiro', acao: 'editou', tabela_origem: 'financeiro_lancamentos_v2', registro_id: L(i), resumo: null,
+        dados_anteriores: { descricao: `${desc} ${i}`, valor: 974.63, favorecido_id: 'f1', data_vencimento: '2026-11-10' }, dados_novos: { descricao: `${desc} ${i}`, valor: 1234567.89, favorecido_id: 'f1', data_vencimento: '2026-12-10' } });
+      audit.push({ id: `x${i}`, created_at: `${base}${h}:01:00Z`, usuario_id: 'u1', modulo: 'financeiro', acao: 'cancelou', tabela_origem: 'financeiro_lancamentos_v2', registro_id: L(100 + i), resumo: null,
+        dados_anteriores: { descricao: 'Energia elétrica da sede sintética', valor: 482.3, cancelado: false }, dados_novos: { descricao: 'Energia elétrica da sede sintética', valor: 482.3, cancelado: true, cancelado_motivo: 'Mês sem consumo de energia na sede sintética do exemplo (medidor desligado para manutenção)' } });
+      audit.push({ id: `k${i}`, created_at: `${base}${h}:00:30Z`, usuario_id: 'u1', modulo: 'financeiro', acao: 'criou', tabela_origem: 'conciliacao_bancaria_itens', registro_id: `cb${i}`, resumo: null,
+        dados_anteriores: null, dados_novos: { lancamento_id: L(i), snapshot_historico_banco: 'DÉBITO AUTOMÁTICO PEDÁGIO CONCESSIONÁRIA SINTÉTICA DO EXEMPLO', snapshot_extrato_data: '2026-11-10' } });
+      audit.push({ id: `f${i}`, created_at: `${base}${h}:00:10Z`, usuario_id: 'u1', modulo: 'financeiro', acao: 'editou', tabela_origem: 'financeiro_fornecedores', registro_id: `f${i}`, resumo: null,
+        dados_anteriores: { nome: forn, tipo_recebimento: null, pix_tipo_chave: null }, dados_novos: { nome: forn, tipo_recebimento: 'PIX', pix_tipo_chave: 'email' } });
+    }
+    g.__bancoBancada = {
+      from: (t: string) => t === 'audit_log' ? (v === 'vazio' ? [] : audit)
+        : t === 'financeiro_lancamentos_v2' ? Array.from({ length: 8 }, (_, i) => ({ id: L(i), descricao: `${desc} ${i}`, valor: -1234567.89, favorecido_id: 'f1' }))
+        : t === 'financeiro_fornecedores' ? [{ id: 'f1', nome: forn }]
+        : t === 'cliente_membros' ? [{ user_id: 'u1' }]
+        : t === 'profiles' ? [{ user_id: 'u1', nome: quem }] : [],
+      rpc: () => null,
+    };
+    montar(<div style={{ height: '100%' }}><AuditoriaTab /></div>);
+    if (v === 'detalhe') {
+      for (let i = 0; i < 50 && !document.querySelector('[data-testid="central-linha"]'); i++) await new Promise((r) => setTimeout(r, 100));
+      document.querySelector<HTMLElement>('[data-testid="central-linha"]')?.click();
+    }
+  };
+  void montarCentral();
 } else if (tela === 'itens-nota') {
   /* ITENS-NOTA-01 — os itens da nota fora do lancamento, com dado SINTETICO (a nota de 3 itens do teste, repetida):
      `v=` ''         o dialogo da aba Documentos da OC, PIOR CASO: 40 itens, metade com descricao de 120 caracteres (o corpo rola no quadro)
