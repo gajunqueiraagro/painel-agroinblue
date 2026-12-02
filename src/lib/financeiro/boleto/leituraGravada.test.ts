@@ -104,7 +104,10 @@ const ASSINATURA: Record<string, string> = { 'caixa-1': '8591035d6c3d97bd2416cca
   'caixa-6': 'aa54a220ed09f1fbd34668ae7be402b0',
   /* caixa-7 (Code 6, 01/12, FOLHA leitor NJ + Santa Rita): o lerFolha reconhece o recibo MENSAL do NJ e a variante CAEPF (Santa Rita),
      a competência numa célula só ("Mês de AAAA") e os itens do holerite (rubricas pelos totais). As leituras caixa-6 se releem. */
-  'caixa-7': '17e8c4a3cb76a0561c668904a7e1b74f' };
+  'caixa-7': '17e8c4a3cb76a0561c668904a7e1b74f',
+  /* caixa-8 (Code 1, 02/12, NOTA-PDF-IBS-CBS-01): o DANFE do layout da reforma (IBS/CBS) acha o quadro dos totais pelo título
+     "TOTAL DOS PRODUTOS E TOTAL DA NOTA" (antes: "Nota sem valor total"). As leituras caixa-7 se releem. */
+  'caixa-8': '46ea67337912d6c034bdd9eba8242053' };
 
 describe('a versão do leitor', () => {
   it('o leitor de hoje tem a assinatura desta versão (mudou um arquivo do leitor = suba LEITOR_VERSAO)', () => {
