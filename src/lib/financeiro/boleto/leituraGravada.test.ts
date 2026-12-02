@@ -101,7 +101,10 @@ const ASSINATURA: Record<string, string> = { 'caixa-1': '8591035d6c3d97bd2416cca
   'caixa-5': 'f340eae5a012d22c839a9cec2ff2d4d4',
   /* caixa-6 (COMPLETO COMBINADO 01/12): o caixa-5 + o NF-CARTAO-SUGERE-01 (D2, Code 5, 30/11: o lerNFe guarda o grupo `card` do
      pagamento — bandeira, credenciadora, cAut). As leituras caixa-5 se releem. */
-  'caixa-6': 'aa54a220ed09f1fbd34668ae7be402b0' };
+  'caixa-6': 'aa54a220ed09f1fbd34668ae7be402b0',
+  /* caixa-7 (Code 6, 01/12, FOLHA leitor NJ + Santa Rita): o lerFolha reconhece o recibo MENSAL do NJ e a variante CAEPF (Santa Rita),
+     a competência numa célula só ("Mês de AAAA") e os itens do holerite (rubricas pelos totais). As leituras caixa-6 se releem. */
+  'caixa-7': '17e8c4a3cb76a0561c668904a7e1b74f' };
 
 describe('a versão do leitor', () => {
   it('o leitor de hoje tem a assinatura desta versão (mudou um arquivo do leitor = suba LEITOR_VERSAO)', () => {

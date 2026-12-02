@@ -97,3 +97,87 @@ describe('pareceFolha — CAIXA-FOLHA-AVISO-01 (o aviso enquanto a Caixa não l�
     expect(pareceFolha([])).toBe(false);
   });
 });
+
+/* FOLHA-MES-CLARA-01 (Chat 01/12 10:50) — o recibo MENSAL do NJ ("CC: | GERAL | Folha | Mensal") e os ITENS de cada holerite.
+   Linhas INVENTADAS na forma do layout (as rubricas não dizem a coluna: o lado sai dos totais impressos). */
+const viaMensalNj = (cei: string, codigo: string, nome: string, rubricas: string[], totais: [string, string], liquido: string) => [
+  'EMPREGADOR FICTICIO',
+  `CEI: | ${cei} | CC: | GERAL | Folha | Mensal`,
+  'Mensalista | Novembro | de | 2026',
+  'Código | Nome do Funcionário | CBO | Departamento | Filial',
+  `${codigo} | ${nome} | 621005 | 1 | 1`,
+  'TRABALHADOR RURAL | Admissão: | 03/02/2020',
+  'Código | Descrição | Referência | Vencimentos | Descontos',
+  ...rubricas,
+  'Assinatura do Funcionário',
+  'Declaro ter recebido a importância líquida discriminada neste recibo.',
+  'Total de Vencimentos | Total de Descontos',
+  `${totais[0]} | ${totais[1]}`,
+  'Data',
+  `Valor Líquido | ${liquido}`,
+  ' | ____/____/_______',
+  'Salário Base | Sal. Contr. INSS | Base Cálc. FGTS | F.G.T.S do Mês | Base Cálc. IRRF | Faixa IRRF',
+  '2.000,00 | 2.150,00 | 2.150,00 | 172,00 | 1.988,75 | 0,00',
+];
+
+describe('lerFolha — o recibo MENSAL do NJ e os itens (FOLHA-MES-CLARA-01)', () => {
+  const rub = ['1 | HORAS | NORMAIS | 220,00 | 2.000,00', '50 | HORAS EXTRAS 50% | 6,00 | 150,00', '903 | I.N.S.S. | 7,50 | 161,25'];
+  it('reconhece "Folha | Mensal": tipo mensal, a competência, as 2 vias contam uma vez; os itens com o lado pelos totais e o rodapé', () => {
+    const via = viaMensalNj('333333333333', '12', 'CICRANO FICTICIO', rub, ['2.150,00', '161,25'], '1.988,75');
+    const r = lerFolha([[...via, ...via]]);
+    expect(r.ok).toBe(true);
+    if (r.ok !== true) return;
+    expect(r.folha).toMatchObject({ layout: 'nj', tipo: 'mensal', competencia: '2026-11', total: 1988.75 });
+    expect(r.folha.pessoas).toHaveLength(1);
+    expect(r.folha.pessoas[0]).toMatchObject({ codigo: '12', valor: 1988.75, paginas: [1] });
+    expect(r.folha.pessoas[0].itens).toEqual({
+      rubricas: [
+        { codigo: '1', descricao: 'HORAS NORMAIS', referencia: 220, valor: 2000, lado: 'vencimento' },
+        { codigo: '50', descricao: 'HORAS EXTRAS 50%', referencia: 6, valor: 150, lado: 'vencimento' },
+        { codigo: '903', descricao: 'I.N.S.S.', referencia: 7.5, valor: 161.25, lado: 'desconto' },
+      ],
+      vencimentos: 2150, descontos: 161.25, salarioBase: 2000, fgtsDoMes: 172, baseIrrf: 1988.75, cargo: 'TRABALHADOR RURAL', admissao: '2020-02-03',
+    });
+  });
+  it('nunca chuta o lado: totais que não fecham com o líquido, ou duas partições possíveis = sem itens (o líquido segue valendo)', () => {
+    const naoFecha = lerFolha([viaMensalNj('333333333333', '12', 'CICRANO FICTICIO', rub, ['2.150,00', '161,25'], '1.900,00')]);
+    expect(naoFecha.ok === true && naoFecha.folha.pessoas[0].itens).toBe(undefined);
+    const ambigua = lerFolha([viaMensalNj('333333333333', '12', 'CICRANO FICTICIO',
+      ['1 | HORAS NORMAIS | 220,00 | 100,00', '2 | ADICIONAL | 1,00 | 100,00', '903 | I.N.S.S. | 7,50 | 100,00'], ['200,00', '100,00'], '100,00')]);
+    expect(ambigua.ok === true && ambigua.folha.pessoas[0].valor).toBe(100);
+    expect(ambigua.ok === true && ambigua.folha.pessoas[0].itens).toBe(undefined);
+  });
+  it('o mensal e o 13º no mesmo arquivo = não sei (um arquivo, um tipo)', () => {
+    const r = lerFolha([viaMensalNj('333333333333', '12', 'CICRANO FICTICIO', rub, ['2.150,00', '161,25'], '1.988,75'), viaNj('333333333333', '13', 'OUTRO FICTICIO', '500,00')]);
+    expect(r).toEqual({ ok: false, motivo: 'nao_sei', frase: FRASE_NAO_E_FOLHA });
+  });
+});
+
+/* o MESMO layout impresso pela Santa Rita (Chat 01/12 12:50): "CAEPF:" no lugar de "CEI:", "Folha Mensal" e "Novembro de 2026" numa célula,
+   horas extras com referência em horas ("9:30") e "Valor Líquido | <valor> | ____/____/_______". Linhas INVENTADAS. */
+describe('lerFolha — a variante CAEPF do layout (Santa Rita)', () => {
+  const via = [
+    'EMPREGADORA FICTICIA FZ EXEMPLO',
+    'CAEPF: | 111.222.333/001-44 | CC: | RURAL | Folha Mensal',
+    'Mensalista | Novembro de 2026',
+    'Código | Nome do Funcionário | CBO | Departamento | Filial',
+    '7 | FULANO FICTICIO | 622020 | 1 | 1',
+    'TRATORISTA | Admissão: | 10/05/2021',
+    'Código | Descrição | Referência | Vencimentos | Descontos',
+    '8781 | DIAS NORMAIS | 30,00 | 2.400,00',
+    '150 | HORAS EXTRAS 50% | 9:30 | 155,45',
+    '903 | I.N.S.S. | 7,50 | 191,66',
+    'Assinatura do Funcionário',
+    'Total de Vencimentos | Total de Descontos',
+    '2.555,45 | 191,66',
+    'Valor Líquido | 2.363,79 | ____/____/_______',
+  ];
+  it('lê como o mesmo layout: mensal de nov/2026, o CAEPF em dígitos, o líquido e os itens (9:30 = 9,5 h)', () => {
+    const r = lerFolha([[...via, ...via]]);
+    expect(r.ok).toBe(true);
+    if (r.ok !== true) return;
+    expect(r.folha).toMatchObject({ layout: 'nj', tipo: 'mensal', competencia: '2026-11', empregadores: ['11122233300144'], total: 2363.79 });
+    expect(r.folha.pessoas[0].itens?.rubricas.map((x) => [x.descricao, x.referencia, x.lado])).toEqual([
+      ['DIAS NORMAIS', 30, 'vencimento'], ['HORAS EXTRAS 50%', 9.5, 'vencimento'], ['I.N.S.S.', 7.5, 'desconto']]);
+  });
+});

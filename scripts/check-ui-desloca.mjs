@@ -1053,7 +1053,8 @@ const CENARIOS = [
       ['conta do cartão (dia das faturas)', { url: 'tela=lancamento&m=novo&v=cartaoavista&dias=sem' }]] })),
   { nome: 'lancamento-resumo-longo', url: 'tela=lancamento&m=editar&v=sal', estados: [['nomes longos', { url: 'tela=lancamento&m=editar&v=sal&resumo=longo' }]] },
   /* P138 — "Usar" a safra da competência: a linha da sugestão sai e o campo se enche — nada abaixo anda */
-  { nome: 'lancamento-safra-usar', url: 'tela=lancamento&m=editar&safra=sem', estados: [['Usar a sugestão', clicar('[data-testid="safra-usar-sugestao"]')]] },
+  /* SAFRA-NAO-PASSA-01 (C) (Gabriel 01/12): na EDIÇÃO sem safra a sugerida já ENTRA no campo (âmbar + selo, grava ao salvar) — o botão "Usar a
+     sugestão" saiu e esta troca de estado não existe mais; o estado novo está na cena de cortes `lancamento-safra-sugerida-edicao` */
   /* P117 (Gabriel 27/10) — a linha sob o Fornecedor VAZIA: no Novo lançamento o campo nasce sem fornecedor (o do lançamento não tem "×");
      escolher um enche a linha ("CNPJ · Cidade/UF") sem empurrar nada. ⚠ No modal do lançamento o cartão já reserva o espaço: a mutação que tira o `h-[14px]` NÃO cai aqui
      (gate 27/10; aceito pelo Gabriel — o desloca prova que nada anda nesta tela) */
@@ -1166,7 +1167,7 @@ const CENARIOS = [
   /* CARTAO-FATURA-IMPORT-01 — a prévia da fatura no painel do cartão: escolher outro grupo troca as linhas da tabela, mas não mexe no
      cabeçalho, nos selos dos grupos, no cabeçalho das colunas, no quadro, no rodapé nem no "Gravar N com prévia" */
   { nome: 'conciliacao-painel-cartao-fatura', url: 'tela=conciliacao&admin=1&v=fatura', tamanhos: [[1000, 600], [1280, 720], [1440, 800], [1920, 1080]],
-    presos: '[data-testid="fatura-cabecalho"], [data-testid="fatura-conta-fecha"], [data-testid^="fatura-grupo-"], [data-testid="fatura-busca"], [data-testid="fatura-tabela"] thead th, [data-testid="fatura-quadro"], [data-testid="fatura-rodape"], [data-testid="fatura-barra"]',
+    presos: '[data-testid="fatura-titulo"], [data-testid="fatura-conta-fecha"], [data-testid^="fatura-grupo-"], [data-testid="fatura-busca"], [data-testid="fatura-tabela"] thead th, [data-testid="fatura-quadro"], [data-testid="fatura-rodape"], [data-testid="fatura-barra"]',
     antes: async (p) => { const lapis = p.locator('[data-testid="linha-saldo-conta"][data-conta="car"] [data-testid="botao-lapis"]');
       await lapis.waitFor(); await lapis.click(); await p.locator('[data-testid="painel-da-conta"]').waitFor();
       await p.locator('[data-testid="painel-arrastar"] input[type="file"]').setInputFiles({ name: 'fatura-bancada-out.pdf', mimeType: 'application/pdf', buffer: Buffer.from('%PDF-1.4') });
@@ -1177,11 +1178,13 @@ const CENARIOS = [
      Desfazer (motivo → prévia): a faixa, o quadro, o cabeçalho das colunas, a barra de baixo e os botões não andam */
   /* CARTAO-FATURA-03: o Gravar e a faixa de escolha saíram (o modal padrão); fica o Desfazer da gravação antiga */
   ...[['fatura-gravada', [['Desfazer: o motivo', async (p) => { await p.locator('[data-testid="fatura-desfazer"]').click(); await p.locator('[data-testid="fatura-motivo-desfazer"]').fill('motivo');
-      await espera(p); }], ['Desfazer: a prévia', async (p) => { await p.locator('[data-testid="fatura-desfazer"]').click();
+      await espera(p); }], ['Desfazer: a prévia', async (p) => {
+      /* CARTAO-FATURA-04: no modal, o "Desfazer gravação" sai do rodapé enquanto o motivo está aberto — só clica se estiver à vista */
+      if (await p.locator('[data-testid="fatura-desfazer"]').isVisible()) await p.locator('[data-testid="fatura-desfazer"]').click();
       await p.locator('[data-testid="fatura-motivo-desfazer"]').fill('motivo'); await p.locator('[data-testid="fatura-prever-desfazer"]').click();
       await p.locator('[data-testid="fatura-confirmar-desfazer"]').waitFor(); await espera(p); }]]]].map(([v, estados]) => ({
     nome: `conciliacao-painel-cartao-${v}-gravar`, url: `tela=conciliacao&admin=1&v=${v}`, tamanhos: [[1000, 600], [1126, 579], [1280, 720]],
-    presos: '[data-testid="fatura-cabecalho"], [data-testid^="fatura-grupo-"], [data-testid="fatura-tabela"] thead th, [data-testid="fatura-quadro"], [data-testid="fatura-barra"]',
+    presos: '[data-testid="fatura-titulo"], [data-testid^="fatura-grupo-"], [data-testid="fatura-tabela"] thead th, [data-testid="fatura-quadro"], [data-testid="fatura-barra"]',
     antes: async (p) => { const lapis = p.locator('[data-testid="linha-saldo-conta"][data-conta="car"] [data-testid="botao-lapis"]');
       await lapis.waitFor(); await lapis.click(); await p.locator('[data-testid="painel-da-conta"]').waitFor();
       await p.locator('[data-testid="painel-arrastar"] input[type="file"]').setInputFiles({ name: 'fatura-bancada-out.pdf', mimeType: 'application/pdf', buffer: Buffer.from('%PDF-1.4') });

@@ -26,9 +26,14 @@ interface Props {
   tipoInicial?: TipoDeArea | null;
   onGravou: () => void;
   onFechar: () => void;
+  /** MAPA-SUBSTITUI-01: o polígono SEM VÍNCULO ganha, no "É pasto", os caminhos "+ Novo a partir de…" e "Substitui estes a partir de…"
+   *  (o diálogo abre fora do popover, no dono da tela); sem a prop, só o "ligar" de sempre */
+  onNovoOuSubstitui?: (modo: 'novo' | 'substitui') => void;
 }
 
-export function ClassificarPoligono({ geo, pastos, geometrias, tipoInicial, onGravou, onFechar }: Props) {
+export function ClassificarPoligono({ geo, pastos, geometrias, tipoInicial, onGravou, onFechar, onNovoOuSubstitui }: Props) {
+  const semVinculo = geo.tipo === 'outra' && !geo.pasto_id && !!onNovoOuSubstitui;
+  const [caminhoLigar] = useState<'ligar' | 'novo' | 'substitui'>('ligar');
   const [escolha, setEscolha] = useState<Escolha>(tipoInicial ? 'area' : geo.tipo === 'pasto' ? 'pasto' : ehTipoDeArea(geo.tipo) ? 'area' : 'outra');
   const [pastoId, setPastoId] = useState(geo.pasto_id ?? '');
   const [tipoArea, setTipoArea] = useState<string>(tipoInicial ?? (ehTipoDeArea(geo.tipo) ? geo.tipo : ''));
@@ -87,6 +92,17 @@ export function ClassificarPoligono({ geo, pastos, geometrias, tipoInicial, onGr
     <div className="mt-2 border-t border-border pt-2" data-testid="classificar-poligono">
       <Segmentado valor={escolha} onEscolher={setEscolha} altura={22} fonte={10}
         opcoes={[{ valor: 'pasto', rotulo: 'É pasto' }, { valor: 'area', rotulo: 'É área' }, { valor: 'outra', rotulo: 'Sem classificação' }]} />
+      {/* MAPA-SUBSTITUI-01: os 3 caminhos do "É pasto" no polígono sem vínculo (lugar reservado nele: escolher não move nada) */}
+      {semVinculo && (
+        <div className="mt-1.5 h-[22px]" data-testid="classificar-caminhos">
+          {escolha === 'pasto' && (
+            <Segmentado valor={caminhoLigar} onEscolher={(v) => { if (v !== 'ligar') onNovoOuSubstitui?.(v); }} altura={22} fonte={10}
+              opcoes={[{ valor: 'ligar', rotulo: 'Ligar', title: 'Ligar a um pasto que já existe' },
+                { valor: 'novo', rotulo: '+ Novo a partir de…', title: 'Cria o pasto/talhão no cadastro com a área do mapa, a partir de um mês' },
+                { valor: 'substitui', rotulo: 'Substitui…', title: 'Substitui estes a partir de um mês: os escolhidos encerram no mês anterior' }]} />
+          )}
+        </div>
+      )}
       {/* o lugar do seletor existe sempre (trocar a escolha não move os botões) */}
       <div className="mt-1.5 h-[26px]" data-testid="classificar-poligono-seletor">
         {escolha === 'pasto' && (

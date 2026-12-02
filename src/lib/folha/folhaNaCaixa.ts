@@ -36,7 +36,8 @@ export function pedidoDaFolha(folha: FolhaLida, nomeDoArquivo: string, md5DoDocu
     itens: folha.pessoas.map((p, i) => ({
       nome: p.nome, cei: p.cei, paginas: [...p.paginas], valor: p.valor,
       arquivo: { nome: nomeDoPedaco(p), tamanho: pedacos[i]?.tamanho ?? 0, md5: pedacos[i]?.md5 ?? '' },
-      ...(criar.has(i) ? { criar: true as const } : {}),
+      /* líquido 0,00 (férias no mês: vencimentos = descontos) nunca cria lançamento */
+      ...(criar.has(i) && p.valor > 0 ? { criar: true as const } : {}),
     })),
   };
 }
@@ -118,7 +119,7 @@ export function respostaDaFolha(j: unknown): RespostaDaFolha | null {
 }
 
 /* ═══ as linhas da prévia ═══ */
-export type OQueAcontece = 'casa' | 'divide' | 'anexa' | 'cria' | 'sem_lancamento' | 'ambiguo' | 'completar_dividir' | 'completar_criar' | 'sem_resposta';
+export type OQueAcontece = 'casa' | 'divide' | 'anexa' | 'cria' | 'sem_lancamento' | 'sem_salario' | 'ambiguo' | 'completar_dividir' | 'completar_criar' | 'sem_resposta';
 export interface LinhaDaPrevia {
   /** o índice da pessoa no PDF (0…N-1) */
   k: number;
@@ -173,6 +174,9 @@ export function linhasDaPrevia(folha: FolhaLida, r: RespostaDaFolha, criar: Read
       };
     }
     const pend = r.pendencias.find((x) => mesmasPaginas(x.paginas, p.paginas));
+    /* FOLHA-MES-CLARA-01 (Santa Rita nov/2026): o recibo com líquido 0,00 (férias no mês) e sem lançamento = nada a pagar de salário —
+       não cria, não muda nada e não segura o Aprovar ("sem salário no mês") */
+    if (pend && pend.pendencia === 'sem_lancamento' && p.valor === 0) return { ...base, acontece: 'sem_salario' };
     if (pend) return { ...base, acontece: pend.pendencia };
     if (criar.has(k)) {
       const c = r.criar[iCriar++];

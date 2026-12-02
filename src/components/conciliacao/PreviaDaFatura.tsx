@@ -9,19 +9,30 @@
  *  · + lançar / Δ ajustar / ⇄ mover abrem o MODAL PADRÃO (o `LancamentoV2Dialog`) preenchido pela linha — NADA na linha, NADA em lote
  *    (Chat 08:46). Quem grava é o Salvar do modal; salvo, a fatura é relida.
  *  · a gravação viva antiga (CARTAO-FATURA-GRAVAR, lote 118540) continua desfazível ("Desfazer gravação": motivo → prévia → Desfazer).
+ * CARTAO-FATURA-04 (mock v2 aprovado 01/12 16:00, ui-validar/cartao-fatura-04-mock-v2.html) — a fatura num MODAL GRANDE (95% da janela):
+ *  · uma tabela de LINHA ÚNICA (26 px): Data · Descrição da fatura · Parc. · Valor fatura │ Lançamento no sistema · NF · Valor sistema │ Δ ·
+ *    Sit. (o ícone; a legenda no ⓘ do cabeçalho) · 1 botão (Ajustar…/Mover…/Lançar…); o que falta fazer primeiro;
+ *  · clicar na linha = o DETALHE por cima (Campo · Fatura · Sistema · ✓/≠; "Escolher outro…", "Abrir no modal padrão", "Ajustar para X");
+ *  · "Aplicar os N ajustes…" = a lista antes de gravar (lançamento · campo · hoje · fica · por quê) + a prévia do banco; |Δ| > 10% do valor
+ *    NUNCA entra (vai como "confira"); grava pelo `fn_fatura_cartao_gravar` (trilha + "Desfazer gravação").
  */
 import { useCallback, useEffect, useMemo, useState } from 'react';
 import { cn } from '@/lib/utils';
 import { TD_REGUA, TD_REGUA_NUM, TD_REGUA_TEXTO, TH_REGUA, TextoReservado } from '@/components/ui/regua-tabela';
 import { Input } from '@/components/ui/input';
+import { Dialog, DialogContent, DialogDescription, DialogTitle } from '@/components/ui/dialog';
+import { formatarNF } from '@/lib/calculos/formatters';
 import type { FaturaLida } from '@/lib/financeiro/cartao/lerFaturaOurocard';
 import { usePreviaDaFatura, type EstadoDaPrevia } from '@/hooks/usePreviaDaFatura';
 import { useGravarDaFatura, type FaseDoGravar } from '@/hooks/useGravarDaFatura';
 import { faturaApiDoBanco, type FaturaApi } from '@/lib/financeiro/cartao/faturaApi';
-import { fraseDoDesfazer } from '@/lib/financeiro/cartao/gravarDaFatura';
+import { fraseDoDesfazer, itensDoLote, respostaDoGravar } from '@/lib/financeiro/cartao/gravarDaFatura';
+import type { LinhaDoGrupo } from '@/lib/financeiro/cartao/gruposDaFatura';
+import type { LancamentoNoCartao } from '@/lib/financeiro/cartao/linhasDaFatura';
 import {
-  GESTO_DO_MODAL, ICONE, ORDEM_DOS_CHIPS, ROTULO_DO_CHIP, contaDaLinha, contaQueFecha, contagemDosChips, fraseDaLinha, passaNoChip, pedidoDoModal,
-  rodapeDaTabela, situacaoDaLinha, type Chip, type PedidoDoModal, type Situacao,
+  ICONE, ORDEM_DOS_CHIPS, ROTULO_DO_CHIP, camposDoDetalhe, contaQueFecha, contagemDosChips, deltaDaLinha, descricaoCurta, emOrdemDeFazer,
+  fraseDaLinha, loteDeAjustes, outrosCandidatos, passaNoChip, pedidoDoModal, rodapeDaTabela, situacaoDaLinha, type Chip, type LoteDeAjustes,
+  type PedidoDoModal, type Situacao,
 } from '@/lib/financeiro/cartao/situacaoDaFatura';
 import type { LinhasDoPdf } from '@/lib/oc/leitura/linhasDoPdf';
 import type { ClassificacaoItem } from '@/hooks/useFinanceiroV2';
@@ -38,16 +49,13 @@ export function cabecalhoDaFatura(f: FaturaLida): string {
     .filter(Boolean).join(' · ');
 }
 /** a frase da barra: nada se grava aqui — cada linha grava pelo Salvar do modal padrão */
-export const FRASE_DO_MODAL = 'clique na linha: abre o modal padrão (nada grava aqui)';
+export const FRASE_DO_MODAL = 'clique na linha: o detalhe (fatura × sistema)';
 
 const ROTULO = 'text-[10px]';
 const BOTAO = 'h-[22px] whitespace-nowrap rounded border px-2 text-[10px] disabled:cursor-not-allowed disabled:opacity-50';
 const CLARO = 'border-[#cfd8e3] bg-white text-[#1E3A5F]';
 /** a caixa dos botões da barra: largura FIXA (o rótulo muda com a fase; nada se desloca) */
 const LARGURA_BOTOES = 170;
-const COR_DA_SITUACAO: Record<Situacao, string> = {
-  ja_lancado: 'text-[#1e8449]', mover: 'text-[#9a6b00]', ajustar: 'text-[#9a6b00]', lancar: 'text-[#1f56b8]', anulam: 'text-[#5A6A80]', pagamento: 'text-[#5A6A80]',
-};
 
 /** a barra de baixo: o que falta (idle) ou o Desfazer da gravação antiga */
 function Barra({ fase, rodape, aoVoltar, aoPreverDesfazer, aoDesfazer }: {
@@ -96,108 +104,259 @@ function Barra({ fase, rodape, aoVoltar, aoPreverDesfazer, aoDesfazer }: {
 
 const SEM_ESCOLHAS: ReadonlyMap<number, { planoContaId: string | null; fazendaId: string | null }> = new Map();
 const semFazendaForcada = () => null;
+/** CARTAO-FATURA-04 (mock v2): toda linha da tabela com a MESMA altura */
+const TD26 = 'h-[26px]';
+const COR_DO_ICONE: Record<Situacao, string> = {
+  ja_lancado: 'text-[#15803d]', ajustar: 'text-[#b45309]', mover: 'text-[#7c3aed]', lancar: 'text-[#1d4ed8]', anulam: 'text-[#64748b]', pagamento: 'text-[#64748b]',
+};
+const LEGENDA = '✓ já lançado · Δ ajustar · ⇄ mover · + lançar · − se anulam · ⇢ pagamento';
+const ROTULO_DO_BOTAO: Partial<Record<Situacao, string>> = { ajustar: 'Ajustar…', mover: 'Mover…', lancar: 'Lançar…' };
+const FUNDO_FATURA = 'bg-[#fffdf5]'; const FUNDO_SISTEMA = 'bg-[#f6f8fc]';
 
-/** a vista (sem leitura): a bancada e o teste a montam com o estado pronto */
+/** o DETALHE (clicar na linha): Campo · Fatura · Sistema · ✓/≠, os avisos e os 3 gestos */
+function DetalheDaLinha({ x, f, nomes, aoFechar, aoAbrirNoModal, aoAjustar, candidatos, aoEscolher }: {
+  x: LinhaDoGrupo; f: FaturaLida; nomes: Parameters<typeof camposDoDetalhe>[2]; aoFechar: () => void; aoAbrirNoModal?: () => void;
+  aoAjustar?: () => void; candidatos: LancamentoNoCartao[]; aoEscolher?: (e: LancamentoNoCartao) => void;
+}) {
+  const [escolhendo, setEscolhendo] = useState(false);
+  const campos = camposDoDetalhe(x, f, nomes);
+  const valor = campos.find((c) => c.campo === 'Valor');
+  return (
+    <Dialog open onOpenChange={(o) => { if (!o) aoFechar(); }}>
+      <DialogContent className="flex max-h-[calc(100dvh-32px)] w-[min(1100px,calc(100vw-32px))] max-w-none flex-col gap-0 overflow-hidden p-0 [&>button.absolute]:right-3 [&>button.absolute]:top-[9px]"
+        data-testid="fatura-detalhe">
+        <div className="flex h-[34px] flex-none items-center bg-primary pl-3 pr-10 text-primary-foreground">
+          <DialogTitle className="min-w-0 truncate text-[12px] font-semibold" title={x.linha.descricao}>{x.linha.descricao}</DialogTitle>
+        </div>
+        <DialogDescription className="sr-only">A linha da fatura e o lançamento do sistema, campo a campo.</DialogDescription>
+        <div className="min-h-0 overflow-auto">
+          <table className="w-full table-fixed border-collapse" data-testid="fatura-detalhe-tabela">
+            <colgroup><col style={{ width: 130 }} /><col /><col /><col style={{ width: 90 }} /></colgroup>
+            <thead className="bg-primary"><tr><th className={TH_REGUA}>Campo</th><th className={TH_REGUA}>Fatura</th><th className={TH_REGUA}>Sistema</th>
+              <th className={cn(TH_REGUA, 'text-center')}>✓/≠</th></tr></thead>
+            <tbody>
+              {campos.map((c) => (
+                <tr key={c.campo} className="border-b border-[#edf0f4]" data-testid="fatura-detalhe-campo" data-campo={c.campo} data-marca={c.marca}>
+                  <td className={cn(TD_REGUA, TD26, 'text-[#64748b]')}>{c.campo}</td>
+                  <td className={cn(TD_REGUA_TEXTO, TD26, FUNDO_FATURA)} title={c.fatura}>{c.fatura}</td>
+                  <td className={cn(TD_REGUA_TEXTO, TD26, FUNDO_SISTEMA)} title={c.sistema}>{c.sistema}</td>
+                  <td className={cn(TD_REGUA, TD26, 'whitespace-nowrap text-center tabular-nums')}>
+                    {c.marca === 'igual' ? <span className="text-[#15803d]">✓</span> : c.marca === 'difere'
+                      ? <b className="text-[#b45309]">≠{c.nota ? ` ${c.nota}` : ''}</b> : <span className="text-[#64748b]">—</span>}</td>
+                </tr>
+              ))}
+            </tbody>
+          </table>
+          {/* os avisos (R2/R4) e o porquê: fora da tabela, quebram (nada de "…") */}
+          {(x.avisos?.length ?? 0) > 0 && (
+            <p className="px-3 pt-1.5 text-[10px] text-[#b45309]" data-testid="fatura-detalhe-avisos">Aviso: {x.avisos?.join(' · ')}</p>
+          )}
+          {escolhendo && (
+            <div className="px-3 pt-1.5" data-testid="fatura-detalhe-candidatos">
+              {candidatos.length === 0 ? <p className="text-[10px] text-[#64748b]">Nenhum outro lançamento com o mesmo valor ou a mesma compra na janela da fatura.</p> : (
+                <table className="w-full table-fixed border-collapse">
+                  <colgroup><col /><col style={{ width: 180 }} /><col style={{ width: 84 }} /><col style={{ width: 84 }} /><col style={{ width: 70 }} /></colgroup>
+                  <thead className="bg-primary"><tr><th className={TH_REGUA}>Lançamento</th><th className={TH_REGUA}>Conta</th><th className={cn(TH_REGUA, 'text-right')}>Venc.</th>
+                    <th className={cn(TH_REGUA, 'text-right')}>Valor</th><th className={TH_REGUA} /></tr></thead>
+                  <tbody>{candidatos.map((e) => (
+                    <tr key={e.id} className="border-b border-[#edf0f4]" data-testid="fatura-candidato">
+                      <td className={cn(TD_REGUA_TEXTO, TD26)} title={e.descricao}>{descricaoCurta(e.descricao)}</td>
+                      <td className={cn(TD_REGUA_TEXTO, TD26)} title={nomes.nomeDaConta(e.contaId)}>{nomes.nomeDaConta(e.contaId)}</td>
+                      <td className={cn(TD_REGUA_NUM, TD26)}>{dma(e.vencimento)}</td>
+                      <td className={cn(TD_REGUA_NUM, TD26)}>{reais(e.valorCent)}</td>
+                      <td className={cn(TD_REGUA, TD26, 'text-right')}>{aoEscolher && <button type="button" className={cn(BOTAO, CLARO)} onClick={() => aoEscolher(e)}
+                        data-testid="fatura-candidato-escolher">Escolher</button>}</td>
+                    </tr>))}</tbody>
+                </table>
+              )}
+            </div>
+          )}
+        </div>
+        <div className="flex h-[40px] flex-none items-center gap-1.5 border-t border-[#e2e8f0] px-3">
+          <button type="button" className={cn(BOTAO, CLARO)} onClick={() => setEscolhendo((v) => !v)} data-testid="fatura-detalhe-escolher">Escolher outro…</button>
+          {aoAbrirNoModal && <button type="button" className={cn(BOTAO, CLARO)} onClick={aoAbrirNoModal} data-testid="fatura-detalhe-modal">Abrir no modal padrão</button>}
+          <span className="flex-1" />
+          {aoAjustar && <button type="button" className={cn(BOTAO, 'border-primary bg-primary text-primary-foreground')} onClick={aoAjustar}
+            data-testid="fatura-detalhe-ajustar">{valor?.marca === 'difere' ? `Ajustar para ${valor.fatura}` : `Ajustar o venc. para ${dma(f.vencimento)}`}</button>}
+        </div>
+      </DialogContent>
+    </Dialog>
+  );
+}
+
+/** o "Aplicar os N ajustes": a LISTA antes de gravar (lançamento · campo · hoje · fica · por quê), a prévia do banco e o Gravar */
+function AplicarAjustes({ lote, linhas, aoFechar, aoGravar }: {
+  lote: LoteDeAjustes; linhas: readonly LinhaDoGrupo[]; aoFechar: () => void; aoGravar: (simular: boolean) => Promise<RespostaDoAplicar>;
+}) {
+  const [fase, setFase] = useState<{ k: 'previa' } | { k: 'pronta'; r: RespostaDoAplicar } | { k: 'gravando' } | { k: 'feito'; r: RespostaDoAplicar }>({ k: 'previa' });
+  useEffect(() => { let vivo = true; void aoGravar(true).then((r) => { if (vivo) setFase({ k: 'pronta', r }); }); return () => { vivo = false; }; }, []); // eslint-disable-line react-hooks/exhaustive-deps
+  const desc = (ordem: number) => linhas.find((x) => x.linha.ordem === ordem);
+  const r = fase.k === 'pronta' || fase.k === 'feito' ? fase.r : null;
+  const recusada = (ordem: number) => r?.recusas.get(ordem)?.frase ?? null;
+  const podeGravar = fase.k === 'pronta' && r?.ok === true && lote.vao.length > 0;
+  return (
+    <Dialog open onOpenChange={(o) => { if (!o && fase.k !== 'gravando') aoFechar(); }}>
+      <DialogContent className="flex max-h-[calc(100dvh-32px)] w-[min(1000px,calc(100vw-32px))] max-w-none flex-col gap-0 overflow-hidden p-0 [&>button.absolute]:right-3 [&>button.absolute]:top-[9px]"
+        data-testid="fatura-aplicar">
+        <div className="flex h-[34px] flex-none items-center bg-primary pl-3 pr-10 text-primary-foreground">
+          <DialogTitle className="text-[12px] font-semibold">Aplicar os {lote.vao.length} ajustes</DialogTitle>
+        </div>
+        <DialogDescription className="sr-only">O que muda em cada lançamento, antes de gravar.</DialogDescription>
+        <div className="min-h-0 overflow-auto">
+          <table className="w-full table-fixed border-collapse" data-testid="fatura-aplicar-tabela">
+            <colgroup><col /><col style={{ width: 90 }} /><col style={{ width: 90 }} /><col style={{ width: 90 }} /><col style={{ width: 170 }} /><col style={{ width: 230 }} /></colgroup>
+            <thead className="bg-primary"><tr><th className={TH_REGUA}>Lançamento</th><th className={TH_REGUA}>Campo</th><th className={cn(TH_REGUA, 'text-right')}>Hoje</th>
+              <th className={cn(TH_REGUA, 'text-right')}>Fica</th><th className={TH_REGUA}>Por quê</th><th className={TH_REGUA}>Banco</th></tr></thead>
+            <tbody>{lote.vao.map((a) => {
+              const x = desc(a.ordem); const rec = recusada(a.ordem);
+              return (
+                <tr key={`${a.ordem}-${a.campo}`} className="border-b border-[#edf0f4]" data-testid="fatura-aplicar-linha" data-campo={a.campo}>
+                  <td className={cn(TD_REGUA_TEXTO, TD26)} title={x?.existente?.descricao ?? ''}>{descricaoCurta(x?.existente?.descricao ?? '')}</td>
+                  <td className={cn(TD_REGUA, TD26)}>{a.campo === 'valor' ? 'valor' : 'vencimento'}</td>
+                  <td className={cn(TD_REGUA_NUM, TD26)}>{a.hoje}</td>
+                  <td className={cn(TD_REGUA_NUM, TD26, 'font-semibold')}>{a.fica}</td>
+                  <td className={cn(TD_REGUA_TEXTO, TD26)} title={a.porque}>{a.porque}</td>
+                  <td className={cn(TD_REGUA_TEXTO, TD26, rec ? 'text-destructive' : 'text-[#15803d]')} title={rec ?? ''} data-testid="fatura-aplicar-banco">
+                    {fase.k === 'previa' ? 'conferindo…' : rec ?? (fase.k === 'feito' ? 'gravado' : 'ok')}</td>
+                </tr>);
+            })}</tbody>
+          </table>
+          {lote.confira.length > 0 && (
+            <div className="px-3 pt-1.5 text-[10px]" data-testid="fatura-aplicar-confira">
+              <p className="font-semibold text-[#b45309]">Ficam de fora (confira no detalhe da linha):</p>
+              {lote.confira.map((c) => <p key={c.ordem} className="text-[#334155]">{desc(c.ordem)?.linha.descricao ?? c.ordem}: {c.porque}</p>)}
+            </div>
+          )}
+          {r?.recusa && <p className="px-3 pt-1.5 text-[10px] text-destructive" role="alert" data-testid="fatura-aplicar-recusa">{r.recusa.frase}</p>}
+        </div>
+        <div className="flex h-[40px] flex-none items-center gap-1.5 border-t border-[#e2e8f0] px-3">
+          <span className="min-w-0 flex-1 text-[10px] text-[#64748b]">{fase.k === 'feito' ? 'Gravado (com trilha; "Desfazer gravação" desfaz).' : 'Cada ajuste grava com trilha; a gravação se desfaz inteira.'}</span>
+          <button type="button" className={cn(BOTAO, CLARO)} onClick={aoFechar} disabled={fase.k === 'gravando'} data-testid="fatura-aplicar-voltar">{fase.k === 'feito' ? 'Fechar' : 'Voltar'}</button>
+          {fase.k !== 'feito' && <button type="button" className={cn(BOTAO, 'border-primary bg-primary text-primary-foreground')} disabled={!podeGravar}
+            title={podeGravar ? undefined : r && !r.ok ? 'o banco recusou uma linha: veja a coluna Banco' : 'conferindo com o banco'}
+            onClick={() => { setFase({ k: 'gravando' }); void aoGravar(false).then((x) => setFase({ k: 'feito', r: x })); }}
+            data-testid="fatura-aplicar-gravar">{fase.k === 'gravando' ? 'Gravando…' : `Gravar os ${lote.vao.length}`}</button>}
+        </div>
+      </DialogContent>
+    </Dialog>
+  );
+}
+export interface RespostaDoAplicar { ok: boolean; recusa: { frase: string } | null; recusas: Map<number, { frase: string }> }
+
+/** a vista (sem leitura): a bancada e o teste a montam com o estado pronta. CARTAO-FATURA-04: o MODAL GRANDE (95% da janela) */
 export function PreviaDaFaturaVista({ estado, aoVoltar, aoTentarDeNovo, clienteId, contaId, fazendas, api = faturaApiDoBanco, nomeDaConta = (id) => id,
   abrirNoModal }: {
   estado: EstadoDaPrevia; aoVoltar: () => void; aoTentarDeNovo: () => void; clienteId: string; contaId: string; fazendas: Fazenda[]; api?: FaturaApi;
   nomeDaConta?: (id: string) => string;
-  /** + lançar / Δ ajustar / ⇄ mover: o pedido ao MODAL PADRÃO (sem ele, a linha não abre nada) */
+  /** + lançar / ⇄ mover / "Abrir no modal padrão": o pedido ao MODAL PADRÃO (sem ele, nada abre) */
   abrirNoModal?: (p: PedidoDoModal) => void;
 }) {
   const pronta = estado.fase === 'pronta' ? estado : null;
   const [chip, setChip] = useState<Chip>('todas');
   const [busca, setBusca] = useState('');
+  const [aberta, setAberta] = useState<number | null>(null);
+  const [aplicando, setAplicando] = useState<number[] | null>(null);
   const classificacoes: ClassificacaoItem[] = useMemo(() => pronta?.classificacoes ?? [], [pronta]);
   const nomeDoPlano = useCallback((id: string) => classificacoes.find((c) => c.id === id)?.subcentro ?? null, [classificacoes]);
   const nomeDaFazenda = useCallback((id: string) => fazendas.find((f) => f.id === id)?.nome ?? null, [fazendas]);
   const g = useGravarDaFatura({ clienteId, contaId, api, aoMudou: aoTentarDeNovo, pronta, escolhas: SEM_ESCOLHAS, fazendaDaConta: semFazendaForcada });
-  const todas = useMemo(() => pronta?.grupos.linhas ?? [], [pronta]);
+  const todas = useMemo(() => emOrdemDeFazer(pronta?.grupos.linhas ?? []), [pronta]);
   const contagem = useMemo(() => contagemDosChips(todas), [todas]);
-  const linhas = todas.filter((x) => passaNoChip(x, chip) && (!busca.trim() || casaNaBusca(x.linha.descricao, busca)));
+  const linhas = todas.filter((x) => passaNoChip(x, chip) && (!busca.trim() || casaNaBusca(`${x.linha.descricao} ${x.existente?.descricao ?? ''}`, busca)));
   const fecha = pronta ? contaQueFecha(pronta.fatura) : null;
-  const ocupado = ['desfazer_conferindo', 'desfazendo'].includes(g.fase.k);
   const vencimento = pronta?.fatura.vencimento ?? null;
+  const lote = useMemo(() => loteDeAjustes(todas, contaId, vencimento), [todas, contaId, vencimento]);
+  const nVao = new Set(lote.vao.map((a) => a.ordem)).size;
+  const nomes = { nomeDaConta, nomeDoPlano, nomeDaFazenda, nf: formatarNF };
+  const linhaAberta = aberta == null ? null : todas.find((x) => x.linha.ordem === aberta) ?? null;
+  const loteDe = (ordens: number[] | null): LoteDeAjustes => (ordens ? { vao: lote.vao.filter((a) => ordens.includes(a.ordem)), confira: [] } : lote);
+  const gravarLote = async (ordens: number[] | null, simular: boolean): Promise<RespostaDoAplicar> => {
+    if (!pronta) return { ok: false, recusa: { frase: 'a fatura não está lida' }, recusas: new Map() };
+    const { itens } = itensDoLote(loteDe(ordens), todas);
+    const f = pronta.fatura;
+    const r = await api.gravar(clienteId, contaId, { hash: pronta.hash, arquivo: pronta.arquivo, final: f.finalCartao, fechamento: f.fechamento,
+      vencimento: f.vencimento, total: f.totalCent == null ? null : f.totalCent / 100, motivo: 'ajustes da fatura (Compras da fatura)' }, itens, simular);
+    if (r.ok === false) return { ok: false, recusa: { frase: r.frase }, recusas: new Map() };
+    const d = respostaDoGravar(r.dados);
+    if (!d) return { ok: false, recusa: { frase: 'Não entendi a resposta do banco. Nada foi gravado.' }, recusas: new Map() };
+    if (!simular && d.ok) aoTentarDeNovo();
+    return { ok: d.ok, recusa: d.recusa, recusas: d.recusas };
+  };
 
   return (
-    <>
-      <div className="flex min-w-0 items-center justify-between gap-2 border-b border-[#e3e8ef] px-4" data-testid="fatura-previa">
-        <span className="min-w-0 truncate whitespace-nowrap text-[12px] font-semibold">Compras da fatura
-          {pronta?.gravacao ? (
-            <small className={cn('ml-1.5 font-normal text-[#6b7a8f]', ROTULO)} data-testid="fatura-gravada">gravada em {dma(pronta.gravacao.feitaEm.slice(0, 10))} ·{' '}
-              <button type="button" className="text-[#c0392b] hover:underline disabled:opacity-50" disabled={ocupado} onClick={g.abrirDesfazer}
-                data-testid="fatura-desfazer">Desfazer gravação</button></small>
-          ) : <small className={cn('ml-1.5 font-normal text-[#6b7a8f]', ROTULO)}>cada linha pelo modal padrão</small>}</span>
-        <button type="button" className={cn('shrink-0 whitespace-nowrap text-[#1f5fbf] hover:underline', ROTULO)} onClick={aoVoltar} data-testid="fatura-voltar">cancelar</button>
-      </div>
+    <Dialog open onOpenChange={(o) => { if (!o) aoVoltar(); }}>
+      <DialogContent className="flex h-[95dvh] w-[95vw] max-w-none flex-col gap-0 overflow-hidden p-0 [&>button.absolute]:right-3 [&>button.absolute]:top-[9px]"
+        data-testid="fatura-previa">
+        <div className="flex h-[34px] flex-none items-center bg-primary pl-3 pr-10 text-primary-foreground">
+          <DialogTitle className="min-w-0 whitespace-nowrap text-[12px] font-semibold" data-testid="fatura-titulo">
+            Compras da fatura · {nomeDaConta(contaId)}{pronta?.fatura.finalCartao ? ` final ${pronta.fatura.finalCartao}` : ''}{vencimento ? ` · venc. ${dma(vencimento)}` : ''}
+          </DialogTitle>
+        </div>
+        <DialogDescription className="sr-only">A fatura do cartão linha a linha, com o lançamento do sistema ao lado.</DialogDescription>
 
-      <div className="flex min-h-0 min-w-0 flex-col overflow-hidden px-3 pt-1.5 text-[10px]">
-        {estado.fase === 'lendo' && <p className="pt-2 text-muted-foreground" data-testid="fatura-lendo">Lendo a fatura e o que já está no sistema…</p>}
-        {estado.fase === 'nao_li' && <p className="pt-2" data-testid="fatura-nao-li">{estado.motivo}</p>}
+        {estado.fase === 'lendo' && <p className="px-3 pt-2 text-[10px] text-muted-foreground" data-testid="fatura-lendo">Lendo a fatura e o que já está no sistema…</p>}
+        {estado.fase === 'nao_li' && <p className="px-3 pt-2 text-[10px]" data-testid="fatura-nao-li">{estado.motivo}</p>}
         {estado.fase === 'erro' && (
-          <p className="pt-2 text-destructive" role="alert" data-testid="fatura-erro">{estado.frase}{' '}
+          <p className="px-3 pt-2 text-[10px] text-destructive" role="alert" data-testid="fatura-erro">{estado.frase}{' '}
             <button type="button" className="text-[#1f5fbf] underline" onClick={aoTentarDeNovo} data-testid="fatura-tentar">Tentar de novo</button></p>
         )}
         {pronta && fecha && (
           <>
-            <p className={cn('h-[14px] shrink-0 truncate text-[#55657a] tabular-nums', ROTULO)} title={cabecalhoDaFatura(pronta.fatura)}
-              data-testid="fatura-cabecalho">{cabecalhoDaFatura(pronta.fatura)}</p>
-            {/* A CONTA QUE FECHA (o mock A): DUAS linhas de altura fixa, quebra (fora de tabela nada de "…") */}
-            <p className={cn('h-[26px] shrink-0 overflow-hidden leading-[13px] tabular-nums', ROTULO, fecha.fecha === false ? 'text-destructive' : fecha.fecha ? 'text-[#1e8449]' : 'text-[#55657a]')}
-              title={`A conta que fecha: ${fecha.texto}`} data-testid="fatura-conta-fecha" data-fecha={fecha.fecha === null ? 'sem-total' : fecha.fecha ? 'sim' : 'nao'}>
-              A conta que fecha: {fecha.texto}</p>
-            <p className={cn('h-[14px] shrink-0 truncate text-amber-700', ROTULO)} data-testid="fatura-avisos" title={pronta.avisos.join(' ')}>{pronta.avisos[0] ?? ''}</p>
-            {/* os chips e a busca: caixa de altura FIXA (2 linhas; a contagem com lugar reservado — nada se desloca ao escolher) */}
-            <div className="flex h-[48px] shrink-0 flex-wrap content-start items-center gap-1 pt-0.5" data-testid="fatura-grupos">
+            {/* A CONTA QUE FECHA, numa linha de 22 px (o cabeçalho da fatura no title) */}
+            <p className={cn('flex h-[22px] flex-none items-center whitespace-nowrap border-b border-[#e2e8f0] px-3 text-[10.5px] tabular-nums',
+              fecha.fecha === false ? 'text-destructive' : fecha.fecha ? 'text-[#15803d]' : 'text-[#55657a]')}
+              title={`${cabecalhoDaFatura(pronta.fatura)} · A conta que fecha: ${fecha.texto}`} data-testid="fatura-conta-fecha"
+              data-fecha={fecha.fecha === null ? 'sem-total' : fecha.fecha ? 'sim' : 'nao'}>{fecha.texto}</p>
+            {pronta.avisos.length > 0 && <p className="flex-none px-3 pt-1 text-[10px] text-amber-700" data-testid="fatura-avisos">{pronta.avisos.join(' ')}</p>}
+            {/* os chips e a busca: 30 px, a contagem com lugar reservado (nada se desloca) */}
+            <div className="flex h-[30px] flex-none items-center gap-1 px-3" data-testid="fatura-grupos">
               {ORDEM_DOS_CHIPS.map((k) => (
                 <button key={k} type="button" onClick={() => setChip(k)} title={`${ROTULO_DO_CHIP[k]} · ${contagem[k]}`}
-                  className={cn('h-[20px] whitespace-nowrap rounded-[10px] px-2 text-[10px] font-semibold tabular-nums',
-                    k === chip ? 'bg-[#1E3A5F] text-white' : 'bg-[#eceff3] text-[#1E3A5F]')}
+                  className={cn('h-[20px] whitespace-nowrap rounded-[10px] border px-2 text-[10px] tabular-nums',
+                    k === chip ? 'border-primary bg-primary text-primary-foreground' : 'border-[#c5cdd9] bg-white text-[#0f172a]')}
                   data-testid={`fatura-grupo-${k}`} data-ligado={k === chip ? 'sim' : 'nao'}>
-                  {ROTULO_DO_CHIP[k]} <TextoReservado texto={String(contagem[k])} reserva="99" />
+                  {ROTULO_DO_CHIP[k]} <b><TextoReservado texto={String(contagem[k])} reserva="99" /></b>
                 </button>
               ))}
-              <Input value={busca} onChange={(e) => setBusca(e.target.value)} placeholder="Buscar na fatura…" aria-label="Buscar na fatura"
-                className="h-[20px] w-[130px] flex-none bg-card px-1.5 text-[10px]" data-testid="fatura-busca" />
+              <span className="flex-1" />
+              <Input value={busca} onChange={(e) => setBusca(e.target.value)} placeholder="Buscar…" aria-label="Buscar na fatura"
+                className="h-[22px] w-[200px] flex-none bg-card px-2 text-[10px]" data-testid="fatura-busca" />
             </div>
-            <div className="min-h-0 flex-1 overflow-auto rounded border border-[#e3e8ef] bg-card" data-testid="fatura-quadro">
+            <div className="min-h-0 flex-1 overflow-y-auto overflow-x-hidden px-3" data-testid="fatura-quadro">
               <table className="w-full table-fixed border-collapse" data-testid="fatura-tabela">
-                <colgroup><col style={{ width: 64 }} /><col /><col style={{ width: 30 }} /><col style={{ width: 92 }} /><col style={{ width: 74 }} />
-                  <col style={{ width: 76 }} /><col style={{ width: 74 }} /></colgroup>
+                <colgroup><col style={{ width: 70 }} /><col /><col style={{ width: 38 }} /><col style={{ width: 80 }} /><col /><col style={{ width: 80 }} />
+                  <col style={{ width: 84 }} /><col style={{ width: 66 }} /><col style={{ width: 50 }} /><col style={{ width: 76 }} /></colgroup>
                 <thead className="sticky top-0 z-[1] bg-primary">
-                  <tr><th className={TH_REGUA}>Data</th><th className={TH_REGUA}>Descrição</th><th className={TH_REGUA}>Parc.</th><th className={TH_REGUA}>Conta</th>
-                    <th className={TH_REGUA}>Fazenda</th><th className={cn(TH_REGUA, 'text-right')}>Valor</th><th className={TH_REGUA}>Situação</th></tr>
+                  <tr><th className={cn(TH_REGUA, 'text-right')}>Data</th><th className={TH_REGUA}>Descrição da fatura</th><th className={cn(TH_REGUA, 'text-center')}>Parc.</th>
+                    <th className={cn(TH_REGUA, 'text-right')}>Valor fatura</th><th className={TH_REGUA}>Lançamento no sistema</th><th className={cn(TH_REGUA, 'text-right')}>NF</th>
+                    <th className={cn(TH_REGUA, 'text-right')}>Valor sistema</th><th className={cn(TH_REGUA, 'text-right')}>Δ</th>
+                    <th className={cn(TH_REGUA, 'text-center')}><span title={LEGENDA} data-testid="fatura-legenda">Sit. ⓘ</span></th><th className={TH_REGUA} /></tr>
                 </thead>
                 <tbody>
                   {linhas.map((x) => {
-                    const s = situacaoDaLinha(x);
-                    const cf = contaDaLinha(x, nomeDoPlano, nomeDaFazenda);
+                    const s = situacaoDaLinha(x); const e = x.existente;
                     const frase = fraseDaLinha(x, vencimento, nomeDaConta);
                     const pedido = abrirNoModal ? pedidoDoModal(x, contaId, vencimento) : null;
-                    const abrir = pedido && abrirNoModal ? () => abrirNoModal(pedido) : undefined;
-                    const gesto = GESTO_DO_MODAL[s];
-                    const desc = [x.linha.descricao, x.linha.finalCartao ? `final ${x.linha.finalCartao}` : null].filter(Boolean).join(' · ');
-                    /* a sugestão em AZUL (sem itálico: o itálico cortado sai da caixa — regra do gate), o "sugestão" no title */
-                    const tomConta = cf.tom === 'sugestao' ? 'text-[#1f56b8]' : cf.tom === 'falta' ? 'text-destructive' : undefined;
-                    const dica = (t: string) => (cf.tom === 'sugestao' && t !== '—' ? `${t} (sugestão do histórico: confirme no modal)` : t);
+                    const rotulo = ROTULO_DO_BOTAO[s];
+                    const gesto = rotulo ? (s === 'ajustar' ? () => setAberta(x.linha.ordem) : pedido && abrirNoModal ? () => abrirNoModal(pedido) : null) : null;
+                    const delta = deltaDaLinha(x, vencimento);
+                    const sistema = e ? descricaoCurta(e.descricao) : s === 'pagamento' ? 'Transferência' : s === 'lancar' ? 'não está no sistema' : '';
                     return (
-                      <tr key={x.linha.ordem} className={cn('border-b border-[#f0f2f6]', abrir && 'cursor-pointer hover:bg-[#f5f8fc]')} onClick={abrir}
+                      <tr key={x.linha.ordem} className="cursor-pointer border-b border-[#edf0f4] hover:bg-[#f5f8fc]" onClick={() => setAberta(x.linha.ordem)}
                         data-testid="fatura-linha" data-situacao={s} data-ordem={x.linha.ordem}>
-                        <td className={cn(TD_REGUA, 'tabular-nums')}>{dma(x.linha.dataCompra)}</td>
-                        <td className={TD_REGUA_TEXTO} title={desc}>{x.linha.descricao}</td>
-                        <td className={cn(TD_REGUA, 'tabular-nums')}>{x.linha.parcela ? `${x.linha.parcela.k}/${x.linha.parcela.n}` : '—'}</td>
-                        <td className={cn(TD_REGUA_TEXTO, tomConta)} title={dica(cf.conta)} data-testid="fatura-linha-conta">{cf.conta}</td>
-                        <td className={cn(TD_REGUA_TEXTO, cf.tom === 'sugestao' && 'text-[#1f56b8]')} title={dica(cf.fazenda)} data-testid="fatura-linha-fazenda">{cf.fazenda}</td>
-                        <td className={cn(TD_REGUA_NUM, x.linha.valorCent < 0 ? 'text-[#1e8449]' : 'text-[#c0392b]')}>{reais(x.linha.valorCent)}</td>
-                        <td className={cn(TD_REGUA, 'whitespace-nowrap')} data-testid="fatura-linha-faz">
-                          <span className="flex items-center gap-1">
-                            {gesto && abrir ? (
-                              <button type="button" className={cn('h-[16px] w-[58px] rounded border border-current px-0.5 text-[9.5px] font-semibold leading-none', COR_DA_SITUACAO[s])}
-                                onClick={(e) => { e.stopPropagation(); abrir(); }} data-testid="fatura-linha-abrir">{gesto}</button>
-                            ) : <span className={cn('inline-block w-[58px] text-center font-semibold', COR_DA_SITUACAO[s])} aria-label={s}>{ICONE[s]}</span>}
-                            <span className="cursor-help text-[#6b7a8f]" title={frase} aria-label={frase} data-testid="fatura-linha-info">ⓘ</span>
-                          </span>
-                        </td>
+                        <td className={cn(TD_REGUA_NUM, TD26)}>{dma(x.linha.dataCompra)}</td>
+                        <td className={cn(TD_REGUA_TEXTO, TD26)} title={x.linha.descricao}>{x.linha.descricao}</td>
+                        <td className={cn(TD_REGUA, TD26, 'text-center tabular-nums')}>{x.linha.parcela ? `${x.linha.parcela.k}/${x.linha.parcela.n}` : ''}</td>
+                        <td className={cn(TD_REGUA_NUM, TD26, FUNDO_FATURA)}>{reais(x.linha.valorCent)}</td>
+                        <td className={cn(TD_REGUA_TEXTO, TD26, FUNDO_SISTEMA, !e && 'text-[#64748b]')} title={e?.descricao ?? sistema} data-testid="fatura-linha-sistema">{sistema}</td>
+                        <td className={cn(TD_REGUA_NUM, TD26, FUNDO_SISTEMA)} data-testid="fatura-linha-nf">{e?.nf ? formatarNF(e.nf) : ''}</td>
+                        <td className={cn(TD_REGUA_NUM, TD26, FUNDO_SISTEMA)}>{e ? reais(e.valorCent) : ''}</td>
+                        <td className={cn(TD_REGUA_NUM, TD26, 'font-semibold text-[#b45309]')} data-testid="fatura-linha-delta">{delta}</td>
+                        <td className={cn(TD_REGUA, TD26, 'text-center')}>
+                          <span className={cn('text-[12px] font-bold', COR_DO_ICONE[s])} title={frase} aria-label={frase} data-testid="fatura-linha-info">{ICONE[s]}</span></td>
+                        <td className={cn(TD_REGUA, TD26, 'text-right')}>
+                          {rotulo && gesto && <button type="button" className={cn(BOTAO, 'border-primary bg-primary text-primary-foreground')}
+                            onClick={(ev) => { ev.stopPropagation(); gesto(); }} data-testid="fatura-linha-abrir">{rotulo}</button>}</td>
                       </tr>
                     );
                   })}
@@ -206,14 +365,43 @@ export function PreviaDaFaturaVista({ estado, aoVoltar, aoTentarDeNovo, clienteI
             </div>
           </>
         )}
-      </div>
 
-      <div className="grid min-w-0 items-center gap-2 border-t border-[#e3e8ef] px-4" style={{ gridTemplateColumns: `minmax(0,1fr) ${LARGURA_BOTOES}px` }} data-testid="fatura-barra">
-        {pronta ? (
-          <Barra fase={g.fase} rodape={rodapeDaTabela(todas)} aoVoltar={g.voltar} aoPreverDesfazer={(m) => void g.preverDesfazer(m)} aoDesfazer={() => void g.desfazer()} />
-        ) : <><span /><span /></>}
-      </div>
-    </>
+        <div className="grid h-[40px] flex-none items-center gap-2 border-t border-[#e2e8f0] px-3" style={{ gridTemplateColumns: `minmax(0,1fr) auto` }} data-testid="fatura-barra">
+          {pronta && g.fase.k !== 'parado' ? (
+            <Barra fase={g.fase} rodape={rodapeDaTabela(todas)} aoVoltar={g.voltar} aoPreverDesfazer={(m) => void g.preverDesfazer(m)} aoDesfazer={() => void g.desfazer()} />
+          ) : pronta ? (
+            <>
+              <span className="min-w-0 truncate text-[10.5px] tabular-nums text-[#0f172a]" title={rodapeDaTabela(todas)} data-testid="fatura-rodape">{rodapeDaTabela(todas)}
+                {pronta.gravacao && <> · <span className="text-[#64748b]" data-testid="fatura-gravada">gravada em {dma(pronta.gravacao.feitaEm.slice(0, 10))}</span>{' '}
+                  <button type="button" className="text-[#c0392b] hover:underline" onClick={g.abrirDesfazer} data-testid="fatura-desfazer">Desfazer gravação</button></>}
+              </span>
+              <span className="flex items-center gap-1.5">
+                <button type="button" className={cn(BOTAO, CLARO)} onClick={aoVoltar} data-testid="fatura-voltar">Fechar</button>
+                <button type="button" className={cn(BOTAO, 'border-primary bg-primary text-primary-foreground')} disabled={nVao === 0}
+                  title={nVao === 0 ? 'nenhum ajuste seguro para aplicar em lote' : undefined} onClick={() => setAplicando([])}
+                  data-testid="fatura-aplicar-abrir">{`Aplicar os ${nVao} ajustes…`}</button>
+              </span>
+            </>
+          ) : (
+            <><span /><button type="button" className={cn(BOTAO, CLARO)} onClick={aoVoltar} data-testid="fatura-voltar">Fechar</button></>
+          )}
+        </div>
+      </DialogContent>
+      {pronta && linhaAberta && (
+        <DetalheDaLinha x={linhaAberta} f={pronta.fatura} nomes={nomes} aoFechar={() => setAberta(null)}
+          candidatos={outrosCandidatos(linhaAberta, pronta.existentes ?? [], contaId, vencimento)}
+          aoAbrirNoModal={abrirNoModal && pedidoDoModal(linhaAberta, contaId, vencimento) ? () => {
+            const p = pedidoDoModal(linhaAberta, contaId, vencimento); setAberta(null); if (p) abrirNoModal(p);
+          } : undefined}
+          aoEscolher={abrirNoModal ? (e) => { setAberta(null); abrirNoModal({ k: 'editar', id: e.id, mudar: { conta_bancaria_id: contaId,
+            ...(vencimento ? { data_vencimento: vencimento } : {}), valor: Math.abs(linhaAberta.linha.valorCent) / 100 } }); } : undefined}
+          aoAjustar={lote.vao.some((a) => a.ordem === linhaAberta.linha.ordem) ? () => { const o = linhaAberta.linha.ordem; setAberta(null); setAplicando([o]); } : undefined} />
+      )}
+      {pronta && aplicando && (
+        <AplicarAjustes lote={loteDe(aplicando.length ? aplicando : null)} linhas={todas} aoFechar={() => setAplicando(null)}
+          aoGravar={(simular) => gravarLote(aplicando.length ? aplicando : null, simular)} />
+      )}
+    </Dialog>
   );
 }
 

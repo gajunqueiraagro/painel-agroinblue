@@ -27,7 +27,7 @@ const SeloDaFolha = ({ s, testid }: { s: Selo; testid?: string }) => (
 export const SELO_DO_QUE_ACONTECE: Record<OQueAcontece, Selo> = {
   casa: { texto: 'atualiza o valor', tom: 'ok' }, anexa: { texto: 'liga a página', tom: 'ok' },
   completar_dividir: { texto: 'precisa dividir', tom: 'vermelho' }, completar_criar: { texto: 'precisa criar', tom: 'vermelho' }, divide: { texto: 'vira a 1ª parcela', tom: 'ok' }, cria: { texto: 'cria o lançamento', tom: 'azul' },
-  sem_lancamento: { texto: 'sem lançamento', tom: 'ambar' }, ambiguo: { texto: 'confira', tom: 'vermelho' }, sem_resposta: { texto: '—', tom: 'cinza' },
+  sem_lancamento: { texto: 'sem lançamento', tom: 'ambar' }, sem_salario: { texto: 'líquido 0 · férias?', tom: 'cinza' }, ambiguo: { texto: 'confira', tom: 'vermelho' }, sem_resposta: { texto: '—', tom: 'cinza' },
 };
 const SUBIDA: Record<Subida, Selo> = { subindo: { texto: 'subindo…', tom: 'cinza' }, ok: { texto: 'guardado', tom: 'ok' }, falhou: { texto: 'não subiu', tom: 'vermelho' } };
 const TH = cn(TH_REGUA, 'sticky top-0 z-10 bg-primary text-left');

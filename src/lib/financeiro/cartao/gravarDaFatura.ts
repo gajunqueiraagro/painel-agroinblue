@@ -11,6 +11,7 @@
  *    recusa POR LINHA, com frase; a tela só mostra.
  */
 import type { LinhaDaFatura, FaturaLida } from './lerFaturaOurocard';
+import { normalizarParaBusca } from '@/lib/texto/busca';
 import type { GruposDaFatura, LinhaDoGrupo } from './gruposDaFatura';
 
 export interface Escolha { planoContaId: string | null; fazendaId: string | null }
@@ -19,7 +20,11 @@ export interface ItemLancar {
   ordem: number; gesto: 'lancar'; data_compra: string; descricao: string; valor: number; tipo: 'saida' | 'entrada';
   plano_conta_id: string; fazenda_id: string;
 }
-export interface ItemMudar { ordem: number; gesto: 'mover' | 'ajustar'; lancamento_id: string; lido_em: string; valor?: number }
+export interface ItemMudar {
+  ordem: number; gesto: 'mover' | 'ajustar'; lancamento_id: string; lido_em: string; valor?: number;
+  /** CARTAO-FATURA-02 (lote 118840, no ar): a IDENTIDADE da linha — o banco recusa item sem ela e a mesma linha duas vezes */
+  chave?: string;
+}
 export type ItemDoGravar = ItemLancar | ItemMudar;
 
 /** o que a linha é no "Gravar": vai (pronta), falta algo (incompleta), nada a gravar, ou resolver no Editar */
@@ -49,6 +54,22 @@ export function descricaoDoLancamento(l: LinhaDaFatura): string {
   if (!l.parcela) return d;
   const ja = new RegExp(`\\b0?${l.parcela.k}/0?${l.parcela.n}\\b`).test(d);
   return ja ? d : `${d} ${l.parcela.k}/${l.parcela.n}`;
+}
+
+/** a IDENTIDADE da linha da fatura (CARTAO-FATURA-02): o que a fatura diz dela — a data da compra, o valor, a descrição (sem acento, sem
+ *  caixa, espaços juntos), a parcela, o final do cartão — e o nº da ocorrência (duas linhas iguais na mesma fatura são duas compras).
+ *  A mesma fatura baixada de novo dá as mesmas chaves; a ordem no PDF não entra. */
+export function chavesDaFatura(linhas: readonly LinhaDaFatura[]): Map<number, string> {
+  const vistas = new Map<string, number>();
+  const out = new Map<number, string>();
+  for (const l of linhas) {
+    const base = [l.dataCompra, l.valorCent, normalizarParaBusca(l.descricao).replace(/\s+/g, ' ').trim(),
+      l.parcela ? `${l.parcela.k}/${l.parcela.n}` : '-', l.finalCartao ?? '-'].join('|');
+    const n = (vistas.get(base) ?? 0) + 1;
+    vistas.set(base, n);
+    out.set(l.ordem, `${base}|${n}`);
+  }
+  return out;
 }
 
 export function estadoDaLinha(x: LinhaDoGrupo, escolha: Escolha, contaDaFatura: string): EstadoDaLinha {
@@ -155,4 +176,29 @@ export function respostaDoDesfazer(data: unknown): RespostaDoDesfazer | null {
 export function fraseDoDesfazer(r: RespostaDoDesfazer): string {
   const volta = `${r.voltaram} ${r.voltaram === 1 ? 'linha volta' : 'linhas voltam'}`;
   return r.ficaram.length ? `${volta} · ${r.ficaram.length} ${r.ficaram.length === 1 ? 'fica' : 'ficam'} (mudaram depois)` : volta;
+}
+
+/**
+ * CARTAO-FATURA-04 — os itens do "Aplicar os N ajustes" (o lote JÁ filtrado pelo `loteDeAjustes`: ≤ 10%, neste cartão, sem "confira"):
+ * um item por LINHA, pelo gravador de hoje (`fn_fatura_cartao_gravar`: trilha + "Desfazer gravação"), com a `chave` da linha:
+ *  · só o VALOR difere = `ajustar` (o valor da fatura);
+ *  · o VENCIMENTO difere = `mover` NESTE cartão para esta fatura (o banco já faz desde o lote 118840: recusa só "já nesta fatura"), com o
+ *    valor da fatura junto quando ele também difere.
+ * Sem a hora da leitura do lançamento a linha não vai (o banco recusaria "mudou desde a leitura").
+ */
+export function itensDoLote(lote: { vao: readonly { ordem: number; lancamentoId: string; campo: 'valor' | 'vencimento'; fica: string }[] },
+  linhas: readonly LinhaDoGrupo[]): { itens: ItemMudar[]; semLeitura: number[] } {
+  const itens: ItemMudar[] = []; const semLeitura: number[] = [];
+  const chaves = chavesDaFatura(linhas.map((x) => x.linha));
+  for (const ordem of [...new Set(lote.vao.map((a) => a.ordem))]) {
+    const x = linhas.find((l) => l.linha.ordem === ordem); const e = x?.existente;
+    if (!x || !e) continue;
+    if (!e.atualizadoEm) { semLeitura.push(ordem); continue; }
+    const doLote = lote.vao.filter((a) => a.ordem === ordem);
+    const venc = doLote.some((a) => a.campo === 'vencimento');
+    const item: ItemMudar = { ordem, chave: chaves.get(ordem) ?? `ordem-${ordem}`, gesto: venc ? 'mover' : 'ajustar', lancamento_id: e.id, lido_em: e.atualizadoEm };
+    if (doLote.some((a) => a.campo === 'valor')) item.valor = reais(x.linha.valorCent);
+    itens.push(item);
+  }
+  return { itens, semLeitura };
 }

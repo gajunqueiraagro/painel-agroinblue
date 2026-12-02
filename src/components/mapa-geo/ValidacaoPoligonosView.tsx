@@ -21,12 +21,15 @@ import {
 import { DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuTrigger } from '@/components/ui/dropdown-menu';
 import { useBarraQueCabe } from '@/hooks/useBarraQueCabe';
 import { casaNoNomeDoPoligono, TIPOS_DE_CONTORNO } from '@/lib/mapa/edicaoDoPoligono';
+import { idsQueSaemDaSelecao, linhasDoResultado } from '@/lib/mapa/apagarEmLote';
 import type { FazendaGeometria } from '@/hooks/usePastoGeometrias';
 import { useStableLeafletMap } from '@/hooks/useStableLeafletMap';
 import { trocarLimites, useEnquadramentoDoMapa, type LimitesDaFazenda } from '@/lib/mapa/enquadramentoDoMapa';
 import type { Pasto } from '@/hooks/usePastos';
 import { CromoDoMapa } from '@/components/mapa-geo/CromoDoMapa';
 import { ClassificarPoligono } from '@/components/mapa-geo/ClassificarPoligono';
+import { SubstituirDialog, type ModoDoNovo } from '@/components/mapa-geo/SubstituirDialog';
+import { EncerrarEmLoteDialog } from '@/components/mapa-geo/EncerrarEmLoteDialog';
 import { DicaDoMapa } from '@/components/mapa-geo/DicaDoMapa';
 import { EstruturaDaArea } from '@/components/mapa-geo/EstruturaDaArea';
 import { useInfraestruturas } from '@/hooks/useInfraestruturas';
@@ -34,7 +37,7 @@ import { useClassificarPoligono } from '@/hooks/useClassificarPoligono';
 import { definicaoDoTipoDeArea, ehTipoDeArea, rotuloDoTipo, type TipoDeArea } from '@/lib/mapa/tiposDeArea';
 /* MAPA-DICAS-01 (área): a área do mapa é a do banco, nos quatro lugares (barra, lista, rótulo no mapa, dica) */
 import {
-  areaDoMapaHa, dicaDasMedidas, ehRotuloDePraca, etiquetaDoVinculo, fraseDoCadastro, numHa2, perimetroDoMapaM, pracasEscondidas, rotuloDeAreaVisivel, textoHa1, textoHa2,
+  areaDoMapaHa, dicaDasMedidas, ehRotuloDePraca, etiquetaDoVinculo, fraseDoCadastro, fraseDoUtil, numHa2, perimetroDoMapaM, pracasEscondidas, rotuloDeAreaVisivel, textoHa1, textoHa2,
   type CaixaDoRotulo,
 } from '@/lib/mapa/areaNaValidacao';
 /* MAPA-EDITAR-POLIGONO-01 — a edição de polígono é um módulo próprio (hook + barra); aqui só o encaixe */
@@ -56,7 +59,7 @@ import { grupoDaDivisao, grupoDoPai, irmasQueEncostam, poligonosDosPais, uniaoDa
 import { contornosDePai } from '@/lib/mapa/unidadesDoMapa';
 import { useGruposComOrigem } from '@/hooks/useGruposComOrigem';
 import { contornoDasDivisoes } from '@/lib/mapa/contornoDasDivisoes';
-import { avisoSemDesenho, pastosSemDesenho } from '@/lib/mapa/unidadesDoMapa';
+import { avisoSemDesenho, pastosSemDesenho, pastosSemDesenhoInteiros } from '@/lib/mapa/unidadesDoMapa';
 
 const CHAVE_LISTA_RECOLHIDA = 'mapa-validacao-lista-recolhida';
 
@@ -295,7 +298,9 @@ export function ValidacaoPoligonosView({ geometrias, pastos, geoLoading, onUpdat
   /* MAPA-PIQUETES-02 — a espera (nada grava) e o diálogo do "Concluir piquetes de <pasto>" */
   const piquetes = usePiquetesEmEspera();
   const [concluindo, setConcluindo] = useState<{ paiId: string; lista: PiqueteEmEspera[] } | null>(null);
-  const [recusasDoLote, setRecusasDoLote] = useState<string | null>(null);
+  const [recusasDoLote, setRecusasDoLote] = useState<string[] | null>(null);
+  const [substituindo, setSubstituindo] = useState<{ modo: ModoDoNovo; geoId: string } | null>(null);
+  const [encerrandoEmLote, setEncerrandoEmLote] = useState(false);
 
   // Filter & search
   const filtered = useMemo(() => {
@@ -362,6 +367,11 @@ export function ValidacaoPoligonosView({ geometrias, pastos, geoLoading, onUpdat
     const h = new Date();
     const mes = `${h.getFullYear()}-${String(h.getMonth() + 1).padStart(2, '0')}`;
     return avisoSemDesenho(pastosSemDesenho(pastos.filter(p => geometrias.some(g => g.fazenda_id === p.fazenda_id)), geometrias, mes), 44);
+  }, [pastos, geometrias]);
+  const listaSemDesenho = useMemo(() => {
+    const h = new Date();
+    const mes = `${h.getFullYear()}-${String(h.getMonth() + 1).padStart(2, '0')}`;
+    return pastosSemDesenhoInteiros(pastos.filter(p => geometrias.some(g => g.fazenda_id === p.fazenda_id)), geometrias, mes);
   }, [pastos, geometrias]);
   const fazendasDaVista = useMemo(() => [...new Set(geometrias.map(g => g.fazenda_id))], [geometrias]);
   const { grupos: gruposComOrigem } = useGruposComOrigem(fazendasDaVista, tiqueDosGrupos); // merge 03/11: relê depois de juntar/desfazer (2b)
@@ -506,21 +516,21 @@ export function ValidacaoPoligonosView({ geometrias, pastos, geoLoading, onUpdat
   /* D4 (Gabriel 01/11): o "Excluir" virou o APAGAR da edição — motivo, trilha e desfazer, pela fn_geometria_gravar (nunca DELETE direto) */
   const confirmDelete = (ids: string[], label: string) => { setMotivoDoLote(''); setRecusasDoLote(null); setDeleteConfirm({ ids, label }); };
   const executeDelete = async () => {
-    if (!deleteConfirm || !motivoDoLote.trim()) return;
+    if (!deleteConfirm || !motivoDoLote.trim() || saving) return;
     setSaving(true);
-    const recusas = await edicao.apagarVarios(deleteConfirm.ids, motivoDoLote);
-    if (recusas.length > 0) {
-      setRecusasDoLote(recusas.map(r => `${r.nome}: ${r.frase}`).join(' · '));
-      setSaving(false);
-      return;
-    }
-    setSelectedIds(prev => {
-      const next = new Set(prev);
-      deleteConfirm.ids.forEach(id => next.delete(id));
-      return next;
-    });
-    setDeleteConfirm(null);
-    setSaving(false);
+    try {
+      const r = await edicao.apagarVarios(deleteConfirm.ids, motivoDoLote);
+      /* BUG MAPA-APAGAR-LOTE: a seleção perde SEMPRE os apagados e os já apagados (antes, com uma recusa, ficava tudo e o 2º clique listava ids) */
+      const saem = new Set(idsQueSaemDaSelecao(r));
+      setSelectedIds(prev => new Set([...prev].filter(id => !saem.has(id))));
+      const linhas = linhasDoResultado(r);
+      if (linhas.length > 0 && r.recusas.length > 0) {
+        setRecusasDoLote(linhas);
+        setDeleteConfirm(c => (c ? { ids: r.recusas.map(x => x.id), label: `${r.recusas.length} selecionado(s)` } : c));
+        return;
+      }
+      setDeleteConfirm(null);
+    } finally { setSaving(false); }
   };
 
   const getPastoName = (pastoId: string | null) => {
@@ -569,10 +579,12 @@ export function ValidacaoPoligonosView({ geometrias, pastos, geoLoading, onUpdat
             <ChevronLeft className="h-3 w-3" />Recolher a lista
           </Button>
           {/* MAPA-PIQUETES-04: nenhum pasto some em silêncio — lugar reservado (14 px), a lista inteira no title */}
-          <div className={`h-[14px] flex-none truncate border-b border-border px-2 text-[9.5px] leading-[14px] text-[#8A5A00] ${semDesenho ? '' : 'invisible'}`}
-            data-testid="validacao-sem-desenho" title={semDesenho?.title} aria-hidden={!semDesenho}>
+          {/* MAPA-SUBSTITUI-01: clicar abre o "Encerrar em lote a partir de…" (o mesmo lugar reservado, nada se desloca) */}
+          <button type="button" disabled={!semDesenho} onClick={() => setEncerrandoEmLote(true)}
+            className={`h-[14px] flex-none truncate border-b border-border px-2 text-left text-[9.5px] leading-[14px] text-[#8A5A00] hover:underline ${semDesenho ? '' : 'invisible'}`}
+            data-testid="validacao-sem-desenho" title={semDesenho ? `${semDesenho.title} — clique para encerrar em lote a partir de um mês` : undefined} aria-hidden={!semDesenho}>
             {semDesenho?.texto ?? '·'}
-          </div>
+          </button>
           {/* Search + filter bar */}
           <div className="px-2 py-1 border-b border-border space-y-1">
             <div className="flex gap-1.5">
@@ -789,6 +801,9 @@ export function ValidacaoPoligonosView({ geometrias, pastos, geoLoading, onUpdat
               const haDoMapa = areaDoMapaHa(geo.geojson);
               const cadastroHa = pastos.find(p => p.id === geo.pasto_id)?.area_produtiva_ha ?? null;
               const fraseCadastro = fraseDoCadastro(haDoMapa, cadastroHa);
+              /* MAPA-AREA-DENTRO-DO-PASTO-01 (mock B): pasto com buraco = "bruto − dentro = útil"; o cadastro compara com o ÚTIL (D3) */
+              const fraseUtil = geo.pasto_id ? fraseDoUtil(geo.geojson, geometrias.filter(o => o.id !== geo.id)
+                .map(o => ({ id: o.id, nome: o.nome_original ?? '', tipo: o.tipo ?? null, geojson: o.geojson }))) : null;
               const grupoPai = geo.pasto_id ? grupoDoPai(geo.pasto_id, grupos) : null;
               const abrirPiquete = () => { if (geo.pasto_id) piq.abrir({ geometriaId: geo.id, pastoId: geo.pasto_id, nome: pName ?? geo.nome_original, geojson: geo.geojson }, 'poligonos'); };
               const abrirDesfazer = () => { if (grupoPai && geo.pasto_id) setDesfazendo({ grupoId: grupoPai.id, paiPastoId: geo.pasto_id }); };
@@ -806,7 +821,7 @@ export function ValidacaoPoligonosView({ geometrias, pastos, geoLoading, onUpdat
                     </span>
                   </DicaDoMapa>
                   <span className="flex-none whitespace-nowrap pr-1 font-semibold tabular-nums text-foreground" data-testid="validacao-painel-area">
-                    {haDoMapa != null ? textoHa2(haDoMapa) : '— ha'}
+                    {fraseUtil ?? (haDoMapa != null ? textoHa2(haDoMapa) : '— ha')}
                     {fraseCadastro && <span className="font-normal text-muted-foreground" data-testid="validacao-painel-cadastro"> · {fraseCadastro}</span>}
                   </span>
                   </div>
@@ -909,7 +924,8 @@ export function ValidacaoPoligonosView({ geometrias, pastos, geoLoading, onUpdat
                       </DicaDoMapa>
                       <PopoverContent align="start" className="w-[300px] p-2" data-testid="validacao-popover">
                         <ClassificarPoligono key={`${geo.id}-${tipoPedido ?? ''}`} geo={geo} pastos={pastos} geometrias={geometrias} tipoInicial={tipoPedido}
-                          onGravou={() => { fecharClassificar(); setFocusedId(geo.id); onRefresh(); }} onFechar={fecharClassificar} />
+                          onGravou={() => { fecharClassificar(); setFocusedId(geo.id); onRefresh(); }} onFechar={fecharClassificar}
+                          onNovoOuSubstitui={(modo) => { fecharClassificar(); setSubstituindo({ modo, geoId: geo.id }); }} />
                       </PopoverContent>
                     </Popover>
                     {/* MAPA-AREA-TIPOS-02 (D3): a estrutura com valor (armazém, curral, sede…) vira infraestrutura; a ficha e o bem são os do
@@ -1036,22 +1052,46 @@ export function ValidacaoPoligonosView({ geometrias, pastos, geoLoading, onUpdat
         );
       })()}
 
-      {/* Delete confirmation dialog */}
-      <AlertDialog open={!!deleteConfirm} onOpenChange={() => setDeleteConfirm(null)}>
-        <AlertDialogContent>
-          <AlertDialogHeader>
+      {/* MAPA-SUBSTITUI-01: "+ Novo a partir de…" / "Substitui estes a partir de…" do polígono sem vínculo */}
+      {substituindo && (() => {
+        const g = geometrias.find(x => x.id === substituindo.geoId);
+        if (!g) return null;
+        return (
+          <SubstituirDialog modo={substituindo.modo} geo={{ id: g.id, nome: g.nome_original ?? '', areaHa: areaDoMapaHa(g.geojson) }}
+            pastos={pastos.map(p => ({ id: p.id, nome: p.nome, ativo: p.ativo, tipo_uso: p.tipo_uso, data_fim: p.data_fim ?? null, areaHa: p.area_produtiva_ha }))}
+            aoFechar={() => setSubstituindo(null)}
+            aoGravou={() => { setSubstituindo(null); setFocusedId(g.id); depoisDeMexerNosPastos(); }} />
+        );
+      })()}
+
+      {encerrandoEmLote && listaSemDesenho.length > 0 && (
+        <EncerrarEmLoteDialog pastos={listaSemDesenho.map(p => ({ id: p.id, nome: p.nome, tipo_uso: p.tipo_uso, areaHa: p.area_produtiva_ha }))} aoFechar={() => setEncerrandoEmLote(false)}
+          aoGravou={() => { setEncerrandoEmLote(false); depoisDeMexerNosPastos(); }} />
+      )}
+
+      {/* Delete confirmation dialog — BUG MAPA-APAGAR-LOTE: ALTURA FIXA, o resultado rola por dentro, o rodapé fica sempre à vista */}
+      <AlertDialog open={!!deleteConfirm} onOpenChange={(o) => { if (!o && !saving) setDeleteConfirm(null); }}>
+        <AlertDialogContent className="flex h-[min(340px,90vh)] flex-col" data-testid="apagar-lote-dialogo">
+          <AlertDialogHeader className="flex-none">
             <AlertDialogTitle>Apagar polígonos</AlertDialogTitle>
             <AlertDialogDescription>
               Apagar {deleteConfirm?.label}? Fica na trilha e dá para desfazer. Polígono ligado a pasto não se apaga em lote: desligue o
               vínculo antes ou apague-o pela edição, escolhendo quem fica com o pasto.
             </AlertDialogDescription>
-            <Input value={motivoDoLote} onChange={e => setMotivoDoLote(e.target.value)} placeholder="Motivo (obrigatório)" className="h-7 text-xs"
-              data-testid="apagar-lote-motivo" />
-            {recusasDoLote && <p className="text-[11px] font-medium text-red-600" data-testid="apagar-lote-recusas">Não apagados: {recusasDoLote}</p>}
           </AlertDialogHeader>
-          <AlertDialogFooter>
-            <AlertDialogCancel disabled={saving}>Cancelar</AlertDialogCancel>
-            <AlertDialogAction onClick={(ev) => { ev.preventDefault(); void executeDelete(); }} disabled={saving || !motivoDoLote.trim()}
+          <Input value={motivoDoLote} onChange={e => setMotivoDoLote(e.target.value)} placeholder="Motivo (obrigatório)" className="h-7 flex-none text-xs"
+            data-testid="apagar-lote-motivo" />
+          <div className="min-h-0 flex-1 overflow-y-auto" data-testid="apagar-lote-rolagem">
+            {recusasDoLote && recusasDoLote.length > 0 && (
+              <div className="space-y-1 text-[11px] font-medium text-red-600" data-testid="apagar-lote-recusas">
+                <p>Não apagados:</p>
+                {recusasDoLote.map(l => <p key={l}>{l}</p>)}
+              </div>
+            )}
+          </div>
+          <AlertDialogFooter className="flex-none">
+            <AlertDialogCancel disabled={saving}>{recusasDoLote ? 'Fechar' : 'Cancelar'}</AlertDialogCancel>
+            <AlertDialogAction onClick={(ev) => { ev.preventDefault(); void executeDelete(); }} disabled={saving || !motivoDoLote.trim() || !!recusasDoLote}
               title={motivoDoLote.trim() ? undefined : 'Diga o motivo'} className="bg-destructive text-destructive-foreground hover:bg-destructive/90">
               {saving ? 'Apagando...' : 'Apagar'}
             </AlertDialogAction>

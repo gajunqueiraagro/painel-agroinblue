@@ -228,6 +228,12 @@ export function pastosSemDesenho(pastos: readonly PastoDaUnidade[], poligonos: r
   return pastos.filter((p) => vigente(p, anoMes) && !comDesenho.has(p.id)).map((p) => p.nome).sort(ordemNatural);
 }
 
+/** MAPA-SUBSTITUI-01 — os MESMOS pastos do aviso (a mesma regra), inteiros: o "Encerrar em lote a partir de…" precisa do id. */
+export function pastosSemDesenhoInteiros<P extends PastoDaUnidade>(pastos: readonly P[], poligonos: readonly PoligonoDaUnidade[], anoMes: string): P[] {
+  const comDesenho = new Set(poligonos.flatMap((g) => (g.pasto_id ? [g.pasto_id] : [])));
+  return pastos.filter((p) => vigente(p, anoMes) && !comDesenho.has(p.id)).sort((a, b) => ordemNatural(a.nome, b.nome));
+}
+
 /** A linha do aviso: "pasto sem desenho: P25" / "3 pastos sem desenho: P21A, P21B, Piq. Adap"; longa → "51 pastos sem desenho" + title. */
 export function avisoSemDesenho(nomes: readonly string[], maxCaracteres = 90): { texto: string; title: string } | null {
   if (nomes.length === 0) return null;

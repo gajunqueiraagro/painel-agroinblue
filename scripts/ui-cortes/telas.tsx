@@ -13,6 +13,9 @@ import { ChuvasTab } from '@/pages/ChuvasTab';
 import { PainelPeriodoTab } from '@/components/financeiro-v2/PainelPeriodoTab';
 import { createRoot } from 'react-dom/client';
 import { KmlUploadDialog } from '@/components/mapa-geo/KmlUploadDialog';
+import { ApagarPoligonoLigadoDialog } from '@/components/mapa-geo/ApagarPoligonoLigadoDialog';
+import { SubstituirDialog } from '@/components/mapa-geo/SubstituirDialog';
+import { EncerrarEmLoteDialog } from '@/components/mapa-geo/EncerrarEmLoteDialog';
 import '@/index.css';
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
 import { BrowserRouter, MemoryRouter } from 'react-router-dom';
@@ -655,6 +658,24 @@ if (tela === 'mesclar') {
     { id: 'p3', nome: 'Mangueira', fazenda_id: 'bar', ativo: true, data_fim: null }] as any : [];
   montar(<KmlUploadDialog open onOpenChange={() => {}} onUpload={async () => false} pastos={PASTOS_IMP} fazendaId="bar" fazendaCodigo="BAR"
     fazendaNome="Barra Bonita" />);
+} else if (tela === 'mapa-dialogos') {
+  /* MAPA pacote 03 — os diálogos novos do mapa (dado SINTÉTICO, nomes longos de propósito): `v=` apagar (sem histórico: 3 caminhos + fica com),
+     apagar-historico (inativar desligado com a frase do banco), substitui (12 antigos + o quadro de 14 meses), encerrar (13 sem desenho) */
+  const MESES = Array.from({ length: 14 }, (_, i) => { const d = new Date(2025, 10 + i, 1); return { ano_mes: `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}`, antes_ha: 762.07, depois_ha: i >= 13 ? 799.84 : 762.07 }; });
+  g.__bancoBancada = { from: () => [], rpc: (fn: string) => fn === 'fn_mapa_substituir' ? { encerra_em: '2026-11', meses: MESES } : fn === 'fn_pastos_encerrar_lote' ? { ok: true } : null };
+  const ANTIGOS = ['R01', 'R02', 'R03', 'R03 FORMA', 'R03_B', 'R04', 'R05', 'R06', 'R07', 'L01', 'L_02', 'CORREDOR DA REPRESA DO RETIRO DE CIMA']
+    .map((nome, i) => ({ id: `p${i}`, nome, ativo: true, tipo_uso: 'eucalipto', areaHa: 50 + i * 7.31, data_fim: null }));
+  const fecha = () => {};
+  montar(v === 'substitui'
+    ? <SubstituirDialog modo="substitui" geo={{ id: 'g1', nome: 'Eucalipto', areaHa: 799.84 }} pastos={ANTIGOS} aoFechar={fecha} aoGravou={fecha} />
+    : v === 'encerrar'
+      ? <EncerrarEmLoteDialog pastos={[...ANTIGOS, { id: 'res', nome: 'Reserva Legal averbada da matrícula 12.345', tipo_uso: 'reserva', areaHa: 169.8 }]} aoFechar={fecha} aoGravou={fecha} />
+      : <ApagarPoligonoLigadoDialog nome="RESERVA LEGAL DO RETIRO DE CIMA" pastoNome="RESERVA LEGAL DO RETIRO DE CIMA" pastoAreaHa={152.68}
+          candidatos={v === 'apagar' ? [{ value: 'g2', label: 'Sucuri I-B' }] : []}
+          prever={async () => (v === 'apagar-historico'
+            ? { podeInativar: false, frase: 'Não dá: o pasto RESERVA LEGAL DO RETIRO DE CIMA tem 3 meses fechados, 12 movimentações — encerre por mês (vigência) em vez de inativar.' }
+            : { podeInativar: true, frase: null })}
+          gravar={async () => null} ficaCom={fecha} aoFechar={fecha} />);
 } else if (tela === 'morte') {
   /* UI-SELETOR-PADRAO-01 (mock aprovado 28/11 09:40) — o modal Morte na régua (sem o bloco grande de cima): `v=` '' o formulário,
      `outro` o "Outro" com o motivo digitado (o campo aparece embaixo). Categorias e fazenda SINTÉTICAS, nome de fazenda longo. */
@@ -4116,6 +4137,10 @@ if (tela === 'mesclar') {
       antes: { status: 'programado', data_pagamento: null, sem_caixa: false }, depois: { status: 'realizado', data_pagamento: '2026-11-20', sem_caixa: true },
       avisos: ['Tem boleto ligado: confirme que o terceiro pagou esse boleto.'],
       efeitos: ['sai de "a pagar", da aprovação, dos vencidos e da procura no extrato', 'a despesa continua no DRE com a mesma conta', 'Livro Caixa: fora (sem movimento de caixa) até o contador definir'] }
+    : v === 'fase' && fn === 'fn_fase_sugerida' ? (q.get('base') === 'nada' ? null : { fase: 'engorda', base: q.get('base') ?? 'produto',
+        nome: q.get('base') === 'produto' || !q.get('base')
+          ? (q.get('nome') === 'longo' ? 'CASCA DE SOJA PELETIZADA A GRANEL PARA SUPLEMENTACAO DE BOVINOS EM CONFINAMENTO SAFRA 2026 LOTE 4471 SACARIA 50 KG TIPO EXPORTACAO' : 'Casca de soja peletizada')
+          : 'Agropecuaria Exemplo Comércio de Insumos Ltda', subcentro: 'Nutrição Engorda', data: '2026-03-27', lancamento_id: 'sint' })
     : fn === '_fn_safra_da_competencia' ? (SAFRAS.find((s: any) => s.escopo_negocio === a?.p_escopo && a?.p_data >= s.data_inicio && a?.p_data <= s.data_fim)?.id ?? null)
     : PARCELA_DA_COMPRA && fn === 'fn_financiamento_situacao' ? SITUACAO_DA_COMPRA
     /* P143 — a prévia do "Juntar num parcelamento" das 6 soltas (SINTÉTICO) */
@@ -4199,6 +4224,11 @@ if (m === 'editar' && (v === 'salcartao' || v === 'salpago')) props.lancamento =
    a frase e a forma "Cartão de crédito" automática */
 if (v === 'cartaoavista' && m === 'novo') props.prefill = { tipo_operacao: '2-Saídas', status_transacao: 'previsto', data_competencia: '2026-10-30', valor: 312.4,
   descricao: 'Combustível posto exemplo', fazenda_id: 'f-pur', conta_bancaria_id: q.get('conta') ?? 'elo' };   // `&conta=bb`: a mesma compra numa conta comum (a base do desloca)
+/* FASE-SUGERIDA-01 — `v=fase`: o NOVO de pecuária (Agropecuaria Exemplo · Nutrição Engorda) e a fase sugerida pelo banco (SINTÉTICO):
+   `&base=produto|fornecedor_subcentro|fornecedor` · `&nome=longo` (o produto de 120 letras, o pior caso da faixa) · `&base=nada` (sem histórico) */
+if (v === 'fase' && m === 'novo') props.prefill = { tipo_operacao: '2-Saídas', escopo_negocio: 'pecuaria', subcentro: 'Nutrição Engorda', plano_conta_id: 'pl-nut',
+  macro_custo: 'Custeio Produtivo', grupo_custo: 'Nutrição', centro_custo: 'Suplementação', fase: '', fazenda_id: 'f-pur', data_competencia: '2026-05-10',
+  valor: 1345.5, descricao: 'Casca de soja', favorecido_id: 'agro' };
 if (v === 'rateio' && m === 'novo') props.prefill = { tipo_operacao: '2-Saídas', escopo_negocio: 'agricultura', subcentro: 'Insumos Lavoura Milho', plano_conta_id: 'pl-ins',
   macro_custo: 'Custeio Produtivo', grupo_custo: 'Custeio Lavoura', centro_custo: 'Insumos', cultura: '', fazenda_id: 'f-pur', data_competencia: '2026-05-10', valor: 5000 };
 /* P121 — `&resumo=longo`: o caso "Nomes bem longos" do mock (SINTÉTICO) sobre o `v=sal` — favorecido, fazenda, conta, centro e subcentro
@@ -4219,6 +4249,10 @@ if (m === 'editar' && (q.get('nome') === '45' || q.get('nome') === '91')) {
     : 'Cooperativa Agroindustrial dos Produtores Rurais do Vale do Rio Exemplo e Região Centro Lt'.padEnd(91, 'a').slice(0, 91);
 }
 if (m === 'editar' && q.get('forma')) props.lancamento = { ...(props.lancamento ?? SAL), forma_pagamento: q.get('forma') };
+/* SAFRA-NAO-PASSA-01 (C) — `&safra=sem`: o Sal gravado SEM safra numa competência que a safra 25/26 Pecuária cobre (a sugerida entra no campo e
+   grava); `&safra=nenhuma`: sem safra numa competência que nenhuma safra cobre (o rodapé diz "sem safra — escolha"). SINTÉTICO. */
+if (m === 'editar' && q.get('safra') === 'sem') props.lancamento = { ...(props.lancamento ?? SAL), safra_id: null, data_competencia: '2026-05-10' };
+if (m === 'editar' && q.get('safra') === 'nenhuma') props.lancamento = { ...(props.lancamento ?? SAL), safra_id: null, data_competencia: '2026-09-10' };
 const NOME_LONGO ='COOPERATIVA AGROINDUSTRIAL DOS PRODUTORES RURAIS DO MATO GROSSO DO SUL E REGIAO CENTRO OESTE LTDA FILIAL CAMPO GRANDE';
 if (v === 'xmlnome') {
   const SEM_DOC = { id: 'agro-nd', nome: NOME_LONGO, cpf_cnpj: null, fazenda_id: null, ativo: true, tipo_recebimento: null } as any;
