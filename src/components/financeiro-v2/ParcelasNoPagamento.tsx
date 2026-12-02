@@ -12,12 +12,15 @@ import { REGUA_TABELA, TD_REGUA, TD_REGUA_NUM, TD_REGUA_TEXTO, TH_REGUA } from '
 import { CLASSE_SITUACAO, ROTULO_SITUACAO } from '@/lib/financiamentos/situacaoDoContrato';
 import { reais } from '@/lib/financeiro/nfe/formatos';
 import type { LinhaDaParcela, TotaisDaCompra } from '@/lib/financeiro/parcelasNoPagamento';
+import { statusNoCartao } from '@/lib/financiamentos/valorDaParcela';
 import { cn } from '@/lib/utils';
 
 const dataBR = (iso: string | null | undefined) => (iso && /^\d{4}-\d{2}-\d{2}/.test(iso) ? `${iso.slice(8, 10)}/${iso.slice(5, 7)}/${iso.slice(0, 4)}` : '—');
-const COLUNAS = [44, 72, 72, 80, 64] as const;
+/* PARCELA-LEVAR-ALTERACAO-01 (4) — Status 64 → 104: a pílula "na fatura de 16/10" (9,5px + padding) pede 101px, medido pelo gate
+   (lancamento-parcelas-14); a Conta (flexível) é quem cede, com "…" e o nome inteiro no `title` */
+const COLUNAS = [44, 72, 72, 80, 104] as const;
 
-export function ParcelasNoPagamento({ linhas, abertaId, totais = null, rodape = null, onAbrir, linhasVisiveis = 10 }: {
+export function ParcelasNoPagamento({ linhas, abertaId, totais = null, rodape = null, onAbrir, linhasVisiveis = 10, cartao = false, totalNovoCent = null }: {
   linhas: readonly LinhaDaParcela[];
   /** o lancamento aberto no modal */
   abertaId: string | null;
@@ -27,6 +30,10 @@ export function ParcelasNoPagamento({ linhas, abertaId, totais = null, rodape = 
   rodape?: ReactNode;
   onAbrir?: (lancamentoId: string) => void;
   linhasVisiveis?: number;
+  /** PARCELA-LEVAR-ALTERACAO-01 (4) — compra no CARTÃO: a parcela não vence, entra na fatura */
+  cartao?: boolean;
+  /** PARCELA-LEVAR-ALTERACAO-01 (2) — a prévia muda o total da compra: o rodapé diz "→ R$ novo" */
+  totalNovoCent?: number | null;
 }) {
   const alturaCorpo = REGUA_TABELA.linha * linhasVisiveis;
   return (
@@ -51,18 +58,27 @@ export function ParcelasNoPagamento({ linhas, abertaId, totais = null, rodape = 
             {linhas.map((l) => {
               const aberta = !!abertaId && l.lancamentoId === abertaId;
               const clicavel = !!onAbrir && !!l.lancamentoId && !aberta;
+              const noCartao = statusNoCartao(l, cartao);
               return (
                 <tr key={`${l.numero}-${l.lancamentoId ?? ''}`} data-testid="parcela-no-pagamento" data-aberta={aberta ? 'sim' : undefined}
-                  className={cn('border-b border-border/60', aberta && 'bg-primary/10 font-semibold', clicavel && 'cursor-pointer hover:bg-muted/60')}
-                  title={clicavel ? `Abrir a parcela ${l.numero}/${l.total}` : aberta ? 'Esta é a parcela aberta' : undefined}
+                  data-muda={l.muda ? 'sim' : undefined}
+                  className={cn('border-b border-border/60', aberta && 'bg-primary/10 font-semibold', l.muda && 'bg-amber-100 text-amber-900',
+                    clicavel && 'cursor-pointer hover:bg-muted/60')}
+                  title={l.muda ? `Prévia: o Salvar grava esta parcela assim (${l.numero}/${l.total})` : clicavel ? `Abrir a parcela ${l.numero}/${l.total}` : aberta ? 'Esta é a parcela aberta' : undefined}
                   onClick={clicavel ? () => onAbrir?.(l.lancamentoId ?? '') : undefined}>
                   <td className={cn(TD_REGUA, 'tabular-nums')}>{l.numero}/{l.total}</td>
                   <td className={cn(TD_REGUA, 'tabular-nums')}>{dataBR(l.vencimento)}</td>
                   <td className={cn(TD_REGUA, 'tabular-nums')}>{dataBR(l.pagamento)}</td>
                   <td className={TD_REGUA_NUM}>{reais(l.valorCent)}</td>
                   <td className={TD_REGUA}>
-                    <span className={cn('inline-block rounded-full px-1.5 text-[9.5px] font-medium leading-[14px]', CLASSE_SITUACAO[l.situacao])}
-                      data-testid="parcela-no-pagamento-status">{ROTULO_SITUACAO[l.situacao]}</span>
+                    {noCartao ? (
+                      <span className={cn('inline-block whitespace-nowrap rounded-full px-1.5 text-[9.5px] font-medium leading-[14px]',
+                        noCartao.paga ? CLASSE_SITUACAO.paga : 'bg-sky-100 text-sky-800')}
+                        data-testid="parcela-no-pagamento-status" data-cartao="sim" title={noCartao.title}>{noCartao.rotulo}</span>
+                    ) : (
+                      <span className={cn('inline-block rounded-full px-1.5 text-[9.5px] font-medium leading-[14px]', CLASSE_SITUACAO[l.situacao])}
+                        data-testid="parcela-no-pagamento-status">{ROTULO_SITUACAO[l.situacao]}</span>
+                    )}
                   </td>
                   <td className={TD_REGUA_TEXTO} title={l.conta ?? undefined}>{l.conta ?? '—'}</td>
                 </tr>
@@ -74,7 +90,12 @@ export function ParcelasNoPagamento({ linhas, abertaId, totais = null, rodape = 
       <div className="flex h-[23px] shrink-0 items-center gap-3 bg-primary px-1 text-[10px] text-primary-foreground tabular-nums" data-testid="parcelas-no-pagamento-rodape">
         {totais ? (
           <>
-            <span>{totais.qtd} parcelas · R$ {reais(totais.totalCent)}</span>
+            <span>{totais.qtd} parcelas · R$ {reais(totais.totalCent)}
+              {totalNovoCent != null && totalNovoCent !== totais.totalCent && (
+                <span className="ml-1 font-semibold text-amber-300" data-testid="parcelas-no-pagamento-total-novo"
+                  title="Prévia: o total da compra depois do Salvar">→ R$ {reais(totalNovoCent)}</span>
+              )}
+            </span>
             <span>pagas {totais.pagasQtd} · R$ {reais(totais.pagasCent)}</span>
             <span>a pagar {totais.aPagarQtd} · R$ {reais(totais.aPagarCent)}</span>
           </>

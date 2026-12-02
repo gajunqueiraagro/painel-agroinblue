@@ -39,7 +39,7 @@ import { VoltarParaAVista } from '@/components/financeiro-v2/VoltarParaAVista';
 import { useQueryClient } from '@tanstack/react-query';
 import { GradeDeParcelas, type ModoDasParcelas } from '@/components/financiamentos/GradeDeParcelas';
 import {
-  centavos, houveEdicao, motivoNaoSalva, parcelasGravadasParaGrade, parcelasParaEditar, parcelasParaPayload, type ParcelaLivre,
+  centavos, houveEdicao, motivoNaoSalva, mudarQuantidade, parcelasGravadasParaGrade, parcelasParaEditar, parcelasParaPayload, type ParcelaLivre,
 } from '@/lib/financiamentos/parcelasLivres';
 import { notificarLancamentosMudaram } from '@/hooks/useFinanceiroV2';
 import { PropagarContratoDialog } from '@/components/financiamentos/PropagarContratoDialog';
@@ -603,6 +603,21 @@ export function ObrigacaoDialog({ open, onOpenChange, onSalvo, modo = 'criar', f
   const motivoDaGradeEdicao = edicaoDeParcelamento && baseEdicao !== null
     ? motivoNaoSalva(gradeEdicao, centavos(Number(form.valor_total) || 0), 'o contrato') : null;
   const gradeEdicaoMudou = edicaoDeParcelamento && baseEdicao !== null && houveEdicao(gradeEdicao, baseEdicao);
+  /* PARCELA-LEVAR-ALTERACAO-01 (Chat 02/12 08:18) — o Nº de parcelas "da lista" EDITÁVEL: muda a lista (acrescenta no fim sem vencimento /
+     tira do fim só as não pagas) e redistribui igual; a grade mostra em âmbar até o Salvar. Recusa = a frase no lugar do apoio. */
+  const [qtdTexto, setQtdTexto] = useState<string | null>(null);
+  const [qtdRecusa, setQtdRecusa] = useState<string | null>(null);
+  const qtdDaLista = edicaoDeParcelamento ? gradeEdicao.length : parcelasLivres.length;
+  const aplicarQtd = () => {
+    if (qtdTexto === null) return;
+    const n = Number(qtdTexto.trim());
+    setQtdTexto(null);
+    if (n === qtdDaLista) { setQtdRecusa(null); return; }
+    const lista = mudarQuantidade(edicaoDeParcelamento ? gradeEdicao : parcelasLivres, n, centavos(Number(form.valor_total) || 0));
+    if (!lista) { setQtdRecusa('Não dá (pagas ou valor).'); return; }
+    setQtdRecusa(null);
+    if (edicaoDeParcelamento) { setErroDaGrade(null); setGradeEdicao(lista); } else setParcelasLivres(lista);
+  };
 
   /* Auto-gerar parcelas — mesma cadeia de dependencias da pagina. */
   useEffect(() => {
@@ -1294,7 +1309,19 @@ export function ObrigacaoDialog({ open, onOpenChange, onSalvo, modo = 'criar', f
                           exigiria refazer o cronograma, e o cronograma nao se refaz (as
                           parcelas ja' podem ter lancamento vinculado). Campo que aceita o
                           que nao vai acontecer e' pior que campo travado. */}
-                      {ehEdicao || livresAbertas ? (
+                      {(livresAbertas || (edicaoDeParcelamento && baseEdicao !== null)) && !gradeGravada ? (
+                        <>
+                          <Input type="text" inputMode="numeric" data-testid="qtd-parcelas-da-lista"
+                            value={qtdTexto ?? String(qtdDaLista)}
+                            onFocus={e => e.currentTarget.select()}
+                            onChange={e => { setQtdTexto(e.target.value.replace(/\D/g, '')); setQtdRecusa(null); }}
+                            onBlur={aplicarQtd}
+                            onKeyDown={e => { if (e.key === 'Enter') { e.preventDefault(); aplicarQtd(); } }}
+                            className={`${CAMPO} text-right ${NUM}`} />
+                          <p className={qtdRecusa ? 'mt-0.5 text-[10px] text-destructive' : APOIO} title={qtdRecusa ? 'Não dá: menos que as pagas, ou o valor não chega a R$ 0,01 por parcela.' : 'Muda a lista (acrescenta no fim sem vencimento; tira do fim só as não pagas) e redistribui igual, o centavo na última.'} data-testid="qtd-parcelas-apoio">
+                            {qtdRecusa ?? 'Muda e redistribui igual.'}</p>
+                        </>
+                      ) : ehEdicao || livresAbertas ? (
                         <>
                           <Input readOnly tabIndex={-1} value={String(form.total_parcelas)}
                             className={`${CAMPO} text-right ${NUM} ${CAMPO_TRAVADO}`} />

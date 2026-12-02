@@ -665,7 +665,9 @@ describe('2B — a grade sobre as parcelas gravadas do parcelamento', () => {
     expect(screen.getByTestId('frase-nao-fecha').textContent).toBe('A soma das parcelas não fecha com o contrato.');
     expect(botaoSalvar().disabled).toBe(true);
     expect(botaoSalvar().title).toBe('A soma das parcelas não fecha com o contrato.');
-    expect(screen.getByTestId('por-na-ultima').textContent).toBe('Pôr +119,00 na parcela 2');
+    /* PARCELA-LEVAR 08:18: R$ 119,00 não é centavo — o "Pôr na última" não aparece; o gesto padrão é redistribuir */
+    expect(screen.queryByTestId('por-na-ultima')).toBeNull();
+    expect(screen.getByTestId('redistribuir-igual').textContent).toBe('Redistribuir igual: 2 × 8.119,00');
     fireEvent.click(screen.getByTestId('compra-vale'));
     await waitFor(() => expect(screen.getByTestId('rodape-compra').textContent).toBe('16.119,00'));
     await salvar();
@@ -702,6 +704,22 @@ describe('2B — a grade sobre as parcelas gravadas do parcelamento', () => {
     expect(updatesDoContrato()).toEqual([]);
   });
 
+
+  it('PARCELA-LEVAR 08:18 — o Nº de parcelas da lista é EDITÁVEL: 2 → 4 acrescenta sem vencimento e redistribui igual; menos que 1 recusa', async () => {
+    await abrirGrade();
+    const qtd = screen.getByTestId('qtd-parcelas-da-lista') as HTMLInputElement;
+    expect(qtd.value).toBe('2');
+    fireEvent.change(qtd, { target: { value: '4' } }); fireEvent.blur(qtd);
+    await waitFor(() => expect(screen.getAllByTestId('linha-da-parcela').length).toBe(4));
+    expect(valores().map((v) => v.value)).toEqual(['4.059,50', '4.059,50', '4.059,50', '4.059,50']);
+    expect(screen.getByTestId('rodape-soma').textContent).toBe('16.238,00');
+    expect(screen.getByTestId('diferenca').textContent).toBe('0,00 ✓');
+    fireEvent.change(qtd, { target: { value: '0' } }); fireEvent.blur(qtd);
+    expect(screen.getByTestId('qtd-parcelas-apoio').textContent).toBe('Não dá (pagas ou valor).');
+    expect(screen.getByTestId('qtd-parcelas-apoio').getAttribute('title')).toBe('Não dá: menos que as pagas, ou o valor não chega a R$ 0,01 por parcela.');
+    expect(screen.getAllByTestId('linha-da-parcela').length).toBe(4);
+    expect(rpcsDeEdicao()).toEqual([]);   // nada gravado antes do Salvar
+  });
 });
 
 /* ── PARC-LIVRES-01 passo 4 — o contrato LÊ a situação do banco (o dono é o lançamento) ──────────────────────────────────── */

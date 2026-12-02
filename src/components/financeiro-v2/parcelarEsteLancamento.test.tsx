@@ -134,3 +134,43 @@ describe('P104 — parcela solta no bloco Parcelamento', () => {
     expect(buscar).not.toHaveBeenCalled();
   });
 });
+
+/* PARCELA-LEVAR-ALTERACAO-01 (Chat 02/12 08:21, BLOQUEANTE — a Belpremium, dado SINTÉTICO): voltou à vista, o campo Valor em 1.560,06, e o
+   "Parcelar em 6" gerava 6 × 708,26 (o valor de antes). O parcelar parte SEMPRE do valor ATUAL do campo e recalcula com o painel aberto. */
+describe('BLOQUEANTE 08:21 — o parcelar usa o valor ATUAL do campo', () => {
+  it('1.560,06 em 6 → 6 × 260,01; o campo muda com o painel aberto → a grade recalcula; o payload leva o atual', async () => {
+    const { g, como } = falsos();
+    g.parcelas.mockResolvedValue([1, 2, 3, 4, 5, 6].map((numero) => ({ numero, lancamentoId: numero === 1 ? 'lanc-1' : `lanc-${numero}` })));
+    const props = { clienteId: 'cli', situacao: ABERTO, vencimentoAtual: '2026-08-10', conta: { id: 'elo', nome: 'Cartão Elo Sintetico', cartao: true },
+      onParcelado: vi.fn(), gravadores: como };
+    const { rerender } = render(<ParcelarEsteLancamento {...props} lancamento={{ ...LANC, valorCent: 424956 }} />);
+    fireEvent.click(screen.getByTestId('parcelar-este-abrir'));
+    fireEvent.change(screen.getByTestId('parcelar-este-n'), { target: { value: '6' } });
+    await waitFor(() => expect(textoDoVenc()).toBe('10/09/2026'), { timeout: 4000 });
+    expect(screen.getByTestId('recado-de-parcelas').textContent).toBe('6 × 708,26 = R$ 4.249,56');
+    /* o operador corrige o campo para 1.560,06 com o painel aberto: o modal passa o valor ATUAL */
+    rerender(<ParcelarEsteLancamento {...props} lancamento={{ ...LANC, valorCent: 156006 }} />);
+    await waitFor(() => expect(screen.getByTestId('recado-de-parcelas').textContent).toBe('6 × 260,01 = R$ 1.560,06'));
+    fireEvent.click(screen.getByTestId('parcelar-este-confirmar'));
+    await screen.findByTestId('parcelar-este-antes-depois');
+    fireEvent.click(screen.getByTestId('parcelar-este-gravar'));
+    await waitFor(() => expect(props.onParcelado).toHaveBeenCalled());
+    const payload = g.parcelar.mock.calls[0][1];
+    expect(payload).toMatchObject({ valor_total: 1560.06, total_parcelas: 6 });
+    expect((payload.parcelas ?? []).map((p) => p.valor)).toEqual([260.01, 260.01, 260.01, 260.01, 260.01, 260.01]);
+  });
+  it('o centavo que não divide vai na última (1.560,07 em 6)', async () => {
+    render(<ParcelarEsteLancamento clienteId="cli" lancamento={{ ...LANC, valorCent: 156007 }} situacao={ABERTO} vencimentoAtual="2026-08-10"
+      conta={{ id: 'elo', nome: 'Cartão Elo Sintetico', cartao: true }} onParcelado={vi.fn()} />);
+    fireEvent.click(screen.getByTestId('parcelar-este-abrir'));
+    fireEvent.change(screen.getByTestId('parcelar-este-n'), { target: { value: '6' } });
+    await waitFor(() => expect(screen.getAllByTestId('cel-vencimento')).toHaveLength(6), { timeout: 4000 });
+    expect(screen.getAllByTestId('cel-valor').map((c) => c.textContent)).toEqual(['260,01', '260,01', '260,01', '260,01', '260,01', '260,02']);
+  });
+  it('a fonte: o modal passa o valor do CAMPO (valorNum), nunca o `lancamento.valor` que abriu', () => {
+    const src = readFileSync(resolve(__dirname, 'LancamentoV2Dialog.tsx'), 'utf8');
+    const trecho = src.slice(src.indexOf('<ParcelarEsteLancamento'), src.indexOf('<ParcelarEsteLancamento') + 1200);
+    expect(trecho).toContain('valorCent: Math.round(Math.abs(Number.isFinite(valorNum) ? valorNum : 0) * 100)');
+    expect(trecho).not.toContain('Number(lancamento.valor)');
+  });
+});
