@@ -5,10 +5,15 @@
  * Não decide nada, não guarda nada além do nonce, NÃO LOGA corpo, cabeçalho, caminho, token nem dado de conta: só o resultado, o status, os
  * bytes e o tempo.
  * Ordem: método/caminho da URL → tamanho → cabeçalhos → ASSINATURA → relógio → nonce único → corpo → caminho permitido → credenciais → chamada.
+ * OF-OAUTH-01 (TecnoSpeed 27/11, ticket #927875 — o token fixo é LEGADO): o segredo no FORMATO B
+ *   {"management":{"client_id","client_secret"},"pagadores":{"<chave interna>":{"client_id","client_secret"}}}
+ * → a Lambda troca o par pelo Access Token (`POST <base>/oauth/token`, Basic base64(id:secret), `grant_type=client_credentials`; o
+ * `/oauth/token` NUNCA é caminho do pedido) e o guarda em memória até `expires_in − 60 s` (por client_id). `/api/v1/payer` usa a
+ * MANAGEMENT; o resto, a OPERATIONAL do `pagador` do pedido. O formato A (cabeçalhos fixos) segue valendo; misturar os dois = sem credencial.
  */
 import {
-  baseValida, CAB, caminhoPermitido, deB64, hmacHex, iguaisHex, JANELA_S, type MetodoSaida, NONCE_OK, paraB64, type PedidoSaida,
-  prefixosPermitidos, type RespostaSaida, TEMPO_OK, textoDaResposta, textoDoPedido, VERSAO_SAIDA,
+  baseValida, CAB, caminhoPermitido, deB64, hmacHex, iguaisHex, JANELA_S, type MetodoSaida, NONCE_OK, PAGADOR_OK, paraB64, type PedidoSaida,
+  prefixosPermitidos, putPermitido, type RespostaSaida, TEMPO_OK, textoDaResposta, textoDoPedido, usaManagement, VERSAO_SAIDA,
 } from '../../../supabase/functions/_shared/of/protocoloSaida.ts';
 
 export const MAX_CORPO = 64 * 1024;
@@ -22,8 +27,16 @@ export interface RespostaUrl { statusCode: number; headers: Record<string, strin
 export class FalhaDaChamada extends Error {
   constructor(public falha: 'conexao' | 'tempo' | 'tls') { super(falha); this.name = 'FalhaDaChamada'; }
 }
-/** as credenciais do provedor, do Secrets Manager: cabeçalhos (ex.: Authorization) e, se ele pedir mTLS, o par PEM */
-export interface CredenciaisDoProvedor { cabecalhos: Record<string, string>; cert?: string; key?: string }
+/** OF-OAUTH-01 — um par OAuth (a MANAGEMENT da Software House ou a OPERATIONAL de um pagador) */
+export interface ParOAuth { client_id: string; client_secret: string }
+/** as credenciais do provedor, do Secrets Manager: (A) cabeçalhos fixos (ex.: Authorization) ou (B) os pares OAuth; e, se ele pedir mTLS,
+ *  o par PEM */
+export interface CredenciaisDoProvedor {
+  cabecalhos: Record<string, string>; cert?: string; key?: string;
+  oauth?: { management: ParOAuth | null; pagadores: Record<string, ParOAuth> };
+}
+/** OF-OAUTH-01 — o token em memória (por client_id), até `ate` (segundos) */
+export type CacheDeTokens = Map<string, { token: string; ate: number }>;
 export interface PecasSaida {
   /** o segredo HMAC atual (e o anterior, durante a troca) */
   segredos(): Promise<string[]>;
@@ -38,6 +51,8 @@ export interface PecasSaida {
   destinoBase: string | undefined;
   caminhosPermitidos: string | undefined;
   log(linha: Record<string, string | number | null>): void;
+  /** OF-OAUTH-01 — o cache dos tokens (vive entre invocações na Lambda; sem ele, um por chamada) */
+  tokens?: CacheDeTokens;
 }
 
 /** os cabeçalhos do provedor: só nome de cabeçalho válido e valor texto; nada de Host, Content-Length, Connection (quem põe é a rede) */
@@ -55,6 +70,21 @@ export function lerCredenciais(texto: string | undefined): CredenciaisDoProvedor
     }
     const cert = Reflect.get(o, 'cert'); const key = Reflect.get(o, 'key');
     const par = typeof cert === 'string' && cert.includes('BEGIN') && typeof key === 'string' && key.includes('BEGIN') ? { cert, key } : {};
+    /* OF-OAUTH-01 — o formato B; os pares com id e segredo de texto, a chave interna do pagador no formato da borda */
+    const lerPar = (v: unknown): ParOAuth | null => {
+      if (!v || typeof v !== 'object') return null;
+      const id = Reflect.get(v, 'client_id'); const sec = Reflect.get(v, 'client_secret');
+      return typeof id === 'string' && /^[\x21-\x7e]{1,256}$/.test(id) && typeof sec === 'string' && /^[\x21-\x7e]{1,512}$/.test(sec)
+        ? { client_id: id, client_secret: sec } : null;
+    };
+    const management = lerPar(Reflect.get(o, 'management'));
+    const pag = Reflect.get(o, 'pagadores');
+    const pagadores: Record<string, ParOAuth> = {};
+    if (pag && typeof pag === 'object') for (const [k, v] of Object.entries(pag)) { const pr = lerPar(v); if (PAGADOR_OK.test(k) && pr) pagadores[k] = pr; }
+    const temOAuth = !!management || Object.keys(pagadores).length > 0;
+    /* ⚠ nunca os dois formatos juntos: o Authorization fixo e o Bearer do OAuth brigariam no mesmo cabeçalho */
+    if (temOAuth && Object.keys(cabecalhos).length > 0) return null;
+    if (temOAuth) return { cabecalhos: {}, ...par, oauth: { management, pagadores } };
     if (Object.keys(cabecalhos).length === 0 && !('cert' in par)) return null;
     return { cabecalhos, ...par };
   } catch { return null; }
@@ -99,27 +129,61 @@ export async function atender(ev: EventoUrl, p: PecasSaida): Promise<RespostaUrl
 
   let pedido: PedidoSaida;
   try { pedido = JSON.parse(corpo); } catch { return responder(400, { ok: false, falha: 'pedido' }); }
-  if (!pedido || pedido.v !== VERSAO_SAIDA || (pedido.metodo !== 'GET' && pedido.metodo !== 'POST')
-    || (pedido.corpo !== undefined && typeof pedido.corpo !== 'string') || (pedido.metodo === 'GET' && pedido.corpo !== undefined)) {
+  if (!pedido || pedido.v !== VERSAO_SAIDA || (pedido.metodo !== 'GET' && pedido.metodo !== 'POST' && pedido.metodo !== 'PUT')
+    || (pedido.corpo !== undefined && typeof pedido.corpo !== 'string') || (pedido.metodo === 'GET' && pedido.corpo !== undefined)
+    || (pedido.pagador !== undefined && (typeof pedido.pagador !== 'string' || !PAGADOR_OK.test(pedido.pagador)))) {
     return responder(400, { ok: false, falha: 'pedido' });
   }
   /* 4. o destino: o HOST é fixo (variável da função) e o caminho tem de começar por um prefixo permitido */
   const base = baseValida(p.destinoBase);
   if (!base) return responder(500, { ok: false, falha: 'configuracao' });
   if (!caminhoPermitido(pedido.caminho, prefixosPermitidos(p.caminhosPermitidos))) return responder(422, { ok: false, falha: 'caminho' });
+  /* OF-OAUTH-01 — o PUT só nos dois caminhos da documentação (ativar o pagador; revogar a conta) */
+  if (pedido.metodo === 'PUT' && !putPermitido(pedido.caminho)) return responder(422, { ok: false, falha: 'caminho' });
   /* 5. as credenciais do provedor (nunca vieram da borda) */
   const cred = await p.credenciais();
   if (!cred) return responder(500, { ok: false, falha: 'configuracao' });
   const cabecalhos: Record<string, string> = { Accept: 'application/json', ...cred.cabecalhos };
-  if (pedido.metodo === 'POST') cabecalhos['Content-Type'] = 'application/json';
+  if (pedido.metodo === 'POST' || pedido.metodo === 'PUT') cabecalhos['Content-Type'] = 'application/json';
+  const parTls = cred.cert && cred.key ? { cert: cred.cert, key: cred.key } : null;
+  let qual: 'fixo' | 'management' | 'operational' = 'fixo';
+  /* OF-OAUTH-01 — formato B: o par certo → o Access Token (cache por client_id até expires_in − 60 s) → Bearer */
+  if (cred.oauth) {
+    const mgmt = usaManagement(pedido.caminho);
+    qual = mgmt ? 'management' : 'operational';
+    const par = mgmt ? cred.oauth.management : (pedido.pagador ? cred.oauth.pagadores[pedido.pagador] ?? null : null);
+    if (!par) return mgmt ? responder(500, { ok: false, falha: 'configuracao' }, { cred: qual }) : responder(422, { ok: false, falha: 'pagador' }, { cred: qual });
+    const cache = p.tokens ?? new Map();
+    const agoraT = p.agoraSegundos();
+    let token = cache.get(par.client_id);
+    if (!token || token.ate <= agoraT) {
+      let r: { status: number; corpo: Uint8Array };
+      try {
+        r = await p.chamar(`${base}/oauth/token`, 'POST', {
+          Accept: 'application/json', 'Content-Type': 'application/x-www-form-urlencoded',
+          Authorization: `Basic ${btoa(`${par.client_id}:${par.client_secret}`)}`,
+        }, 'grant_type=client_credentials', parTls);
+      } catch (e) {
+        return responder(502, { ok: false, falha: e instanceof FalhaDaChamada ? e.falha : 'conexao' }, { cred: qual, etapa: 'token' });
+      }
+      let acesso: unknown = null; let expira: unknown = null;
+      try { const j: unknown = JSON.parse(new TextDecoder().decode(r.corpo)); if (j && typeof j === 'object') { acesso = Reflect.get(j, 'access_token'); expira = Reflect.get(j, 'expires_in'); } } catch { /* corpo não é JSON */ }
+      if (r.status !== 200 || typeof acesso !== 'string' || !/^[\x21-\x7e]{8,4096}$/.test(acesso)) {
+        return responder(502, { ok: false, falha: 'credencial' }, { cred: qual, etapa: 'token', http: r.status });
+      }
+      const vida = typeof expira === 'number' && Number.isFinite(expira) && expira > 0 ? expira : 300;
+      token = { token: acesso, ate: agoraT + Math.max(0, Math.floor(vida) - 60) };
+      cache.set(par.client_id, token);
+    }
+    cabecalhos.Authorization = `Bearer ${token.token}`;
+  }
 
   /* 6. UMA chamada */
   try {
-    const r = await p.chamar(`${base}${pedido.caminho}`, pedido.metodo, cabecalhos, pedido.corpo ?? null,
-      cred.cert && cred.key ? { cert: cred.cert, key: cred.key } : null);
+    const r = await p.chamar(`${base}${pedido.caminho}`, pedido.metodo, cabecalhos, pedido.corpo ?? null, parTls);
     if (r.corpo.length > MAX_RESPOSTA) return responder(502, { ok: false, falha: 'conexao' }, { http: r.status, bytes_volta: r.corpo.length });
     return responder(200, { ok: true, http: r.status, corpo: paraB64(r.corpo) },
-      { metodo: pedido.metodo, http: r.status, bytes_ida: (pedido.corpo ?? '').length, bytes_volta: r.corpo.length });
+      { metodo: pedido.metodo, http: r.status, bytes_ida: (pedido.corpo ?? '').length, bytes_volta: r.corpo.length, cred: qual });
   } catch (e) {
     return responder(502, { ok: false, falha: e instanceof FalhaDaChamada ? e.falha : 'conexao' });
   }

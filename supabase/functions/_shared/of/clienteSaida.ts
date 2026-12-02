@@ -23,9 +23,11 @@ const hexDe = (b: Uint8Array) => Array.from(b, (x) => x.toString(16).padStart(2,
 
 export interface PedidoAssinado { corpo: string; headers: Record<string, string>; nonce: string }
 
-export async function montarPedidoSaida(o: { metodo: MetodoSaida; caminho: string; corpo?: string; segredo: string; agoraSegundos: number }): Promise<PedidoAssinado> {
+export async function montarPedidoSaida(o: { metodo: MetodoSaida; caminho: string; corpo?: string; segredo: string; agoraSegundos: number; pagador?: string }): Promise<PedidoAssinado> {
   const nonce = hexDe(crypto.getRandomValues(new Uint8Array(16)));
-  const p: PedidoSaida = { v: VERSAO_SAIDA, metodo: o.metodo, caminho: o.caminho, ...(o.corpo !== undefined ? { corpo: o.corpo } : {}) };
+  /* OF-OAUTH-01 — `pagador` = a chave INTERNA do cliente (a Lambda escolhe a OPERATIONAL dele); nunca o segredo */
+  const p: PedidoSaida = { v: VERSAO_SAIDA, metodo: o.metodo, caminho: o.caminho, ...(o.corpo !== undefined ? { corpo: o.corpo } : {}),
+    ...(o.pagador !== undefined ? { pagador: o.pagador } : {}) };
   const corpo = JSON.stringify(p);
   const tempo = String(o.agoraSegundos);
   const assinatura = await hmacHex(o.segredo, await textoDoPedido(tempo, nonce, corpo));
@@ -52,10 +54,10 @@ export async function lerRespostaSaida(o: {
 }
 
 /** a volta inteira: assina, chama a Lambda (a `busca` é injetada: teste sem rede) e confere a resposta */
-export async function chamarPelaSaida(o: { config: { url: string; segredo: string }; metodo: MetodoSaida; caminho: string; corpo?: string;
+export async function chamarPelaSaida(o: { config: { url: string; segredo: string }; metodo: MetodoSaida; caminho: string; corpo?: string; pagador?: string;
   busca: (url: string, init: { method: string; headers: Record<string, string>; body: string }) => Promise<{ status: number; header: (n: string) => string | null; texto: () => Promise<string> }>;
   agoraSegundos: () => number }): Promise<{ status: number; corpo: string }> {
-  const p = await montarPedidoSaida({ metodo: o.metodo, caminho: o.caminho, corpo: o.corpo, segredo: o.config.segredo, agoraSegundos: o.agoraSegundos() });
+  const p = await montarPedidoSaida({ metodo: o.metodo, caminho: o.caminho, corpo: o.corpo, segredo: o.config.segredo, agoraSegundos: o.agoraSegundos(), pagador: o.pagador });
   let r;
   try { r = await o.busca(o.config.url, { method: 'POST', headers: p.headers, body: p.corpo }); } catch { throw new FalhaDaSaida('conexao'); }
   return lerRespostaSaida({ status: r.status, tempo: r.header(CAB.tempo), assinatura: r.header(CAB.assinatura), corpo: await r.texto(),
