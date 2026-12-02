@@ -299,10 +299,10 @@ export function ResumoDoLancamento(p: ResumoDoLancamentoProps) {
             </>) : (
             <tr className="h-[16px] text-[11px] leading-[14px]">
               {/* Chat 02/12 07:55: "Nota" só com NF; o nº do extrato/boleto (a transferência casada com o banco) vai como "Doc." */}
-              {p.documento && !p.documento.nota
+              {p.documento?.nota === false
                 ? <td className={ROTULO} title="Documento (não é nota fiscal)" data-testid="resumo-nota-rotulo">Doc.</td>
                 : <td className={ROTULO} title="Nota" data-testid="resumo-nota-rotulo">Nota</td>}
-              <td className="align-middle" title={p.documento && !p.documento.nota ? `Documento (não é nota fiscal): ${tituloDaNota(p.documento) ?? ''}` : tituloDaNota(p.documento)}>
+              <td className="align-middle" title={p.documento?.nota === false ? `Documento (não é nota fiscal): ${tituloDaNota(p.documento) ?? ''}` : tituloDaNota(p.documento)}>
                 <span className={cn('shrink-0 whitespace-nowrap tabular-nums', !p.documento && 'text-muted-foreground')} data-testid="resumo-nota">
                   {p.documento?.numero || '—'}
                 </span>
