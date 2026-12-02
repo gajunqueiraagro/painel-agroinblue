@@ -2893,6 +2893,7 @@ const CENARIOS = [
   /* CARTAO-FATURA-03 (mock aprovado 30/11) — a TABELA ÚNICA: Todas (padrão), o chip "+ lançar", o "⇄ mover", "encargos" e a busca digitada */
   ...[['', null], ['-lancar', 'lancar'], ['-mover', 'mover'], ['-encargos', 'encargos'], ['-busca', 'busca']].map(([n, grupo]) => ({
     nome: `conciliacao-painel-cartao-fatura${n}`, url: 'tela=conciliacao&admin=1&v=fatura', tamanhos: [[1000, 600], [1280, 720], [1440, 800], [1920, 1080]],
+    /* CARTAO-FATURA-04: a fatura é um MODAL por cima do painel — mede-se o modal */ regiao: '[data-testid="fatura-previa"]',
     antes: async (p) => { const lapis = p.locator('[data-testid="linha-saldo-conta"][data-conta="car"] [data-testid="botao-lapis"]');
       await lapis.waitFor(); await lapis.click(); await p.locator('[data-testid="painel-da-conta"]').waitFor();
       await p.locator('[data-testid="painel-arrastar"] input[type="file"]').setInputFiles({ name: 'fatura-bancada-out.pdf', mimeType: 'application/pdf', buffer: Buffer.from('%PDF-1.4') });
@@ -2900,12 +2901,28 @@ const CENARIOS = [
       if (grupo === 'busca') await p.locator('[data-testid="fatura-busca"]').fill('transporte');
       else if (grupo) await p.locator(`[data-testid="fatura-grupo-${grupo}"]`).click();
       await p.waitForTimeout(400); } })),
+  /* CARTAO-FATURA-04 (mock v2 aprovado 01/12) — o MODAL GRANDE: `-detalhe` a linha de 58% aberta (Campo · Fatura · Sistema · ✓/≠); `-escolher`
+     o "Escolher outro…" aberto no detalhe; `-aplicar` o "Aplicar os N ajustes" (a lista antes de gravar + o "confira" de fora) */
+  ...[['-detalhe', 'detalhe'], ['-escolher', 'escolher'], ['-aplicar', 'aplicar']].map(([n, passo]) => ({
+    nome: `conciliacao-painel-cartao-fatura${n}`, url: 'tela=conciliacao&admin=1&v=fatura', tamanhos: [[1000, 600], [1126, 579], [1366, 768], [1920, 1080]],
+    regiao: passo === 'aplicar' ? '[data-testid="fatura-aplicar"]' : '[data-testid="fatura-detalhe"]',
+    antes: async (p) => { const lapis = p.locator('[data-testid="linha-saldo-conta"][data-conta="car"] [data-testid="botao-lapis"]');
+      await lapis.waitFor(); await lapis.click(); await p.locator('[data-testid="painel-da-conta"]').waitFor();
+      await p.locator('[data-testid="painel-arrastar"] input[type="file"]').setInputFiles({ name: 'fatura-bancada-out.pdf', mimeType: 'application/pdf', buffer: Buffer.from('%PDF-1.4') });
+      await p.locator('[data-testid="painel-soltou-ler-fatura"]').click(); await p.locator('[data-testid="fatura-grupos"]').waitFor();
+      if (passo === 'aplicar') { await p.locator('[data-testid="fatura-aplicar-abrir"]').click(); await p.locator('[data-testid="fatura-aplicar-gravar"]:not([disabled])').waitFor(); }
+      else {
+        await p.locator('[data-testid="fatura-linha"]', { hasText: 'REVESTIMENTOS' }).click(); await p.locator('[data-testid="fatura-detalhe"]').waitFor();
+        if (passo === 'escolher') { await p.locator('[data-testid="fatura-detalhe-escolher"]').click(); await p.locator('[data-testid="fatura-detalhe-candidatos"]').waitFor(); }
+      }
+      await p.waitForTimeout(400); } })),
   /* CARTAO-FATURA-GRAVAR (25/11, lote 118540) — o "Gravar N prontas" na prévia, NO TETO (soma 9.999.999,99; a fazenda mais comprida):
      `-escolha` a linha a lançar aberta na faixa (conta + fazenda, seletores da casa); `-confirmar` a prévia do banco ("Confirmar gravação");
      `-recusa` (`&v=fatura-recusa`) a frase do banco NA LINHA do mover; `-desfazer-motivo` / `-desfazer-previa` (`&v=fatura-gravada`) */
   /* CARTAO-FATURA-03: o "Gravar N prontas" e a faixa de escolha SAÍRAM (lançar/ajustar/mover = o modal padrão, Chat 08:46); fica o Desfazer da gravação antiga */
   ...[['-desfazer-motivo', 'fatura-gravada', 'motivo'], ['-desfazer-previa', 'fatura-gravada', 'previa']].map(([n, v, passo]) => ({
     nome: `conciliacao-painel-cartao-fatura${n}`, url: `tela=conciliacao&admin=1&v=${v}`, tamanhos: [[1000, 600], [1126, 579], [1280, 720], [1920, 1080]],
+    regiao: '[data-testid="fatura-previa"]',
     antes: async (p) => { const lapis = p.locator('[data-testid="linha-saldo-conta"][data-conta="car"] [data-testid="botao-lapis"]');
       await lapis.waitFor(); await lapis.click(); await p.locator('[data-testid="painel-da-conta"]').waitFor();
       await p.locator('[data-testid="painel-arrastar"] input[type="file"]').setInputFiles({ name: 'fatura-bancada-out.pdf', mimeType: 'application/pdf', buffer: Buffer.from('%PDF-1.4') });
