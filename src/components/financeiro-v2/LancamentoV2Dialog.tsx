@@ -2,6 +2,7 @@ import { useState, useEffect, useMemo, useRef, useCallback } from 'react';
 import { MarcaContaSugerida } from './MarcaContaSugerida';
 import { VerItensDaNota, type ItemParaVer } from './VerItensDaNota';
 import { useDadosDosCartoes, useHistoricoDeContas } from '@/hooks/useHistoricoDeContas';
+import { UltimasComprasDoFornecedor } from './UltimasComprasDoFornecedor';
 import { sugerirContaDaNota } from '@/lib/financeiro/contaSugerida';
 import { useConteudoEstavel } from '@/lib/react/conteudoEstavel';
 import { FaixaDaReferencia, type ReferenciaOperacionalInfo } from './FaixaDaReferencia';
@@ -2810,21 +2811,27 @@ export function LancamentoV2Dialog({
      se lê o histórico e os cartões e se PRÉ-PREENCHE uma vez por abertura, e só com a conta vazia (o que veio escolhido na prévia fica). */
   const sugerirConta = open && !!xml;
 
-  const historicoContas = useHistoricoDeContas(clienteAtual?.id ?? null, xml?.proposta.favorecidoId ?? null, sugerirConta);
+  /* NF-CARTAO-SUGERE-02 (Gabriel 13:41) — o histórico lê o fornecedor DO FORMULÁRIO (o que o operador escolheu/confirmou), não só o que a
+     nota propôs: o cadastro sem CNPJ (a Sendas LJ307) não é achado pela nota, a proposta sai sem fornecedor e a sugestão vinha "Nenhuma".
+     Trocar o fornecedor relê. Sem nada no formulário, o da proposta. */
+  const fornecedorDaSugestao = (favorecidoId && favorecidoId !== '__none_forn__' ? favorecidoId : null) ?? xml?.proposta.favorecidoId ?? null;
+  const historicoContas = useHistoricoDeContas(clienteAtual?.id ?? null, fornecedorDaSugestao, sugerirConta);
   const dadosDosCartoes = useDadosDosCartoes(clienteAtual?.id ?? null, sugerirConta);
   const sugestaoConta = useMemo(() => {
     if (!xml || historicoContas === undefined || dadosDosCartoes === undefined) return null;
     const p = xml.proposta;
     return sugerirContaDaNota({ forma: p.formaPagamento, bandeiras: p.pagamentoDaNota?.bandeiras ?? [],
-      destinatarioDocumento: p.pagamentoDaNota?.destinatarioDocumento ?? null, favorecidoId: p.favorecidoId, escopo: p.classificacao?.escopo_negocio ?? null },
+      destinatarioDocumento: p.pagamentoDaNota?.destinatarioDocumento ?? null, favorecidoId: fornecedorDaSugestao, escopo: p.classificacao?.escopo_negocio ?? null },
       contas.map((c) => ({ ...c, ...(dadosDosCartoes[c.id] ?? {}) })), historicoContas);
-  }, [xml, historicoContas, dadosDosCartoes, contas]);
+  }, [xml, historicoContas, dadosDosCartoes, contas, fornecedorDaSugestao]);
   const sugestaoAplicada = useRef(false);
   useEffect(() => {
     if (!open) { sugestaoAplicada.current = false; return; }
-    if (sugestaoAplicada.current || !sugestaoConta) return;
+    /* NF-CARTAO-SUGERE-02 — "aplicada" só quando PREENCHEU: a sugestão que nasce depois (o operador escolheu o fornecedor e o histórico
+       chegou) ainda preenche a conta VAZIA; a conta que o operador já escolheu nunca é trocada */
+    if (sugestaoAplicada.current || !sugestaoConta?.contaId || contaOrigemId) return;
     sugestaoAplicada.current = true;
-    if (sugestaoConta.contaId && !contaOrigemId) trocarContaOrigem(sugestaoConta.contaId);
+    trocarContaOrigem(sugestaoConta.contaId);
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [open, sugestaoConta]);
   const xmlAmbar = (campo: CampoDoXml): boolean => {
@@ -3581,6 +3588,11 @@ export function LancamentoV2Dialog({
                 </div>
               )}
             </div>
+            {/* NF-CARTAO-SUGERE-02 (print no modal real aprovado 13:56) — os chips das últimas compras, logo abaixo de "Conta origem *" */}
+            {xml && !isTransferencia && (
+              <UltimasComprasDoFornecedor historico={historicoContas} contas={contas} contaId={contaOrigemId} onEscolher={trocarContaOrigem}
+                disabled={lockedFields?.includes('conta_bancaria_id') || travaCasado.contaOrigem} />
+            )}
             {/* CARTAO-LANCAMENTO-01 (mock v2) — por que o vencimento é aquele: a fatura onde a compra cai; some quando o operador troca a data */}
             {/* CARTAO-VENC-FATURA-01 — o cartão sem fechamento/vencimento no cadastro: o aviso pequeno e o caminho para o cadastro */}
             {cartaoDaCompra && diasDaCompra.aviso && (
