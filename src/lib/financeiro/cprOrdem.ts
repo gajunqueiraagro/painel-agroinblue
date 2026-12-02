@@ -101,8 +101,11 @@ export function saldoAntesDoGrupoCpr<T>(linhas: readonly T[], saldoDoGrupo: numb
 export function numeroCurtoDoDocCpr(rotulo: string): string {
   const r = (rotulo ?? '').trim();
   if (!r.startsWith('NF ')) return r;
-  const n = r.slice(3).trim().replace(/^[0.]+(?=\d)/, '');
-  return n || '0';
+  /* CPR-REGUA-03 (6) (Gabriel 02/12): a NF SEMPRE em 000.000.000 — 9 algarismos com os zeros ("000.013.291", nunca "13.291"); mais de 9, inteira */
+  const d = r.slice(3).replace(/\D/g, '');
+  if (!d) return r.slice(3).trim() || '0';
+  if (d.length > 9) return d;
+  return d.padStart(9, '0').replace(/(\d{3})(\d{3})(\d{3})/, '$1.$2.$3');
 }
 
 /** Um lado somado (o formato do dono do recorte). */

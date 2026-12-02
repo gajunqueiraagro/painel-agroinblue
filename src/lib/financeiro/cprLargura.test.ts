@@ -6,7 +6,7 @@ import { describe, it, expect } from 'vitest';
 import { readFileSync } from 'node:fs';
 import { resolve } from 'node:path';
 import {
-  degrauDosAlgarismos, larguraDoValorCpr, larguraDosValoresCpr, larguraMinimaCpr, maiorValorCpr, reguaDaCpr,
+  degrauDosAlgarismos, larguraDoValorCpr, larguraDosValoresCpr, larguraMinimaCpr, maiorValorCpr, reguaDaCpr, FORNECEDOR_MAXIMO_CPR, SUBCENTRO_MAXIMO_CPR,
 } from '@/lib/financeiro/cprLargura';
 
 /** A lista a 1.280px de janela (barra lateral e margens fora), medida na bancada: 1.094px. */
@@ -42,8 +42,9 @@ describe('a lista cabe a 1.280px', () => {
     /* CPR-LAYOUT-04 — a conta: 27 de moldura + as colunas (Comp. 46 + Banco 70 + NF 72 + Status 70 + 118 + 118; Venc. saiu) + 3 × 95 +
        4px por vão. CPR-REGUA-01: + a Forma (40) e o vão dela (7 colunas + as 3 de texto = 9 vãos) */
     /* HOTFIX CPR-REGUA (02/12): Banco 56, NF 62, texto mínimo 75 */
-    expect(larguraMinimaCpr(reguaDaCpr(false, 0))).toBe(27 + (46 + 56 + 62 + 40 + 70 + 118 + 118) + 3 * 75 + 4 * 9);
-    expect(reguaDaCpr(false, 0)).toMatchObject({ comp: 46, venc: 0, banco: 56 });
+    /* CPR-REGUA-03: moldura 15 (px-1.5), Comp. 44, Banco 60, NF 58, Status 62 */
+    expect(larguraMinimaCpr(reguaDaCpr(false, 0))).toBe(15 + (44 + 60 + 58 + 40 + 62 + 118 + 118) + 3 * 75 + 4 * 9);
+    expect(reguaDaCpr(false, 0)).toMatchObject({ comp: 44, venc: 0, banco: 60 });
   });
   /* HOTFIX CPR-REGUA (Gabriel 02/12 14:21, a tela dele: 1168 com a barra lateral ABERTA — a lista tem 990px; com a aprovação pedia 1.146) */
   it('a 1168 com a barra aberta (990px de lista): cabe COM a aprovação, até 99.999.999,99', () => {
@@ -65,14 +66,15 @@ describe('a tela (lida da fonte)', () => {
   const cab = tela.slice(tela.indexOf('data-testid="cpr-cabecalho"'), tela.indexOf('{/* CAIXA INICIAL'));
   const linha = tela.slice(tela.indexOf('            key={chaveDaLinhaCpr(l)}'), tela.indexOf('{/* CPR-AJUSTES-20-10 — a ÚLTIMA linha do dia'));
 
-  it('CPR-LAYOUT-03 (ponto 8): a Descrição fica com a sobra (o dobro), Fornecedor e Subcentro param no tamanho do mock (200 / 170)', () => {
+  it('CPR-LAYOUT-03 (ponto 8): a Descrição fica com a sobra (o dobro), Fornecedor e Subcentro param no tamanho (CPR-REGUA-03: 240 / 210)', () => {
     expect(tela).toContain("const ESTICA_DESCRICAO: CSSProperties = { flex: '2 1 0', minWidth: 0 };");
     expect(tela).toContain("const ESTICA_FORNECEDOR: CSSProperties = { flex: '1 1 0', minWidth: 0, maxWidth: FORNECEDOR_MAXIMO_CPR };");
     expect(tela).toContain("const ESTICA_SUBCENTRO: CSSProperties = { flex: '1 1 0', minWidth: 0, maxWidth: SUBCENTRO_MAXIMO_CPR };");
     expect(cab).toContain("cabecalhoOrdenavel('fornecedor', ESTICA_FORNECEDOR)");
     expect(cab).toContain("cabecalhoOrdenavel('subcentro', ESTICA_SUBCENTRO)");
     expect(linha).toContain('<span style={ESTICA_FORNECEDOR} className="truncate text-foreground" title={fornecedor}');
-    expect(linha).toContain("<span style={ESTICA_SUBCENTRO} className=\"truncate text-foreground\" title={l.subcentro || '—'}");
+    /* CPR-REGUA-03 (6): o Subcentro a 9px (secundário) */
+    expect(linha).toContain("<span style={ESTICA_SUBCENTRO} className={cn(FONTE_SECUNDARIA, 'truncate text-foreground')} title={l.subcentro || '—'}");
   });
 
   it('a régua vem do maior valor do período (recorte e série) e a largura mínima é a dela; o teto só cresce no mesmo cliente/período/conta', () => {
@@ -83,5 +85,17 @@ describe('a tela (lida da fonte)', () => {
     expect(tela).toContain("const chave = `${clienteId ?? ''}|${periodo.de}|${periodo.ate}|${contaSel ?? ''}`;");
     expect(tela).toContain('style={{ minWidth: larguraMinimaCpr(regua) }}');
     expect(tela).not.toContain('LARGURA_MINIMA_NORMAL');
+  });
+});
+
+describe('CPR-REGUA-03 (Gabriel 02/12 17:55) — a régua da homologação', () => {
+  it('Fornecedor e Subcentro mais largos; recuo menor; Status estreito; ainda cabe a 1168 com a barra aberta COM a aprovação', () => {
+    expect(FORNECEDOR_MAXIMO_CPR).toBe(240);
+    expect(SUBCENTRO_MAXIMO_CPR).toBe(210);
+    const r = reguaDaCpr(false, 0, true);
+    expect(r.status).toBe(62);
+    expect(larguraMinimaCpr(r)).toBeLessThanOrEqual(990);
+    /* o recuo: a lista sem aprovação no mínimo = 15 de moldura (px-1.5 + o filete) */
+    expect(larguraMinimaCpr(reguaDaCpr(false, 0)) - (44 + 60 + 58 + 40 + 62 + 118 + 118) - 3 * 75 - 4 * 9).toBe(15);
   });
 });
