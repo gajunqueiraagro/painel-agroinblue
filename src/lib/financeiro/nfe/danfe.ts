@@ -332,7 +332,11 @@ export function notaDoDanfe(paginas: readonly ItemDoDanfe[][]): ResultadoDoDanfe
     ?? d.rotulos('DESTINATARIO', true).find((r) => r.pagina === pg);
   const yDest = rotDest?.y ?? 0;
   const rotFatura = d.rotulos('FATURA', true).find((r) => r.pagina === pg && r.y < yDest);
-  const rotImposto = d.rotulos('CALCULO DO IMPOSTO', true).find((r) => r.pagina === pg) ?? d.rotulos('CALCULO DE IMPOSTO', true).find((r) => r.pagina === pg);
+  /* NOTA-PDF-IBS-CBS-01 (Gabriel 02/12 11:45, NF 86.106 Inpasa): o DANFE da REFORMA (blocos IBS/CBS) troca o "CÁLCULO DO IMPOSTO" por
+     "TOTAL DOS PRODUTOS E TOTAL DA NOTA" (e põe "TOTAL DO IBS / CBS / IS" e "TOTAL DO ICMS / IPI" abaixo) — sem o título, a faixa dos totais
+     ficava vazia e a nota caía em "Nota sem valor total" */
+  const rotImposto = d.rotulos('CALCULO DO IMPOSTO', true).find((r) => r.pagina === pg) ?? d.rotulos('CALCULO DE IMPOSTO', true).find((r) => r.pagina === pg)
+    ?? d.rotulos('TOTAL DOS PRODUTOS E TOTAL DA NOTA', true).find((r) => r.pagina === pg);
   const yImposto = rotImposto?.y ?? 0;
   const yFimDest = rotFatura?.y ?? yImposto;
   const rotProdutos = d.rotulos('DADOS DO PRODUTO', true).find((r) => r.pagina === pg) ?? d.rotulos('DADOS DOS PRODUTOS', true).find((r) => r.pagina === pg)
@@ -576,7 +580,9 @@ export function notaDoDanfe(paginas: readonly ItemDoDanfe[][]): ResultadoDoDanfe
     const cUn = col((n) => n === 'UN.' || n === 'UN' || n === 'UND' || n.startsWith('UNID'));
     const cQtd = col((n) => n.startsWith('QTD') || n.startsWith('QUANT'));
     const cUnit = col((n) => n.startsWith('V.UNIT') || n.startsWith('VALOR UNIT') || n.startsWith('VLR. UNIT') || n.startsWith('VLR UNIT') || n.startsWith('V. UNIT') || n === 'PRECO');
-    const cTotal = col((n) => n.startsWith('V.TOTAL') || n.startsWith('VALOR TOTAL') || n.startsWith('VLR. TOTAL') || n.startsWith('V. TOTAL') || n === 'PRECO TOTAL');
+    /* NOTA-PDF-IBS-CBS-02 (Gabriel 02/12 12:41): o DANFE da reforma escreve "VLR TOTAL" (sem o ponto) — sem ele a coluna do total não
+       existia e a nota vinha com 0 itens */
+    const cTotal = col((n) => n.startsWith('V.TOTAL') || n.startsWith('VALOR TOTAL') || n.startsWith('VLR. TOTAL') || n.startsWith('VLR TOTAL') || n.startsWith('V. TOTAL') || n === 'PRECO TOTAL');
     /* ITENS-NOTA-01 — as colunas fiscais do item, quando o DANFE as tem */
     const cCod = col((n) => n.startsWith('CODIGO') || n.startsWith('COD.') || n.startsWith('COD PROD'));
     const cNcm = col((n) => n.startsWith('NCM'));
