@@ -177,10 +177,11 @@ export function ResumoDoLancamento(p: ResumoDoLancamentoProps) {
     <aside className="flex h-full flex-col overflow-hidden rounded-md border bg-card shadow-sm" data-testid="resumo-lancamento">
       {/* a faixa de 18px de hoje + (RESUMO-LANC-02) o selo que soma: "✓ completo" / "! N pendências" (a mesma lista do Salvar) */}
       <div className="shrink-0 h-[18px] border-b border-border bg-accent/40 flex items-center justify-between gap-2 px-2.5 text-[11px] font-semibold leading-4 text-primary">
-        <span>Resumo do lançamento</span>
+        {/* UI-MODAL-AVISOS-01: o título NUNCA quebra (a quebra de 02/12 veio do ponto do G1 que entrou à direita sem reservar o espaço) */}
+        <span className="min-w-0 whitespace-nowrap">Resumo do lançamento</span>
         {/* FIN-PRONTO-PAGAR-03 · G1: o ponto da regra do banco (a mesma da lista) + o selo do FORMULÁRIO, que agora se chama "completo"
             (o "pronto" do formulário e o "pronto para pagar" eram duas regras com o mesmo nome — o caso do Rodrigo, 01/12) */}
-        <span className="flex items-center gap-1.5">
+        <span className="flex flex-none items-center gap-1.5">
         <span className={`inline-block h-2 w-2 flex-none rounded-full ${p.pronto ? COR_DO_PONTO[p.pronto.cor] : ''}`} data-testid="resumo-pronto-pagar"
           role="img" data-cor={p.pronto?.cor ?? ''} aria-label={p.pronto ? `pagamento: ${p.pronto.dica}` : 'pagamento: sem ponto'}
           title={p.pronto ? `Pagamento: ${p.pronto.dica}` : undefined} />
@@ -226,7 +227,7 @@ export function ResumoDoLancamento(p: ResumoDoLancamentoProps) {
           ))}</Tabela>
         </Bloco>
 
-        <Bloco titulo="Classificação" altura="h-[96px]" testid="resumo-classificacao" estado={estadoDoBloco(f, 'classificacao')}>
+        <Bloco titulo="Classificação" altura="h-[84px]" testid="resumo-classificacao" estado={estadoDoBloco(f, 'classificacao')}>
           <Tabela>
             <Linha rotulo="Atividade" valor={p.atividade} />
             {/* D1: safra vazia no NOVO = a da competência com o selo "sugerida" (o banco grava a mesma; o operador troca no campo) */}
@@ -248,17 +249,16 @@ export function ResumoDoLancamento(p: ResumoDoLancamentoProps) {
               ? <tr className="h-[16px] text-[10px] leading-[13px]"><td className={ROTULO} title="Fase">Fase</td>
                 <td className="truncate align-middle text-muted-foreground/70" data-testid="resumo-fase">não se aplica</td></tr>
               : <Linha rotulo="Fase" valor={p.fase} testid="resumo-fase" />}
-            {/* "Centro › Subcentro" em até 2 linhas: o centro cinza, o subcentro em negrito — o nome inteiro (o title, no pior caso) */}
-            <tr className="h-[28px] text-[10px] leading-[13px]">
-              <td className={cn(ROTULO, 'align-top pt-px')} title="Subcentro">Subcentro</td>
-              <td className="py-0 align-top" title={p.subcentro ? [p.centro, p.subcentro].filter(Boolean).join(' › ') : faltaDe(f, 'subcentro')?.frase}>
-                <div className="line-clamp-2 h-[26px] break-words">
-                  {p.subcentro ? (<>
-                    {p.centro && <span className="text-muted-foreground">{p.centro} › </span>}
-                    <span className="font-semibold" data-testid="resumo-subcentro" title={p.subcentro}>{p.subcentro}</span>
-                  </>) : <span className={cn('text-muted-foreground', faltaDe(f, 'subcentro') && COR_FALTA)} data-testid="resumo-subcentro">
+            {/* Gabriel 14:33 (trem 1): o Subcentro em UMA linha — só o subcentro, em negrito, "…" quando não cabe; o caminho inteiro
+                ("Centro › Subcentro") no title. Era "Centro › Subcentro" em até 2 linhas (28px); o bloco desceu 12px (96 → 84) */}
+            <tr className="h-[16px] text-[10px] leading-[13px]">
+              <td className={ROTULO} title="Subcentro">Subcentro</td>
+              <td className="truncate py-0 align-middle" title={p.subcentro ? [p.centro, p.subcentro].filter(Boolean).join(' › ') : faltaDe(f, 'subcentro')?.frase}
+                data-reticencias-com-title="">
+                {p.subcentro
+                  ? <span className="font-semibold" data-testid="resumo-subcentro" title={p.subcentro}>{p.subcentro}</span>
+                  : <span className={cn('text-muted-foreground', faltaDe(f, 'subcentro') && COR_FALTA)} data-testid="resumo-subcentro">
                     {faltaDe(f, 'subcentro')?.frase ?? '—'}</span>}
-                </div>
               </td>
             </tr>
           </Tabela>

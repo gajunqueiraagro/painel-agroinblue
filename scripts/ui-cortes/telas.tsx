@@ -3755,6 +3755,24 @@ if (tela === 'mesclar') {
       onEscolherOutro={() => {}} onCadastrarNovo={() => {}} />);
   };
   void montarComparar();
+} else if (tela === 'juntar-lancamentos') {
+  /* LANC-DUPLICATA-01 — "Juntar os dois lançamentos — fica UM", dados SINTÉTICOS e longos (o par Cardan × "Verificar NF" do mock):
+     `v=` ''  a prévia (conta, situação e vencimento mudam) · `vinculos` o que sai estava casado no extrato (2 vínculos passam) ·
+          `recusa` o banco recusa (a frase dele no diálogo, o Juntar travado) */
+  const montarJuntar = async () => {
+    const { JuntarLancamentosDialog } = await import('@/components/financeiro-v2/JuntarLancamentosDialog');
+    g.__bancoBancada = { from: () => [], rpc: (fn: string) => fn !== 'fn_lancamentos_juntar' ? null
+      : v === 'recusa' ? { __erro: 'O que sai já está pago por outro caminho (casado no extrato com outro lançamento): confira antes de juntar.', __codigo: 'P0001' }
+      : { antes: { conta_id: 'cc', status: 'programado', vencimento: '2026-10-10', valor: 805.69 }, depois: { conta_id: 'cartao', status: 'realizado', vencimento: '2026-10-13', valor: 805.69 },
+        vinculos: v === 'vinculos' ? 2 : 0, sai_motivo: 'juntado com Cardan Sintético do Trator Exemplo 7815 NF 000.435.182' } };
+    const nomes = new Map([['cc', 'C/C Sicredi Lavoura Sintética Exemplo 12345-6'], ['cartao', 'Cartão Sicredi Mastercard Sintético final 3114']]);
+    const fica = { id: 'f1', descricao: 'Cardan Sintético do Trator Exemplo 7815 com Cruzeta e Maçaneta da Cabine (peças de reposição)',
+      fornecedor: 'Shark Tratores e Peças Agrícolas Sintéticas do Centro-Oeste Ltda', valor: 805.69, documento: 'NF 000.435.182', contaId: 'cc', status: 'programado', vencimento: '2026-10-10' };
+    const sai = { id: 's1', descricao: 'Verificar NF — compra no cartão Sicredi Mastercard Sintético', fornecedor: 'Shark Tratores e Peças Agrícolas Sintéticas do Centro-Oeste Ltda',
+      valor: 805.69, documento: null, contaId: 'cartao', status: 'realizado', vencimento: '2026-10-13' };
+    raiz.render(<JuntarLancamentosDialog fica={fica} sai={sai} nomeDaConta={(id) => nomes.get(id)} aoFechar={() => {}} aoJuntou={() => {}} />);
+  };
+  void montarJuntar();
 } else if (tela === 'itens-nota') {
   /* ITENS-NOTA-01 — os itens da nota fora do lancamento, com dado SINTETICO (a nota de 3 itens do teste, repetida):
      `v=` ''         o dialogo da aba Documentos da OC, PIOR CASO: 40 itens, metade com descricao de 120 caracteres (o corpo rola no quadro)

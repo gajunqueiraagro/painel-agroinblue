@@ -1092,6 +1092,11 @@ const CENARIOS = [
   ] },
   /* NOTA-FORNECEDOR-COMPARAR-01 — "Atualizar N campos" -> "Confirmar" (a frase aparece no rodape) e o estado "nao parece o certo" */
   /* FORN-ACHAR-CNPJ-01 — o cadastro que É o da nota (o de nome à mão não oferece nada marcado: o Atualizar fica apagado) */
+  /* LANC-DUPLICATA-01 — o Juntar: com e sem vínculos do extrato e com a recusa do banco, nada se desloca (altura fixa, a frase no fim do corpo) */
+  { nome: 'juntar-lancamentos', url: 'tela=juntar-lancamentos&v=', estados: [
+    ['com vinculos do extrato', { url: 'tela=juntar-lancamentos&v=vinculos' }],
+    ['recusa do banco', { url: 'tela=juntar-lancamentos&v=recusa' }],
+  ] },
   { nome: 'comparar-cadastro', url: 'tela=comparar-cadastro&v=mesmo', estados: [
     ['pedindo a confirmacao', clicar('[data-testid="comparar-atualizar"]')],
     ['cadastro que nao parece o certo', { url: 'tela=comparar-cadastro&v=errado' }],
