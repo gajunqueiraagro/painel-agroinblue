@@ -41,6 +41,8 @@ export const LANCAMENTOS_DA_FATURA = [
   L('f-mover-cc2', 'cc2', '2031-10-06', '2031-09-06', 299.69, 'Ferragem central exemplo'),
   { ...L('f-parc', 'car', '2031-10-16', '2031-05-02', 860, 'Maquinas Exemplo 3/4'), financiamento_id: 'fin-exemplo' },
   L('f-dif', 'car', '2031-10-16', '2031-08-20', 448.25, 'Revestimentos Exemplo 2/3'),
+  /* CARTAO-FATURA-04: a parcela deste cartão com o MESMO valor em outro venc. (06/10) = Δ só de vencimento (entra no "Aplicar"); a de cima (58%) = confira */
+  { ...L('f-venc', 'car', '2031-10-06', '2031-07-10', 430.21, 'NF 1.234 · Energia Solar Exemplo, Painel e Inversor · 3 itens 4/6'), numero_documento: '1234' },
   L('h1', 'car', '2031-03-16', '2031-03-02', 401.11, 'Supermercado exemplo', 'pl-ali', 'realizado', 'faz-a'),
   L('h2', 'car', '2031-04-16', '2031-04-02', 402.22, 'Supermercado exemplo', 'pl-ali', 'realizado', 'faz-a'),
   L('h3', 'cc1', '2031-02-10', '2031-02-10', 1001.33, 'Nutrição animal exemplo', 'pl-nut', 'realizado', 'faz-b'),

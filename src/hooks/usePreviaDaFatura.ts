@@ -38,7 +38,9 @@ export type EstadoDaPrevia =
       /** a gravação viva desta fatura (o "Desfazer gravação"); null = ainda não gravada */
       gravacao: GravacaoViva | null;
       /** o plano do cliente para o seletor de conta da tabela (D1) */
-      classificacoes: ClassificacaoItem[] };
+      classificacoes: ClassificacaoItem[];
+      /** CARTAO-FATURA-04: o que já está no sistema na janela da fatura (o "Escolher outro…" do detalhe) */
+      existentes?: LancamentoNoCartao[] };
 
 export const FRASE_NAO_LI = 'Não reconheci esta fatura. Por enquanto o sistema lê a fatura Ourocard do Banco do Brasil e a Mastercard do Sicredi.';
 export const FRASE_SEM_TEXTO = 'O PDF não tem texto (é uma imagem). Baixe a fatura em PDF pelo aplicativo do banco.';
@@ -47,7 +49,7 @@ export const LIMITE_DA_LEITURA = 1000;
 /** a linha lida do banco (só o que tem id; o resto o `lancamentoDoBanco` confere campo a campo) */
 const ehLinhaDoBanco = (r: unknown): r is LinhaDoBanco => typeof r === 'object' && r !== null && 'id' in r && typeof r.id === 'string';
 
-const COLUNAS = 'id, conta_bancaria_id, data_vencimento, data_competencia, valor, descricao, favorecido_id, status_transacao, tipo_operacao, plano_conta_id, financiamento_id, updated_at, fazenda_id';
+const COLUNAS = 'id, conta_bancaria_id, data_vencimento, data_competencia, valor, descricao, favorecido_id, status_transacao, tipo_operacao, plano_conta_id, financiamento_id, updated_at, fazenda_id, numero_documento';
 /** D5 (Gabriel 24/11, lote 118540): os encargos (IOF, anuidade, juros) sem histórico vão a esta conta do plano; sem ela = classificar */
 export const CONTA_DOS_ENCARGOS = 'Despesas Financeiras Administrativo';
 
@@ -129,7 +131,7 @@ export function usePreviaDaFatura(o: {
           sugestaoDe: sugestaoPeloHistorico(historico, (id) => rotulos.get(id) ?? null), contaDosEncargos });
         const avisos: string[] = [];
         if (!fatura.somaConfere) avisos.push('A soma das linhas não fecha com o total da fatura: confira o PDF.');
-        if (vivo) setEstado({ fase: 'pronta', fatura, grupos, avisos, hash, arquivo: arquivo.name, gravacao: viva.dados, classificacoes: planoToClassificacoes(plano) });
+        if (vivo) setEstado({ fase: 'pronta', fatura, grupos, avisos, hash, arquivo: arquivo.name, gravacao: viva.dados, classificacoes: planoToClassificacoes(plano), existentes });
       } catch (e) {
         console.error('[previa da fatura] leitura', e);
         if (vivo) setEstado({ fase: 'erro', frase: FRASE_FALHOU });
