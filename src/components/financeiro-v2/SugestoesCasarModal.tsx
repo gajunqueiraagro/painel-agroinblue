@@ -260,9 +260,9 @@ export function SugestoesCasarModal({ open, onClose, extrato, nomeConta, sugesto
     const t = c.origem === 'nota' ? 'nota sem lançamento' : c.documentoCasa ? `mesmo ${c.documentoCasa === 'raiz' ? 'CNPJ (filial)' : 'CNPJ'}` : 'outro banco';
     return <span className={cn(SELO, SELO_CONFERIR)} data-testid="motor-motivo">{t}</span>;
   };
-  const chipDoBanco = (c: CandidatoConciliacao) => (c.outraConta ? (
-    <span className="ml-1 rounded-full bg-muted px-[5px] text-[8px] font-medium leading-[12px] text-muted-foreground" title={`Conta prevista: ${c.contaNome ?? '—'}`}
-      data-testid="motor-outra-conta">{apelidoDaConta(c.contaNome)}</span>) : null);
+  const chipDoBanco = (c: CandidatoConciliacao) => (c.outraConta ? (<>{' '}
+    <span className="rounded-full bg-muted px-[5px] text-[8px] font-medium leading-[12px] text-muted-foreground" title={`Conta prevista: ${c.contaNome ?? '—'}`}
+      data-testid="motor-outra-conta">{apelidoDaConta(c.contaNome)}</span></>) : null);
   const acaoDoMotor = (c: CandidatoConciliacao) => (c.origem === 'nota'
     ? <span className="text-[9px] text-muted-foreground" title="Nota sem lançamento: crie pelo “+ Da nota” do Financeiro (a mesma nota)." data-testid="motor-nota">nota</span>
     : <button type="button" onClick={() => onCasarDoMotor?.(c)} disabled={!onCasarDoMotor} data-testid="motor-casar"
