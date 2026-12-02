@@ -9,6 +9,7 @@
  * ⚠ "Efeito na Conciliacao" e' o DONO da Conciliacao (P58: `fn_conta_bancaria_efeito_conciliacao`, a mesma interna do status mensal), lido so' quando a
  *   aba abre — nenhum calculo paralelo.
  */
+import { MAX_APELIDO, siglaDaConta } from '@/lib/financeiro/apelidoDaConta';
 import { useEffect, useMemo, useState } from 'react';
 import { useQuery, useQueryClient } from '@tanstack/react-query';
 import { X } from 'lucide-react';
@@ -311,8 +312,13 @@ export function ContaBancariaModal({ aberto, onFechar, clienteId, clienteNome, c
             <BlocoFormulario titulo="Identificação" testId="bloco-identificacao">
               <div className={cn(GRADE_FORMULARIO, 'grid-cols-4')}>
                 {campo('nome', 'Nome da conta', { obrig: true, span: 'col-span-2', testId: 'campo-nome-conta' })}
-                {campo('codigo', 'Código curto', { obrig: true, placeholder: sugestaoCodigo, testId: 'campo-codigo-conta',
-                  erro: codigoRuim ? `2 dígitos · o próximo livre do tipo: ${sugestaoCodigo}` : undefined })}
+                {/* FIN-LISTA-CONTA-01 — Código (2 dígitos) e o APELIDO (até 8, a coluna Conta das listas) dividem a MESMA célula: nada se desloca */}
+                <div className="grid min-w-0 grid-cols-[52px_minmax(0,1fr)] gap-1.5">
+                  {campo('codigo', 'Código', { obrig: true, placeholder: sugestaoCodigo, testId: 'campo-codigo-conta',
+                    erro: codigoRuim ? `2 dígitos · o próximo livre do tipo: ${sugestaoCodigo}` : undefined })}
+                  {campo('apelido', 'Apelido', { placeholder: siglaDaConta({ nome: form.nome, tipo: form.tipo === 'caixa' ? 'cc' : form.tipo, banco: form.banco, numero: form.contaComDigito }),
+                    testId: 'campo-apelido-conta', erro: form.apelido.trim().length > MAX_APELIDO ? `até ${MAX_APELIDO} caracteres (a coluna Conta das listas)` : undefined })}
+                </div>
                 <div className="min-w-0">
                   <Rotulo texto="Situação" />
                   <div className="flex h-7 items-center gap-1.5 text-[11px]">

@@ -1747,7 +1747,12 @@ if (tela === 'mesclar') {
     { id: 'l27', codigo: '26/27-Lav', escopo_negocio: 'agricultura', data_inicio: '2026-09-01', data_fim: '2027-08-31', cliente_id: 'cli', ativa: true },
     { id: 'l26', codigo: '25/26-Lav', escopo_negocio: 'agricultura', data_inicio: '2025-09-01', data_fim: '2026-08-31', cliente_id: 'cli', ativa: true },
   ];
-  g.__bancoBancada = { from: (t: string) => (t === 'financeiro_safras' ? SAFRAS_SINT : []), rpc: () => null };
+  /* HOTFIX 02/12 (Gabriel 14:16, Vera): `&safras=pec` = só a pecuária tem safra (a Vera: UM atalho de safra numa fileira de 8);
+     `&safras=longo` = códigos longos (cliente multiatividade). A régua do calendário roda com o cadastro de rótulo mais longo. */
+  const modoSafras = q.get('safras');
+  const safrasDaCena = modoSafras === 'pec' ? SAFRAS_SINT.filter((x) => x.escopo_negocio === 'pecuaria')
+    : modoSafras === 'longo' ? SAFRAS_SINT.map((x) => ({ ...x, codigo: `${x.codigo}-Corte e Cria Integrada` })) : SAFRAS_SINT;
+  g.__bancoBancada = { from: (t: string) => (t === 'financeiro_safras' ? safrasDaCena : []), rpc: () => null };
   function BarraComPeriodo() {
     const [valor, setValor] = React.useState<Intervalo | null>(q.get('cpr') === '1' ? null : { de: '2026-10-01', ate: '2026-10-31' });
     const [semPeriodo, setSemPeriodo] = React.useState(false);

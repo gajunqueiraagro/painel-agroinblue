@@ -113,6 +113,12 @@ export function chipDaAprovacao(a: AprovacaoDaLinha | undefined): { texto: strin
 }
 
 const dois = (n: number) => String(n).padStart(2, '0');
+/** HOTFIX CPR-REGUA (02/12) — o SELO CURTO da coluna Aprovação (56px); o texto inteiro vai no title */
+export const SELO_CURTO_DA_APROVACAO: Readonly<Record<string, string>> = {
+  Aguardando: 'Aguard.', 'Sem documento': 'Sem doc.', Aprovado: 'Aprov.', 'Aprovado · regra': 'Regra', Recusado: 'Recus.',
+};
+export const seloCurtoDaAprovacao = (texto: string): string => SELO_CURTO_DA_APROVACAO[texto] ?? texto;
+
 /** "Amanda · 20/11" — o primeiro nome de quem lançou e o dia; sem autor = "—" */
 export function lancadoPorTexto(nome: string | null, iso: string | null): string {
   const primeiro = (nome ?? '').trim().split(/[\s@]+/)[0] ?? '';

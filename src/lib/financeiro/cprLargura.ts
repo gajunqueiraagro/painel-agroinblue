@@ -39,10 +39,14 @@ export interface Regua {
 }
 
 /** as larguras fixas das colunas da aprovação (o chip "Aprovado · regra" e "Amanda · 20/11" medidos a 12px) */
-export const DA_APROVACAO_CPR: Readonly<Required<Pick<Regua, 'sel' | 'aprov' | 'lancado'>>> = { sel: 20, aprov: 100, lancado: 92 };
+/* HOTFIX CPR-REGUA (Gabriel 02/12 14:21, a tela dele: 1168 com a barra lateral ABERTA) — a lista rolava para o lado com a aprovação (pedia
+   1.146, tinha 990). Selos CURTOS: a Aprovação em 56 ("Aguard.", "Sem doc.", "Aprov.", "Regra", "Recus."; o inteiro no title) e o Lançado
+   por em 56 (o nome com "…" + a data dd/mm, que nunca corta). */
+export const DA_APROVACAO_CPR: Readonly<Required<Pick<Regua, 'sel' | 'aprov' | 'lancado'>>> = { sel: 20, aprov: 56, lancado: 56 };
 
 /** As colunas fixas que não dependem do valor. */
-const FIXAS: Readonly<Pick<Regua, 'comp' | 'venc' | 'banco' | 'nf' | 'status' | 'forma'>> = { comp: 46, venc: 0, banco: 70, nf: 72, status: 70, forma: 40 };
+/* HOTFIX CPR-REGUA (02/12) — Banco 56 (o apelido tem até 8: FIN-LISTA-CONTA-01) e NF 62 ("999.999.999" a 10px ~57) */
+const FIXAS: Readonly<Pick<Regua, 'comp' | 'venc' | 'banco' | 'nf' | 'status' | 'forma'>> = { comp: 46, venc: 0, banco: 56, nf: 62, status: 70, forma: 40 };
 /** O ampliado é a MESMA régua + Safra e Faz. (P152, Gabriel 28/10 15:34, D2). */
 const DO_AMPLIADO: Readonly<Pick<Regua, 'safra' | 'faz'>> = { safra: 56, faz: 26 };
 /** A coluna Valor e a Saldo do mock (118px) — o piso. */
@@ -51,7 +55,8 @@ export const VALOR_DO_MOCK_CPR = 118;
 export const FORNECEDOR_MAXIMO_CPR = 200;
 export const SUBCENTRO_MAXIMO_CPR = 170;
 /** Descrição, Fornecedor e Subcentro: cada um nunca abaixo disto (a lista só rola na horizontal abaixo disso). */
-export const TEXTO_MINIMO_CPR = 95;
+/* HOTFIX CPR-REGUA (02/12): 95 → 75 — a 1168 com a barra aberta e a aprovação, Descrição/Fornecedor/Subcentro cedem ("…" + title) */
+export const TEXTO_MINIMO_CPR = 75;
 /** px-3 da linha (24) + o filete de 3px. */
 const MOLDURA = 27;
 const VAO = 4;

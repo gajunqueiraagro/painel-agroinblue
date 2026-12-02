@@ -154,6 +154,9 @@ export function FuncionarioDialog({ clienteId, funcionarioId, aoFechar, aoCriar 
     const doFavorecido: Passo | null = favId && Object.keys(campos).length > 0 ? s => apiFicha.gravarFavorecido(favId, campos, s) : null;
     const r = await emDoisPassos(s => api.gravarFuncionario(clienteId, pedido, s), funcionarioId ? 'Cadastro salvo.' : 'Funcionário criado.', doFavorecido);
     if (r && !funcionarioId && typeof r.id === 'string') aoCriar(r.id);
+    /* FOLHA-CADASTRO-FECHAR-01 (Gabriel 02/12 13:40): salvou a EDIÇÃO = fecha e volta à lista (a mesma linha e rolagem; o `reler` já releu);
+     *  só fica aberto com a recusa no rodapé (r nulo) */
+    if (r && funcionarioId) { aoFechar(); return; }
     /* a 1ª linha ainda por gravar acompanha a admissão salva (as gravadas, o banco move com trilha) */
     if (r && ficha) {
       if (ficha.salarios.length === 0) setSalDesde(form.admissao);

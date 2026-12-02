@@ -6,6 +6,10 @@ import { OpcoesDeEscopo, type EscopoDePropagacao } from '@/components/financeiro
 import {
   OPCOES_DO_CONTRATO, ROTULO_DO_CAMPO, fraseDoNomeProprio, lancamentosDoEscopo, type PreviaDaPropagacao,
 } from '@/lib/financiamentos/propagarContrato';
+import { RadioGroup, RadioGroupItem } from '@/components/ui/radio-group';
+import { Label } from '@/components/ui/label';
+import { brCentavos } from '@/lib/financiamentos/parcelasLivres';
+import type { EscolhaDoValor } from '@/lib/financiamentos/valorDaParcela';
 
 /**
  * ATÉ ONDE A EDIÇÃO DO CONTRATO ALCANÇA AS PARCELAS — PARC-CONTRATO-01 item 2 (Gabriel, 05 e 07/10/2026).
@@ -20,27 +24,44 @@ import {
  */
 interface Props {
   descricao: string;
-  previa: PreviaDaPropagacao;
-  /** grava com o escopo escolhido; devolve a frase da recusa, ou nulo quando gravou */
-  aoSalvar: (escopo: EscopoDePropagacao) => Promise<string | null>;
+  /** nula = só o VALOR da parcela mudou (PARCELA-LEVAR-ALTERACAO-01 (3)): a tabela dos campos e as opções de escopo não aparecem */
+  previa: PreviaDaPropagacao | null;
+  /** grava com o escopo escolhido (e, numa parcela com valor mudado, a escolha do valor); devolve a frase da recusa, ou nulo quando gravou */
+  aoSalvar: (escopo: EscopoDePropagacao, valor: EscolhaDoValor) => Promise<string | null>;
   aoVoltar: () => void;
+  /** PARCELA-LEVAR-ALTERACAO-01 (D2) — aberto do modal do Financeiro numa parcela: "Parcela 2 de 4" e os textos da parcela */
+  daParcela?: { numero: number; total: number };
+  /** PARCELA-LEVAR-ALTERACAO-01 (3) — o valor da parcela mudou e há outras não pagas: "Só esta parcela" × "Todas as não pagas para R$ Y" */
+  valor?: { valorCent: number; totalAntesCent: number; soEstaTotalCent: number; todasTotalCent: number; outrasMudam: number };
 }
 
 const TH = 'h-[18px] bg-primary px-1.5 py-0 text-left text-[9.5px] font-semibold text-primary-foreground';
 const TD = 'h-[18px] px-1.5 py-0 text-[10px] leading-[17px]';
 
-export function PropagarContratoDialog({ descricao, previa, aoSalvar, aoVoltar }: Props) {
-  const [escopo, setEscopo] = useState<EscopoDePropagacao>('futuros');
+export function PropagarContratoDialog({ descricao, previa, aoSalvar, aoVoltar, daParcela, valor }: Props) {
+  /* na parcela, a 3ª opção é "Só esta parcela" (a parcela grava, as outras e o contrato ficam) */
+  const opcoes = daParcela
+    ? OPCOES_DO_CONTRATO.map((o) => (o.valor === 'nenhum' ? { ...o, rotulo: 'Só esta parcela', explica: 'as outras e o contrato ficam como estão' } : o))
+    : OPCOES_DO_CONTRATO;
+  const [escopoEscolhido, setEscopo] = useState<EscopoDePropagacao>('futuros');
+  const escopo: EscopoDePropagacao = previa ? escopoEscolhido : 'nenhum';
+  /* (3) o padrão é o que o campo diz: o valor DESTA parcela */
+  const [escolhaDoValor, setEscolhaDoValor] = useState<EscolhaDoValor>('so-esta');
   const [ocupado, setOcupado] = useState(false);
   const [recusa, setRecusa] = useState<string | null>(null);
 
-  const nomeProprio = fraseDoNomeProprio(previa, escopo);
-  const n = lancamentosDoEscopo(previa, escopo);
+  const nomeProprio = previa ? fraseDoNomeProprio(previa, escopo) : null;
+  const n = previa ? lancamentosDoEscopo(previa, escopo) : 0;
+  const fraseDoValor = valor
+    ? (escolhaDoValor === 'todas'
+      ? `Valor: ${valor.outrasMudam + 1} parcelas para R$ ${brCentavos(valor.valorCent)} (compra R$ ${brCentavos(valor.todasTotalCent)}).`
+      : `Valor: só esta parcela (compra R$ ${brCentavos(valor.soEstaTotalCent)}).`)
+    : '';
 
   const salvar = async () => {
     setOcupado(true); setRecusa(null);
     try {
-      const erro = await aoSalvar(escopo);
+      const erro = await aoSalvar(escopo, escolhaDoValor);
       if (erro) setRecusa(erro);
     } finally {
       setOcupado(false);
@@ -51,13 +72,40 @@ export function PropagarContratoDialog({ descricao, previa, aoSalvar, aoVoltar }
     <Dialog open onOpenChange={o => { if (!o && !ocupado) aoVoltar(); }}>
       <DialogContent className="w-[94vw] max-w-[620px] gap-0 overflow-hidden p-0" data-testid="propagar-contrato">
         <DialogHeader className="border-b bg-primary/10 px-4 py-2.5 pr-12 text-left">
-          <DialogTitle className="text-[14px] font-medium leading-none text-primary">Levar a alteração às parcelas</DialogTitle>
+          <DialogTitle className="text-[12px] font-medium leading-none text-primary">Levar a alteração às parcelas</DialogTitle>
           <DialogDescription className="mt-1 truncate text-[11px] leading-snug" title={descricao}>
-            {descricao} · nada foi gravado ainda
+            {daParcela ? `Parcela ${daParcela.numero} de ${daParcela.total} · ` : ''}{descricao} · nada foi gravado ainda
           </DialogDescription>
         </DialogHeader>
 
         <div className="space-y-2.5 px-4 py-3">
+          {/* PARCELA-LEVAR-ALTERACAO-01 (3) — o VALOR da parcela: a opção explícita de levar a TODAS as não pagas (as pagas nunca mudam) */}
+          {valor && (
+            <RadioGroup className="gap-1.5 rounded border border-amber-300 bg-amber-50 px-2 py-1.5" value={escolhaDoValor} data-testid="propagar-valor"
+              onValueChange={(v) => { if (v === 'so-esta' || v === 'todas') setEscolhaDoValor(v); }}>
+              <div className="flex items-start gap-2">
+                <RadioGroupItem value="so-esta" id="prop-valor-so-esta" className="mt-0.5" />
+                <Label htmlFor="prop-valor-so-esta" className="cursor-pointer font-normal leading-snug">
+                  <span className="text-[11px] font-medium">Valor só desta parcela: R$ {brCentavos(valor.valorCent)}</span>
+                  <span className="block text-[10px] tabular-nums text-muted-foreground">
+                    a compra passa de R$ {brCentavos(valor.totalAntesCent)} para R$ {brCentavos(valor.soEstaTotalCent)}
+                  </span>
+                </Label>
+              </div>
+              <div className="flex items-start gap-2">
+                <RadioGroupItem value="todas" id="prop-valor-todas" className="mt-0.5" />
+                <Label htmlFor="prop-valor-todas" className="cursor-pointer font-normal leading-snug">
+                  <span className="text-[11px] font-medium" data-testid="propagar-valor-todas">
+                    Mudar o valor de TODAS as não pagas para R$ {brCentavos(valor.valorCent)} (total R$ {brCentavos(valor.todasTotalCent)})
+                  </span>
+                  <span className="block text-[10px] text-muted-foreground">
+                    {valor.outrasMudam === 1 ? 'mais 1 parcela muda' : `mais ${valor.outrasMudam} parcelas mudam`}; as pagas ficam como estão
+                  </span>
+                </Label>
+              </div>
+            </RadioGroup>
+          )}
+          {previa && (<>
           {/* o que muda, em tabela: uma linha por campo; os números são os da prévia do banco */}
           <table className="w-full table-fixed border-collapse" data-testid="propagar-campos">
             <colgroup>
@@ -106,15 +154,16 @@ export function PropagarContratoDialog({ descricao, previa, aoSalvar, aoVoltar }
             {nomeProprio ?? ''}
           </p>
 
-          <OpcoesDeEscopo opcoes={OPCOES_DO_CONTRATO} valor={escopo} aoMudar={setEscopo} prefixo="prop-contrato" />
+          <OpcoesDeEscopo opcoes={opcoes} valor={escopo} aoMudar={setEscopo} prefixo="prop-contrato" />
+          </>)}
         </div>
 
         <DialogFooter className="items-center gap-2 border-t bg-accent px-4 py-2.5 sm:justify-end">
           <span className={`mr-auto min-w-0 truncate text-[10px] ${recusa ? 'font-medium text-destructive' : 'text-muted-foreground'}`}
-            data-testid="propagar-recado" title={recusa ?? undefined}>
-            {recusa ?? (escopo === 'nenhum'
-              ? 'Só o contrato será gravado.'
-              : `${n === 1 ? '1 lançamento será alterado' : `${n} lançamentos serão alterados`}, junto com o contrato.`)}
+            data-testid="propagar-recado" title={recusa ?? (fraseDoValor || undefined)}>
+            {recusa ?? (!previa ? fraseDoValor : `${escopo === 'nenhum'
+              ? (daParcela ? 'Só esta parcela será gravada.' : 'Só o contrato será gravado.')
+              : `${daParcela ? 'Esta parcela + ' : ''}${n === 1 ? '1 lançamento será alterado' : `${n} lançamentos serão alterados`}, junto com o contrato.`}${fraseDoValor ? ` ${fraseDoValor}` : ''}`)}
           </span>
           <Button variant="ghost" size="sm" disabled={ocupado} onClick={aoVoltar} title="Fecha sem gravar nada">Voltar</Button>
           <Button type="button" size="sm" className="gap-1.5" disabled={ocupado} onClick={() => { void salvar(); }}>

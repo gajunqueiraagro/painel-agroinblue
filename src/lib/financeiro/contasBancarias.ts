@@ -12,6 +12,8 @@ import { normalizarParaBusca } from '@/lib/texto/busca';
 export const BANCO_CAIXA = 'Dinheiro';
 
 export type TipoNaTela = 'cc' | 'inv' | 'cartao' | 'caixa';
+import { MAX_APELIDO } from '@/lib/financeiro/apelidoDaConta';
+
 export type FormatoNaTela = 'ofx' | 'planilha' | 'pdf' | 'sem_extrato';
 export type SegmentoDaLista = 'todas' | 'cc' | 'inv' | 'cartao';
 
@@ -24,6 +26,8 @@ export interface ContaBancariaCadastro {
   tipo_conta: string | null;
   fazenda_id: string | null;
   ativa: boolean;
+  /** FIN-LISTA-CONTA-01 (lote 115690) — o apelido curto (≤ 8) da coluna Conta das listas */
+  apelido?: string | null;
   banco: string | null;
   agencia: string | null;
   numero_conta: string | null;
@@ -250,6 +254,8 @@ export function proximoCodigoLivre(contas: readonly ContaBancariaCadastro[], tip
 
 export interface FormularioConta {
   nome: string; codigo: string; ativa: boolean; tipo: TipoNaTela; fazendaId: string;
+  /** FIN-LISTA-CONTA-01 — o apelido (até 8; vazio = a sigla automática) */
+  apelido: string;
   banco: string; agencia: string; contaComDigito: string; titular: string; titularDocumento: string; chavePix: string; observacao: string;
   gerenteNome: string; gerenteTelefone: string; gerenteCelular: string; gerenteEmail: string; gerenteDesde: string;
   agenciaEndereco: string; agenciaCidadeUf: string; agenciaTelefone: string; agenciaOutroContato: string; agenciaObservacao: string;
@@ -282,6 +288,7 @@ export function formularioDaConta(c: ContaBancariaCadastro | null, fazendaPadrao
   const tipo: TipoNaTela = c ? tipoNaTela(c) : 'cc';
   return {
     nome: c ? nomeDaConta(c) : '', codigo: limpo(c?.codigo_conta), ativa: c ? !!c.ativa : true, tipo, fazendaId: c?.fazenda_id ?? fazendaPadrao,
+    apelido: limpo(c?.apelido),
     banco: c && !ehCaixa(c) ? limpo(c.banco) : '', agencia: limpo(c?.agencia), contaComDigito: c ? numeroDaConta(c) : '',
     titular: limpo(c?.titular_nome), titularDocumento: limpo(c?.titular_documento), chavePix: limpo(c?.chave_pix), observacao: limpo(c?.observacao),
     gerenteNome: limpo(c?.gerente_nome), gerenteTelefone: limpo(c?.gerente_telefone), gerenteCelular: limpo(c?.gerente_celular),
@@ -321,7 +328,7 @@ export function dadosDoFormulario(f: FormularioConta): Record<string, unknown> {
   const { numero, digito } = separarContaDigito(f.contaComDigito);
   const t = (v: string) => (v.trim() === '' ? null : v.trim());
   const d: Record<string, unknown> = {
-    nome_conta: t(f.nome), codigo_conta: t(f.codigo), ativa: f.ativa, fazenda_id: t(f.fazendaId),
+    nome_conta: t(f.nome), codigo_conta: t(f.codigo), ativa: f.ativa, fazenda_id: t(f.fazendaId), apelido: t(f.apelido),
     tipo_conta: caixa ? 'cc' : f.tipo,
     banco: caixa ? BANCO_CAIXA : t(f.banco),
     agencia: caixa ? null : t(f.agencia), numero_conta: caixa ? null : t(numero), conta_digito: caixa ? null : t(digito),
@@ -372,6 +379,8 @@ export function faltasDoFormulario(f: FormularioConta, nova: boolean, codigo: { 
     falta.push(codigo.sugestao ? `o código curto com 2 dígitos (o próximo livre do tipo: ${codigo.sugestao})` : 'o código curto com 2 dígitos');
   }
   if (!f.fazendaId) falta.push('a fazenda');
+  /* FIN-LISTA-CONTA-01 — o apelido cabe na coluna Conta: até 8 (o banco recusa acima disso) */
+  if (f.apelido.trim().length > MAX_APELIDO) falta.push(`o apelido com até ${MAX_APELIDO} caracteres`);
   if (nova || f.saldoEm || f.saldoInicial !== null) {
     if (!f.saldoEm) falta.push('a data do saldo');
     if (f.saldoInicial === null) falta.push('o saldo inicial');

@@ -16,6 +16,8 @@ import type { LancamentoV2, ClassificacaoItem, ContaBancariaV2, FornecedorV2, Sa
 import type { Fazenda } from '@/contexts/FazendaContext';
 import { lerSituacaoDoContrato } from '@/lib/financiamentos/situacaoDoContrato';
 
+/* PARCELA-LEVAR-ALTERACAO-01 — o `.rpc` controlável (a prévia/gravação da `fn_parcelamento_propagar`); sem resposta definida, o de sempre */
+const h = vi.hoisted(() => ({ rpc: vi.fn(async (_fn: string, _a: Record<string, unknown>): Promise<{ data: unknown; error: unknown }> => ({ data: null, error: null })) }));
 vi.mock('@/integrations/supabase/client', () => {
   const vazio = (): Record<string, unknown> => {
     const b: Record<string, unknown> = {};
@@ -27,7 +29,7 @@ vi.mock('@/integrations/supabase/client', () => {
   };
   return {
     supabase: {
-      from: () => vazio(), rpc: () => Promise.resolve({ data: null, error: null }),
+      from: () => vazio(), rpc: (fn: string, a: Record<string, unknown>) => h.rpc(fn, a),
       storage: { from: () => ({ list: async () => ({ data: [], error: null }) }) },
       auth: { getUser: async () => ({ data: { user: { id: 'u1' } } }) },
     },
@@ -99,12 +101,12 @@ beforeEach(() => {
   esquecerAtividade();
 });
 
-function montar(lanc: LancamentoV2, onTrocarLancamento?: (id: string) => void) {
+function montar(lanc: LancamentoV2, onTrocarLancamento?: (id: string) => void, onSave: () => Promise<boolean> = async () => true) {
   const qc = new QueryClient({ defaultOptions: { queries: { retry: false } } });
   const tree = (l: LancamentoV2 | null, open: boolean) => (
     <QueryClientProvider client={qc}>
       <MemoryRouter>
-        <LancamentoV2Dialog open={open} onClose={() => {}} onSave={async () => true} lancamento={l} fazendas={FAZENDAS} contas={CONTAS}
+        <LancamentoV2Dialog open={open} onClose={() => {}} onSave={onSave} lancamento={l} fazendas={FAZENDAS} contas={CONTAS}
           classificacoes={CLASSIF} fornecedores={FORNECEDORES} safras={SAFRAS} onCriarFornecedor={async () => null} onTrocarLancamento={onTrocarLancamento} />
       </MemoryRouter>
     </QueryClientProvider>
@@ -188,5 +190,82 @@ describe('P143 — as parcelas no Editar', () => {
     /* o gatilho (150px) mostra SÓ a forma: o "· valor atual" fica na lista (inteiro cortava em "…" no gate) */
     expect(gatilho?.textContent).not.toContain('valor atual');
     expect(linhasPagamento()[1]).toEqual(['Forma', 'Cartão de Crédito']);
+  });
+});
+
+/* PARCELA-LEVAR-ALTERACAO-01 (D1–D6 com a recomendação) — a parcela de compra parcelada mudada no modal leva a alteração às outras */
+describe('PARCELA-LEVAR-ALTERACAO-01 — levar a alteração da parcela às outras', () => {
+  const PREVIA = { parcelas: { nao_pagas: 3, pagas: 1 }, nome_proprio: { nao_pagas: 0, pagas: 0 },
+    campos: [{ campo: 'descricao', de: 'Bomba sintetica', para: 'Bomba sintetica nova', nao_pagas: 3, pagas: 1, nas_pagas: true }],
+    alteradas: { futuros: 2, todos: 3 }, gravadas: 0 };
+  const chamadas: string[] = [];
+  beforeEach(() => {
+    chamadas.length = 0;
+    h.rpc.mockReset();
+    h.rpc.mockImplementation(async (fn: string, a: Record<string, unknown>) => {
+      if (fn !== 'fn_parcelamento_propagar') return { data: null, error: null };
+      chamadas.push(a.p_simular ? 'simular' : `gravar:${String(a.p_escopo)}`);
+      return { data: { ...PREVIA, gravadas: a.p_simular ? 0 : 2 }, error: null };
+    });
+  });
+  /* o Salvar do modal pelo tabindex (o mesmo idioma do valorComConta: o HTML do modal não ganha atributo de teste) */
+  const salvarDoModal = () => { const b = document.querySelector('button[tabindex="17"]'); if (!b) throw new Error('sem o Salvar'); return b; };
+  const mudarDescricao = async () => {
+    const desc = await screen.findByDisplayValue('Bomba sintetica 2/4');
+    fireEvent.change(desc, { target: { value: 'Bomba sintetica nova 2/4' } });
+  };
+
+  it('L1 mudou a descrição: o banco simula (sem o "k/N"), o diálogo abre com "Parcela 2 de 4" e NADA é gravado ainda', async () => {
+    const onSave = vi.fn(async () => true);
+    montar(PARCELA(2), undefined, onSave);
+    await mudarDescricao();
+    fireEvent.click(salvarDoModal());
+    const dlg = await screen.findByTestId('propagar-contrato');
+    expect(h.rpc.mock.calls.find((c) => c[0] === 'fn_parcelamento_propagar')?.[1]).toMatchObject({
+      p_financiamento_id: 'fin-sint', p_campos: { descricao: 'Bomba sintetica nova' }, p_simular: true });
+    expect(dlg.textContent).toContain('Parcela 2 de 4');
+    expect(dlg.textContent).toContain('Só esta parcela');
+    expect(onSave).not.toHaveBeenCalled();
+  });
+  it('L2 "Só esta parcela": grava a parcela e NÃO chama a gravação nas outras', async () => {
+    const onSave = vi.fn(async () => true);
+    montar(PARCELA(2), undefined, onSave);
+    await mudarDescricao();
+    fireEvent.click(salvarDoModal());
+    await screen.findByTestId('propagar-contrato');
+    fireEvent.click(screen.getByText('Só esta parcela'));
+    fireEvent.click(screen.getByRole('button', { name: 'Salvar' }));
+    await waitFor(() => expect(onSave).toHaveBeenCalledTimes(1));
+    expect(chamadas).toEqual(['simular']);
+  });
+  it('L3 "Só os futuros": a parcela pelo gravador de sempre PRIMEIRO, depois as outras + o contrato', async () => {
+    const onSave = vi.fn(async () => { chamadas.push('parcela'); return true; });
+    montar(PARCELA(2), undefined, onSave);
+    await mudarDescricao();
+    fireEvent.click(salvarDoModal());
+    await screen.findByTestId('propagar-contrato');
+    fireEvent.click(screen.getByRole('button', { name: 'Salvar' }));
+    await waitFor(() => expect(chamadas).toEqual(['simular', 'parcela', 'gravar:futuros']));
+  });
+  it('L4 o banco recusa levar às outras: a parcela fica salva e a frase diz isso ao lado do botão', async () => {
+    h.rpc.mockImplementation(async (fn: string, a: Record<string, unknown>) => (fn !== 'fn_parcelamento_propagar' ? { data: null, error: null }
+      : a.p_simular ? { data: PREVIA, error: null } : { data: null, error: { message: 'parcela com classificação dividida' } }));
+    const onSave = vi.fn(async () => true);
+    montar(PARCELA(2), undefined, onSave);
+    await mudarDescricao();
+    fireEvent.click(salvarDoModal());
+    await screen.findByTestId('propagar-contrato');
+    fireEvent.click(screen.getByRole('button', { name: 'Salvar' }));
+    await waitFor(() => expect(screen.getByTestId('erro-antes-de-salvar').textContent)
+      .toBe('A parcela foi salva; levar às outras não: parcela com classificação dividida'));
+    expect(onSave).toHaveBeenCalledTimes(1);
+  });
+  it('L5 sem mudança do que se leva (só o valor, por exemplo): o Salvar de sempre, sem prévia', async () => {
+    const onSave = vi.fn(async () => true);
+    montar(PARCELA(2), undefined, onSave);
+    await screen.findByDisplayValue('Bomba sintetica 2/4');
+    fireEvent.click(salvarDoModal());
+    await waitFor(() => expect(onSave).toHaveBeenCalledTimes(1));
+    expect(chamadas).toEqual([]);
   });
 });

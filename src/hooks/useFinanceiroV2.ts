@@ -255,6 +255,8 @@ export interface ContaBancariaV2 {
    * em 07/09, por outro caminho.
    */
   aliases?: unknown;
+  /** FIN-LISTA-CONTA-01 (lote 115690) — o apelido curto (≤ 8) da coluna Conta; nulo = a sigla automática (`apelidoDaConta`) */
+  apelido?: string | null;
 }
 
 export interface FornecedorV2 {
@@ -421,7 +423,7 @@ export function useFinanceiroV2(pageSize: number = DEFAULT_PAGE_SIZE) {
     if (!clienteId) return;
     const { data } = await supabase
       .from('financeiro_contas_bancarias')
-      .select('id, nome_conta, banco, fazenda_id, tipo_conta, codigo_conta, nome_exibicao, agencia, numero_conta, conta_digito, aliases, ativa')
+      .select('id, nome_conta, banco, fazenda_id, tipo_conta, codigo_conta, nome_exibicao, agencia, numero_conta, conta_digito, aliases, ativa, apelido')
       .eq('cliente_id', clienteId)
       .order('ordem_exibicao');
     const todas = (data as ContaBancariaV2[]) || [];

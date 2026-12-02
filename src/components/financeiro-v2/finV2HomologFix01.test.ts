@@ -26,7 +26,8 @@ describe('item 3 — lista sem a coluna OC de 58px, "..." sempre visivel, "Abrir
     expect(tela).not.toContain('<CelulaOC oc={lancamentosComOC.get(l.id)}');
     /* FIN-PRONTO-PAGAR-01 PR B: + a coluna Forma (16 na normal, 18 no Ampliado com as contas) */
     /* LIVRO CAIXA F1: + a coluna LC com produtor rural */
-    expect(tela).toContain('<td colSpan={(modoIntensivo && contasAmpliado ? 18 : 16) + (comLivro ? 1 : 0)}');
+    /* FIN-LISTA-CONTA-01: + a coluna Conta (17 na normal; no Ampliado com as contas ela não aparece) */
+    expect(tela).toContain('<td colSpan={(modoIntensivo && contasAmpliado ? 18 : 17) + (comLivro ? 1 : 0)}');
     expect(tela).not.toContain('<td colSpan={16}');
     /* a busca sabe achar: a secao sem caixa ainda usa a celula OC (cabe sem rolagem la') */
     /* FIN-V2-DESEMPENHO-01b: o total sem caixa vem do servidor; o `totalSemCaixa` saiu do import da tela */
