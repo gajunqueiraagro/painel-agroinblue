@@ -25,7 +25,7 @@ g.__fazendaBancada = { fazendas: FAZENDAS_DA_FOLHA, fazendaAtual: null, isGlobal
 const NOVO = 'Nome Trocado Inventado';
 async function montar(recusa: string | null) {
   const api = apiDaFolha('vera');
-  const lida = await api.lista();
+  const lida = await api.lista('');
   if (!lida.ok) throw new Error('sem lista');
   const alvo = lida.dados.funcionarios.find(f => f.situacao !== 'desligado');
   if (!alvo) throw new Error('sem funcionário ativo');
