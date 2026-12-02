@@ -3760,6 +3760,29 @@ if (tela === 'mesclar') {
       onEscolherOutro={() => {}} onCadastrarNovo={() => {}} />);
   };
   void montarComparar();
+} else if (tela === 'tabela-auditoria') {
+  /* AUDITORIA-ABA-01 — a tabela única de auditoria (a aba do lançamento), dados SINTÉTICOS e longos: um editar com 3 campos (sublinhas), o
+     cancelar + desfazer conciliação do mesmo minuto (agrupado, título comprido), a classificação em Subcentro/Centro/Atividade. `v=` '' · `vazio` */
+  const montarAuditoria = async () => {
+    const { TabelaDeAuditoria } = await import('@/components/ui/tabela-de-auditoria');
+    const { agruparNoMinuto, eventoDoLancamento, eventoDaConciliacao } = await import('@/lib/auditoria/linhasDaTrilha');
+    const cat = { safra: () => 'Safra 26/27 Pecuária Sintética do Exemplo', fornecedor: () => 'Consultoria e Assessoria Agropecuária Sintética do Exemplo Ltda' };
+    const cbi = { snapshot_historico_banco: 'PIX ENVIADO CONSULTORIA E ASSESSORIA AGROPECUARIA SINTETICA DO EXEMPLO', snapshot_extrato_data: '2026-08-06', snapshot_extrato_valor: -1234567.89 };
+    const evs = v === 'vazio' ? [] : [
+      eventoDoLancamento({ id: 'a1', acao: 'editou', criadoEm: '2026-12-02T17:36:00Z', autorId: 'u1', antes: { subcentro: 'Contabilidade, Jurídico e Consultoria Pecuária Sintética', centro_custo: 'Administração', escopo_negocio: 'pecuaria' },
+        depois: { subcentro: 'Salários e Encargos Administrativos da Fazenda Sintética', centro_custo: 'Mão de Obra', escopo_negocio: 'agricultura' } }, 'Maria Sintética da Silva Exemplo', cat),
+      eventoDaConciliacao({ id: 'a2', acao: 'conciliacao_desfeita', criadoEm: '2026-10-03T13:39:05Z', autorId: 'u1', antes: cbi, depois: cbi, motivo: 'mês errado na importação sintética do extrato de agosto' }, 'Maria Sintética da Silva Exemplo'),
+      eventoDoLancamento({ id: 'a3', acao: 'cancelou', criadoEm: '2026-10-03T13:39:30Z', autorId: 'u1', antes: { cancelado: false }, depois: { cancelado: true, cancelado_motivo: 'arquivo desfeito: AGO26 -b7e4052e-a3cc-43ea-b199-2f3aa2b545a1.csv' } }, 'Maria Sintética da Silva Exemplo', cat),
+      eventoDoLancamento({ id: 'a4', acao: 'editou', criadoEm: '2026-09-09T17:41:00Z', autorId: 'u1', antes: { descricao: 'PIX ENVIADO', numero_documento: '8031817', safra_id: null, valor: 10000 },
+        depois: { descricao: 'Serviços prestados de consultoria e assessoria agropecuária sintética (contrato anual)', numero_documento: '000.000.090', safra_id: 's', valor: 1234567.89 } }, 'Maria Sintética da Silva Exemplo', cat),
+      eventoDaConciliacao({ id: 'a5', acao: 'conciliacao_criada', criadoEm: '2026-09-09T13:55:00Z', autorId: 'u1', antes: null, depois: cbi, motivo: null }, 'Maria Sintética da Silva Exemplo'),
+    ].filter((e): e is NonNullable<typeof e> => e !== null);
+    function Hospedeiro() {
+      return <div style={{ width: 1060, height: 380, padding: 8 }}><TabelaDeAuditoria linhas={agruparNoMinuto(evs)} /></div>;
+    }
+    montar(<Hospedeiro />);
+  };
+  void montarAuditoria();
 } else if (tela === 'itens-nota') {
   /* ITENS-NOTA-01 — os itens da nota fora do lancamento, com dado SINTETICO (a nota de 3 itens do teste, repetida):
      `v=` ''         o dialogo da aba Documentos da OC, PIOR CASO: 40 itens, metade com descricao de 120 caracteres (o corpo rola no quadro)
