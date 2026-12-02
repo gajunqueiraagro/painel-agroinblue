@@ -102,7 +102,8 @@ describe('a tela: a ligação (lida da fonte)', () => {
     const rotulos = [...grade.matchAll(/<label className=\{LBL\}>([^<]+)<\/label>/g)].map((m) => m[1]).slice(0, 17);
     expect(rotulos).toEqual(['Período', 'Atividade', 'Data por', 'Tipo', 'Status', 'Fazenda', 'Safra', 'Cultura', 'Conta origem', 'Conta destino',
       'Documento', 'Produto', 'Macro', 'Grupo', 'Centro', 'Subcentro', 'Fornecedor']);
-    expect(tela).toContain('<div className="mt-1 grid grid-cols-6 items-start gap-x-2 gap-y-1" data-testid="grade-dos-filtros">');
+    /* FIN-FILTROS-02 (1): a grade mais baixa — 3px entre as linhas (era 4) */
+    expect(tela).toContain('<div className="mt-1 grid grid-cols-6 items-start gap-x-2 gap-y-[3px]" data-testid="grade-dos-filtros">');
     /* o Período ocupa 1 coluna; o Fornecedor, a sobra da 3ª linha (2 colunas) */
     expect(tela).toContain('<div className="min-w-0" data-testid="filtro-periodo">');
     expect(tela).toContain('<div className="col-span-2 min-w-0" data-testid="filtro-fornecedor-largo">');

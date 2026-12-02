@@ -24,6 +24,15 @@ export const MENU_PALETA = 'border-zinc-500/40 bg-zinc-600 text-white';
 /** O item: 20px de altura mínima, 9,5px de texto (o piso da casa), uma linha. */
 export const MENU_ITEM = 'min-h-[20px] px-2 py-[3px] text-[9.5px] leading-[14px]';
 
+/**
+ * FIN-FILTROS-02 / UI-DROPDOWN-PADRAO-01 (mock aprovado 02/12 13:34) — o item das LISTAS DE FILTRO: 12px em linha de 24px (o Gabriel: "itens
+ * 12 px, linha 24 px"). ⚠ POR ORA SÓ NO `SelectMultiplo` (Status e Fornecedor de Lançamentos, D1 do mock): levar ao `MENU_ITEM` é mudar
+ * TODO menu do sistema, e isso pede o gate de tela completo — frente própria.
+ */
+export const MENU_ITEM_LISTA = 'h-6 min-h-[24px] px-2 text-[12px] leading-[16px]';
+/** A busca dessas listas: 28px (quem a usa põe `h-7`), 12px. */
+export const MENU_BUSCA_LISTA = 'bg-zinc-700 text-[12px] text-white placeholder:text-zinc-300';
+
 /** O rótulo de grupo / label do menu. */
 export const MENU_ROTULO = 'text-[9.5px] font-medium text-zinc-200';
 

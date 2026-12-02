@@ -1,0 +1,84 @@
+import { describe, it, expect, beforeEach } from 'vitest';
+import { useState } from 'react';
+import { readFileSync } from 'node:fs';
+import { resolve } from 'node:path';
+import { render, screen, fireEvent, within } from '@testing-library/react';
+import { SelectMultiplo } from '@/components/ui/select-multiplo';
+import { MENU_ITEM_LISTA, MENU_BUSCA_LISTA } from '@/components/ui/menuPadrao';
+
+/* FIN-FILTROS-02 + UI-DROPDOWN-PADRAO-01 (mock v1 aprovado 02/12 13:34) — o seletor múltiplo: abrir, buscar, marcar, o campo não cresce. */
+beforeEach(() => {
+  Element.prototype.scrollIntoView = () => {};
+  Element.prototype.hasPointerCapture = () => false;
+  Element.prototype.releasePointerCapture = () => {};
+});
+
+const OPCOES = [
+  { value: 'a', label: 'Inpasa Agroindustrial', hint: '12 lanç.' }, { value: 'b', label: 'Iguaçu Máquinas', hint: '11 lanç.' },
+  { value: 'c', label: 'Semecat', hint: '4 lanç.' }, { value: 'd', label: 'Ponto Inpar Peças' },
+];
+
+function Host({ inicio = [] as string[] }) {
+  const [v, setV] = useState<string[]>(inicio);
+  return <SelectMultiplo testid="forn" valores={v} onValoresChange={setV} opcoes={OPCOES} plural="fornecedores" />;
+}
+
+describe('SelectMultiplo', () => {
+  it('abre com a busca focada, busca sem acento, marca 2: o campo diz "2 fornecedores" e o title tem os nomes', () => {
+    render(<Host />);
+    expect(screen.getByTestId('forn-rotulo').textContent).toBe('Todos');
+    fireEvent.click(screen.getByTestId('forn-gatilho'));
+    const busca = screen.getByTestId('forn-busca');
+    expect(document.activeElement).toBe(busca);
+    fireEvent.change(busca, { target: { value: 'iguacu' } });
+    const lista = screen.getByTestId('forn-lista');
+    expect(within(lista).getAllByRole('option').map((o) => o.textContent)).toEqual(['Iguaçu Máquinas11 lanç.']);
+    fireEvent.click(within(lista).getByRole('option'));
+    fireEvent.change(busca, { target: { value: 'inp' } });
+    fireEvent.click(within(screen.getByTestId('forn-lista')).getByTitle('Inpasa Agroindustrial'));
+    expect(screen.getByTestId('forn-rotulo').textContent).toBe('2 fornecedores');
+    expect(screen.getByTestId('forn-gatilho').getAttribute('title')).toBe('Inpasa Agroindustrial · Iguaçu Máquinas');
+  });
+  it('os marcados no topo com a linha separando; Marcar todos (N) e Limpar', () => {
+    render(<Host inicio={['c']} />);
+    expect(screen.getByTestId('forn-rotulo').textContent).toBe('Semecat');
+    fireEvent.click(screen.getByTestId('forn-gatilho'));
+    const ops = within(screen.getByTestId('forn-lista')).getAllByRole('option');
+    expect(ops.map((o) => o.getAttribute('data-marcado'))).toEqual(['sim', 'nao', 'nao', 'nao']);
+    expect(ops[0].getAttribute('title')).toBe('Semecat');
+    expect(screen.getByTestId('forn-separador')).toBeTruthy();
+    expect(screen.getByTestId('forn-marcar-todos').textContent).toBe('Marcar todos (4)');
+    fireEvent.click(screen.getByTestId('forn-marcar-todos'));
+    expect(screen.getByTestId('forn-rotulo').textContent).toBe('4 fornecedores');
+    fireEvent.click(screen.getByTestId('forn-limpar'));
+    expect(screen.getByTestId('forn-rotulo').textContent).toBe('Todos');
+  });
+  it('o ✕ do campo limpa tudo e tem o lugar reservado (invisível sem escolha)', () => {
+    render(<Host inicio={['a', 'b']} />);
+    fireEvent.click(screen.getByTestId('forn-limpar-campo'));
+    expect(screen.getByTestId('forn-rotulo').textContent).toBe('Todos');
+    expect(screen.getByTestId('forn-limpar-campo').className).toContain('invisible');
+  });
+  it('a medida do padrão novo: item 12px em 24px, busca 12px de 28px, lista de ~12 itens (288px)', () => {
+    expect(MENU_ITEM_LISTA).toBe('h-6 min-h-[24px] px-2 text-[12px] leading-[16px]');
+    expect(MENU_BUSCA_LISTA).toContain('text-[12px]');
+    render(<Host />);
+    fireEvent.click(screen.getByTestId('forn-gatilho'));
+    expect(within(screen.getByTestId('forn-lista')).getAllByRole('option')[0].className).toContain('text-[12px]');
+    expect(screen.getByTestId('forn-lista').className).toContain('max-h-[288px]');
+    expect(screen.getByTestId('forn-busca').className).toContain('h-7');
+  });
+});
+
+describe('a ligação em Lançamentos (lida da fonte)', () => {
+  const tela = readFileSync(resolve(__dirname, '../../pages/FinanceiroV2Tab.tsx'), 'utf8');
+  it('Status e Fornecedor no SelectMultiplo; o vazio é Todos; o salvo segue texto', () => {
+    expect(tela).toContain('<SelectMultiplo testid="filtro-status" valores={statusSelecionados} plural="selecionados"');
+    expect(tela).toContain('onValoresChange={(v) => setStatusSelecionados(v.filter(isStatusFiltroFinanceiro))}');
+    expect(tela).toContain('<SelectMultiplo testid="filtro-fornecedor" valores={fornecedoresEscolhidos} plural="fornecedores"');
+    expect(tela).toContain('onValoresChange={(v) => setFornecedorFiltro(filtroDaLista(v))}');
+    expect(tela).toContain('const fornecedoresEscolhidos = useMemo(() => listaDoFiltro(fornecedorFiltro), [fornecedorFiltro]);');
+    expect(tela).toContain("const fornecedorUnico = fornecedoresEscolhidos.length === 1 ? fornecedoresEscolhidos[0] : '__all__';");
+    expect(tela).toContain("texto: fornecedoresEscolhidos.length > 1 ? String(fornecedoresEscolhidos.length) : (fornecedoresMap.get(fornecedorUnico) ?? '—'),");
+  });
+});
