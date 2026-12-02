@@ -5,6 +5,7 @@
  * "parecidos a mais" (outra compra igual?); o que bateu so' pelo numero ou pela chave entra junto (e' a mesma nota).
  */
 import { reais, soDigitos } from '@/lib/financeiro/nfe/formatos';
+import { numeroDeNotaDoLancamento } from './nfDeImportacao';
 
 export interface LancamentoJaLancado {
   id: string;
@@ -265,8 +266,13 @@ export function casarJaLancados(parcelas: readonly ParcelaDaNotaParaCasar[], tod
      O irmão achado só por ser do parcelamento nunca casa. */
   if (parcelas.length === 1 && !daParcela.has(parcelas[0].n)) {
     const unica = parcelas[0];
-    const mesma = casaveis.find((l) => !usados.has(l.id) && l.por.some((x) => x !== 'valor' && x !== 'parcelamento')
-      && Math.abs(l.valorCent - unica.valorCent) <= 5);
+    /* NOTA-ETAPA1-CANDIDATOS-01 (Gabriel 12:48, NF 86.106: dois de mesmo valor) — nunca "o primeiro da lista": o achado pelo nº/chave/documento
+       antes do só-pela-janela, e entre eles o de data MAIS PERTO da duplicata (a duplicata pré-escolhe) */
+    const dia = (x: string | null) => (x ? Date.parse(`${x}T12:00:00Z`) / 86_400_000 : Number.NaN);
+    const distancia = (l: LancamentoJaLancado) => { const d = Math.abs(dia(l.vencimento ?? l.pagamento ?? l.competencia) - dia(unica.vencimento)); return Number.isNaN(d) ? 1e9 : d; };
+    const mesma = casaveis.filter((l) => !usados.has(l.id) && l.por.some((x) => x !== 'valor' && x !== 'parcelamento')
+      && Math.abs(l.valorCent - unica.valorCent) <= 5)
+      .sort((x, y) => Number(soPelaJanela(x)) - Number(soPelaJanela(y)) || distancia(x) - distancia(y) || x.id.localeCompare(y.id))[0];
     if (mesma) { daParcela.set(unica.n, mesma); usados.add(mesma.id); }
   }
   const pelaNota = casaveis.filter((l) => !usados.has(l.id) && pelaNotaPor(l));
@@ -340,7 +346,10 @@ export function lerJaLancados(r: unknown): LancamentoJaLancado[] {
     return [{
       id, vencimento: texto(o, 'vencimento'), pagamento: texto(o, 'pagamento'), competencia: texto(o, 'competencia'),
       descricao: texto(o, 'descricao'), valorCent: Number(Reflect.get(o, 'valor_cent')) || 0, status: texto(o, 'status'),
-      conciliado: Reflect.get(o, 'conciliado') === true, financiamentoId: texto(o, 'financiamento_id'), numeroDocumento: texto(o, 'numero_documento'),
+      conciliado: Reflect.get(o, 'conciliado') === true, financiamentoId: texto(o, 'financiamento_id'),
+      /* NOTA-ETAPA1-CANDIDATOS-01 — o nº que a importação do banco gravou (AAAAMMDD + 1 + valor×1000) não é NF: chega vazio (nunca "outra nota") */
+      numeroDocumento: numeroDeNotaDoLancamento(texto(o, 'numero_documento'), [texto(o, 'pagamento'), texto(o, 'vencimento'), texto(o, 'competencia')],
+        Number(Reflect.get(o, 'valor_cent')) || 0),
       contaBancariaId: texto(o, 'conta_bancaria_id'), notaDocumentoId: texto(o, 'nota_documento_id'),
       fornecedorId: texto(o, 'fornecedor_id'), fornecedorNome: texto(o, 'fornecedor_nome'), fornecedorPor: texto(o, 'fornecedor_por'),
       parcelas: Array.isArray(parc) ? parc.flatMap((p: unknown) => (p && typeof p === 'object'

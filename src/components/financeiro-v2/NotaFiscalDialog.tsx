@@ -60,6 +60,7 @@ import { completarODocumentoDaNota } from '@/lib/financeiro/completarDocumentoDa
 import { canceladosDaNota, casarJaLancados, comEscolhidos, contaUnicaDasIrmas, fracaoDaDescricao, fraseDoAchado, linhasSistemaNota, nDasParcelas, parcelasParaCasar,
   parcelasQueFaltamNoCartao, posicoesNoCartao, TEXTO_DA_SITUACAO, type LancamentoJaLancado,
   type LinhaSistemaNota, type SituacaoNaTabela, ficaDeForaPorPadrao, rotuloDoAplicar, soPelaJanela } from '@/lib/financeiro/nfe/jaLancada';
+import { gruposDeEscolha, fraseDaEscolha, type GrupoDeEscolha } from '@/lib/financeiro/nfe/escolhaPorDuplicata';
 import { Textarea } from '@/components/ui/textarea';
 import { Checkbox } from '@/components/ui/checkbox';
 import { Lock } from 'lucide-react';
@@ -572,6 +573,16 @@ export function NotaFiscalDialog({
       : { ...x, situacao, notaValorCent: n.totais.notaCent, difValor: alvo.valorCent !== n.totais.notaCent }));
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [linhasDaTabelaAntes, jaLancada, p.duplicatas.length, n.totais.notaCent, acoes]);
+  /* NOTA-ETAPA1-CANDIDATOS-01 (mock aprovado 02/12 13:34) — a duplicata casada + os "só no sistema" de MESMO valor = um grupo: rádio por linha,
+     só UM recebe a nota (a duplicata pré-escolhe: o casado vem 'vincular', os outros 'deixar' — as ações de sempre) */
+  const gruposDaNota = useMemo(() => gruposDeEscolha(linhasDaTabela), [linhasDaTabela]);
+  const grupoDoLancamento = useMemo(() => new Map(gruposDaNota.flatMap((g) => g.ids.map((id): [string, GrupoDeEscolha] => [id, g]))), [gruposDaNota]);
+  const escolhidoDoGrupo = (g: GrupoDeEscolha): string | null => g.ids.find((id) => recebeANota(id)) ?? null;
+  const escolherNoGrupo = (g: GrupoDeEscolha, id: string) => setAcoes((m) => {
+    const novo = new Map(m);
+    for (const c of g.ids) novo.set(c, c === id ? 'vincular' : 'deixar');
+    return novo;
+  });
   /* NOTA-ATUALIZA-PREVISTO-01 (Gabriel 06/11) — PREVISTO É ESTIMATIVA: a parcela da nota casada com um previsto ("É esta") ATUALIZA o previsto
      (valor pela participação, nº, nota, itens): sai do "Criar" e o Resultado conta o valor novo. Vencimento: o do previsto, salvo duplicata com
      data própria (R2). Participação (R3): padrão 100%; o resto é "parte paga por outro", só informativa. O pago nunca entra (R4). */
@@ -1769,20 +1780,22 @@ export function NotaFiscalDialog({
                       a 1280 a Descrição fica com ~170px e nada rola de lado */}
                   {/* NOTA-ENTREGA-FUTURA-01 (3, Gabriel 25/11) — o lado do sistema na ORDEM DA LISTA (Comp. · Venc. · Pgto. · Descrição · Fornecedor · Faz.·Ativ. ·
                       Plano de contas · Conta · NF · Valor · Status): entrou a Comp. (62px, tirados 12 do Fornecedor e 12 do Plano) */}
-                  <table className="w-full min-w-[1160px] table-fixed border-collapse">
-                    <colgroup><col style={{ width: 36 }} /><col style={{ width: 66 }} /><col style={{ width: 62 }} /><col style={{ width: 62 }} /><col style={{ width: 68 }} /><col style={{ width: 66 }} />
-                      <col /><col style={{ width: 92 }} /><col style={{ width: 66 }} /><col style={{ width: 120 }} /><col style={{ width: 86 }} /><col style={{ width: 58 }} />
-                      <col style={{ width: 62 }} /><col style={{ width: 72 }} />
+                  {/* NOTA-ETAPA1-CANDIDATOS-01 (Gabriel 12:42, NF 110.615: a tabela ROLAVA de lado a 1168) — larguras que CABEM a 1168/1366 (soma fixa 1.004 + a
+                      Descrição); abaixo de 1000px rola de lado como antes. + a coluna "Rec." (o rádio do grupo de escolha) */}
+                  <table className="w-full min-w-[1000px] table-fixed border-collapse">
+                    <colgroup><col style={{ width: 22 }} data-testid="nota-ja-lancada-col-rec" /><col style={{ width: 32 }} /><col style={{ width: 62 }} /><col style={{ width: 66 }} /><col style={{ width: 60 }} /><col style={{ width: 60 }} />
+                      <col style={{ width: 60 }} /><col /><col style={{ width: 84 }} /><col style={{ width: 54 }} /><col style={{ width: 92 }} /><col style={{ width: 72 }} /><col style={{ width: 58 }} />
+                      <col style={{ width: 66 }} /><col style={{ width: 62 }} />
                       {/* NOTA-PAGA-A-VISTA-01: com a linha à vista, a Ação cabe o "Pago à vista" inteiro (o que sobra sai da Descrição) */}
-                      <col style={{ width: jaLancada?.aVista ? 92 : 74 }} data-testid="nota-ja-lancada-col-acao" /><col style={{ width: 98 }} /></colgroup>
+                      <col style={{ width: jaLancada?.aVista ? 88 : 66 }} data-testid="nota-ja-lancada-col-acao" /><col style={{ width: 86 }} /></colgroup>
                     <thead className="sticky top-0 z-10 bg-primary">
                       <tr>
-                        <th className={cn(TH9, 'text-center')} colSpan={3}>Na nota</th>
+                        <th className={cn(TH9, 'text-center')} colSpan={4}>Na nota</th>
                         <th className={cn(TH9, 'border-l-2 border-primary-foreground/40 text-center')} colSpan={11}>No sistema hoje</th>
                         <th className={cn(TH9, 'border-l-2 border-primary-foreground/40 text-center')} colSpan={2}>O que acontece</th>
                       </tr>
                       <tr>
-                        {[['Parc.', ''], ['Venc.', ''], ['Valor', 'n'], ['Comp.', 'sep'], ['Venc.', ''], ['Pgto.', ''], ['Descrição', ''], ['Fornecedor', ''], ['Faz.·Ativ.', ''], ['Plano de contas', ''], ['Conta', ''], ['NF', ''], ['Valor', 'n'], ['Status', ''], ['Ação', 'sep'], ['Efeito', '']].map(([h, a], i) => (
+                        {[['Rec.', ''], ['Parc.', ''], ['Venc.', ''], ['Valor', 'n'], ['Comp.', 'sep'], ['Venc.', ''], ['Pgto.', ''], ['Descrição', ''], ['Fornecedor', ''], ['Faz.·Ativ.', ''], ['Plano de contas', ''], ['Conta', ''], ['NF', ''], ['Valor', 'n'], ['Status', ''], ['Ação', 'sep'], ['Efeito', '']].map(([h, a], i) => (
                           <th key={i} className={cn(TH9, a === 'n' && 'text-right', a === 'sep' && 'border-l-2 border-primary-foreground/40')} title={h}>{h}</th>))}
                       </tr>
                     </thead>
@@ -1805,6 +1818,18 @@ export function NotaFiscalDialog({
                         return (
                           <tr key={x.chave} className={cn('border-b border-border/50', parecida && 'bg-amber-50/70', l && l.id === partindoDe && 'font-semibold')}
                             data-testid="nota-ja-lancada-linha" data-situacao={x.situacao} data-este={l && l.id === partindoDe ? '' : undefined} data-parecida={parecida ? '' : undefined}>
+                            <td className={cn(TD9, 'text-center')} data-testid="nota-ja-lancada-rec">{(() => {
+                              const g = l ? grupoDoLancamento.get(l.id) : undefined;
+                              if (!l || !g) return null;
+                              const on = escolhidoDoGrupo(g) === l.id;
+                              return (
+                                <button type="button" role="radio" aria-checked={on} disabled={!!ocupado} onClick={() => escolherNoGrupo(g, l.id)}
+                                  title={on ? 'Este lançamento recebe a nota' : 'Escolher este para receber a nota (o outro fica como está)'}
+                                  data-testid="nota-rec-radio" data-escolhido={on ? '' : undefined}
+                                  className="inline-flex h-[12px] w-[12px] items-center justify-center rounded-full border-[1.5px] border-primary disabled:opacity-50">
+                                  {on && <span className="h-[6px] w-[6px] rounded-full bg-primary" />}
+                                </button>);
+                            })()}</td>
                             <td className={cn(TDN9, 'text-left')} title={x.dica ?? undefined} data-testid="nota-ja-lancada-parc">{x.rotulo}</td>
                             <td className={cn(TDN9, 'text-left')}>{x.notaVencimento ? dataInteira(x.notaVencimento) : '—'}</td>
                             <td className={TDN9}>{x.notaValorCent !== null ? reais(x.notaValorCent) : '—'}</td>
@@ -1848,6 +1873,7 @@ export function NotaFiscalDialog({
                       {/* D — os CANCELADOS desta nota: no fim, cinza, com o selo; nunca contam nem recebem a nota */}
                       {jaLancada.cancelados.map((l) => (
                         <tr key={l.id} className="border-b border-border/50 text-muted-foreground" data-testid="nota-ja-lancada-cancelado">
+                          <td className={TD9} />
                           <td className={cn(TDN9, 'text-left')} title="cancelado: não conta como já lançada">—</td>
                           <td className={cn(TDN9, 'text-left')}>—</td>
                           <td className={TDN9}>—</td>
@@ -2271,7 +2297,12 @@ export function NotaFiscalDialog({
             /* NOTA-PAGTO-PARCELADO-01 P3 — a nota que não é compra: o aviso em DESTAQUE no rodapé (o selo do bloco Nota diz o mesmo); nunca bloqueia */
             <span className={cn(avisoDoRodape, 'font-semibold text-red-700')} title={remessa} data-testid="nota-sem-compra-rodape">⚠ {remessa}</span>
           ) : !bloqueio && !erro && jaLancada && !recusaDaCompra && !faltasQueContam.length ? (
-            <span className="min-w-0 uma-linha-que-rola font-medium text-amber-900" data-testid="nota-ja-lancada-frase">Nada é gravado antes de você clicar.</span>
+            gruposDaNota.length && etapaAtual === 'sistema' ? (
+              /* NOTA-ETAPA1-CANDIDATOS-01 — o rodapé diz QUAL recebe a nota (um grupo por duplicata; o inteiro no title) */
+              <span className={cn(avisoDoRodape, 'font-medium text-foreground')} data-testid="nota-escolha-frase"
+                title={`${gruposDaNota.map((g) => fraseDaEscolha(g, escolhidoDoGrupo(g), linhasDaTabela, numeroCurtoDaNf(n.numero))).join(' · ')}. Nada é gravado antes de você clicar.`}>
+                {gruposDaNota.map((g) => fraseDaEscolha(g, escolhidoDoGrupo(g), linhasDaTabela, numeroCurtoDaNf(n.numero))).join(' · ')}</span>
+            ) : <span className="min-w-0 uma-linha-que-rola font-medium text-amber-900" data-testid="nota-ja-lancada-frase">Nada é gravado antes de você clicar.</span>
           ) : !bloqueio && !erro && !telaJa ? (
             /* só na nota NOVA: na já lançada o Resultado diz o que acontece com a nota */
             <span className={cn(avisoDoRodape, 'text-muted-foreground')}>
