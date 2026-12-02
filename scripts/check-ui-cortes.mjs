@@ -2878,6 +2878,7 @@ const CENARIOS = [
   /* CARTAO-FATURA-03 (mock aprovado 30/11) — a TABELA ÚNICA: Todas (padrão), o chip "+ lançar", o "⇄ mover", "encargos" e a busca digitada */
   ...[['', null], ['-lancar', 'lancar'], ['-mover', 'mover'], ['-encargos', 'encargos'], ['-busca', 'busca']].map(([n, grupo]) => ({
     nome: `conciliacao-painel-cartao-fatura${n}`, url: 'tela=conciliacao&admin=1&v=fatura', tamanhos: [[1000, 600], [1280, 720], [1440, 800], [1920, 1080]],
+    /* CARTAO-FATURA-04: a fatura é um MODAL por cima do painel — mede-se o modal */ regiao: '[data-testid="fatura-previa"]',
     antes: async (p) => { const lapis = p.locator('[data-testid="linha-saldo-conta"][data-conta="car"] [data-testid="botao-lapis"]');
       await lapis.waitFor(); await lapis.click(); await p.locator('[data-testid="painel-da-conta"]').waitFor();
       await p.locator('[data-testid="painel-arrastar"] input[type="file"]').setInputFiles({ name: 'fatura-bancada-out.pdf', mimeType: 'application/pdf', buffer: Buffer.from('%PDF-1.4') });
@@ -2906,6 +2907,7 @@ const CENARIOS = [
   /* CARTAO-FATURA-03: o "Gravar N prontas" e a faixa de escolha SAÍRAM (lançar/ajustar/mover = o modal padrão, Chat 08:46); fica o Desfazer da gravação antiga */
   ...[['-desfazer-motivo', 'fatura-gravada', 'motivo'], ['-desfazer-previa', 'fatura-gravada', 'previa']].map(([n, v, passo]) => ({
     nome: `conciliacao-painel-cartao-fatura${n}`, url: `tela=conciliacao&admin=1&v=${v}`, tamanhos: [[1000, 600], [1126, 579], [1280, 720], [1920, 1080]],
+    regiao: '[data-testid="fatura-previa"]',
     antes: async (p) => { const lapis = p.locator('[data-testid="linha-saldo-conta"][data-conta="car"] [data-testid="botao-lapis"]');
       await lapis.waitFor(); await lapis.click(); await p.locator('[data-testid="painel-da-conta"]').waitFor();
       await p.locator('[data-testid="painel-arrastar"] input[type="file"]').setInputFiles({ name: 'fatura-bancada-out.pdf', mimeType: 'application/pdf', buffer: Buffer.from('%PDF-1.4') });
