@@ -937,6 +937,11 @@ const CENARIOS = [
   ...[['vera', 'pec'], ['safra-longa', 'longo']].map(([n, sf]) => ({ nome: `periodo-fin-dias-${n}`, url: `tela=periodo&abrir=1&modo=datas&ativ=duas&fin=1&safras=${sf}`,
     botoesDentro: '[data-testid="seletor-de-periodo-atalhos"]', antes: async (p) => {
       await p.locator('[data-testid="seletor-de-periodo-popup"]').waitFor(); await p.waitForTimeout(300); } })),
+  /* PERIODO-POPUP-VISUAL-01 (Chat 02/12 14:40) — a faixa navy das abas, os atalhos em fundo próprio e Este mês/Este ano escuros, NJ (duas safras
+     iguais) e Vera (só pecuária), a 1168 com a barra lateral ABERTA e a barra real do topo, e 1366/1440 */
+  ...[['nj', ''], ['vera', '&safras=pec']].map(([n, sf]) => ({ nome: `periodo-popup-visual-${n}`, url: `tela=periodo&abrir=1&modo=datas&ativ=duas&fin=1&barra=32${sf}`,
+    tamanhos: [[1168, 680], [1366, 768], [1440, 800]], botoesDentro: '[data-testid="seletor-de-periodo-atalhos"]', antes: async (p) => {
+      await p.locator('[data-testid="seletor-de-periodo-popup"]').waitFor(); await p.waitForTimeout(300); } })),
   /* CALENDARIO-ANOS-LIVRES (Gabriel 30/11 07:39): 2020 numa página, › para a seguinte (sempre livre), 2035 — o rodapé "2020 a 2035 · 01/01/2020 a 31/12/2035" */
   { nome: 'periodo-anos-2020-a-2035', url: 'tela=periodo&abrir=1&modo=datas&ativ=duas&fin=1', antes: async (p) => {
     await p.locator('[data-testid="seletor-de-periodo-popup"]').waitFor(); await p.locator('[data-vista="anos"]').click(); await p.waitForTimeout(200);
