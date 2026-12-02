@@ -2003,16 +2003,6 @@ export function LancamentoV2Dialog({
   /* NF-CARTAO-SUGERE-01 (Chat 07:27) — a forma obrigatória no lançamento NOVO que nasce de uma nota (a forma que veio do CADASTRO do
      fornecedor — tPag que o sistema não traduz, ex. 05 — fica em âmbar "do fornecedor": a fonte de verdade, nunca "da nota") */
   const formaObrigatoria = !isEdit && !!prefill?.doXml && !isTransferencia && quemPaga !== 'terceiro';
-  const validacao = computeValidacaoModal({
-    fazendaId, dataCompetencia, dataPagamento, descricao, tipoOperacao, statusTransacao,
-    valorNum, contaOrigemId, contaDestinoId, subcentro,
-    formaPagamentoParc, numParcelas, parcelaRowsLength: parcelaRows.length,
-    /* NF-CARTAO-SUGERE-01 (Chat 07:27) — a forma é obrigatória no lançamento que nasce de uma NOTA (não na transferência nem no pago por terceiro) */
-    formaObrigatoria: formaObrigatoria, formaPagamento: formaParaGravar,
-  });
-  /* ⚠ `carregando` VENCE A VALIDAÇÃO: com os catálogos vazios o formulário até pode parecer
-     válido — os campos estão "preenchidos" com nada —, e é justamente esse o caso perigoso. */
-  const canSave = validacao.canSave && !carregando && motivoDasParcelas === null;
 
   /* FIN-REGRA-VARIAVEL-FAZENDA-01 — a regra fazenda × conta (o dono é o banco: `fn_regra_fazenda_da_conta`, a mesma dos gatilhos). Só no
      lançamento NOVO ou quando a fazenda/conta MUDAM (o legado segue editável nos outros campos). A frase sai ao lado do Salvar e o campo
@@ -2028,6 +2018,18 @@ export function LancamentoV2Dialog({
     void perguntarRegraFazenda(planoContaId, fazendaDaRegra).then((f) => { if (vivo) setRegraFazenda(f); });
     return () => { vivo = false; };
   }, [regraVale, planoContaId, fazendaDaRegra]);
+  const validacao = computeValidacaoModal({
+    fazendaId, dataCompetencia, dataPagamento, descricao, tipoOperacao, statusTransacao,
+    valorNum, contaOrigemId, contaDestinoId, subcentro,
+    formaPagamentoParc, numParcelas, parcelaRowsLength: parcelaRows.length,
+    /* NF-CARTAO-SUGERE-01 (Chat 07:27) — a forma é obrigatória no lançamento que nasce de uma NOTA (não na transferência nem no pago por terceiro) */
+    formaObrigatoria: formaObrigatoria, formaPagamento: formaParaGravar,
+    /* Chat 02/12 07:40: a regra fazenda × conta entra na MESMA lista (Resumo "! 1 pendência", Ver pendência e o Salvar) */
+    regraFazenda,
+  });
+  /* ⚠ `carregando` VENCE A VALIDAÇÃO: com os catálogos vazios o formulário até pode parecer
+     válido — os campos estão "preenchidos" com nada —, e é justamente esse o caso perigoso. */
+  const canSave = validacao.canSave && !carregando && motivoDasParcelas === null;
 
   /* ── MODO OC — OC-CC-MODAL-FINANCEIRO-01 ───────────────────────────────────────────────────────────────────────────────
      As parcelas que vao ao banco sao as da PROPRIA OC: a lista da grade (mensal ou livres) ou, a' vista, uma so'. A conta e'

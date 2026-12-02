@@ -167,6 +167,17 @@ describe('RESUMO-LANC-02 — o Resumo de bater o olho', () => {
     expect(screen.getByTestId('resumo-safra-selo').className).toContain('flex-none');
     expect(readFileSync(resolve(__dirname, './LancamentoV2Dialog.tsx'), 'utf8')).toContain('competencia={mesDaCompetencia(dataCompetencia)}');
   });
+  it('R-0740 (Chat 02/12 07:40): a regra fazenda × conta entra na MESMA lista — Resumo "! 1 pendência", bloco "! falta fazenda", Salvar travado', () => {
+    const frase = 'Custo fixo da atividade (Manutenção Máquinas Pecuária) não vai para o Administrativo: escolha a fazenda da atividade.';
+    const r = computeValidacaoModal({ ...VALIDO, regraFazenda: frase });
+    expect(r.canSave).toBe(false);
+    expect(r.faltando).toEqual([expect.objectContaining({ campo: 'fazenda', frase })]);
+    montar({ ...BASE, faltando: r.faltando });
+    expect(screen.getByTestId('resumo-selo').textContent).toBe('! 1 pendência');
+    expect(screen.getByTestId('resumo-identificacao-estado').textContent).toBe('! falta fazenda');
+    expect(computeValidacaoModal({ ...VALIDO, regraFazenda: null }).canSave).toBe(true);
+    expect(readFileSync(resolve(__dirname, './LancamentoV2Dialog.tsx'), 'utf8')).toMatch(/formaPagamento: formaParaGravar,[\s\S]{0,160}regraFazenda,\n  \}\);/);
+  });
   it('R2 faltando conta e fazenda: "! 2 pendências", o bloco diz o que falta e a linha a frase em âmbar', () => {
     montar({ ...BASE, fazenda: null, conta: [{ rotulo: 'Conta', nome: null }],
       faltando: computeValidacaoModal({ ...VALIDO, fazendaId: '', contaOrigemId: '' }).faltando });
