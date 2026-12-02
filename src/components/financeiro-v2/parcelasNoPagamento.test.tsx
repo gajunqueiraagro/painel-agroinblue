@@ -41,7 +41,19 @@ describe('Q1 — o parcelamento: linhas e totais do banco', () => {
     expect(totaisDoContrato(s.cartoes)).toEqual({ qtd: 4, totalCent: 95996, pagasQtd: 1, pagasCent: 23999, aPagarQtd: 3, aPagarCent: 71997 });
     const outro = lerSituacaoDoContrato({ ...SITUACAO, cartoes: { ...SITUACAO.cartoes, valor_contrato: 1000, pago: 1 } });
     if (!outro) throw new Error('nao leu');
-    expect(totaisDoContrato(outro.cartoes)).toMatchObject({ totalCent: 100000, pagasCent: 100 });
+    /* RODAPE-MODAL-01: o total = pago + a pagar (do banco, uma fonte), nunca o valor_contrato guardado quando ele diverge */
+    expect(totaisDoContrato(outro.cartoes)).toMatchObject({ totalCent: 72097, pagasCent: 100, aPagarCent: 71997 });
+  });
+  it('RODAPE-MODAL-01 — a paga mostra o que o lançamento PAGOU (o caso da 4/4: previsto 1.199,05, pago 1.199,06) e o total fecha com o pago', () => {
+    const quatro = lerSituacaoDoContrato({
+      parcelas: [1, 2, 3].map((n) => parcela(n, 'paga', { valor_total: 1199.05, valor_principal: 1199.05, valor_pago: 1199.05 }))
+        .concat([parcela(4, 'paga', { valor_total: 1199.05, valor_principal: 1199.05, valor_pago: 1199.06 })]),
+      cartoes: { ...SITUACAO.cartoes, valor_contrato: 4796.2, pago: 4796.21, a_vencer: 0, vencido: 0, pagas: 4, parcelas: 4 },
+    });
+    if (!quatro) throw new Error('nao leu');
+    expect(linhasDoContrato(quatro).map((l) => l.valorCent)).toEqual([119905, 119905, 119905, 119906]);
+    const t = totaisDoContrato(quatro.cartoes);
+    expect([t.totalCent, t.pagasCent, t.aPagarCent]).toEqual([479621, 479621, 0]);
   });
 });
 

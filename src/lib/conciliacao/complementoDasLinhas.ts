@@ -6,6 +6,7 @@
  *   com o erro no console; nada decide por ela (casar e criar seguem pelos seus caminhos).
  */
 import { supabase } from '@/integrations/supabase/client';
+import type { DocumentoDaLinha } from '@/lib/financeiro/documentoHelper';
 
 export interface ComplementoDaLinha {
   dataPagamento: string | null;
@@ -18,6 +19,9 @@ export interface ComplementoDaLinha {
   /** CONC-CASAR-1X1-TABELA-01 (Gabriel 19/11 07:23) — o Plano (subcentro) e a Atividade (escopo do plano) do lançamento, para o Casar */
   subcentro: string | null;
   escopoNegocio: string | null;
+  /** CONC-EXATA-NAO-SUGERE (Chat 01/12 11:40/11:43) — os documentos da linha pela MESMA fonte da coluna Doc. da lista de Lançamentos
+      (`vw_lancamento_documentos`: os dele E os ligados, a NF da compra nas N parcelas); `docDaLinha` escolhe o rótulo. Leitura que falha = [] */
+  documentos: DocumentoDaLinha[];
 }
 
 const texto = (v: unknown) => (typeof v === 'string' && v ? v : null);
@@ -38,6 +42,14 @@ export async function lerComplementoDasLinhas(clienteId: string, ids: readonly s
       if (f.error) console.error('[complementoDasLinhas] fazendas', f.error);
       for (const x of f.data ?? []) fazendas.set(x.id, { codigo: texto(x.codigo), nome: texto(x.nome) });
     }
+    const docs = new Map<string, DocumentoDaLinha[]>();
+    const v = await supabase.from('vw_lancamento_documentos').select('lancamento_id, especie, numero, cancelado, chave_acesso')
+      .eq('cliente_id', clienteId).in('lancamento_id', unicos);
+    if (v.error) console.error('[complementoDasLinhas] documentos', v.error);
+    for (const d of v.data ?? []) {
+      if (!d.lancamento_id) continue;
+      docs.set(d.lancamento_id, [...(docs.get(d.lancamento_id) ?? []), { especie: d.especie, numero: d.numero, cancelado: d.cancelado, chave_acesso: d.chave_acesso }]);
+    }
     const m = new Map<string, ComplementoDaLinha>();
     for (const r of data) {
       const id = texto(r?.id);
@@ -46,7 +58,7 @@ export async function lerComplementoDasLinhas(clienteId: string, ids: readonly s
       const f = fazendaId ? fazendas.get(fazendaId) : undefined;
       m.set(id, { dataPagamento: texto(r.data_pagamento), fazendaId, fazendaCodigo: f?.codigo ?? null, fazendaNome: f?.nome ?? null,
         tipoDocumento: texto(r.tipo_documento), numeroDocumento: texto(r.numero_documento),
-        subcentro: texto(r.subcentro), escopoNegocio: texto(r.escopo_negocio) });
+        subcentro: texto(r.subcentro), escopoNegocio: texto(r.escopo_negocio), documentos: docs.get(id) ?? [] });
     }
     return m;
   } catch (e) { console.error('[complementoDasLinhas]', e); return null; }

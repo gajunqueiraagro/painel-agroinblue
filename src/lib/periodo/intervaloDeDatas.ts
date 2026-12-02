@@ -113,16 +113,18 @@ export function atalhosDoPeriodo(e: {
 }): AtalhoDoPeriodo[] {
   const { ano, mes0 } = partes(e.hoje);
   const lista: AtalhoDoPeriodo[] = [];
+  /* FIN-FILTROS-LAYOUT-01 (Gabriel 01/12 09:44): a ordem do tempo, do passado ao futuro — Mês pass. · Este mês · Próx. mês · Ano pass. ·
+     Este ano · Próx. ano · Safra (· Todos, gesto do popup). Sai "12 meses"; entra "Próx. ano" (só no modo datas, como o Próx. mês). */
   if (e.modo !== 'ano') {
+    lista.push({ id: 'mes-passado', rotulo: 'Mês passado', intervalo: intervaloDoMes(ano, mes0 - 1) });
     lista.push({ id: 'este-mes', rotulo: 'Este mês', intervalo: intervaloDoMes(ano, mes0) });
     if (e.modo === 'datas') lista.push({ id: 'proximo-mes', rotulo: 'Próximo mês', intervalo: intervaloDoMes(ano, mes0 + 1) });
-    lista.push({ id: 'mes-passado', rotulo: 'Mês passado', intervalo: intervaloDoMes(ano, mes0 - 1) });
   }
   if (e.modo === 'mes') return lista;
-  lista.push({ id: 'este-ano', rotulo: 'Este ano', intervalo: intervaloDoAno(ano) });
   lista.push({ id: 'ultimo-ano', rotulo: 'Ano passado', intervalo: intervaloDoAno(ano - 1) });
+  lista.push({ id: 'este-ano', rotulo: 'Este ano', intervalo: intervaloDoAno(ano) });
   if (e.modo === 'ano') return lista;
-  lista.push({ id: 'ultimos-12', rotulo: 'Últimos 12 meses', intervalo: { de: inicioDoMes(ano, mes0 - 11), ate: fimDoMes(ano, mes0) } });
+  lista.push({ id: 'proximo-ano', rotulo: 'Próximo ano', intervalo: intervaloDoAno(ano + 1) });
   /* UI-PERIODO-01b (Gabriel 04/11 18:03): telas com as duas atividades (Painel, CPR) — quando a safra de hoje e a anterior têm as MESMAS datas
      nas duas (hoje todas vão de julho a junho), um atalho só ("Esta safra"), sem o "· Pecuária"/"· Lavoura"; datas diferentes = um por atividade */
   const chave = (at: AtividadeDaSafra) => {

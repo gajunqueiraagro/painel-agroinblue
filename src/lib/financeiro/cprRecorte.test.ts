@@ -304,7 +304,8 @@ describe('a tela só renderiza o dono (lido da fonte)', () => {
     expect(tela).toContain("'flex min-w-0 h-[40px] items-center gap-1 rounded-md border border-l-[3px] px-1 py-[3px]'");
     /* NENHUM VALOR CORTA NEM FICA SÓ EM `title`: todo valor é `whitespace-nowrap`, sem `truncate`; 12px e a grade são os medidos a
        1.126px com "−R$ 99.999.999,99" nos OITO valores (cinco totais, o "a receber" dos vencidos e as duas linhas do caixa) */
-    expect(tela).toMatch(/data-valor-do-cartao\n\s+className=\{cn\('whitespace-nowrap text-\[12px\] font-medium leading-\[18px\] tabular-nums', classeValor\)\}/);
+    /* CPR-REGUA-01 (UI-FONTES-REGUA-01): o valor do cartão a 15 (era 12); o gate de tela mede o pior valor a 1.126 */
+    expect(tela).toMatch(/data-valor-do-cartao\n\s+className=\{cn\('whitespace-nowrap text-\[15px\] font-semibold leading-\[20px\] tabular-nums', classeValor\)\}/);
     expect(tela).toContain('grid grid-cols-[1.75fr_1fr_1fr_1fr_1.94fr] gap-1.5');
     /* rótulos curtos, que não cortam; o período fica só na barra 1 e o nome completo no `title` */
     for (const r of ['rotulo="Vencidos"', 'rotulo="A pagar"', 'rotulo="A receber"', 'rotulo="Mínimo"']) expect(tela, r).toContain(r);
@@ -498,7 +499,9 @@ describe('CPR-SALDO-DIA-01 — a tela só renderiza (lido da fonte)', () => {
     expect(tela).not.toMatch(/text-destructive'? : 'text-success|text-success' : 'text-destructive/);
   });
   it('uma régua por modo (do dono, pelo maior valor do período); CPR-LAYOUT-03: UMA coluna Valor e a Saldo, nas linhas, nas faixas e no cabeçalho', () => {
-    expect(tela).toContain('const regua = useMemo(() => reguaDaCpr(ampliado, maiorValor, aprovacao.ligado), [ampliado, maiorValor, aprovacao.ligado]);');
+    /* CPR-REGUA-01: a mesma régua do dono; com uma conta só, a coluna Banco some */
+    expect(tela).toContain('const r = reguaDaCpr(ampliado, maiorValor, aprovacao.ligado);');
+    expect(tela).toContain('return contaSel != null ? { ...r, banco: 0 } : r;');
     expect(tela).not.toMatch(/regua\.(pagar|receber)\b/);
     /* valor: cabeçalho, a célula da linha, a linha-resumo dos vencidos e a Faixa · saldo: cabeçalho, linha, linha-resumo e Faixa */
     for (const [col, n] of [['regua.valor', 4], ['regua.saldo', 4]] as const) expect(Array.from(tela.matchAll(new RegExp(`larg(?:ura=\\{|\\()${col.replace('.', '\\.')}`, 'g'))).length, col).toBe(n);
@@ -558,7 +561,9 @@ describe('CPR-SALDO-DIA-01 (G/H) — saldo do gráfico sem segmento; Ampliado co
     for (const ctl of ['{ctlVisao}', '{ctlDatas}', '{ctlConta}', '{ctlAtalho}', '{ctlSegmento}', 'data-testid="cpr-recolher"']) expect(barra, ctl).toContain(ctl);
     /* tela normal e Ampliado são alternativas: os dois cabeçalhos nunca se montam juntos */
     expect(tela).toMatch(/\{ampliado && \(\s*<div className="shrink-0 space-y-1 px-4 pb-1 pt-1">/);
-    expect(tela).toMatch(/\{!ampliado && \(\s*<div className="shrink-0 px-4 pt-2 pb-2 space-y-2">/);
+    /* CPR-REGUA-01: a tela normal abre com o cabeçalho NAVY da casa e, embaixo, o bloco dos controles (mais baixo: pt/pb 1,5 e vão 1,5) */
+    expect(tela).toMatch(/\{!ampliado && \(<>\s*\{\/\*[\s\S]*?\*\/\}\s*<CabecalhoDaTela testId="cpr-cabecalho-navy"/);
+    expect(tela).toContain('<div className="shrink-0 px-4 pt-1.5 pb-1.5 space-y-1.5">');
     /* o corpo (Lista ou Fluxo) é o mesmo nos dois modos: trocar a visão não mexe no Ampliado */
     expect(Array.from(tela.matchAll(/<CprFluxoPrevisto/g)).length).toBe(1);
     expect(tela).not.toMatch(/setVisao\([^)]*\)[^\n]*setAmpliado|setAmpliado\(false\)[^\n]*setVisao/);

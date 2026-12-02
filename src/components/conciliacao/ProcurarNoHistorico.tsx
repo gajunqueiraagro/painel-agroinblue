@@ -27,6 +27,8 @@ import { useEffect, useMemo, useState, type Ref } from 'react';
 import { supabase } from '@/integrations/supabase/client';
 import { Checkbox } from '@/components/ui/checkbox';
 import { Input } from '@/components/ui/input';
+import { SeletorDePeriodo } from '@/components/ui/seletor-de-periodo';
+import type { AtividadeDaSafra } from '@/lib/periodo/intervaloDeDatas';
 import { cn } from '@/lib/utils';
 import { campoDoHistorico, termoDoCampo } from '@/lib/conciliacao/nomeDoHistorico';
 import { TabelaDaLista } from '@/components/financeiro-v2/TabelaDaLista';
@@ -35,7 +37,7 @@ import { CabecalhoParaCasar, LinhaParaCasarNaTabela, LINK_PARA_CASAR, ALTURA_DA_
 import { lerComplementoDasLinhas, type ComplementoDaLinha } from '@/lib/conciliacao/complementoDasLinhas';
 import {
   lerResultado, fraseDaFaixa, modeloDoAchado, contagemDosAchados, ONDE_TODOS, acaoDoAchado, outraConta, ordenarAchados, proximaOrdem,
-  ORDEM_PADRAO,
+  ORDEM_PADRAO, parametrosDoPeriodo, rotuloDoPadraoDoHistorico, type PeriodoDoHistorico,
   type AchadoDoHistorico, type ColunaDoHistorico, type ModeloDoHistorico, type OndeProcurar, type OrdemDoHistorico, type ResultadoDoHistorico,
 } from '@/lib/conciliacao/procurarNoHistorico';
 
@@ -60,6 +62,8 @@ const ROTULO: Record<OndeProcurar, string> = { banco: 'texto do banco', descrica
 const LINHAS_A_VISTA = 6;
 /* as fixas + 2 × 120 para Descrição e Fornecedor */
 const PISO_DO_QUADRO = PISO_PARA_CASAR;
+/* os atalhos de safra das duas atividades (o mesmo do Financeiro) */
+const AS_DUAS_ATIVIDADES: readonly AtividadeDaSafra[] = ['pecuaria', 'agricultura'];
 const SELO_OUTRA = 'selo-motivo inline-block max-w-full truncate rounded-[3px] border border-amber-500 bg-amber-50 px-[3px] text-[8px] font-semibold leading-[12px] text-amber-700';
 
 type Estado =
@@ -74,7 +78,8 @@ export function ProcurarNoHistorico({ clienteId, movimento, onCriarIgual, campoR
   const [termo, setTermo] = useState(campoDoBanco);
   const pedido = termoDoCampo(termo);
   const [onde, setOnde] = useState<ReadonlySet<OndeProcurar>>(new Set(ONDE_TODOS));
-  const [desdeAno, setDesdeAno] = useState(ano);
+  /* CONC-PROCURAR-PERIODO-01 — o período padrão (desde jan do ano, sem fim), Todos ou um intervalo, pelo seletor padrão */
+  const [periodo, setPeriodo] = useState<PeriodoDoHistorico>({ tipo: 'padrao' });
   const [estado, setEstado] = useState<Estado>({ tipo: 'antes' });
   const [ordem, setOrdem] = useState<OrdemDoHistorico>(ORDEM_PADRAO);
 
@@ -90,7 +95,7 @@ export function ProcurarNoHistorico({ clienteId, movimento, onCriarIgual, campoR
     const { data, error } = await (supabase as any).rpc('fn_conciliacao_historico_buscar', {
       p_cliente: clienteId, p_termo: t, p_onde: ONDE_TODOS.filter((o) => onde.has(o)),
       /* CONC-SUGESTOES-V2 A (mock): o em aberto INCLUSIVE FUTUROS — sem "até" (o pago nunca é futuro) */
-      p_de: `${desdeAno}-01-01`, p_ate: null, p_valor: movimento.valor,
+      ...parametrosDoPeriodo(periodo, ano), p_valor: movimento.valor,
       /* CONC-SUGESTOES-V2 B: o CNPJ (ou CPF) do campo → o fornecedor de mesmo documento ou mesma raiz; só vai quando há */
       ...(pedido.documento ? { p_documento: pedido.documento.digitos } : {}),
     });
@@ -160,17 +165,18 @@ export function ProcurarNoHistorico({ clienteId, movimento, onCriarIgual, campoR
             {ROTULO[o]}
           </label>
         ))}
-        <button type="button" onClick={() => setDesdeAno((a) => (a === ano ? ano - 1 : ano))} data-testid="procurar-periodo"
-          className="shrink-0 whitespace-nowrap rounded border px-1.5 leading-[18px] text-muted-foreground hover:bg-muted"
-          title={desdeAno === ano ? `Procurar também em ${ano - 1}` : `Procurar só a partir de ${ano}`}>
-          desde jan/{desdeAno}
-        </button>
+        <SeletorDePeriodo compacto testid="procurar-periodo" atividades={AS_DUAS_ATIVIDADES}
+          valor={periodo.tipo === 'intervalo' ? { de: periodo.de, ate: periodo.ate } : null}
+          rotuloVazio={periodo.tipo === 'todos' ? 'Todos' : rotuloDoPadraoDoHistorico(ano)}
+          onChange={(i) => setPeriodo({ tipo: 'intervalo', de: i.de, ate: i.ate })}
+          todos={{ ativo: periodo.tipo === 'todos', aoEscolher: () => setPeriodo({ tipo: 'todos' }) }}
+          className="h-[22px] w-[130px] shrink-0 text-[10px]" />
         <button type="button" onClick={() => void procurar()} disabled={!podeProcurar} data-testid="procurar-historico-botao"
           className="shrink-0 rounded bg-primary px-2 leading-[20px] font-semibold text-primary-foreground disabled:opacity-50">
           Procurar
         </button>
         {/* a contagem tem lugar reservado: "procurando…", "N achados" e vazio ocupam o mesmo (vazio = um espaço fixo) */}
-        <span className="ml-auto w-[100px] shrink-0 truncate text-right tabular-nums text-muted-foreground" title={contagem || undefined}
+        <span className="ml-auto w-[80px] shrink-0 truncate text-right tabular-nums text-muted-foreground" title={contagem || undefined}
           data-testid="procurar-historico-contagem">{contagem || ' '}</span>
       </div>
 
@@ -213,7 +219,8 @@ export function ProcurarNoHistorico({ clienteId, movimento, onCriarIgual, campoR
                 <LinhaParaCasarNaTabela key={a.lancamentoId} colunas={colunas} testidDaLinha="procurar-historico-achado" dadoAcao={acao} testid="procurar-acao"
                   l={{ id: a.lancamentoId, comp: a.dataCompetencia, venc: a.dataVencimento, pgto: a.dataPagamento, descricao: a.descricao, tituloDescricao,
                     fornecedor: a.fornecedor, fazendaCodigo: a.fazendaCodigo ?? a.fazenda, fazendaNome: a.fazenda,
-                    tipoDocumento: x?.tipoDocumento ?? null, numeroDocumento: x?.numeroDocumento ?? null, valor: a.valor, status: a.status, conciliado: a.conciliado,
+                    tipoDocumento: x?.tipoDocumento ?? null, numeroDocumento: x?.numeroDocumento ?? null, documentos: x?.documentos ?? null,
+                    valor: a.valor, status: a.status, conciliado: a.conciliado,
                     ...deltasDoMovimento(movimento, { valor: a.valor, venc: a.dataVencimento }) }}
                   marcada={!!selecao?.marcado(a.lancamentoId)} podeMarcar={!!selecao && casa}
                   motivoMarcar={selecao ? 'Pago: não se casa de novo — use "Criar igual".' : undefined}

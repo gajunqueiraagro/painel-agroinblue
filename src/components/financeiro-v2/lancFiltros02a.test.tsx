@@ -97,13 +97,15 @@ describe('o resumo: Caixa × A pagar, números do banco', () => {
 });
 
 describe('a tela: a ligação (lida da fonte)', () => {
-  it('a grade de 6 colunas na ordem de hoje', () => {
+  it('a grade de 6 colunas na ordem de hoje (FIN-FILTROS-LAYOUT-01, mock aprovado 01/12 10:21)', () => {
     const grade = tela.slice(tela.indexOf('data-testid="grade-dos-filtros"'));
     const rotulos = [...grade.matchAll(/<label className=\{LBL\}>([^<]+)<\/label>/g)].map((m) => m[1]).slice(0, 17);
-    expect(rotulos).toEqual(['Período', 'Data por', 'Tipo', 'Status', 'Fazenda', 'Atividade', 'Safra', 'Cultura', 'Conta origem', 'Conta destino',
-      'Documento', 'Macro', 'Grupo', 'Centro', 'Subcentro', 'Produto', 'Fornecedor']);
+    expect(rotulos).toEqual(['Período', 'Atividade', 'Data por', 'Tipo', 'Status', 'Fazenda', 'Safra', 'Cultura', 'Conta origem', 'Conta destino',
+      'Documento', 'Produto', 'Macro', 'Grupo', 'Centro', 'Subcentro', 'Fornecedor']);
     expect(tela).toContain('<div className="mt-1 grid grid-cols-6 items-start gap-x-2 gap-y-1" data-testid="grade-dos-filtros">');
-    expect(tela).toContain('<div className="col-span-2 min-w-0" data-testid="filtro-periodo">');
+    /* o Período ocupa 1 coluna; o Fornecedor, a sobra da 3ª linha (2 colunas) */
+    expect(tela).toContain('<div className="min-w-0" data-testid="filtro-periodo">');
+    expect(tela).toContain('<div className="col-span-2 min-w-0" data-testid="filtro-fornecedor-largo">');
   });
   it('o Período é o SeletorDePeriodo compacto do DRE, com todos os atalhos (PERIODO-MESES-ANOS-01) e o "Todos" = todos os anos e meses', () => {
     expect(tela).toMatch(/<SeletorDePeriodo testid="lanc-periodo" compacto valor=\{valorDoPeriodo\} onChange=\{setPeriodo\}/);

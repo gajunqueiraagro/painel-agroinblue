@@ -2351,6 +2351,17 @@ const CENARIOS = [
     } })),
   { nome: 'lancamento-voltar-a-vista', url: 'tela=lancamento&m=editar&v=salparcela', tamanhos: TAMANHOS_DO_CONTRATO, antes: clicarTexto('Pagamento') },
   { nome: 'lancamento-voltar-a-vista-paga', url: 'tela=lancamento&m=editar&v=salparcelapaga', tamanhos: TAMANHOS_DO_CONTRATO, antes: clicarTexto('Pagamento') },
+  /* RODAPE-MODAL-01 (Gabriel 30/11 09:28, o Reparo Máquinas 4/4): o RODAPÉ com os atalhos ligados juntos — casado + parcela paga (UM 🔒 com o ⓘ),
+     o chip "Parcela k/N", o Cancelar lançamento e o Salvar: nada se sobrepõe, nada corta (1126 e 1168 + os do contrato) */
+  { nome: 'lancamento-rodape-todos', url: 'tela=lancamento&m=editar&v=salparcelapaga&casado=1', tamanhos: [[1168, 640], ...TAMANHOS_DO_CONTRATO], antes: clicarTexto('Pagamento') },
+  /* RODAPE-MODAL-01 (Gabriel 01/12 16:16, Vera › Uniformes-EPI 1/2): parcela 1/2 + casado + conta de INVESTIMENTO, com a folha ligada — um 🔒 só,
+     o chip curto da parcela, nada por cima do "Cancelar lançamento"; e o "ligar a um funcionário…" NÃO aparece (a cena recusa se aparecer) */
+  { nome: 'lancamento-rodape-epi', url: 'tela=lancamento&m=editar&v=salparcelapaga&casado=1&pp=2&caso=epi', tamanhos: [[1366, 768], [1440, 900], ...TAMANHOS_DO_CONTRATO],
+    antes: async (p) => {
+      await clicarTexto('Pagamento')(p);
+      await p.locator('[data-testid="travas-do-lancamento"]').waitFor();
+      if (await p.locator('[data-testid="lanc-funcionario-ligar"]').count()) throw new Error('rodape-epi: "ligar a um funcionário…" numa conta de investimento');
+    } },
   { nome: 'lancamento-voltar-a-vista-confirmar', url: 'tela=lancamento&m=editar&v=salparcela', tamanhos: TAMANHOS_DO_CONTRATO, regiao: '[role="alertdialog"]',
     antes: async (p) => { await clicarTexto('Pagamento')(p); await p.locator('[data-testid="voltar-a-vista-botao"]').click(); await p.waitForTimeout(500); } },
   /* P143 — as parcelas da compra no bloco: 14 (a lista rola dentro do bloco, o resto fica), a prévia do "Juntar" das 6 soltas e a forma gravada
@@ -2664,6 +2675,17 @@ const CENARIOS = [
      "Buscar recebimento no Financeiro" com os dois grupos e o nome longo numa linha */
   /* ⚠ SEM A REGRA "data": a conta corrente escreve dd/mm/aa DE PROPOSITO (`dataCurta`, coluna Data de 53px na `REGUA_EXTRATO`
      medida no modal de 1024); dd/mm/aaaa pede outra regua da tabela inteira — divida registrada no CLAUDE.md (OC-CC-DATA-INTEIRA). */
+  /* OC-LISTA-LAYOUT-01 (mock v2 aprovado 01/12) — a LISTA de Operações Comerciais (não tinha cena): Data · OC (o número) · … · Categoria ·
+     Kg méd. (2 casas) e a caixa de filtros do Financeiro; em Global e numa fazenda (sem a coluna Faz). A cena recusa id na coluna OC. */
+  ...[['central-oc', 'tela=central-oc&barra=32'], ['central-oc-fazenda', 'tela=central-oc&barra=32&faz=1']].map(([nome, url]) => ({ nome, url,
+    tamanhos: [[1126, 579], [1366, 768], [1440, 800]], antes: async (p) => {
+      await p.locator('[data-testid="oc-numero"]').first().waitFor(); await p.waitForTimeout(400);
+      const oc = await p.locator('[data-testid="oc-numero"]').allTextContents();
+      if (oc.some((t) => !/^(\d{4,}|—)$/.test(t.trim()))) throw new Error(`coluna OC fora do número: ${oc.slice(0, 3).join(', ')}`);
+    } })),
+  { nome: 'central-oc-periodo', url: 'tela=central-oc&barra=32', tamanhos: [[1366, 768], [1440, 800]], botoesDentro: '[data-testid="oc-periodo-atalhos"]',
+    antes: async (p) => { await p.locator('[data-testid="oc-numero"]').first().waitFor(); await p.locator('[data-testid="oc-periodo"]').click();
+      await p.locator('[data-testid="oc-periodo-popup"]').waitFor(); await p.waitForTimeout(300); } },
   { nome: 'oc-cc-recebimento-parcial', url: 'tela=oc-cc', tamanhos: TAMANHOS_DO_CONSORCIO,
     soRegras: ['corte', 'quebra', 'numero', 'sobreposicao', 'italico', 'cabecalho', 'valor', 'altura', 'rolagem', 'tabela'] },
   /* OC-CORRECOES-01 C3 — o Buscar com as tres datas INTEIRAS (dd/mm/aaaa): este entra com a regra "data", medido SO' no modal (a conta

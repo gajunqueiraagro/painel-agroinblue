@@ -3116,6 +3116,41 @@ if (tela === 'mesclar') {
     montar(<Caixa />);
   };
   void montarSaldo();
+} else if (tela === 'central-oc') {
+  /* OC-LISTA-LAYOUT-01 (mock v2 aprovado 01/12) — Produção › Operações Comerciais, a LISTA (a tela REAL, CentralOperacoesComerciais), dado
+     SINTÉTICO: 14 abates com o NÚMERO da OC (nunca o id), contraparte de nome longo (corta com o title), a CATEGORIA em todos os casos
+     (1 · "A + B" · "misto (N)" · sem lote "—"), Kg méd. com 2 casas, as pílulas dos 3 eixos. `&faz=1` = a lateral numa fazenda (sem a
+     coluna Faz). Nada grava. */
+  const montarCentral = async () => {
+    const { CentralOperacoesComerciais } = await import('@/components/operacao-comercial/central/CentralOperacoesComerciais');
+    const CLI = { id: 'cli', nome: 'Cliente Bancada', perfil: 'admin_agroinblue' };
+    g.__clienteBancada = { clienteAtual: CLI, clientes: [CLI], isAdmin: true, perfil: 'admin_agroinblue', loading: false };
+    const FAZ = [{ id: 'fz1', nome: 'Faz. Pureza Exemplo', codigo: 'PUR', cliente_id: 'cli' }, { id: 'fz2', nome: 'Faz. Retiro Exemplo', codigo: 'RET', cliente_id: 'cli' },
+      { id: 'fz3', nome: 'Faz. Indaiá Exemplo', codigo: 'IND', cliente_id: 'cli' }];
+    if (new URLSearchParams(location.search).get('faz') === '1') g.__fazendaBancada = { fazendas: FAZ, fazendaAtual: FAZ[0], isGlobal: false, fazendaId: 'fz1' };
+    const CP = [['c1', 'Frigorífico Exemplo Campo Grande Ltda — unidade Rodovia BR-163'], ['c2', 'Frigorífico Exemplo Naviraí S.A.'],
+      ['c3', 'Cooperativa Exemplo dos Produtores de Carne do Bolsão Sul-mato-grossense'], ['c4', 'Frigorífico Exemplo Paranaíba']];
+    const CATS: string[][] = [['vacas'], ['bois'], ['bois', 'vacas'], ['novilhas'], ['bois', 'vacas', 'novilhas'], ['vacas'], ['bois'],
+      ['bois', 'vacas', 'novilhas', 'touros', 'garrotes'], ['touros'], ['vacas'], ['novilhas', 'vacas'], ['bois'], [], ['vacas']];
+    const OPS = CATS.map((c, i) => ({ id: `oc${String(i).padStart(2, '0')}-0000-0000-0000-000000000000`, numero: 63 - i, versao: 1,
+      data_operacao: `2026-${String(11 - Math.floor(i / 4)).padStart(2, '0')}-${String(28 - (i % 4) * 7).padStart(2, '0')}`, tipo_operacao: 'abate',
+      contraparte_id: CP[i % 4][0], fazenda_id: FAZ[i % 3].id, status_comercial: i % 3 === 0 ? 'programada' : 'fechada', rascunho: i % 7 === 6,
+      entrega_encerrada: i % 2 === 1, qtd_negociada: c.length ? 30 + i * 7 : null, peso_total_negociado_kg: null,
+      valor_acordado: c.length ? 99999.99 + i * 23456.78 : null, valor_total: null, modelo_financeiro: 'titulo' }));
+    const LOTES = OPS.flatMap((o, i) => CATS[i].map((cat, k) => ({ operacao_id: o.id, qtd_negociada: 10 + k * 3, peso_medio_negociado_kg: 498.37 + i * 11.11 + k,
+      criterio_valor: 'informado', valor_informado: 1000, categoria_negociada: cat })));
+    g.__bancoBancada = {
+      from: (t: string) => (t === 'zoo_operacoes_comerciais' ? OPS : t === 'fazendas' ? FAZ
+        : t === 'financeiro_fornecedores' ? CP.map(([id, nome]) => ({ id, nome, nome_fantasia: null, cpf_cnpj: null, ativo: true, aliases_norm: [], fundido_em_id: null }))
+        : t === 'vw_oc_operacao_liquidacao' ? OPS.map((o, i) => ({ operacao_id: o.id, estado_liquidacao: ['liquidada', 'aberta', 'parcial'][i % 3], base: 1000,
+          total_liquidado_valido: 500, despesas_pendentes: i % 5 === 0 ? 1234.56 : 0 }))
+        : t === 'vw_oc_lotes_recebimento' ? OPS.map((o, i) => ({ operacao_id: o.id, estado_recebimento: i % 2 ? 'parcial' : 'recebido' }))
+        : t === 'zoo_operacao_lotes' ? LOTES : []),
+      rpc: () => null,
+    };
+    montar(<CentralOperacoesComerciais />);
+  };
+  void montarCentral();
 } else if (tela === 'fazendas') {
   /* FAZENDA-CADASTRO-01 · F1a/F1b — Cadastros › Fazendas e pastos (a tela REAL, V2Fazendas), dado SINTÉTICO com nomes de exemplo:
      `&f=lista` = o Global (a lista de fazendas + a composição de hoje embaixo); `&f=cadastro` = a aba Cadastro de uma fazenda.
@@ -4142,6 +4177,11 @@ if (tela === 'mesclar') {
           ? (q.get('nome') === 'longo' ? 'CASCA DE SOJA PELETIZADA A GRANEL PARA SUPLEMENTACAO DE BOVINOS EM CONFINAMENTO SAFRA 2026 LOTE 4471 SACARIA 50 KG TIPO EXPORTACAO' : 'Casca de soja peletizada')
           : 'Agropecuaria Exemplo Comércio de Insumos Ltda', subcentro: 'Nutrição Engorda', data: '2026-03-27', lancamento_id: 'sint' })
     : fn === '_fn_safra_da_competencia' ? (SAFRAS.find((s: any) => s.escopo_negocio === a?.p_escopo && a?.p_data >= s.data_inicio && a?.p_data <= s.data_fim)?.id ?? null)
+    /* RODAPE-MODAL-01 — `&casado=1`: o lançamento casado com o extrato (o 2º motivo do 🔒 do rodapé, junto da parcela paga) */
+    : q.get('casado') === '1' && fn === 'fn_lancamento_casado_com_extrato' ? true
+    /* RODAPE-MODAL-01 (Gabriel 01/12 16:16, Vera › Uniformes-EPI 1/2) — `&caso=epi`: o cliente TEM a folha, para provar que o "ligar a um
+       funcionário…" NÃO aparece numa conta de investimento (sem a folha a peça some de qualquer jeito e a cena não provaria nada) */
+    : q.get('caso') === 'epi' && fn === 'folha_ok' ? true
     : PARCELA_DA_COMPRA && fn === 'fn_financiamento_situacao' ? SITUACAO_DA_COMPRA
     /* P143 — a prévia do "Juntar num parcelamento" das 6 soltas (SINTÉTICO) */
     : v === 'salsolta' && fn === 'fn_parcelamento_juntar_lancamentos' ? { ok: true, simulado: true, parcelas: 6, soma: 3724.97,
@@ -4201,6 +4241,11 @@ if (m === 'editar') props.lancamento = (v === 'sal') ? SAL : MILHO;
 /* P74b — `salparcela`: a parcela 1/4 de uma compra parcelada (a volta para à vista); `salparcelapaga`: a mesma, com a 2/4 paga */
 if (m === 'editar' && (v === 'salparcela' || v === 'salparcelapaga')) props.lancamento = { ...SAL, conta_bancaria_id: 'elo', valor: 821.22, data_competencia: '2026-08-10',
   data_vencimento: '2026-09-10', descricao: `${DESC_LONGA} 1/4`, financiamento_id: 'fin-sint', origem_tipo: 'parcela_principal' };
+/* RODAPE-MODAL-01 — `&caso=epi` (com `&pp=2&casado=1`): o caso do print do Gabriel 01/12 16:16 — a parcela 1/2 de uma compra de uniformes e EPI
+   numa conta de INVESTIMENTO, casada com o extrato e paga (SINTÉTICO) */
+if (m === 'editar' && (v === 'salparcela' || v === 'salparcelapaga') && q.get('caso') === 'epi') props.lancamento = { ...props.lancamento,
+  descricao: 'Uniformes e EPI sintéticos da equipe de campo 1/2', macro_custo: 'Investimento na Fazenda', grupo_custo: 'Investimento Pecuária',
+  centro_custo: 'RH', subcentro: 'Investimento em Uniformes e EPI Pecuária', status_transacao: 'realizado', data_pagamento: '2026-09-10' };
 if (m === 'editar' && v === 'salparcela' && q.get('nota') === '11') props.lancamento = { ...props.lancamento, numero_documento: null, tipo_documento: null,
   descricao: 'Ração sintética para engorda 2/5' };
 /* P104 — `salsolta`: a parcela 6/6 lançada solta (o bloco não oferece parcelar) */

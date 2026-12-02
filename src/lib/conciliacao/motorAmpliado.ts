@@ -210,3 +210,39 @@ export async function lerVencimentosDeclarados(clienteId: string, ids: readonly 
 /** Estimado só quando o banco RESPONDEU por aquele id e disse que nada o declara. */
 export const vencimentoEstimado = (declarados: ReadonlyMap<string, string | null> | null, id: string): boolean =>
   !!declarados && declarados.has(id) && declarados.get(id) == null;
+
+/**
+ * CONC-EXATA-NAO-SUGERE (Chat 01/12 10:58/11:06) — o chip "Exatas" da Conferência NUNCA diz 0 sem ter buscado: acima do teto o motor só
+ * roda pelo gesto, e antes dele o número é DESCONHECIDO ("—", a sentinela de dado ausente), não zero. Buscando: o que já achou + o
+ * progresso ("12… 80/201"); pronto: o número. A regra da exata é a do motor (`exatasDoMotor`), a mesma do modal e da linha.
+ */
+export interface EstadoDoChipExatas { buscou: boolean; buscando: boolean; feitos: number; total: number; exatas: number }
+export function textoDoChipExatas(e: EstadoDoChipExatas): { texto: string; podeBuscar: boolean } {
+  if (!e.buscou) return { texto: '—', podeBuscar: e.total > 0 };
+  if (e.buscando) return { texto: `${e.exatas}… ${e.feitos}/${e.total}`, podeBuscar: false };
+  return { texto: String(e.exatas), podeBuscar: false };
+}
+
+/**
+ * CONC-EXATA-LISTA-01 (A) (Gabriel 10:50, Conferência BB nov/2026: marcou 6 EXATAS → "0 lançamentos · diferença −14.077,26", Conciliar
+ * apagado e só "Criar transferências (6)"): marcar extratos SEM PAR que têm EXATA leva o PAR de cada um. Só quando NENHUM lançamento está
+ * marcado e TODOS os extratos marcados têm exata da MESMA conta (a de outra conta casa trocando a conta, pelo modal) — senão é a barra de
+ * sempre. O valor de cada par é o saldo livre do lançamento (o mesmo que o "Casar" leva). `algumaExata` diz que a transferência não se oferece.
+ */
+export type ParDaExata = { extratoId: string; lancamentoId: string; valor: number; valorExtrato: number };
+export function paresDasExatasMarcadas(
+  extratosMarcados: readonly string[], nLancamentosMarcados: number,
+  estadoDe: (extratoId: string) => EstadoDaLinhaSemPar | undefined, valorDoExtrato: (extratoId: string) => number,
+): { pares: ParDaExata[] | null; algumaExata: boolean } {
+  const exatas = extratosMarcados.map((id) => ({ id, est: estadoDe(id) }));
+  const algumaExata = exatas.some((x) => x.est?.tipo === 'exata');
+  if (nLancamentosMarcados > 0 || !extratosMarcados.length) return { pares: null, algumaExata };
+  const pares: ParDaExata[] = [];
+  const usados = new Set<string>();
+  for (const { id, est } of exatas) {
+    if (est?.tipo !== 'exata' || est.candidato.outraConta || usados.has(est.candidato.id)) return { pares: null, algumaExata };
+    usados.add(est.candidato.id);
+    pares.push({ extratoId: id, lancamentoId: est.candidato.id, valor: Math.abs(est.candidato.saldo), valorExtrato: valorDoExtrato(id) });
+  }
+  return { pares, algumaExata };
+}

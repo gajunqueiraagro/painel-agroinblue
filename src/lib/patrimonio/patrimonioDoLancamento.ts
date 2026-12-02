@@ -28,6 +28,13 @@ const SUBCENTROS_DE_FINANCIAMENTO = ['Juros de Financiamento', 'Amortização Fi
 export const contaPedeFinanciamento = (subcentro: string | null | undefined): boolean =>
   !!subcentro && SUBCENTROS_DE_FINANCIAMENTO.some((s) => subcentro.startsWith(s));
 
+/** RODAPE-MODAL-01 (Gabriel 30/11 09:28) — as contas em que "ligar a um funcionário" aparece: as de MÃO DE OBRA de uma pessoa (salários e
+ *  encargos, rescisões, benefícios, diaristas — os subcentros do plano global; o sufixo da atividade varia). Alimentação e Cantina é da mão de obra
+ *  mas não é de UMA pessoa: fica fora. Cada atalho do rodapé segue a conta (o Financiamento, o Patrimônio, o Funcionário). */
+const SUBCENTROS_DE_FUNCIONARIO = ['Salários e Encargos', 'Rescisões e Acertos', 'Benefícios e Premiações', 'Diaristas e Empreita'];
+export const contaPedeFuncionario = (subcentro: string | null | undefined): boolean =>
+  !!subcentro && SUBCENTROS_DE_FUNCIONARIO.some((s) => subcentro.startsWith(s));
+
 /** Uma parte do lançamento (a `vw_fin_classificacao_por_parte`): sem divisão, uma só (ordem 1). */
 export interface ParteDoLancamento {
   parte_ordem: number; partes_total: number; valor: number; plano_conta_id: string | null; macro_custo: string | null; centro_custo: string | null;

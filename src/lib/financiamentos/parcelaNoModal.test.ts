@@ -85,10 +85,11 @@ describe('o modal do lançamento, lido da FONTE', () => {
     expect(modal).toContain("disabled={lockedFields?.includes('valor') || isOCTitulo || parcelaPaga || travaCasado.valor}");
     /* OC-CORRECOES-01 C1: o titulo de OC em aberto ajusta o vencimento (a OC acompanha); a parcela paga segue travada */
     expect(modal).toContain('disabled={(isOCTitulo && !ocAjustavel) || parcelaPaga}');
-    expect(modal).toContain('{edicaoParcela.paga ? MOTIVO_PARCELA_PAGA : edicaoParcela.frase}');
+    /* RODAPE-MODAL-01 (30/11): a parcela paga é um dos motivos do 🔒 do rodapé (a frase no ⓘ); o "total novo" segue em texto */
+    expect(modal).toContain('{edicaoParcela?.paga && <span className="block" data-testid="parcela-do-contrato" data-estado="paga">{MOTIVO_PARCELA_PAGA}</span>}');
   });
   it('lançamento comum não consulta contrato nenhum (o prefiltro) e não ganha nó novo no HTML', () => {
     expect(modal).toContain('const idDaPossivelParcela = open && lancamento?.id && podeSerParcelaDeContrato(lancamento) ? lancamento.id : null;');
-    expect(modal).toContain('{edicaoParcela && (edicaoParcela.paga || edicaoParcela.frase) && (');
+    expect(modal).toContain('{edicaoParcela && !edicaoParcela.paga && edicaoParcela.frase && (');
   });
 });

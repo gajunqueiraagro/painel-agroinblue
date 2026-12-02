@@ -77,6 +77,9 @@ vi.mock('@/hooks/useFinanceiroV2', () => ({
   },
 }));
 vi.mock('@/contexts/FazendaContext', () => ({ useFazenda: () => ({ fazendas: [] }) }));
+/* CONC-PROCURAR-PERIODO-01 — o Procurar no histórico tem o seletor de período padrão (lê o cliente e as safras) */
+vi.mock('@/contexts/ClienteContext', () => ({ useCliente: () => ({ clienteAtual: { id: 'cli' } }) }));
+vi.mock('@/hooks/useSafrasDoCliente', () => ({ useSafrasDoCliente: () => ({ safras: [], carregando: false }) }));
 const INTERNAS = vi.hoisted(() => ({
   contasInternas: new Set<string>(), lancamentosInternos: new Set<string>(),
   saldoInicialConsolidado: null, saldoInformadoConsolidado: null,

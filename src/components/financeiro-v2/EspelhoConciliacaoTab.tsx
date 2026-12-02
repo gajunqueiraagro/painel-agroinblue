@@ -22,7 +22,7 @@ import { useQuery } from '@tanstack/react-query';
 import { supabase } from '@/integrations/supabase/client';
 import { cn } from '@/lib/utils';
 import { iconeOrigemLancamento, LEGENDA_ICONES, rotuloOrigem } from '@/v2/lib/origemLancamento';
-import { desfazerVinculo, desfazerGrupo } from '@/hooks/useConciliacaoDoMes';
+import { desfazerVinculo, desfazerGrupo, vincularSelecao } from '@/hooks/useConciliacaoDoMes';
 import { LancamentoV2Dialog } from '@/components/financeiro-v2/LancamentoV2Dialog';
 import { useFinanceiroV2, notificarLancamentosMudaram, type LancamentoV2 } from '@/hooks/useFinanceiroV2';
 import { useFazenda } from '@/contexts/FazendaContext';
@@ -66,8 +66,8 @@ import { fornecedorDoMovimento, termosDosMovimentos } from '@/lib/conciliacao/fo
 import { useFornecedoresDoHistorico } from '@/hooks/useFornecedoresDoHistorico';
 import { SugestoesCasarModal, type Marcado } from '@/components/financeiro-v2/SugestoesCasarModal';
 import type { CandidatoConciliacao } from '@/hooks/useConciliacaoDoMes';
-import { useMotorAmpliadoDaMesa } from '@/hooks/useMotorAmpliadoDaMesa';
-import { estadoDaLinhaSemPar, type EstadoDaLinhaSemPar, type RespostaDoAmpliado } from '@/lib/conciliacao/motorAmpliado';
+import { MOTOR_DA_MESA_AO_ABRIR_ATE, useMotorAmpliadoDaMesa } from '@/hooks/useMotorAmpliadoDaMesa';
+import { estadoDaLinhaSemPar, textoDoChipExatas, paresDasExatasMarcadas, type EstadoDaLinhaSemPar, type RespostaDoAmpliado } from '@/lib/conciliacao/motorAmpliado';
 import { EstadoDoSemPar } from '@/components/conciliacao/EstadoDoSemPar';
 import { nomeDoHistorico, documentoDoHistorico } from '@/lib/conciliacao/nomeDoHistorico';
 import type { AchadoDoHistorico, ModeloDoHistorico } from '@/lib/conciliacao/procurarNoHistorico';
@@ -1692,6 +1692,31 @@ function AbaConferencia({ data, dias, anoMes, nomeConta, clienteId, contaId, onA
   const estadoDoSemPar = (e: EspOfx): EstadoDaLinhaSemPar => estadoDaLinhaSemPar(motorPorLinha?.get(e.extrato_id),
     (sugestoesPorLinha.get(e.extrato_id) ?? []).flatMap((x) => x.lancamentos.map((c) => c.lancamento_id)),
     { temNome: !!nomeDoHistorico(e.historico, e.data), temDocumento: !!documentoDoHistorico(e.historico) });
+  /* CONC-EXATA-LISTA-01 (A) (Gabriel 10:50): marcar extratos SEM PAR com EXATA leva o PAR de cada um — a barra mostra os lançamentos,
+     a diferença e "Conciliar N exatas" (par a par pelo gravador de sempre, `vincularSelecao`); com exata marcada nunca "Criar transferências" */
+  const exatasMarcadas = paresDasExatasMarcadas([...sel.extratos], sel.lancamentos.size,
+    (id) => { const e = extratoIndex.get(id); return e && semParIds.has(id) && motorPorLinha ? estadoDoSemPar(e) : undefined; },
+    (id) => extratoIndex.get(id)?.valor ?? 0);
+  const paresExatos = exatasMarcadas.pares;
+  const somaDosPares = paresExatos ? paresExatos.reduce((a, p) => a + Math.sign(p.valorExtrato) * p.valor, 0) : 0;
+  const conciliarExatas = async () => {
+    if (!paresExatos?.length) return;
+    setGravando(true); setErro(null);
+    const falhas: string[] = [];
+    try {
+      for (const p of paresExatos) {
+        const r = await vincularSelecao(p.extratoId, [{ lancamentoId: p.lancamentoId, valor: p.valor }], 'exata_marcada_na_conferencia');
+        if (!r.ok) falhas.push(r.erro ?? 'recusado');
+      }
+    } catch (e: unknown) {
+      falhas.push(e instanceof Error ? e.message : 'Não foi possível conciliar.');
+    } finally {
+      setGravando(false);
+      onMudou();
+    }
+    if (falhas.length) setErro(`${falhas.length} de ${paresExatos.length} não conciliada${falhas.length === 1 ? '' : 's'}: ${falhas[0]}`);
+    else limpar();
+  };
   const renderItem = (it: ItemConferencia) => {
     switch (it.tipo) {
       case 'pareado': return renderPareado(it.p);
@@ -1983,20 +2008,30 @@ function AbaConferencia({ data, dias, anoMes, nomeConta, clienteId, contaId, onA
             <span>
               marcados: {sel.extratos.size} extrato{sel.extratos.size === 1 ? '' : 's'}{' '}
               <span className="tabular-nums">{fmtBRL(somaExtratos)}</span>
-              {' · '}{sel.lancamentos.size} lançamento{sel.lancamentos.size === 1 ? '' : 's'}{' '}
-              <span className="tabular-nums">{fmtBRL(somaLancs)}</span>
+              {' · '}{paresExatos ? paresExatos.length : sel.lancamentos.size} lançamento{(paresExatos ? paresExatos.length : sel.lancamentos.size) === 1 ? '' : 's'}{' '}
+              <span className="tabular-nums" data-testid="barra-soma-lancamentos">{fmtBRL(paresExatos ? somaDosPares : somaLancs)}</span>
+              {paresExatos && <span className="ml-2 opacity-80">o par de cada exata</span>}
               {sentido === 'n_um' && <span className="ml-2 opacity-80">N extratos → 1 lançamento</span>}
               {sentido === 'bloco' && <span className="ml-2 opacity-80">bloco: N extratos × M lançamentos</span>}
             </span>
-            <span className="text-[#E7C873] tabular-nums">diferença {fmtBRL(difSel)}</span>
+            <span className="text-[#E7C873] tabular-nums" data-testid="barra-diferenca">diferença {fmtBRL(paresExatos ? somaExtratos - somaDosPares : difSel)}</span>
             {erro && <span className="text-[#F5B5B5]">{erro}</span>}
             <span className="ml-auto flex items-center gap-2">
+              {paresExatos ? (
+              <button type="button" disabled={gravando} onClick={() => { void conciliarExatas(); }} data-testid="barra-conciliar-exatas"
+                title="Concilia cada extrato marcado com a sua exata (par a par)"
+                className={cn('rounded px-2 py-0.5 text-[11px] font-medium',
+                  !gravando ? 'bg-[#E7C873] text-foreground hover:bg-[#D9B95F]' : 'bg-primary-foreground/20 text-primary-foreground/50 cursor-not-allowed')}>
+                {gravando ? 'Conciliando…' : `Conciliar ${paresExatos.length} exata${paresExatos.length === 1 ? '' : 's'}`}
+              </button>
+              ) : (
               <button type="button" disabled={!podeConciliar || gravando} onClick={conciliar}
                 title={podeConciliar ? undefined : motivoBloqueio}
                 className={cn('rounded px-2 py-0.5 text-[11px] font-medium',
                   podeConciliar && !gravando ? 'bg-[#E7C873] text-foreground hover:bg-[#D9B95F]' : 'bg-primary-foreground/20 text-primary-foreground/50 cursor-not-allowed')}>
                 {gravando ? 'Conciliando…' : 'Conciliar'}
               </button>
+              )}
               <button type="button" disabled={!sentido} onClick={abrirCasarDaBarra}
                 title={sentido ? undefined : motivoBloqueio}
                 className={cn('rounded px-2 py-0.5 text-[11px]',
@@ -2006,7 +2041,7 @@ function AbaConferencia({ data, dias, anoMes, nomeConta, clienteId, contaId, onA
                 Casar com o banco…
               </button>
               {/* P139 — só movimentos SEM PAR marcados (nenhum lançamento): viram transferências de uma vez, cada um com a sua conta */}
-              {contaId && sel.lancamentos.size === 0 && sel.extratos.size >= 1 && [...sel.extratos].every((id) => semParIds.has(id)) && (
+              {contaId && !exatasMarcadas.algumaExata && sel.lancamentos.size === 0 && sel.extratos.size >= 1 && [...sel.extratos].every((id) => semParIds.has(id)) && (
                 <button type="button" data-testid="barra-criar-transferencias"
                   onClick={() => setTransfLote([...sel.extratos].map((id) => extratoIndex.get(id)).filter((x): x is EspOfx => !!x)
                     .map(paraTransferencia).filter((x): x is MovimentoParaTransferencia => !!x))}
@@ -2306,6 +2341,8 @@ export function EspelhoConciliacaoTab({ clienteId, contaId, ano, mes, mostrarCan
     [diasDaMesa, mostrarCandidatos]);
   const motorDaMesa = useMotorAmpliadoDaMesa(clienteId, idsSemPar, mostrarCandidatos);
   const nExatas = [...motorDaMesa.porLinha.values()].filter((r) => r.ok && r.candidatos.some((c) => c.exata && !c.indisponivel && c.origem !== 'nota')).length;
+  const chipExatas = textoDoChipExatas({ buscou: motorDaMesa.buscou, buscando: motorDaMesa.buscando, feitos: motorDaMesa.porLinha.size,
+    total: motorDaMesa.total, exatas: nExatas });
   const ehParcialDaMesa = (p: Pareado) => faltaDoExtrato(p.diferenca) != null;
   const chips = contagensDaMesa(diasDaMesa, ehParcialDaMesa);
   const nVencidos = mostrarCandidatos ? (data?.sistema_candidatos ?? []).filter((c) => c.vencido).length : 0;
@@ -2456,12 +2493,18 @@ export function EspelhoConciliacaoTab({ clienteId, contaId, ano, mes, mostrarCan
                     {rotulo} {chips[k === 'sem_par' ? 'semPar' : k]}
                   </button>
                 ))}
-                {/* CONC-SUGESTOES-V2 B: o contador das exatas (valor + CNPJ) — lugar reservado: "…" enquanto o motor responde */}
+                {/* CONC-SUGESTOES-V2 B: o contador das exatas (valor + CNPJ) — lugar reservado. CONC-EXATA-NAO-SUGERE (Chat 01/12): acima do teto
+                    o motor só roda pelo GESTO, e até lá o chip diz "—" (não buscado), nunca 0; o clique busca, com o progresso no lugar do número */}
                 {mostrarCandidatos && (
-                  <span className="inline-flex h-[17px] w-[78px] shrink-0 items-center justify-center whitespace-nowrap rounded-full border border-emerald-400/70 px-2 text-[10px] font-medium leading-[15px] text-emerald-200 tabular-nums"
-                    data-testid="chip-exatas" title="Movimentos sem par com sugestão exata (valor + CNPJ). Casar é sempre o seu clique.">
-                    ✓ Exatas {motorDaMesa.buscando && nExatas === 0 ? '…' : nExatas}
-                  </span>
+                  <button type="button" disabled={!chipExatas.podeBuscar} onClick={() => void motorDaMesa.buscar()}
+                    className={cn('inline-flex h-[17px] w-[118px] shrink-0 items-center justify-center whitespace-nowrap rounded-full border border-emerald-400/70 px-2 text-[10px] font-medium leading-[15px] text-emerald-200 tabular-nums',
+                      chipExatas.podeBuscar ? 'hover:bg-primary-foreground/10' : 'cursor-default')}
+                    data-testid="chip-exatas"
+                    title={chipExatas.podeBuscar
+                      ? `${motorDaMesa.total} movimentos sem par: acima de ${MOTOR_DA_MESA_AO_ABRIR_ATE} a busca das exatas não roda sozinha ao abrir. Clique para buscar (leva alguns segundos).`
+                      : 'Movimentos sem par com sugestão exata (valor + CNPJ). Casar é sempre o seu clique.'}>
+                    ✓ Exatas {chipExatas.texto}{chipExatas.podeBuscar ? ' · buscar' : ''}
+                  </button>
                 )}
                 {mostrarCandidatos && (
                   <button type="button" onClick={() => setMostrarVencidos((v) => !v)} data-testid="chip-vencidos" aria-pressed={mostrarVencidos}

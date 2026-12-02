@@ -3,7 +3,7 @@
  * valor da nota) nos dois. Fixtures SINTETICAS.
  */
 import { describe, it, expect } from 'vitest';
-import { conferirSoma, itensDoPdf, itensDoXml, liquidoDoItem, loteDoDetalhe, ratear } from './itensDaNota';
+import { comDesoneradoDoDanfe, conferirSoma, itensDoPdf, itensDoXml, liquidoDoItem, loteDoDetalhe, ratear, type ItemFiscal } from './itensDaNota';
 import { notaDoDanfe } from './danfe';
 import { XML_ITENS_SINTETICO } from './__fixtures__/xmlItensSintetico';
 import { PAGINAS_DANFE_SINTETICO, danfeSinteticoSemDuplicata } from './__fixtures__/danfeSintetico';
@@ -83,5 +83,29 @@ describe('conferirSoma · arredondamento até R$ 0,05', () => {
     expect(conferirSoma(nota([1000], 1005)).arredondamento).toBe(true);
     expect(conferirSoma(nota([1000], 1006)).arredondamento).toBe(false);
     expect(conferirSoma(nota([1000], 1000))).toMatchObject({ confere: true, arredondamento: false });
+  });
+});
+
+/* NF-ITENS-DO-ANEXO-01 (01/12) — o ICMS DESONERADO no DANFE: a soma dos itens passava 1,2048 × a nota (7 de 31 da amostra da Vera) */
+describe('I-DESON — o desonerado do DANFE abatido só quando fecha EXATO numa alíquota de ICMS', () => {
+  const item = (n: number, liquidoCent: number): ItemFiscal => ({
+    nItem: n, codigo: null, ean: null, descricao: `Item sintetico ${n}`, ncm: null, cest: null, cfop: null, cst: '040', csosn: null, unidade: 'CB', quantidade: '1',
+    unitario: null, unidadeTrib: null, quantidadeTrib: null, unitarioTrib: null, produtoCent: liquidoCent, descontoCent: 0, freteCent: 0,
+    seguroCent: 0, outrasCent: 0, rateado: false, icms: null, icmsSt: null, fcp: null, fcpSt: null, ipi: null, pis: null, cofins: null, ibsCbs: null,
+    rastro: [], infoAdicional: null, liquidoCent,
+  });
+  it('17% sobre cada item: 614,55 + 6.361,20 → a nota 510,09 + 5.279,80 (o "Desc. ICMS Disp." do DANFE) — a soma fecha com a nota', () => {
+    const itens = [item(1, 61455), item(2, 636120)];
+    const nota = 61455 - 10447 + 636120 - 108140;
+    const r = comDesoneradoDoDanfe(itens, nota, 0);
+    expect(r.reduce((s, i) => s + i.liquidoCent, 0)).toBe(nota);
+    expect(r.every((i) => i.icms?.deduzDesonerado === true)).toBe(true);
+    expect(conferirSoma({ itens: r, totais: { notaCent: nota } }).confere).toBe(true);
+  });
+  it('nunca força: diferença que não é alíquota de ICMS, nota com desconto, ou soma ≤ nota = os itens como vieram', () => {
+    const itens = [item(1, 100000)];
+    expect(comDesoneradoDoDanfe(itens, 90000 - 3333, 0)).toBe(itens);   // 13,3%: não é alíquota
+    expect(comDesoneradoDoDanfe(itens, 83000, 500)).toBe(itens);         // com desconto
+    expect(comDesoneradoDoDanfe(itens, 100000, 0)).toBe(itens);          // já fecha
   });
 });

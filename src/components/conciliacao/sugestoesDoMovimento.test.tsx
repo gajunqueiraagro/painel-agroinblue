@@ -29,6 +29,9 @@ describe('o modal único fora da Conferência', () => {
     const linha = await screen.findByTestId('do-motor');
     expect(within(linha).getByTestId('motor-motivo').textContent).toBe('valor igual');
     fireEvent.click(within(linha).getByTestId('motor-casar'));
+/* CONC-PROCURAR-PERIODO-01: o Procurar no histórico tem o seletor de período padrão, que lê o cliente e as safras */
+vi.mock('@/contexts/ClienteContext', () => ({ useCliente: () => ({ clienteAtual: { id: 'cli' } }) }));
+vi.mock('@/hooks/useSafrasDoCliente', () => ({ useSafrasDoCliente: () => ({ safras: [], carregando: false }) }));
     await waitFor(() => expect(screen.getByLabelText('Valor de Energia')).toBeTruthy());
     expect(screen.queryByTestId('sugestoes-casar')).toBeNull();
   });
