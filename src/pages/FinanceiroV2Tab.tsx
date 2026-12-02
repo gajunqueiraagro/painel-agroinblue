@@ -135,6 +135,7 @@ import { CelulaDoLivro } from '@/components/financeiro-v2/MarcaDoLivroCaixa';
 import { PontoProntoPagar } from '@/components/financeiro-v2/PontoProntoPagar';
 import { FormaPeloExtratoDialog } from '@/components/financeiro-v2/FormaPeloExtratoDialog';
 import { RODAPE_REGUA, TextoReservado, reservaDeNumero } from '@/components/ui/regua-tabela';
+import { apelidoDaConta } from '@/lib/financeiro/apelidoDaConta';
 /* a volta do financiamento (ano, meses, contas) — P94: guardada POR CLIENTE (`chaveDoCliente`) */
 const CHAVE_ESTADO_FIN = 'financeiro_v2_state';
 
@@ -1264,6 +1265,15 @@ export function FinanceiroV2Tab({ onBack, filtroAnoInicial, filtroMesInicial, on
      do catálogo já carregado, resolvido no render. */
   /* CONTA-INATIVAR-DATA-01 — o nome vem de TODAS as contas (o lançamento de uma conta inativa mostra o nome dela, não "—"); os filtros e o
      Novo seguem oferecendo só as ativas (`hook.contasBancarias`) */
+  /* FIN-LISTA-CONTA-01 — a coluna Conta: o apelido (≤ 8) e o nome inteiro de TODAS as contas (a inativa também). No Ampliado com as
+     colunas de origem/destino ligadas ela some (seria a mesma informação duas vezes). */
+  const contaDaColuna = useMemo(
+    () => new Map((hook.todasAsContas ?? hook.contasBancarias ?? []).map(c => {
+      const nome = c.nome_exibicao || c.nome_conta;
+      return [c.id, { nome, apelido: apelidoDaConta({ nome, tipo: c.tipo_conta, banco: c.banco, numero: c.numero_conta, apelido: c.apelido ?? null }) }];
+    })),
+    [hook.todasAsContas, hook.contasBancarias],
+  );
   const contaNomeMap = useMemo(
     () => new Map((hook.todasAsContas ?? hook.contasBancarias ?? []).map(c => [c.id, c.nome_exibicao || c.nome_conta])),
     [hook.todasAsContas, hook.contasBancarias],
@@ -1946,6 +1956,8 @@ export function FinanceiroV2Tab({ onBack, filtroAnoInicial, filtroMesInicial, on
   ].filter(Boolean).length;
 
   const [modoIntensivo, setModoIntensivo] = useState(false);
+  /* FIN-LISTA-CONTA-01 (opção A) — a coluna Conta sempre, menos no Ampliado com C. Origem/C. Destino ligadas (a mesma informação) */
+  const comConta = !(modoIntensivo && contasAmpliado);
   const toggleIntensivo = useCallback((val?: boolean) => {
     const next = val !== undefined ? val : !modoIntensivo;
     setModoIntensivo(next);
@@ -3027,16 +3039,18 @@ export function FinanceiroV2Tab({ onBack, filtroAnoInicial, filtroMesInicial, on
                     Classificação 124→120: a soma vai a 916, dentro dos 919 medidos na janela do Gabriel (nomes cortam com o `title`) */
                 /* FIN-PRONTO-PAGAR-02 (Gabriel 08:27): +6 da Forma (52→40), aqui e no Ampliado. */
                 /* LIVRO CAIXA F1 (mock v2): com a coluna LC (22px), Produto −8, Fornecedor −7 e Classificação −7 — a soma não muda */
-                (modoIntensivo ? (contasAmpliado ? 108 : 170) : 103) - (comLivro ? 8 : 0),
+                /* FIN-LISTA-CONTA-01 (opção A, Gabriel 02/12 10:06): com a coluna Conta (56), Produto −19, Fornecedor −19, Classificação −18 —
+                    a soma não muda; valor, datas, Doc., Forma e Status não perdem 1 px */
+                (modoIntensivo ? (contasAmpliado ? 108 : 170) : 103) - (comLivro ? 8 : 0) - (comConta ? 19 : 0),
                 /* Fornecedor 140→120 — FIN-LISTA-VISUAL-06; 120→100 no fix1. Trunca com o nome inteiro no `title`. */
                 /* ⚠ 100 → 124 — PARC-LIVRES-01 fechamento C (pedido do Gabriel: Fornecedor mais largo). Os 24px saem de Macro (49→33,
                     que já cortava em 5.250 de 5.251 linhas do NJ) e de Centro (49→41). Medido no NJ a 1.126. */
                 /* FIN-PRONTO-PAGAR-02 (Gabriel 08:27): +6 da Forma (52→40), aqui e no Ampliado. */
-                (modoIntensivo ? (contasAmpliado ? 86 : 147) : 99) - (comLivro ? 7 : 0),
+                (modoIntensivo ? (contasAmpliado ? 86 : 147) : 99) - (comLivro ? 7 : 0) - (comConta ? 19 : 0),
                 /* Macro e Centro 66→56, a 8,5px (`.celula-classe`, exceção ao piso só nesta lista): cortam com o texto inteiro no
                     `title`, como já cortavam — medido no NJ: 3 das 11 macros cabiam em 66 a 9px, e as mesmas 3 cabem em 56 a 8,5. */
                 /* FIN-V2-COLUNAS-02: Macro e Centro viram UMA coluna, a Classificação no nível escolhido. */
-                (modoIntensivo ? (contasAmpliado ? 92 : 153) : 96) - (comLivro ? 7 : 0),
+                (modoIntensivo ? (contasAmpliado ? 92 : 153) : 96) - (comLivro ? 7 : 0) - (comConta ? 18 : 0),
                 /* FIN-V2-HOMOLOG-FIX-01: a coluna OC (58px, do FIN-V2-SEM-CAIXA-01) SAIU — empurrava a tabela para a rolagem
                     horizontal e escondia o "…" (onde mora "Criar OC a partir deste lançamento"). A OC continua a um clique: o
                     icone ao lado do produto abre a operacao na aba Financeiro, e o "…" ganhou "Abrir OC". */
@@ -3095,6 +3109,8 @@ export function FinanceiroV2Tab({ onBack, filtroAnoInicial, filtroMesInicial, on
                     já cortavam e seguem cortando (dívida FIN-V2-DOC-CORTA-01). */
                 /* FIN-V2-COLUNAS-02: Doc. 90→78. */
                 78,
+                /* FIN-LISTA-CONTA-01 — a coluna Conta (o apelido ≤ 8, "SIC 3114" pede ~44px a 9px/600 + o padding), entre Doc. e Forma */
+                ...(comConta ? [56] : []),
                 /* FIN-PRONTO-PAGAR-01 PR B (Gabriel 24/11 09:01) — a coluna FORMA (ponto + sigla: Bol · Pix · DA · TED · Créd · Déb · Din · Out · —),
                     52px. A soma NÃO cresce: Produto −18, Fornecedor −17 e a Classificação −17 (as três cortam com o texto inteiro no `title`). */
                 /* FIN-PRONTO-PAGAR-02 (Gabriel 08:27: "Forma um pouco menor, o que sobrar para Produto e Fornecedor"): 52→40. O aviso foi para a
@@ -3152,6 +3168,7 @@ export function FinanceiroV2Tab({ onBack, filtroAnoInicial, filtroMesInicial, on
                       de grupo antes dela e antes do Status */}
                   <ThDaLista recuo="px-0.5" separador title="Documentos anexados: clique no clipe para abrir">Anexo</ThDaLista>
                   <ThDaLista recuo="px-1" ordenar={() => toggleSort('doc')}>Doc.<SortIndicator field="doc" /></ThDaLista>
+                  {comConta && <ThDaLista recuo="px-1" title="Conta do lançamento (o apelido do cadastro; o nome inteiro no mouse)" data-testid="th-conta">Conta</ThDaLista>}
                   <ThDaLista recuo="px-1" title="Forma de pagamento · ponto verde = pronto para pagar, laranja = falta algo (passe o mouse na linha: diz o quê)">Forma</ThDaLista>
                   <ThDaLista recuo="px-1" separador ordenar={() => toggleSort('status')}>Status<SortIndicator field="status" /></ThDaLista>
                   {/* ⚠ O "…" NÃO É FIXO — decisão soberana do Gabriel, 30/09 (PR-FIN-V2-STATUS-PGTO-01-fix1),
@@ -3162,13 +3179,13 @@ export function FinanceiroV2Tab({ onBack, filtroAnoInicial, filtroMesInicial, on
               </>} flexiveis={modoIntensivo ? undefined : COLUNAS_FLEXIVEIS_DA_LISTA}>
                 {/* FIN-MODAL-FAZENDA-TRAVA-01 — as linhas só se redesenham quando a CHAVE muda (dado, filtro, seleção); abrir o
                     modal ou mexer nele não as toca. As ações entram por referência estável (`acoesDaLista`). */}
-                <CorpoDaListaMemo chave={chaveDaLista} total={linhasDaGrade.length} colunas={(modoIntensivo && contasAmpliado ? 17 : 15) + (comLivro ? 1 : 0)}
+                <CorpoDaListaMemo chave={chaveDaLista} total={linhasDaGrade.length} colunas={(modoIntensivo && contasAmpliado ? 17 : 16) + (comLivro ? 1 : 0)}
                   rolagem={scrollContainerRef} desenhar={(inicio, fim) => {
                   const { openEdit, toggleSelect, handleDuplicate, abrirOCFinanceiro, abrirFinanciamentoDaParcela, recarregarVinculos } = acoesDaLista;
                   return (<>
                 {linhasDaGrade.length === 0 ? (
                   <tr className="border-b">
-                    <td colSpan={(modoIntensivo && contasAmpliado ? 18 : 16) + (comLivro ? 1 : 0)} className="text-center text-muted-foreground py-4 text-[10px]">
+                    <td colSpan={(modoIntensivo && contasAmpliado ? 18 : 17) + (comLivro ? 1 : 0)} className="text-center text-muted-foreground py-4 text-[10px]">
                       {paginaDaLista ? 'Nenhum lançamento neste filtro' : (listaV2.erro ?? ' ')}
                     </td>
                   </tr>
@@ -3366,6 +3383,14 @@ export function FinanceiroV2Tab({ onBack, filtroAnoInicial, filtroMesInicial, on
                         </td>
                         {/* Doc. à direita: é número, e número se lê alinhado pela unidade. */}
                         <CelulaDoc rotulo={doc.rotulo} titulo={doc.titulo} />
+                        {/* FIN-LISTA-CONTA-01 — a conta pelo APELIDO (≤ 8; sem cadastro, a sigla automática), o nome inteiro no `title` */}
+                        {comConta && (() => {
+                          const c = l.conta_bancaria_id ? contaDaColuna.get(l.conta_bancaria_id) : undefined;
+                          return (
+                            <td className="truncate whitespace-nowrap px-1 py-1 align-middle text-[9px] font-semibold tabular-nums text-foreground/80"
+                              title={c?.nome ?? 'sem conta'} data-testid="celula-conta">{c?.apelido ?? '—'}</td>
+                          );
+                        })()}
                         {/* FIN-PRONTO-PAGAR-01 PR B — a coluna Forma: o ponto do pronto para pagar + a sigla; o clique abre na aba Pagamento */}
                         <td className="px-1 py-1 align-middle text-[10px] leading-tight whitespace-nowrap" data-testid="celula-forma">
                           <PontoProntoPagar codigo={codigoProntoDaLinha(l)} cor={corProntoDaLinha(l)} forma={formaEfetivaDaLinha(l) ?? l.forma_pagamento ?? null}
