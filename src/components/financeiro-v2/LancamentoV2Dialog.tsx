@@ -154,6 +154,12 @@ import { consultarSplitDoLancamento, type SplitDoLancamento } from '@/lib/concil
 import type { PreviaCancelarParcela } from '@/lib/financiamentos/cancelarParcela';
 import { edicaoDaParcela, podeSerParcelaDeContrato, MOTIVO_PARCELA_PAGA } from '@/lib/financiamentos/parcelaNoModal';
 import { gravarParcelaDoModal, lerContratoDaParcela, type ContratoDaParcela } from '@/lib/financiamentos/parcelaNoModalBanco';
+import { camposDaParcelaParaLevar } from '@/lib/financiamentos/levarDaParcela';
+import { fraseDaCompra, linhasComAPrevia, rotuloDoValor, valorEmTodas, type EscolhaDoValor } from '@/lib/financiamentos/valorDaParcela';
+import { centavos as centavosDaParcela } from '@/lib/financiamentos/parcelasLivres';
+import { lerPreviaDaPropagacao, type CamposAPropagar, type PreviaDaPropagacao } from '@/lib/financiamentos/propagarContrato';
+import { PropagarContratoDialog } from '@/components/financiamentos/PropagarContratoDialog';
+import type { EscopoDePropagacao } from '@/components/financeiro-v2/OpcoesDeEscopo';
 import { camposTravadosDoCasado, consultarCasadoComExtrato, saiDoEstadoDoBanco, FRASE_CASADO_COM_EXTRATO, FRASE_CASADO_NO_RODAPE, TITLE_CASADO_NO_RODAPE } from '@/lib/financeiro/casadoComExtrato';
 import { agendarSeriaRecusado, vaiAgendar, FRASE_AGENDAR_SEM_APROVACAO, FRASE_AGENDAR_NOVO_SEM_APROVACAO } from '@/lib/financeiro/aprovacao';
 import { EnviarParaAprovacaoDialog } from '@/components/financeiro-v2/EnviarParaAprovacaoDialog';
@@ -842,6 +848,10 @@ export function LancamentoV2Dialog({
   /* PARC-CADEIA-01 passo 3 — o contrato de que este lançamento é parcela viva (lido do dono da situação, só na edição de quem
      PODE ser parcela). Com ele, valor e vencimento da parcela mudam JUNTO com o lançamento; sem ele, o modal é o de sempre. */
   const [contratoDaParcela, setContratoDaParcela] = useState<ContratoDaParcela | null>(null);
+  /* PARCELA-LEVAR-ALTERACAO-01 — o diálogo "Levar a alteração às parcelas" aberto (a prévia do banco + os campos) e o escopo escolhido nele,
+     que o Salvar seguinte usa (uma vez) */
+  const [levar, setLevar] = useState<{ previa: PreviaDaPropagacao | null; campos: CamposAPropagar; valor: boolean } | null>(null);
+  const escopoDoLevarRef = useRef<{ escopo: EscopoDePropagacao; campos: CamposAPropagar; valor: EscolhaDoValor } | null>(null);
   const idDaPossivelParcela = open && lancamento?.id && podeSerParcelaDeContrato(lancamento) ? lancamento.id : null;
   useEffect(() => {
     setContratoDaParcela(null);
@@ -1904,6 +1914,12 @@ export function LancamentoV2Dialog({
     ? edicaoDaParcela(contratoDaParcela.situacao, lancamento.id, valorNum, dataVencimento || null)
     : null;
   const parcelaPaga = edicaoParcela?.paga === true;
+  /* PARCELA-LEVAR-ALTERACAO-01 (3) — o mesmo valor em TODAS as não pagas (a opção do diálogo); `valorDaParcelaMudou` = o VALOR (não só o
+     vencimento) difere do da parcela e há outra não paga que mudaria — só então o diálogo pergunta */
+  const emTodas = contratoDaParcela && lancamento?.id ? valorEmTodas(contratoDaParcela.situacao, lancamento.id, valorNum, dataVencimento || null) : null;
+  const valorGravadoDaParcela = contratoDaParcela && lancamento?.id ? contratoDaParcela.situacao.parcelas.find(p => p.lancamentoId === lancamento.id)?.valorTotal ?? null : null;
+  const valorDaParcelaMudou = !!edicaoParcela?.mudou && !!emTodas && emTodas.outrasMudam > 0 && valorGravadoDaParcela != null
+    && centavosDaParcela(Math.abs(valorNum)) !== centavosDaParcela(valorGravadoDaParcela);
   /* UI-TEXTO-LONGO-01 — a posição desta parcela entre as vivas da compra (do dono da situação): o rodapé diz "Parcela 3/5 · Compra …" */
   const parcelasDaCompra = contratoDaParcela?.situacao.parcelas ?? null;
   const posicaoNaCompra = parcelasDaCompra && lancamento?.id ? parcelasDaCompra.findIndex(p => p.lancamentoId === lancamento.id) : -1;
@@ -2576,8 +2592,39 @@ export function LancamentoV2Dialog({
         if (error) { setErroAntesDeSalvar(error.message); setSaving(false); return; }
       }
     }
+    /* PARCELA-LEVAR-ALTERACAO-01 (D1–D6 com a recomendação; o Gabriel ainda decide) — parcela de COMPRA PARCELADA com descrição,
+       classificação, safra, fase, cultura ou fazenda mudadas: o BANCO diz (a prévia da `fn_parcelamento_propagar`, a mesma do "Editar
+       compra parcelada") se outras parcelas mudariam. Se sim, abre o diálogo "Levar a alteração às parcelas" e NADA é gravado ainda; o
+       Salvar do diálogo volta aqui com o escopo escolhido (D3: a parcela pelo gravador de sempre, DEPOIS as outras + o contrato). */
+    const escopoDoLevar = escopoDoLevarRef.current;
+    escopoDoLevarRef.current = null;
+    if (currentIsEdit && contratoDaParcela && lancamento && lancamento.id === currentEditId && escopoDoLevar == null) {
+      const campos = camposDaParcelaParaLevar(
+        { descricao: lancamento.descricao ?? null, plano_conta_id: lancamento.plano_conta_id ?? null, safra_id: lancamento.safra_id ?? null,
+          cultura: lancamento.cultura ?? null, fase: lancamento.fase ?? null, fazenda_id: lancamento.fazenda_id ?? null },
+        { descricao: form.descricao ?? null, plano_conta_id: form.plano_conta_id ?? null, safra_id: form.safra_id ?? null,
+          cultura: form.cultura ?? null, fase: form.fase ?? null, fazenda_id: form.fazenda_id ?? null },
+        (divisao?.partes.length ?? 0) > 1);
+      if (Object.keys(campos).length > 0) {
+        // eslint-disable-next-line @typescript-eslint/no-explicit-any -- idioma documentado: o `.rpc` do repo
+        const { data, error } = await (supabase as any).rpc('fn_parcelamento_propagar', {
+          p_financiamento_id: contratoDaParcela.financiamentoId, p_campos: campos, p_escopo: 'todos', p_simular: true,
+        });
+        const previa = error ? null : lerPreviaDaPropagacao(data);
+        if (!previa) {
+          setErroAntesDeSalvar(typeof error?.message === 'string' && error.message ? error.message : 'Não foi possível calcular o que muda nas outras parcelas. Nada foi gravado.');
+          setSaving(false); return;
+        }
+        if (previa.alteradas.todos > 0) { setLevar({ previa, campos, valor: valorDaParcelaMudou }); setSaving(false); return; }
+      }
+      /* (3) só o VALOR mudou (e há outras não pagas): o MESMO diálogo, só com a escolha do valor */
+      if (valorDaParcelaMudou) { setLevar({ previa: null, campos: {}, valor: true }); setSaving(false); return; }
+    }
     if (currentIsEdit && contratoDaParcela && edicaoParcela && edicaoParcela.mudou) {
-      const recusa = await gravarParcelaDoModal(contratoDaParcela.financiamentoId, edicaoParcela.lista, edicaoParcela.totalDepoisCent, clienteAtual?.id);
+      /* PARCELA-LEVAR-ALTERACAO-01 (3) — "todas as não pagas" escolhido no diálogo: a lista com o valor em todas; senão a de só esta */
+      const todas = escopoDoLevar?.valor === 'todas' && emTodas ? emTodas : null;
+      const recusa = await gravarParcelaDoModal(contratoDaParcela.financiamentoId, todas ? todas.lista : edicaoParcela.lista,
+        todas ? todas.totalDepoisCent : edicaoParcela.totalDepoisCent, clienteAtual?.id);
       if (recusa) { setErroAntesDeSalvar(recusa); setSaving(false); return; }
     }
 
@@ -2603,6 +2650,19 @@ export function LancamentoV2Dialog({
     // CRITICAL: pass the stable ID for edits — ensures UPDATE, never INSERT
     const ok = await onSave(form, currentEditId || undefined, (e) => { setCampoInvalido(e); setErroAntesDeSalvar(e.frase); setAbaAtiva('geral'); });
     if (!ok) { setSaving(false); return; }
+    /* PARCELA-LEVAR-ALTERACAO-01 — a parcela gravada; agora as outras + o contrato pelo escopo escolhido. Recusou: a parcela FICA salva e a
+       frase diz que levar às outras não foi (o mesmo padrão do "Salvar e dividir", P165); o modal fica aberto. */
+    if (escopoDoLevar && escopoDoLevar.escopo !== 'nenhum' && contratoDaParcela) {
+      // eslint-disable-next-line @typescript-eslint/no-explicit-any -- idioma documentado: o `.rpc` do repo
+      const { data, error } = await (supabase as any).rpc('fn_parcelamento_propagar', {
+        p_financiamento_id: contratoDaParcela.financiamentoId, p_campos: escopoDoLevar.campos, p_escopo: escopoDoLevar.escopo, p_simular: false,
+      });
+      if (error || !lerPreviaDaPropagacao(data)) {
+        setErroAntesDeSalvar(`A parcela foi salva; levar às outras não: ${typeof error?.message === 'string' && error.message ? error.message : 'o banco recusou.'}`);
+        setSaving(false); return;
+      }
+      if (clienteAtual?.id) notificarLancamentosMudaram(clienteAtual.id);
+    }
     /* P165 — "Salvar e dividir": o lancamento gravado, a divisao pelos itens DEPOIS (a mesma RPC do botao "Dividir…"). Recusou: o
        lancamento ja' esta' salvo e a frase diz que a divisao nao foi — o modal fica aberto, a conta por item continua a' vista */
     if (currentIsEdit && currentEditId && aposConfirmar && 'dividirCom' in aposConfirmar && contasDosItensMudadas && clienteAtual?.id) {
@@ -3430,7 +3490,12 @@ export function LancamentoV2Dialog({
                     com operador ("16.238,00/2") o resultado aparece na linha do rótulo e Enter/blur o aplica. O modal segue com
                     UM valor: `valorDisplay` só muda por tecla da máscara ou por conta APLICADA — nunca pelo texto parcial. */}
                 <CampoValorComConta
-                  rotulo={xmlRot('Valor (R$) *', 'valor')}
+                  /* PARCELA-LEVAR-ALTERACAO-01 (1) — numa parcela o campo DIZ que é a parcela (o caso Belpremium: digitou o total) */
+                  rotulo={parcelaDaCompra
+                    ? <span className="whitespace-nowrap text-[9.5px]" data-testid="rotulo-valor-da-parcela"
+                        title={contratoDaParcela ? `${rotuloDoValor(parcelaDaCompra)} · ${fraseDaCompra(centavosDaParcela(contratoDaParcela.situacao.cartoes.valorContrato), parcelaDaCompra.total)}` : undefined}>
+                        {rotuloDoValor(parcelaDaCompra)}</span>
+                    : xmlRot('Valor (R$) *', 'valor')}
                   valor={valorDisplay}
                   onValor={setValorDisplay}
                   className={cn("h-7 text-right tabular-nums text-[11px]", fieldBg, xmlCls('valor'))}
@@ -3854,7 +3919,10 @@ export function LancamentoV2Dialog({
                 && lancamento.tipo_operacao.startsWith('2') && (
                 <ParcelarEsteLancamento clienteId={clienteAtual.id}
                   lancamento={{
-                    id: lancamento.id, valorCent: Math.round(Math.abs(Number(lancamento.valor)) * 100), descricao: lancamento.descricao ?? '',
+                    /* PARCELA-LEVAR-ALTERACAO-01 (Chat 02/12 08:21, BLOQUEANTE — a Belpremium: o campo em 1.560,06 e a grade em 6 × 708,26) —
+                       o parcelar parte SEMPRE do valor ATUAL do campo Valor (nunca do `lancamento` que abriu, que pode ser o de antes da volta à
+                       vista); mudou o campo com o painel aberto, a prévia "Igual todo mês" recalcula. A RPC grava o `valor_total` deste payload. */
+                    id: lancamento.id, valorCent: Math.round(Math.abs(Number.isFinite(valorNum) ? valorNum : 0) * 100), descricao: lancamento.descricao ?? '',
                     dataCompetencia: lancamento.data_competencia, fazendaId: lancamento.fazenda_id, planoContaId: lancamento.plano_conta_id ?? null,
                     safraId: lancamento.safra_id ?? null, cultura: lancamento.cultura ?? null, fase: lancamento.fase ?? null, favorecidoId: lancamento.favorecido_id,
                     formaPagamento: lancamento.forma_pagamento, contaId: lancamento.conta_bancaria_id, escopo: lancamento.escopo_negocio,
@@ -3878,7 +3946,14 @@ export function LancamentoV2Dialog({
                   onVoltou={() => { void qc.invalidateQueries(); onClose(); }}>
                   {/* P143 — as parcelas da compra (a MESMA leitura do contrato que o modal ja' fez; totais do banco); a aberta destacada */}
                   {contratoDaParcela && (
-                    <ParcelasNoPagamento linhas={linhasDoContrato(contratoDaParcela.situacao)} abertaId={lancamento.id}
+                    /* PARCELA-LEVAR-ALTERACAO-01 (2) a PRÉVIA do Salvar (a parcela mudada em âmbar + o total novo) e (4) no cartão, "na fatura" */
+                    <ParcelasNoPagamento
+                      linhas={edicaoParcela?.mudou
+                        ? linhasComAPrevia(contratoDaParcela.situacao, linhasDoContrato(contratoDaParcela.situacao), edicaoParcela.lista)
+                        : linhasDoContrato(contratoDaParcela.situacao)}
+                      abertaId={lancamento.id}
+                      totalNovoCent={edicaoParcela?.mudou ? edicaoParcela.totalDepoisCent : null}
+                      cartao={contas.find((x) => x.id === lancamento.conta_bancaria_id)?.tipo_conta === 'cartao'}
                       totais={totaisDoContrato(contratoDaParcela.situacao.cartoes)} onAbrir={onTrocarLancamento ? trocarDeParcela : undefined} />
                   )}
                   {pilhaDeParcelas.length > 0 && onTrocarLancamento && (
@@ -4249,6 +4324,12 @@ export function LancamentoV2Dialog({
                   </>}
                   porQue="O banco (no casado) e a parcela já paga decidem esses campos; o resto do lançamento continua editável."
                   comoFazer="Para mudar: desfaça a conciliação no Espelho, ou o pagamento da parcela — depois edite aqui." />
+              </span>
+            )}
+            {/* PARCELA-LEVAR-ALTERACAO-01 (1) — a compra ao lado do valor da parcela, no MESMO lugar do "A compra passa…" (o campo tem 118px) */}
+            {edicaoParcela && !edicaoParcela.paga && !edicaoParcela.frase && contratoDaParcela && (
+              <span className="min-w-0 shrink-0 truncate whitespace-nowrap text-[10px] leading-tight tabular-nums text-muted-foreground" data-testid="parcela-compra">
+                Parcela {edicaoParcela.numero ?? '—'}/{edicaoParcela.total} · {fraseDaCompra(edicaoParcela.totalAntesCent, edicaoParcela.total)}
               </span>
             )}
             {edicaoParcela && !edicaoParcela.paga && edicaoParcela.frase && (
@@ -4714,6 +4795,19 @@ export function LancamentoV2Dialog({
         }}
       />
       {/* FIN-CLASSIF-DIVIDIDA-01b — dividir a mao; o motivo de dividir pelos itens, voltar para 1 conta e desfazer */}
+      {/* PARCELA-LEVAR-ALTERACAO-01 (D2) — o MESMO diálogo do "Editar compra parcelada", com os textos da parcela ("Parcela 2 de 4") */}
+      {levar && (
+        <PropagarContratoDialog descricao={descricao} previa={levar.previa} daParcela={parcelaDaCompra ?? undefined}
+          valor={levar.valor && edicaoParcela && emTodas ? { valorCent: emTodas.valorCent, totalAntesCent: edicaoParcela.totalAntesCent,
+            soEstaTotalCent: edicaoParcela.totalDepoisCent, todasTotalCent: emTodas.totalDepoisCent, outrasMudam: emTodas.outrasMudam } : undefined}
+          aoVoltar={() => setLevar(null)}
+          aoSalvar={async (escopo, escolhaDoValor) => {
+            escopoDoLevarRef.current = { escopo, campos: levar.campos, valor: escolhaDoValor };
+            setLevar(null);
+            await handleSubmit();
+            return null;
+          }} />
+      )}
       {dividirAberto && lancamento && clienteAtual?.id && (
         <DividirClassificacaoDialog clienteId={clienteAtual.id} classificacoes={classificacoesDoModal}
           lancamento={{ id: lancamento.id, valor: Number(lancamento.valor), tipo_operacao: tipoOperacao, financiamento_id: financiamentoDoLanc, plano_conta_id: classificacao.plano_conta_id ?? null }}

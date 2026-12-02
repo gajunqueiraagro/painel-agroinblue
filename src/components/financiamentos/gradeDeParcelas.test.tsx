@@ -44,25 +44,26 @@ describe('a grade nas parcelas livres', () => {
     expect(screen.queryByTestId('frase-nao-fecha')).toBeNull();
   });
 
-  it('(c) 12.833,33 -> 12.333,33: "▼ −500,00", a frase vermelha, os DOIS gestos e o "editado · era 12.833,33"', () => {
+  it('(c) 12.833,33 -> 12.333,33: "▼ −500,00", a frase vermelha, "Redistribuir igual" + "A compra vale" (o "Pôr na última" só para centavos, PARCELA-LEVAR 08:18) e o "editado · era 12.833,33"', () => {
     render(<Hospedeiro />);
     digitar(3, '12.333,33');
     expect(t('rodape-soma')).toBe('109.500,00');
     expect(t('diferenca')).toBe('▼ −500,00');
     expect(screen.getByTestId('diferenca').getAttribute('data-fecha')).toBe('nao');
     expect(t('frase-nao-fecha')).toBe('A soma das parcelas não fecha com a compra.');
-    expect(t('por-na-ultima')).toBe('Pôr +500,00 na parcela 7');
+    expect(screen.queryByTestId('por-na-ultima')).toBeNull();
+    expect(t('redistribuir-igual')).toBe('Redistribuir igual: 7 × 15.714,28');
     expect(t('compra-vale')).toBe('A compra vale 109.500,00');
     expect(screen.getAllByTestId('cel-de-onde-veio')[3].textContent).toBe('editado · era 12.833,33');
     expect(valores()[3].className).toContain('bg-amber-50');
     expect(screen.queryByTestId('recado-de-parcelas')).toBeNull();
   });
 
-  it('gesto 1 — "Pôr +500,00 na parcela 7": a última vira 13.333,33 e a diferença zera', () => {
+  it('gesto 1 — centavos: "Pôr +0,30 na parcela 7": a última vira 12.833,63 e a diferença zera', () => {
     render(<Hospedeiro />);
-    digitar(3, '12.333,33');
+    digitar(3, '12.833,03');
     fireEvent.click(screen.getByTestId('por-na-ultima'));
-    expect(valores()[6].value).toBe('13.333,33');
+    expect(valores()[6].value).toBe('12.833,63');
     expect(t('diferenca')).toBe('0,00 ✓');
     expect(t('rodape-compra')).toBe('110.000,00');
   });
@@ -84,11 +85,13 @@ describe('a grade nas parcelas livres', () => {
     expect(b.title).toBe('o valor total não se altera por aqui');
   });
 
-  it('soma acima da compra: "▲ 100,00" e "Pôr −100,00 na parcela 7"', () => {
+  it('soma acima da compra por centavos: "▲ 0,50" e "Pôr −0,50 na parcela 7"; acima de R$ 1,00 ele não aparece', () => {
     render(<Hospedeiro />);
+    digitar(0, '33.000,50');
+    expect(t('diferenca')).toBe('▲ 0,50');
+    expect(t('por-na-ultima')).toBe('Pôr −0,50 na parcela 7');
     digitar(0, '33.100,00');
-    expect(t('diferenca')).toBe('▲ 100,00');
-    expect(t('por-na-ultima')).toBe('Pôr −100,00 na parcela 7');
+    expect(screen.queryByTestId('por-na-ultima')).toBeNull();
   });
 
   it('a conta direto no campo: "110000-33000-12833,34*2-12833,33*3" guarda só o resultado', () => {
