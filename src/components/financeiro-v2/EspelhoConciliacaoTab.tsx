@@ -81,6 +81,9 @@ import {
   descricaoComParcela, fraseDaFalta,
 } from '@/lib/conciliacao/mesaDoDia';
 import { useResumoMes, useReleDonoAoMudarLancamentos } from '@/hooks/useResumoConciliacao';
+import { Etapas } from '@/components/marca/Etapas';
+import { etapasDasExatas } from '@/lib/marca/etapas';
+import { rotuloDoMes } from '@/lib/financeiro/fluxoPrevisto';
 import { fraseDoRetido, saldosDaLinha, TIPO_TRANSFERENCIA_INTERNA, type LinhaResumo, type LinhaSistemaDono } from '@/lib/conciliacao/resumoDoDono';
 export {
   montarMesa, totaisDoEspelho, sinalDoAplicado,
@@ -2277,6 +2280,9 @@ export function EspelhoConciliacaoTab({ clienteId, contaId, ano, mes, mostrarCan
      01 para baixo da dobra. A contagem no chip ("Vencidos de meses anteriores 3") é o que garante que ele não some. */
   const [filtroConf, setFiltroConf] = useState<FiltroConferencia>('todos');
   const [mostrarVencidos, setMostrarVencidos] = useState(false);
+  /* CONC-EXATA-PROGRESSO-01 (mock v2 aprovado 11:25) — o modal Etapas da busca das exatas: abre no gesto de buscar e no clique do chip;
+     "Continuar trabalhando" fecha e o chip segue contando */
+  const [etapasAbertas, setEtapasAbertas] = useState(false);
   useEffect(() => { if (aba !== 'conferencia') { setFiltroConf('todos'); setMostrarVencidos(false); } }, [aba]);
   /* P159a — abrir a Conferência NUM DIA (o link do Status, a Evolução do saldo): o chip volta a Todos, senão o dia pedido pode estar
      escondido pelo filtro. */
@@ -2480,6 +2486,18 @@ export function EspelhoConciliacaoTab({ clienteId, contaId, ano, mes, mostrarCan
         <Dialog open={aba === 'conferencia'} onOpenChange={(v) => { if (!v) fecharConferencia(); }}>
           <DialogContent className="w-[calc(100vw-24px)] max-w-[calc(100vw-24px)] h-[calc(100vh-20px)] max-h-[calc(100vh-20px)] p-0 gap-0 overflow-hidden flex flex-col [&>button.absolute]:hidden"
             data-testid="modal-conferencia">
+            {etapasAbertas && mostrarCandidatos && data && (
+              <Etapas noQuadro testid="etapas-exatas" aoFechar={() => setEtapasAbertas(false)}
+                titulo={`Buscando as exatas · ${data.escopo.nome_conta ?? 'conta'} · ${rotuloDoMes(anoMes)}`}
+                etapas={etapasDasExatas({ movimentos: data.ofx_completo.length, lancamentos: data.sistema_completo.length + (data.sistema_candidatos?.length ?? 0),
+                  feitos: motorDaMesa.porLinha.size, total: motorDaMesa.total, exatas: nExatas, buscando: motorDaMesa.buscando, buscou: motorDaMesa.buscou })}
+                acoes={<>
+                  <Button type="button" variant="outline" size="sm" className="h-7 text-[11px]" onClick={() => setEtapasAbertas(false)}
+                    data-testid="etapas-exatas-continuar">Continuar trabalhando</Button>
+                  <Button type="button" size="sm" className="h-7 text-[11px]" disabled={!motorDaMesa.buscou || motorDaMesa.buscando}
+                    onClick={() => { setEtapasAbertas(false); setFiltroConf('sem_par'); }} data-testid="etapas-exatas-ver">Ver exatas</Button>
+                </>} />
+            )}
             <div className="flex h-[30px] shrink-0 items-center gap-2.5 overflow-hidden bg-primary px-3 text-primary-foreground">
               {/* ⚠ D9 do P159a (Gabriel 28/10) — a EXCEÇÃO DECLARADA fora de tabela: o nome da conta longo empurrava os chips para fora da
                   faixa (o gate acusou). O título encolhe e termina em "…" com o texto inteiro no `title` (`data-reticencias-com-title`). */}
@@ -2511,12 +2529,14 @@ export function EspelhoConciliacaoTab({ clienteId, contaId, ano, mes, mostrarCan
                 {/* CONC-SUGESTOES-V2 B: o contador das exatas (valor + CNPJ) — lugar reservado. CONC-EXATA-NAO-SUGERE (Chat 01/12): acima do teto
                     o motor só roda pelo GESTO, e até lá o chip diz "—" (não buscado), nunca 0; o clique busca, com o progresso no lugar do número */}
                 {mostrarCandidatos && (
-                  <button type="button" disabled={!chipExatas.podeBuscar} onClick={() => void motorDaMesa.buscar()}
+                  <button type="button" disabled={!chipExatas.podeBuscar && !motorDaMesa.buscando}
+                    onClick={() => { setEtapasAbertas(true); if (chipExatas.podeBuscar) void motorDaMesa.buscar(); }}
                     className={cn('inline-flex h-[17px] w-[118px] shrink-0 items-center justify-center whitespace-nowrap rounded-full border border-emerald-400/70 px-2 text-[10px] font-medium leading-[15px] text-emerald-200 tabular-nums',
-                      chipExatas.podeBuscar ? 'hover:bg-primary-foreground/10' : 'cursor-default')}
+                      chipExatas.podeBuscar || motorDaMesa.buscando ? 'hover:bg-primary-foreground/10' : 'cursor-default')}
                     data-testid="chip-exatas"
                     title={chipExatas.podeBuscar
                       ? `${motorDaMesa.total} movimentos sem par: acima de ${MOTOR_DA_MESA_AO_ABRIR_ATE} a busca das exatas não roda sozinha ao abrir. Clique para buscar (leva alguns segundos).`
+                      : motorDaMesa.buscando ? 'Buscando as exatas — clique para ver as etapas.'
                       : 'Movimentos sem par com sugestão exata (valor + CNPJ). Casar é sempre o seu clique.'}>
                     ✓ Exatas {chipExatas.texto}{chipExatas.podeBuscar ? ' · buscar' : ''}
                   </button>
