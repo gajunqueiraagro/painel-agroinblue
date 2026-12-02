@@ -13,6 +13,9 @@ import { ChuvasTab } from '@/pages/ChuvasTab';
 import { PainelPeriodoTab } from '@/components/financeiro-v2/PainelPeriodoTab';
 import { createRoot } from 'react-dom/client';
 import { KmlUploadDialog } from '@/components/mapa-geo/KmlUploadDialog';
+import { ApagarPoligonoLigadoDialog } from '@/components/mapa-geo/ApagarPoligonoLigadoDialog';
+import { SubstituirDialog } from '@/components/mapa-geo/SubstituirDialog';
+import { EncerrarEmLoteDialog } from '@/components/mapa-geo/EncerrarEmLoteDialog';
 import '@/index.css';
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
 import { BrowserRouter, MemoryRouter } from 'react-router-dom';
@@ -655,6 +658,24 @@ if (tela === 'mesclar') {
     { id: 'p3', nome: 'Mangueira', fazenda_id: 'bar', ativo: true, data_fim: null }] as any : [];
   montar(<KmlUploadDialog open onOpenChange={() => {}} onUpload={async () => false} pastos={PASTOS_IMP} fazendaId="bar" fazendaCodigo="BAR"
     fazendaNome="Barra Bonita" />);
+} else if (tela === 'mapa-dialogos') {
+  /* MAPA pacote 03 — os diálogos novos do mapa (dado SINTÉTICO, nomes longos de propósito): `v=` apagar (sem histórico: 3 caminhos + fica com),
+     apagar-historico (inativar desligado com a frase do banco), substitui (12 antigos + o quadro de 14 meses), encerrar (13 sem desenho) */
+  const MESES = Array.from({ length: 14 }, (_, i) => { const d = new Date(2025, 10 + i, 1); return { ano_mes: `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}`, antes_ha: 762.07, depois_ha: i >= 13 ? 799.84 : 762.07 }; });
+  g.__bancoBancada = { from: () => [], rpc: (fn: string) => fn === 'fn_mapa_substituir' ? { encerra_em: '2026-11', meses: MESES } : fn === 'fn_pastos_encerrar_lote' ? { ok: true } : null };
+  const ANTIGOS = ['R01', 'R02', 'R03', 'R03 FORMA', 'R03_B', 'R04', 'R05', 'R06', 'R07', 'L01', 'L_02', 'CORREDOR DA REPRESA DO RETIRO DE CIMA']
+    .map((nome, i) => ({ id: `p${i}`, nome, ativo: true, tipo_uso: 'eucalipto', areaHa: 50 + i * 7.31, data_fim: null }));
+  const fecha = () => {};
+  montar(v === 'substitui'
+    ? <SubstituirDialog modo="substitui" geo={{ id: 'g1', nome: 'Eucalipto', areaHa: 799.84 }} pastos={ANTIGOS} aoFechar={fecha} aoGravou={fecha} />
+    : v === 'encerrar'
+      ? <EncerrarEmLoteDialog pastos={[...ANTIGOS, { id: 'res', nome: 'Reserva Legal averbada da matrícula 12.345', tipo_uso: 'reserva', areaHa: 169.8 }]} aoFechar={fecha} aoGravou={fecha} />
+      : <ApagarPoligonoLigadoDialog nome="RESERVA LEGAL DO RETIRO DE CIMA" pastoNome="RESERVA LEGAL DO RETIRO DE CIMA" pastoAreaHa={152.68}
+          candidatos={v === 'apagar' ? [{ value: 'g2', label: 'Sucuri I-B' }] : []}
+          prever={async () => (v === 'apagar-historico'
+            ? { podeInativar: false, frase: 'Não dá: o pasto RESERVA LEGAL DO RETIRO DE CIMA tem 3 meses fechados, 12 movimentações — encerre por mês (vigência) em vez de inativar.' }
+            : { podeInativar: true, frase: null })}
+          gravar={async () => null} ficaCom={fecha} aoFechar={fecha} />);
 } else if (tela === 'morte') {
   /* UI-SELETOR-PADRAO-01 (mock aprovado 28/11 09:40) — o modal Morte na régua (sem o bloco grande de cima): `v=` '' o formulário,
      `outro` o "Outro" com o motivo digitado (o campo aparece embaixo). Categorias e fazenda SINTÉTICAS, nome de fazenda longo. */

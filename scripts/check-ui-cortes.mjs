@@ -326,6 +326,9 @@ const CENARIOS = [
     tamanhos: [[1280, 800], [1440, 900], [1920, 1080]] })),
   /* MAPA-IMPORT-KMZ-01 etapa 2 — o "Importar mapa" com um KML SINTÉTICO pelo campo do próprio diálogo: (a) 12 talhões "0" num arquivo
      TALHOES → "+ Novo talhão (lavoura)" → Numerar (Talhão 01…12 pela posição); (b) misto: sem nome, repetidos, soja, eucalipto, reserva */
+  /* MAPA pacote 03 — os diálogos novos (altura fixa; nada corta a 1126 e a 1366): Apagar ligado (3 caminhos / com histórico), Substitui, Encerrar em lote */
+  ...['apagar', 'apagar-historico', 'substitui', 'encerrar'].map((n) => ({ nome: `mapa-dialogo-${n}`, url: `tela=mapa-dialogos&v=${n}`,
+    tamanhos: [[1126, 579], [1366, 768]], antes: async (pg) => { await pg.waitForTimeout(700); } })),
   ...[['talhoes', true], ['misto', false]].map(([n, talhoes]) => ({ nome: `mapa-importar-${n}`, url: 'tela=mapa-importar',
     antes: async (pg) => {
       const q = (c, l) => { const x = -54 + c * 0.008, y = -20 - l * 0.008; return `<Polygon><outerBoundaryIs><LinearRing><coordinates>${[[x, y], [x + 0.006, y], [x + 0.006, y - 0.006], [x, y - 0.006], [x, y]].map(([a, b]) => `${a.toFixed(5)},${b.toFixed(5)},0`).join(' ')}</coordinates></LinearRing></outerBoundaryIs></Polygon>`; };
