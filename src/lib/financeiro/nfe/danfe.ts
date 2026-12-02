@@ -332,7 +332,11 @@ export function notaDoDanfe(paginas: readonly ItemDoDanfe[][]): ResultadoDoDanfe
     ?? d.rotulos('DESTINATARIO', true).find((r) => r.pagina === pg);
   const yDest = rotDest?.y ?? 0;
   const rotFatura = d.rotulos('FATURA', true).find((r) => r.pagina === pg && r.y < yDest);
-  const rotImposto = d.rotulos('CALCULO DO IMPOSTO', true).find((r) => r.pagina === pg) ?? d.rotulos('CALCULO DE IMPOSTO', true).find((r) => r.pagina === pg);
+  /* NOTA-PDF-IBS-CBS-01 (Gabriel 02/12 11:45, NF 86.106 Inpasa): o DANFE da REFORMA (blocos IBS/CBS) troca o "CÁLCULO DO IMPOSTO" por
+     "TOTAL DOS PRODUTOS E TOTAL DA NOTA" (e põe "TOTAL DO IBS / CBS / IS" e "TOTAL DO ICMS / IPI" abaixo) — sem o título, a faixa dos totais
+     ficava vazia e a nota caía em "Nota sem valor total" */
+  const rotImposto = d.rotulos('CALCULO DO IMPOSTO', true).find((r) => r.pagina === pg) ?? d.rotulos('CALCULO DE IMPOSTO', true).find((r) => r.pagina === pg)
+    ?? d.rotulos('TOTAL DOS PRODUTOS E TOTAL DA NOTA', true).find((r) => r.pagina === pg);
   const yImposto = rotImposto?.y ?? 0;
   const yFimDest = rotFatura?.y ?? yImposto;
   const rotProdutos = d.rotulos('DADOS DO PRODUTO', true).find((r) => r.pagina === pg) ?? d.rotulos('DADOS DOS PRODUTOS', true).find((r) => r.pagina === pg)
