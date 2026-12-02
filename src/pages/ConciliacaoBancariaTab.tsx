@@ -52,6 +52,7 @@ import { estadoDoSlotOfx, TITULO_OFX_COM_SALDO, TITULO_OFX_SEM_SALDO, type Estad
 import { contasComComprovante, type ComprovanteDoMes } from '@/lib/conciliacao/arquivosDoMes';
 import { lerComprovantesDoAno } from '@/hooks/useArquivosDoMes';
 import { VeuDoCarregando } from '@/components/marca/Atualizando';
+import { PecaDoCarregando } from '@/components/marca/LogoAgroinblue';
 // PR-MOS-2 — LotesExcelTab (Referências Operacionais antigas) desacoplado da aba Enriquecer (legado).
 
 /* ── Types ── */
@@ -1262,8 +1263,10 @@ export function ConciliacaoBancariaTab({ onNavigateToLancamentos, onBack, initia
 
         {/* O resumo do dono ainda não respondeu, ou falhou: a frase fica no lugar do conteúdo, nunca em toast. */}
         {vistaExtrato === 'conciliacao' && !resumo && (
-          <div className="py-8 text-center text-[10px] text-muted-foreground" data-testid="resumo-estado">
-            {resumoQ.error ? `Não foi possível ler o resumo do mês: ${resumoQ.error instanceof Error ? resumoQ.error.message : String(resumoQ.error)}` : 'Carregando o resumo do mês…'}
+          /* UI-CARREGANDO-ICONE (Gabriel 02/12 14:00): toda espera mostra a peça animada da marca; a falha segue em texto no lugar */
+          <div className="flex justify-center py-8 text-center text-[10px] text-muted-foreground" data-testid="resumo-estado">
+            {resumoQ.error ? `Não foi possível ler o resumo do mês: ${resumoQ.error instanceof Error ? resumoQ.error.message : String(resumoQ.error)}`
+              : <PecaDoCarregando frase="Carregando o resumo do mês…" />}
           </div>
         )}
         {resumo && vistaExtrato === 'conciliacao' && (
