@@ -53,7 +53,7 @@ export interface ResumoDoLancamentoProps {
   parcelas: string | null;
   /** P121b: o NÚMERO do documento ("NF 000.521.110", inteiro, logo depois do rótulo), o selo da origem ("da compra" · "ligado") e o
    *  `title` com tudo. Sem número: null ("—"). */
-  documento: { numero: string; selo: string | null; titulo: string } | null;
+  documento: { numero: string; selo: string | null; titulo: string; nota?: boolean } | null;
   /** BOLETO D1d D3 (+ Gabriel 18/11 14:40): o boleto VIVO ligado ("venc dd/mm/aaaa") e o 👁 que abre o PDF dele (null = sem PDF
    *  guardado: o 👁 apagado). Sem boleto: null ("—"). */
   boleto?: { selo: string; onVer: (() => void) | null } | null;
@@ -298,8 +298,11 @@ export function ResumoDoLancamento(p: ResumoDoLancamentoProps) {
               </tr>
             </>) : (
             <tr className="h-[16px] text-[11px] leading-[14px]">
-              <td className={ROTULO} title="Nota">Nota</td>
-              <td className="align-middle" title={tituloDaNota(p.documento)}>
+              {/* Chat 02/12 07:55: "Nota" só com NF; o nº do extrato/boleto (a transferência casada com o banco) vai como "Doc." */}
+              {p.documento && !p.documento.nota
+                ? <td className={ROTULO} title="Documento (não é nota fiscal)" data-testid="resumo-nota-rotulo">Doc.</td>
+                : <td className={ROTULO} title="Nota" data-testid="resumo-nota-rotulo">Nota</td>}
+              <td className="align-middle" title={p.documento && !p.documento.nota ? `Documento (não é nota fiscal): ${tituloDaNota(p.documento) ?? ''}` : tituloDaNota(p.documento)}>
                 <span className={cn('shrink-0 whitespace-nowrap tabular-nums', !p.documento && 'text-muted-foreground')} data-testid="resumo-nota">
                   {p.documento?.numero || '—'}
                 </span>

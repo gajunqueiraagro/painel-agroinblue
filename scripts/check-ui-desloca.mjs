@@ -1053,7 +1053,8 @@ const CENARIOS = [
       ['conta do cartão (dia das faturas)', { url: 'tela=lancamento&m=novo&v=cartaoavista&dias=sem' }]] })),
   { nome: 'lancamento-resumo-longo', url: 'tela=lancamento&m=editar&v=sal', estados: [['nomes longos', { url: 'tela=lancamento&m=editar&v=sal&resumo=longo' }]] },
   /* P138 — "Usar" a safra da competência: a linha da sugestão sai e o campo se enche — nada abaixo anda */
-  { nome: 'lancamento-safra-usar', url: 'tela=lancamento&m=editar&safra=sem', estados: [['Usar a sugestão', clicar('[data-testid="safra-usar-sugestao"]')]] },
+  /* SAFRA-NAO-PASSA-01 (C) (Gabriel 01/12): na EDIÇÃO sem safra a sugerida já ENTRA no campo (âmbar + selo, grava ao salvar) — o botão "Usar a
+     sugestão" saiu e esta troca de estado não existe mais; o estado novo está na cena de cortes `lancamento-safra-sugerida-edicao` */
   /* P117 (Gabriel 27/10) — a linha sob o Fornecedor VAZIA: no Novo lançamento o campo nasce sem fornecedor (o do lançamento não tem "×");
      escolher um enche a linha ("CNPJ · Cidade/UF") sem empurrar nada. ⚠ No modal do lançamento o cartão já reserva o espaço: a mutação que tira o `h-[14px]` NÃO cai aqui
      (gate 27/10; aceito pelo Gabriel — o desloca prova que nada anda nesta tela) */

@@ -10,6 +10,7 @@ import { describe, it, expect } from 'vitest';
 import { render, screen } from '@testing-library/react';
 import { ResumoDoLancamento, mesDaCompetencia, semPrefixoDeSafra, type ResumoDoLancamentoProps } from './ResumoDoLancamento';
 import { computeValidacaoModal } from './lancamentoDialogTabs';
+import { documentoDoResumo } from '@/lib/financeiro/documentoHelper';
 
 const BASE: ResumoDoLancamentoProps = {
   tipo: { rotulo: 'Saídas', cor: 'text-red-500' }, competencia: '16/10/2026', favorecido: 'Elos Comercio de Materiais de Construcao Ltda',
@@ -177,6 +178,15 @@ describe('RESUMO-LANC-02 — o Resumo de bater o olho', () => {
     expect(screen.getByTestId('resumo-identificacao-estado').textContent).toBe('! falta fazenda');
     expect(computeValidacaoModal({ ...VALIDO, regraFazenda: null }).canSave).toBe(true);
     expect(readFileSync(resolve(__dirname, './LancamentoV2Dialog.tsx'), 'utf8')).toMatch(/formaPagamento: formaParaGravar,[\s\S]{0,160}regraFazenda,\n  \}\);/);
+  });
+  it('R-0755 (Chat 02/12 07:55): "Nota" só com NF; o nº do extrato/boleto da transferência vai como "Doc."', () => {
+    const { unmount } = montar({ ...BASE, documento: { numero: '20260916116782850', selo: null, titulo: '20260916116782850', nota: false } });
+    expect(screen.getByTestId('resumo-nota-rotulo').textContent).toBe('Doc.');
+    unmount();
+    montar({ ...BASE, documento: { numero: 'NF 000.544.330', selo: null, titulo: 'NF 000.544.330', nota: true } });
+    expect(screen.getByTestId('resumo-nota-rotulo').textContent).toBe('Nota');
+    expect(documentoDoResumo({ rotulo: '20260916116782850', titulo: '', origem: 'lancamento', clipe: false, resumo: '' }, null)?.nota).toBe(false);
+    expect(documentoDoResumo({ rotulo: 'NF 000.544.330', titulo: '', origem: 'lancamento', clipe: false, resumo: '' }, 'Nota Fiscal')?.nota).toBe(true);
   });
   it('R2 faltando conta e fazenda: "! 2 pendências", o bloco diz o que falta e a linha a frase em âmbar', () => {
     montar({ ...BASE, fazenda: null, conta: [{ rotulo: 'Conta', nome: null }],
