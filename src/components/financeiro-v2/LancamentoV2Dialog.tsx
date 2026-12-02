@@ -3858,8 +3858,11 @@ export function LancamentoV2Dialog({
                     dataCompetencia: lancamento.data_competencia, fazendaId: lancamento.fazenda_id, planoContaId: lancamento.plano_conta_id ?? null,
                     safraId: lancamento.safra_id ?? null, cultura: lancamento.cultura ?? null, fase: lancamento.fase ?? null, favorecidoId: lancamento.favorecido_id,
                     formaPagamento: lancamento.forma_pagamento, contaId: lancamento.conta_bancaria_id, escopo: lancamento.escopo_negocio,
+                    statusDaTela: statusTransacao,
                   }}
-                  situacao={{ status: lancamento.status_transacao, dataPagamento: lancamento.data_pagamento, conciliadoEm: lancamento.conciliado_em }}
+                  /* PARCELAR-PAGO-HOTFIX (Chat 02/12 09:14) — o status e a data de pagamento do FORMULÁRIO (trocar Realizado → Programado na aba
+                     Geral libera o Parcelar na hora; a RPC recebe o mesmo status); a conciliação é a do banco */
+                  situacao={{ status: statusTransacao, dataPagamento: dataPagamento || null, conciliadoEm: lancamento.conciliado_em }}
                   vencimentoAtual={lancamento.data_vencimento}
                   conta={(() => { const c = contas.find((x) => x.id === lancamento.conta_bancaria_id); return c ? { id: c.id, nome: c.nome_exibicao || c.nome_conta, cartao: c.tipo_conta === 'cartao' } : null; })()}
                   onParcelado={() => { void qc.invalidateQueries(); onClose(); }}

@@ -86,6 +86,8 @@ export interface PayloadParcelamento {
   observacao: string | null;
   /** Só nas parcelas livres — ausente no "Igual todo mês". */
   parcelas?: ParcelaDoPayload[];
+  /** PARCELAR-PAGO-HOTFIX (115680) — só no "Parcelar este lançamento": o status do formulário */
+  status_da_tela?: string;
 }
 
 /**
