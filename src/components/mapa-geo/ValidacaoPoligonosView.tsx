@@ -1057,14 +1057,15 @@ export function ValidacaoPoligonosView({ geometrias, pastos, geoLoading, onUpdat
         const g = geometrias.find(x => x.id === substituindo.geoId);
         if (!g) return null;
         return (
-          <SubstituirDialog modo={substituindo.modo} geo={{ id: g.id, nome: g.nome_original ?? '', areaHa: areaDoMapaHa(g.geojson) }} pastos={pastos}
+          <SubstituirDialog modo={substituindo.modo} geo={{ id: g.id, nome: g.nome_original ?? '', areaHa: areaDoMapaHa(g.geojson) }}
+            pastos={pastos.map(p => ({ id: p.id, nome: p.nome, ativo: p.ativo, tipo_uso: p.tipo_uso, data_fim: p.data_fim ?? null, areaHa: p.area_produtiva_ha }))}
             aoFechar={() => setSubstituindo(null)}
             aoGravou={() => { setSubstituindo(null); setFocusedId(g.id); depoisDeMexerNosPastos(); }} />
         );
       })()}
 
       {encerrandoEmLote && listaSemDesenho.length > 0 && (
-        <EncerrarEmLoteDialog pastos={listaSemDesenho} aoFechar={() => setEncerrandoEmLote(false)}
+        <EncerrarEmLoteDialog pastos={listaSemDesenho.map(p => ({ id: p.id, nome: p.nome, tipo_uso: p.tipo_uso, areaHa: p.area_produtiva_ha }))} aoFechar={() => setEncerrandoEmLote(false)}
           aoGravou={() => { setEncerrandoEmLote(false); depoisDeMexerNosPastos(); }} />
       )}
 
