@@ -326,6 +326,9 @@ const CENARIOS = [
     tamanhos: [[1280, 800], [1440, 900], [1920, 1080]] })),
   /* MAPA-IMPORT-KMZ-01 etapa 2 — o "Importar mapa" com um KML SINTÉTICO pelo campo do próprio diálogo: (a) 12 talhões "0" num arquivo
      TALHOES → "+ Novo talhão (lavoura)" → Numerar (Talhão 01…12 pela posição); (b) misto: sem nome, repetidos, soja, eucalipto, reserva */
+  /* MAPA pacote 03 — os diálogos novos (altura fixa; nada corta a 1126 e a 1366): Apagar ligado (3 caminhos / com histórico), Substitui, Encerrar em lote */
+  ...['apagar', 'apagar-historico', 'substitui', 'encerrar'].map((n) => ({ nome: `mapa-dialogo-${n}`, url: `tela=mapa-dialogos&v=${n}`,
+    tamanhos: [[1126, 579], [1366, 768]], antes: async (pg) => { await pg.waitForTimeout(700); } })),
   ...[['talhoes', true], ['misto', false]].map(([n, talhoes]) => ({ nome: `mapa-importar-${n}`, url: 'tela=mapa-importar',
     antes: async (pg) => {
       const q = (c, l) => { const x = -54 + c * 0.008, y = -20 - l * 0.008; return `<Polygon><outerBoundaryIs><LinearRing><coordinates>${[[x, y], [x + 0.006, y], [x + 0.006, y - 0.006], [x, y - 0.006], [x, y]].map(([a, b]) => `${a.toFixed(5)},${b.toFixed(5)},0`).join(' ')}</coordinates></LinearRing></outerBoundaryIs></Polygon>`; };
@@ -337,6 +340,18 @@ const CENARIOS = [
         const v = await pg.getByTestId('importar-mapa-nome').evaluateAll((els) => els.map((e) => e.value));
         if (!v.includes('Talhão 01') || !v.includes('Talhão 12')) throw new Error(`numerar não preencheu: ${v.join(',')}`); }
     } })),
+  /* FASE-SUGERIDA-01 — o NOVO de pecuária com a fase sugerida (campo âmbar + selo + "pelo histórico (dd/mm/aaaa)"; a frase inteira no title):
+     pelo produto (nome curto e o de 120 letras da nota), pelo fornecedor+subcentro, e sem histórico ("Todas (rateia)", o lugar da linha fica) */
+  ...[['produto', 'base=produto'], ['produto-longo', 'base=produto&nome=longo'], ['fornecedor', 'base=fornecedor_subcentro'], ['nada', 'base=nada']]
+    .map(([n, p]) => ({ nome: `lancamento-fase-sugerida-${n}`, url: `tela=lancamento&m=novo&v=fase&${p}`,
+      antes: async (pg) => { await pg.waitForTimeout(900);
+        const sel = await pg.getByTestId('fase-selo-sugerida').count();
+        if ((n === 'nada') !== (sel === 0)) throw new Error(`fase sugerida: selo ${sel ? 'presente' : 'ausente'} no caso ${n}`); } })),
+  /* SAFRA-NAO-PASSA-01 (C) — a EDIÇÃO sem safra: a sugerida no campo (âmbar + selo + "grava ao salvar") e o "sem safra — escolha" no rodapé */
+  { nome: 'lancamento-safra-sugerida-edicao', url: 'tela=lancamento&m=editar&v=sal&safra=sem',
+    antes: async (p) => { await p.waitForTimeout(900); if (!(await p.getByTestId('safra-selo-sugerida').count())) throw new Error('edição sem a safra sugerida no campo'); } },
+  { nome: 'lancamento-safra-nenhuma-edicao', url: 'tela=lancamento&m=editar&v=sal&safra=nenhuma',
+    antes: async (p) => { await p.waitForTimeout(900); if (!(await p.getByTestId('sem-safra').count())) throw new Error('sem o aviso "sem safra — escolha"'); } },
   { nome: 'lancamento-resumo-longo', url: 'tela=lancamento&m=editar&v=sal&resumo=longo', alturasComo: 'tela=lancamento&m=editar&v=sal' },
   /* NOTA-PAGA-POR-TERCEIRO-01 — "Quem paga" na aba Pagamento de uma saída Programada: Nós (o de sempre), Terceiro (o formulário) e já marcado */
   { nome: 'lancamento-terceiro-nos', url: 'tela=lancamento&m=editar&v=sal', antes: clicarTexto('Pagamento') },
@@ -2889,6 +2904,7 @@ const CENARIOS = [
   /* CARTAO-FATURA-03 (mock aprovado 30/11) — a TABELA ÚNICA: Todas (padrão), o chip "+ lançar", o "⇄ mover", "encargos" e a busca digitada */
   ...[['', null], ['-lancar', 'lancar'], ['-mover', 'mover'], ['-encargos', 'encargos'], ['-busca', 'busca']].map(([n, grupo]) => ({
     nome: `conciliacao-painel-cartao-fatura${n}`, url: 'tela=conciliacao&admin=1&v=fatura', tamanhos: [[1000, 600], [1280, 720], [1440, 800], [1920, 1080]],
+    /* CARTAO-FATURA-04: a fatura é um MODAL por cima do painel — mede-se o modal */ regiao: '[data-testid="fatura-previa"]',
     antes: async (p) => { const lapis = p.locator('[data-testid="linha-saldo-conta"][data-conta="car"] [data-testid="botao-lapis"]');
       await lapis.waitFor(); await lapis.click(); await p.locator('[data-testid="painel-da-conta"]').waitFor();
       await p.locator('[data-testid="painel-arrastar"] input[type="file"]').setInputFiles({ name: 'fatura-bancada-out.pdf', mimeType: 'application/pdf', buffer: Buffer.from('%PDF-1.4') });
@@ -2896,12 +2912,28 @@ const CENARIOS = [
       if (grupo === 'busca') await p.locator('[data-testid="fatura-busca"]').fill('transporte');
       else if (grupo) await p.locator(`[data-testid="fatura-grupo-${grupo}"]`).click();
       await p.waitForTimeout(400); } })),
+  /* CARTAO-FATURA-04 (mock v2 aprovado 01/12) — o MODAL GRANDE: `-detalhe` a linha de 58% aberta (Campo · Fatura · Sistema · ✓/≠); `-escolher`
+     o "Escolher outro…" aberto no detalhe; `-aplicar` o "Aplicar os N ajustes" (a lista antes de gravar + o "confira" de fora) */
+  ...[['-detalhe', 'detalhe'], ['-escolher', 'escolher'], ['-aplicar', 'aplicar']].map(([n, passo]) => ({
+    nome: `conciliacao-painel-cartao-fatura${n}`, url: 'tela=conciliacao&admin=1&v=fatura', tamanhos: [[1000, 600], [1126, 579], [1366, 768], [1920, 1080]],
+    regiao: passo === 'aplicar' ? '[data-testid="fatura-aplicar"]' : '[data-testid="fatura-detalhe"]',
+    antes: async (p) => { const lapis = p.locator('[data-testid="linha-saldo-conta"][data-conta="car"] [data-testid="botao-lapis"]');
+      await lapis.waitFor(); await lapis.click(); await p.locator('[data-testid="painel-da-conta"]').waitFor();
+      await p.locator('[data-testid="painel-arrastar"] input[type="file"]').setInputFiles({ name: 'fatura-bancada-out.pdf', mimeType: 'application/pdf', buffer: Buffer.from('%PDF-1.4') });
+      await p.locator('[data-testid="painel-soltou-ler-fatura"]').click(); await p.locator('[data-testid="fatura-grupos"]').waitFor();
+      if (passo === 'aplicar') { await p.locator('[data-testid="fatura-aplicar-abrir"]').click(); await p.locator('[data-testid="fatura-aplicar-gravar"]:not([disabled])').waitFor(); }
+      else {
+        await p.locator('[data-testid="fatura-linha"]', { hasText: 'REVESTIMENTOS' }).click(); await p.locator('[data-testid="fatura-detalhe"]').waitFor();
+        if (passo === 'escolher') { await p.locator('[data-testid="fatura-detalhe-escolher"]').click(); await p.locator('[data-testid="fatura-detalhe-candidatos"]').waitFor(); }
+      }
+      await p.waitForTimeout(400); } })),
   /* CARTAO-FATURA-GRAVAR (25/11, lote 118540) — o "Gravar N prontas" na prévia, NO TETO (soma 9.999.999,99; a fazenda mais comprida):
      `-escolha` a linha a lançar aberta na faixa (conta + fazenda, seletores da casa); `-confirmar` a prévia do banco ("Confirmar gravação");
      `-recusa` (`&v=fatura-recusa`) a frase do banco NA LINHA do mover; `-desfazer-motivo` / `-desfazer-previa` (`&v=fatura-gravada`) */
   /* CARTAO-FATURA-03: o "Gravar N prontas" e a faixa de escolha SAÍRAM (lançar/ajustar/mover = o modal padrão, Chat 08:46); fica o Desfazer da gravação antiga */
   ...[['-desfazer-motivo', 'fatura-gravada', 'motivo'], ['-desfazer-previa', 'fatura-gravada', 'previa']].map(([n, v, passo]) => ({
     nome: `conciliacao-painel-cartao-fatura${n}`, url: `tela=conciliacao&admin=1&v=${v}`, tamanhos: [[1000, 600], [1126, 579], [1280, 720], [1920, 1080]],
+    regiao: '[data-testid="fatura-previa"]',
     antes: async (p) => { const lapis = p.locator('[data-testid="linha-saldo-conta"][data-conta="car"] [data-testid="botao-lapis"]');
       await lapis.waitFor(); await lapis.click(); await p.locator('[data-testid="painel-da-conta"]').waitFor();
       await p.locator('[data-testid="painel-arrastar"] input[type="file"]').setInputFiles({ name: 'fatura-bancada-out.pdf', mimeType: 'application/pdf', buffer: Buffer.from('%PDF-1.4') });

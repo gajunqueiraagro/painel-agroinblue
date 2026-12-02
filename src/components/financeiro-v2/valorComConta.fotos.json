@@ -1,18 +1,18 @@
 {
  "novo": {
-  "md5": "5779ca8059cd5c488e102433bbdb0f64",
-  "bytes": 39147
+  "md5": "b12232565ea88aecbb5f29c059743b2f",
+  "bytes": 39378
  },
  "novo-com-valor": {
-  "md5": "70b210a42554e947bdccf6519a07fd4b",
-  "bytes": 39111
+  "md5": "6c3a490cef0a379bfd7c9378adb55e74",
+  "bytes": 39342
  },
  "edicao": {
-  "md5": "d3505aee0daeb52652b28b39452ce422",
-  "bytes": 41472
+  "md5": "f2bb8417fb4dfb5461422418d81eb3f4",
+  "bytes": 42075
  },
  "prefill-xml": {
-  "md5": "1a4adeef5933059e0c90d8cf554b9ac0",
-  "bytes": 42743
+  "md5": "66b27544923886348c2456056b424ea7",
+  "bytes": 43476
  }
 }

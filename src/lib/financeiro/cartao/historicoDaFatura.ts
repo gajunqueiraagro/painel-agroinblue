@@ -33,6 +33,8 @@ export interface LinhaDoBanco {
   financiamento_id?: string | null;
   /** CARTAO-FATURA-GRAVAR: a hora da última mudança (o `lido_em` do gravar) e a fazenda (a sugestão do D1) */
   updated_at?: string | null; fazenda_id?: string | null;
+  /** CARTAO-FATURA-04: a NF do lançamento */
+  numero_documento?: string | null;
 }
 
 /** só SAÍDA vira candidato (a fatura lista compras); o valor em centavos inteiros (positivo) */
@@ -45,7 +47,7 @@ export function lancamentoDoBanco(r: LinhaDoBanco, nomeDoFornecedor: (id: string
     descricao: r.descricao ?? '', fornecedor: r.favorecido_id ? nomeDoFornecedor(r.favorecido_id) : null,
     parcela: r.financiamento_id ? parcelaDaDescricao(r.descricao ?? '') : null, status: r.status_transacao ?? '',
     atualizadoEm: r.updated_at ?? null,
-    planoContaId: r.plano_conta_id ?? null, fazendaId: r.fazenda_id ?? null,
+    planoContaId: r.plano_conta_id ?? null, fazendaId: r.fazenda_id ?? null, nf: r.numero_documento ?? null,
   };
 }
 

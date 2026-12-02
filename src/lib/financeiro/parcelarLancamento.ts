@@ -14,10 +14,18 @@ import { notificarLancamentosMudaram } from '@/hooks/useFinanceiroV2';
 
 const dataBR = (iso: string | null | undefined) => (iso && /^\d{4}-\d{2}-\d{2}/.test(iso) ? `${iso.slice(8, 10)}/${iso.slice(5, 7)}/${iso.slice(0, 4)}` : '—');
 
-/** Por que este lançamento não pode ser parcelado agora (a frase do botão apagado), ou nulo. */
+/**
+ * Por que este lançamento não pode ser parcelado agora (a frase do botão apagado), ou nulo.
+ * ⚠ PARCELAR-PAGO-HOTFIX (Chat 02/12 09:14; Gabriel 09:11, o Shark Tratores no Cartão Sicredi): "pago" é o STATUS DA TELA (realizado/
+ *   conciliado) — nunca a mera data de pagamento (o cartão programado tem a data da fatura). O hospedeiro passa o status do FORMULÁRIO: trocar
+ *   Realizado → Programado na aba Geral libera o Parcelar na hora (a RPC recebe o mesmo status, `status_da_tela`, e o aplica na mesma transação).
+ *   Conciliado vem do banco (`conciliadoEm`) e a frase diz o que fazer.
+ */
 export function travaDoParcelar(l: { status: string | null | undefined; dataPagamento: string | null | undefined; conciliadoEm: string | null | undefined }): string | null {
-  if (l.status === 'conciliado' || l.conciliadoEm) return `Conciliado com o extrato em ${dataBR(l.conciliadoEm ?? l.dataPagamento)}: desfaça a conciliação antes.`;
-  if (l.status === 'realizado' || l.dataPagamento) return `Já pago em ${dataBR(l.dataPagamento)}: parcelar mudaria o que saiu da conta. Desfaça o pagamento antes.`;
+  if (l.status === 'conciliado' || l.conciliadoEm) {
+    return `Conciliado com o extrato de ${dataBR(l.dataPagamento ?? l.conciliadoEm)}: desconcilie primeiro (Conciliação › desfazer o vínculo).`;
+  }
+  if (l.status === 'realizado') return `Realizado (pago em ${dataBR(l.dataPagamento)}): mude o status para Programado na aba Geral para parcelar.`;
   return null;
 }
 
@@ -25,17 +33,21 @@ export interface LancamentoParaParcelar {
   id: string; valorCent: number; descricao: string; dataCompetencia: string; fazendaId: string; planoContaId: string | null;
   safraId: string | null; cultura: string | null; fase: string | null; favorecidoId: string | null; formaPagamento: string | null;
   contaId: string | null; escopo: string | null;
+  /** PARCELAR-PAGO-HOTFIX — o status do FORMULÁRIO (a RPC o aplica à 1/N quando ele tira o realizado não conciliado) */
+  statusDaTela?: string | null;
 }
 
 /** O payload da RPC — a lista explícita das N (a RPC pede a lista; a 1 é este lançamento). */
 export function payloadDoParcelar(clienteId: string, l: LancamentoParaParcelar, parcelas: readonly { vencimento: string; valorCent: number }[]): PayloadParcelamento {
   const lista: ParcelaDoPayload[] = parcelas.map((x, i) => ({ numero: i + 1, data_vencimento: x.vencimento, valor: x.valorCent / 100 }));
-  return montarPayloadParcelamento(clienteId, {
+  const payload = montarPayloadParcelamento(clienteId, {
     fazendaId: l.fazendaId, descricao: l.descricao, valorTotal: l.valorCent / 100, totalParcelas: lista.length,
     dataPrimeiraParcela: lista[0]?.data_vencimento ?? '', parcelas: lista, dataCompetencia: l.dataCompetencia, intervaloMeses: 1,
     favorecidoId: l.favorecidoId, formaPagamento: l.formaPagamento, contaBancariaId: l.contaId, tipoFinanciamento: l.escopo,
     numeroContrato: null, observacao: null,
   }, { plano_conta_id: l.planoContaId, safra_id: l.safraId, cultura: l.cultura, fase: l.fase });
+  /* PARCELAR-PAGO-HOTFIX — o status do formulário viaja (a 115680 o lê; sem ele, o salvo) */
+  return l.statusDaTela ? { ...payload, status_da_tela: l.statusDaTela } : payload;
 }
 
 /** A frase da confirmação (vista 3 do mock). */

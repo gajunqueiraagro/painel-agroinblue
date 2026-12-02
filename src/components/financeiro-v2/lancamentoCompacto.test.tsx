@@ -130,9 +130,9 @@ describe('o resumo lateral: blocos de altura fixa, nada rola, rótulos curtos', 
     await abrir();
     const aside = screen.getByTestId('resumo-lancamento');
     const faixa = aside.firstElementChild as HTMLElement;
-    /* RESUMO-LANC-02: a faixa leva o selo que soma ("✓ pronto" / "! N pendências") ao lado do título */
+    /* RESUMO-LANC-02: a faixa leva o selo que soma ("✓ completo" / "! N pendências"; FIN-PRONTO-PAGAR-03 G1: era "✓ pronto") ao lado do título */
     expect(faixa.firstElementChild?.textContent).toBe('Resumo do lançamento');
-    expect(within(faixa).getByTestId('resumo-selo').textContent).toMatch(/^(✓ pronto|! \d+ pendências?)$/);
+    expect(within(faixa).getByTestId('resumo-selo').textContent).toMatch(/^(✓ completo|! \d+ pendências?)$/);
     expect(faixa.className).toContain('h-[18px]');
     const blocos = ['identificacao', 'financeiro', 'classificacao', 'pagamento', 'documento'].map((b) => screen.getByTestId(`resumo-${b}`));
     expect(blocos.map((b) => b.querySelector('h4')?.textContent)).toEqual(['Identificação', 'Financeiro', 'Classificação', 'Pagamento', 'Documento']);

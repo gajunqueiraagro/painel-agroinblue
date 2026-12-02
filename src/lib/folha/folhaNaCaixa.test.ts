@@ -95,3 +95,15 @@ describe('a resposta do banco → as linhas da prévia', () => {
     expect(fraseDaLinhaDaFolha({ ...FOLHA, empregadores: ['1', '2', '3'] })).toBe('3 pessoas · 3 empregadores · "Abrir" mostra a prévia');
   });
 });
+
+describe('FOLHA-MES-CLARA-01 — o recibo com líquido 0,00 (férias no mês)', () => {
+  const FERIAS: FolhaLida = { ...FOLHA, tipo: 'mensal', total: 1730,
+    pessoas: [FOLHA.pessoas[0], FOLHA.pessoas[1], { codigo: '20', nome: 'CICRANO DE FERIAS', cei: '11122233344', paginas: [4], valor: 0 }] };
+  const r = respostaDaFolha({ ...RESP, soma: '1730.00', pendencias: [{ pagina: [4], nome: 'CICRANO DE FERIAS', valor: '0.00', pendencia: 'sem_lancamento' }] });
+  it('vira "sem salário no mês": não cria (nem marcado) e não segura o Aprovar', () => {
+    expect(pedidoDaFolha(FERIAS, 'r.pdf', 'f'.repeat(32), PEDACOS, new Set([2])).itens[2].criar).toBeUndefined();
+    const ls = linhasDaPrevia(FERIAS, r!, new Set());
+    expect(ls[2].acontece).toBe('sem_salario');
+    expect(motivoParaNaoAprovar(FERIAS, r, ls)).toBeNull();
+  });
+});

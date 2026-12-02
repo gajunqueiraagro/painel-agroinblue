@@ -8,8 +8,9 @@ import { readFileSync } from 'node:fs';
 import { resolve } from 'node:path';
 import { describe, it, expect } from 'vitest';
 import { render, screen } from '@testing-library/react';
-import { ResumoDoLancamento, type ResumoDoLancamentoProps } from './ResumoDoLancamento';
+import { ResumoDoLancamento, mesDaCompetencia, semPrefixoDeSafra, type ResumoDoLancamentoProps } from './ResumoDoLancamento';
 import { computeValidacaoModal } from './lancamentoDialogTabs';
+import { documentoDoResumo } from '@/lib/financeiro/documentoHelper';
 
 const BASE: ResumoDoLancamentoProps = {
   tipo: { rotulo: 'Saídas', cor: 'text-red-500' }, competencia: '16/10/2026', favorecido: 'Elos Comercio de Materiais de Construcao Ltda',
@@ -53,7 +54,7 @@ describe('P121 — o Resumo do lançamento, os 3 casos do mock', () => {
     expect(screen.getByTestId('resumo-valor').textContent).toBe('R$ 804,40');
     expect(screen.getByTestId('resumo-valor').className).toContain('text-destructive');
     /* RESUMO-LANC-02: o Centro entra na linha do Subcentro ("Centro › Subcentro", até 2 linhas) */
-    expect(celulas('classificacao').map((c) => c[0])).toEqual(['Pecuária', 'Safra 26/27 Pecuária', 'Todas (rateia)',
+    expect(celulas('classificacao').map((c) => c[0])).toEqual(['Pecuária', '26/27 Pecuária' /* Chat 19:25: sem o prefixo */, 'Todas (rateia)',
       'Manutenção Fazenda › Ferramentas e Equipamentos Pecuária']);
     expect(screen.getByTestId('resumo-subcentro').className).toContain('font-semibold');
   });
@@ -137,11 +138,55 @@ describe('RESUMO-LANC-02 — o Resumo de bater o olho', () => {
   const VALIDO = { fazendaId: 'f', dataCompetencia: '2026-11-01', dataPagamento: '', descricao: 'x', tipoOperacao: '2-Saídas',
     statusTransacao: 'programado', valorNum: 145.82, contaOrigemId: 'c', contaDestinoId: '', subcentro: 's', formaPagamentoParc: 'avista' as const,
     numParcelas: 2, parcelaRowsLength: 0 };
-  it('R1 tudo certo: "✓ pronto" e ✓ em cada bloco', () => {
+  it('R1 tudo certo: "✓ completo" (G1: o formulário; o "pronto para pagar" é o ponto do banco) e ✓ em cada bloco', () => {
     montar({ ...BASE, faltando: computeValidacaoModal(VALIDO).faltando });
-    expect(screen.getByTestId('resumo-selo').textContent).toBe('✓ pronto');
+    expect(screen.getByTestId('resumo-selo').textContent).toBe('✓ completo');
     for (const b of ['identificacao', 'financeiro', 'classificacao', 'pagamento', 'documento'])
       expect(screen.getByTestId(`resumo-${b}-estado`).textContent).toBe('✓');
+  });
+  it('R-G1 FIN-PRONTO-PAGAR-03: o ponto do banco ao lado do selo do formulário (completo ≠ pronto para pagar — o caso do Rodrigo)', () => {
+    const { unmount } = montar({ ...BASE, faltando: computeValidacaoModal(VALIDO).faltando, pronto: { cor: 'ambar', dica: 'falta nota ou recibo' } });
+    const ponto = screen.getByTestId('resumo-pronto-pagar');
+    expect(ponto.getAttribute('data-cor')).toBe('ambar');
+    expect(ponto.getAttribute('title')).toBe('Pagamento: falta nota ou recibo');
+    expect(screen.getByTestId('resumo-selo').textContent).toBe('✓ completo');
+    unmount();
+    montar({ ...BASE, faltando: computeValidacaoModal(VALIDO).faltando, pronto: null });
+    expect(screen.getByTestId('resumo-pronto-pagar').getAttribute('data-cor')).toBe('');
+    expect(readFileSync(resolve(__dirname, './LancamentoV2Dialog.tsx'), 'utf8')).toContain('pronto={prontoDoBanco}');
+  });
+  it('R-1925 (Chat 19:25): a safra sem o prefixo "Safra", o selo "sugerida" inteiro (largura fixa) e a Comp. só o mês', () => {
+    expect(semPrefixoDeSafra('Safra 26/27 Pecuária')).toBe('26/27 Pecuária');
+    expect(semPrefixoDeSafra('SAFRA 25/26')).toBe('25/26');
+    expect(semPrefixoDeSafra('26/27 Pecuária')).toBe('26/27 Pecuária');
+    expect(semPrefixoDeSafra('Safra')).toBe('Safra');
+    expect(mesDaCompetencia('2026-11-11')).toBe('11/2026');
+    expect(mesDaCompetencia('')).toBeNull();
+    montar({ ...BASE, safra: null, safraSugerida: 'Safra 26/27 Pecuária' });
+    const linha = screen.getByTestId('resumo-safra');
+    expect(linha.textContent).toBe('26/27 Pecuáriasugerida');
+    expect(screen.getByTestId('resumo-safra-selo').className).toContain('flex-none');
+    expect(readFileSync(resolve(__dirname, './LancamentoV2Dialog.tsx'), 'utf8')).toContain('competencia={mesDaCompetencia(dataCompetencia)}');
+  });
+  it('R-0740 (Chat 02/12 07:40): a regra fazenda × conta entra na MESMA lista — Resumo "! 1 pendência", bloco "! falta fazenda", Salvar travado', () => {
+    const frase = 'Custo fixo da atividade (Manutenção Máquinas Pecuária) não vai para o Administrativo: escolha a fazenda da atividade.';
+    const r = computeValidacaoModal({ ...VALIDO, regraFazenda: frase });
+    expect(r.canSave).toBe(false);
+    expect(r.faltando).toEqual([expect.objectContaining({ campo: 'fazenda', frase })]);
+    montar({ ...BASE, faltando: r.faltando });
+    expect(screen.getByTestId('resumo-selo').textContent).toBe('! 1 pendência');
+    expect(screen.getByTestId('resumo-identificacao-estado').textContent).toBe('! falta fazenda');
+    expect(computeValidacaoModal({ ...VALIDO, regraFazenda: null }).canSave).toBe(true);
+    expect(readFileSync(resolve(__dirname, './LancamentoV2Dialog.tsx'), 'utf8')).toMatch(/formaPagamento: formaParaGravar,[\s\S]{0,160}regraFazenda,\n  \}\);/);
+  });
+  it('R-0755 (Chat 02/12 07:55): "Nota" só com NF; o nº do extrato/boleto da transferência vai como "Doc."', () => {
+    const { unmount } = montar({ ...BASE, documento: { numero: '20260916116782850', selo: null, titulo: '20260916116782850', nota: false } });
+    expect(screen.getByTestId('resumo-nota-rotulo').textContent).toBe('Doc.');
+    unmount();
+    montar({ ...BASE, documento: { numero: 'NF 000.544.330', selo: null, titulo: 'NF 000.544.330', nota: true } });
+    expect(screen.getByTestId('resumo-nota-rotulo').textContent).toBe('Nota');
+    expect(documentoDoResumo({ rotulo: '20260916116782850', titulo: '', origem: 'lancamento', clipe: false, resumo: '' }, null)?.nota).toBe(false);
+    expect(documentoDoResumo({ rotulo: 'NF 000.544.330', titulo: '', origem: 'lancamento', clipe: false, resumo: '' }, 'Nota Fiscal')?.nota).toBe(true);
   });
   it('R2 faltando conta e fazenda: "! 2 pendências", o bloco diz o que falta e a linha a frase em âmbar', () => {
     montar({ ...BASE, fazenda: null, conta: [{ rotulo: 'Conta', nome: null }],
@@ -155,7 +200,7 @@ describe('RESUMO-LANC-02 — o Resumo de bater o olho', () => {
   });
   it('R3 safra vazia com a da competência: "sugerida"; fora da lavoura a fase "não se aplica"', () => {
     montar({ ...BASE, safra: null, safraSugerida: 'Safra 26/27 Pecuária', fase: null, faseNaoSeAplica: true });
-    expect(screen.getByTestId('resumo-safra').textContent).toBe('Safra 26/27 Pecuáriasugerida');
+    expect(screen.getByTestId('resumo-safra').textContent).toBe('26/27 Pecuáriasugerida');
     expect(screen.getByTestId('resumo-fase').textContent).toBe('não se aplica');
   });
   it('R4 sem a lista (outro chamador): nada de selo nem de estado — o Resumo de antes', () => {

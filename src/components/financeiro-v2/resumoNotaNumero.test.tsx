@@ -21,14 +21,14 @@ const BASE: ResumoDoLancamentoProps = {
 describe('P121b — o número da nota no Resumo', () => {
   it('a nota da COMPRA (parcela sem número próprio): o número inteiro primeiro, "da compra" num selo; "Nota Fiscal ·" não entra', () => {
     const d = documentoDoResumo(docDaLinha({ tipo_documento: null, numero_documento: null }, [NOTA_11]), null);
-    expect(d).toEqual({ numero: 'NF 12.345.678.901', selo: 'da compra', titulo: 'NF 12.345.678.901 · nota da compra' });
+    expect(d).toEqual({ numero: 'NF 12.345.678.901', selo: 'da compra', titulo: 'NF 12.345.678.901 · nota da compra', nota: true });
   });
   it('a nota do PRÓPRIO lançamento: "NF 000.521.110", sem selo; o tipo por extenso só no title', () => {
     const d = documentoDoResumo(docDaLinha({ tipo_documento: 'Nota Fiscal', numero_documento: '000521110' }, []), 'Nota Fiscal');
-    expect(d).toEqual({ numero: 'NF 000.521.110', selo: null, titulo: 'Nota Fiscal · NF 000.521.110' });
+    expect(d).toEqual({ numero: 'NF 000.521.110', selo: null, titulo: 'Nota Fiscal · NF 000.521.110', nota: true });
   });
   it('sem número: o tipo escolhido fica no lugar; nada = null ("—")', () => {
-    expect(documentoDoResumo(docDaLinha({ tipo_documento: 'Recibo', numero_documento: null }, []), 'Recibo')).toEqual({ numero: 'Recibo', selo: null, titulo: 'Recibo' });
+    expect(documentoDoResumo(docDaLinha({ tipo_documento: 'Recibo', numero_documento: null }, []), 'Recibo')).toEqual({ numero: 'Recibo', selo: null, titulo: 'Recibo', nota: false });
     expect(documentoDoResumo(docDaLinha({ tipo_documento: null, numero_documento: null }, []), null)).toBeNull();
   });
   it('o número de 11 dígitos NUNCA corta: não encolhe, não quebra, sem "…"; a origem ("da compra") vai no title (Gabriel 18/11 14:40: nada cortado)', () => {

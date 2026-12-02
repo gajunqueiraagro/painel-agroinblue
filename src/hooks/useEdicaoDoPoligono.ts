@@ -4,13 +4,14 @@
  * monta o gesto e grava SÓ pela `fn_geometria_gravar` (prévia = a própria função com simular; trilha; desfazer pela
  * `fn_geometria_desfazer`). Cancelar = tirar a camada, nada gravado. A área oficial é a do cadastro: aqui só a "área do mapa".
  */
+import type { ResultadoDoLote } from '@/lib/mapa/apagarEmLote';
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import L from 'leaflet';
 import '@geoman-io/leaflet-geoman-free';
 import '@geoman-io/leaflet-geoman-free/dist/leaflet-geoman.css';
 import { supabase } from '@/integrations/supabase/client';
 import {
-  contornosDaFazenda, corrigirPoligono, ladosM, temPontosAmontoados, type Correcao, cruzamentos as cruzamentosDoAnel, distanciaM, dividirPorLinha, FRASE_DO_CRUZAMENTO, verticeEmCimaDeOutro, medidasDe, MINIMO_SOBREPOSICAO_HA, recortarDosVizinhos, sobreposicoes, distanciaEntrePoligonosM, TIPOS_DE_CONTORNO, TOLERANCIA_FRESTA_M, unirVarios,
+  contornosDaFazenda, corrigirPoligono, ladosM, temPontosAmontoados, type Correcao, cruzamentos as cruzamentosDoAnel, distanciaM, dividirPorLinha, FRASE_DO_CRUZAMENTO, verticeEmCimaDeOutro, medidasDe, MINIMO_SOBREPOSICAO_HA, recortarOuFurar, recusaDaUniao, type Furo, sobreposicoes, distanciaEntrePoligonosM, TIPOS_DE_CONTORNO, TOLERANCIA_FRESTA_M, unirVarios,
   vizinhosDaDivisa, type Divisao, type Medidas, type OperacaoNoVertice, type Ponto, type Sobreposicao,
 } from '@/lib/mapa/edicaoDoPoligono';
 import { areaEmHectares } from '@/lib/mapa/areaDoPoligono';
@@ -543,13 +544,15 @@ export function useEdicaoDoPoligono(args: {
       && membros.some(m => distanciaEntrePoligonosM(m, g.geojson) <= TOLERANCIA_FRESTA_M));
   }, [modo, alvo, unidos, geometrias]);
   const membrosDaUniao = useMemo(() => (modo === 'unir' && alvo
-    ? [{ id: alvo.id, nome: alvo.nome, geojson: alvo.geojson, pasto_id: alvo.pasto_id },
+    ? [{ id: alvo.id, nome: alvo.nome, geojson: alvo.geojson, pasto_id: alvo.pasto_id, tipo: geometrias.find(g => g.id === alvo.id)?.tipo ?? null },
        ...unidos.map(id => geometrias.find(g => g.id === id)).filter((g): g is PoligonoDaFazenda => !!g)
-         .map(g => ({ id: g.id, nome: g.nome_original, geojson: g.geojson, pasto_id: g.pasto_id }))]
+         .map(g => ({ id: g.id, nome: g.nome_original, geojson: g.geojson, pasto_id: g.pasto_id, tipo: g.tipo ?? null }))]
     : []), [modo, alvo, unidos, geometrias]);
   useEffect(() => {
     if (modo !== 'unir' || !alvo) return;
     if (membrosDaUniao.length < 2) { setGeometriaNova(null); setErro(null); return; }
+    const recusa = recusaDaUniao(membrosDaUniao);
+    if (recusa) { setErro(recusa); setGeometriaNova(null); return; }
     const r = unirVarios(membrosDaUniao);
     if ('motivo' in r) { setErro(r.motivo); setGeometriaNova(null); return; }
     setErro(null); setGeometriaNova(r.valor.geojson);
@@ -778,24 +781,34 @@ export function useEdicaoDoPoligono(args: {
 
   /* MAPA-EDITAR-POLIGONO-02 (itens 5 e 6): a forma nova de cada vizinho — a divisa que anda junto (só no editar vértices) e o recorte
      (desenhar, vértices, redesenhar). Os dois saem do contorno da fazenda. */
-  const afetados = useMemo<{ lista: { id: string; nome: string; antes: GeoJSON.Geometry; depois: GeoJSON.Geometry }[]; erro: string | null }>(() => {
-    const vazio = { lista: [], erro: null };
+  /* MAPA-AREA-DENTRO-DO-PASTO-01: editando um PASTO (o alvo ligado a pasto, ou o desenho que nasce de um pasto), a área que fura (D1) e
+     fica inteira dentro vira BURACO do pasto em vez de recusar — `furos` (a frase âmbar) e `forma` (o pasto furado, o que se grava) */
+  const editandoPasto = modo === 'desenhar' ? !!pastoDoDesenho : !!alvo?.pasto_id;
+  const afetados = useMemo<{ lista: { id: string; nome: string; antes: GeoJSON.Geometry; depois: GeoJSON.Geometry }[]; erro: string | null;
+    furos: Furo[]; forma: GeoJSON.Geometry | null }>(() => {
+    const vazio = { lista: [], erro: null, furos: [], forma: null };
     if (!modo) return vazio;
     const novas = new Map<string, GeoJSON.Geometry>();
+    let furos: Furo[] = [];
+    let forma: GeoJSON.Geometry | null = null;
     if (modo === 'vertices' && (divisaJunto || moverLinha)) {
       for (const v of vizinhosDaDivisa(vizinhosAntes, operacoes, contornos)) novas.set(v.id, v.geojson);
     }
     if (recortar && !moverLinha && geometriaNova && (modo === 'vertices' || modo === 'redesenhar' || modo === 'desenhar')) {
       const atuais = vizinhosAntes.map(v => ({ ...v, geojson: novas.get(v.id) ?? v.geojson }));
-      const r = recortarDosVizinhos(geometriaNova, atuais, contornos);
-      if ('motivo' in r) return { lista: [], erro: r.motivo };
-      for (const v of r.valor) novas.set(v.id, v.geojson);
+      const r = recortarOuFurar(geometriaNova, atuais, contornos, editandoPasto);
+      if ('motivo' in r) return { lista: [], erro: r.motivo, furos: [], forma: null };
+      for (const v of r.valor.recortes) novas.set(v.id, v.geojson);
+      furos = r.valor.furos;
+      if (furos.length > 0) forma = r.valor.forma;
     }
     return {
       lista: vizinhosAntes.filter(v => novas.has(v.id)).map(v => ({ id: v.id, nome: v.nome, antes: v.geojson, depois: novas.get(v.id) ?? v.geojson })),
-      erro: null,
+      erro: null, furos, forma,
     };
-  }, [modo, divisaJunto, moverLinha, recortar, geometriaNova, vizinhosAntes, operacoes, contornos]);
+  }, [modo, divisaJunto, moverLinha, recortar, geometriaNova, vizinhosAntes, operacoes, contornos, editandoPasto]);
+  /** o que se grava como forma do alvo: o pasto furado quando há buraco; senão o desenho */
+  const formaFinal = afetados.forma ?? geometriaNova;
 
   const vizinhos = useMemo(() => {
     const novas = new Map(afetados.lista.map(a => [a.id, a.depois]));
@@ -805,8 +818,9 @@ export function useEdicaoDoPoligono(args: {
   const avisos = useMemo<Sobreposicao[]>(() => {
     if (modo === 'apagar' || !geometriaMedida) return [];
     const proprias = modo === 'dividir' && divisao ? [divisao.a, divisao.b] : [geometriaMedida];
-    return proprias.flatMap(g => sobreposicoes(g, vizinhos, MINIMO_SOBREPOSICAO_HA, contornos));
-  }, [modo, geometriaMedida, divisao, vizinhos, contornos]);
+    const furados = new Set(afetados.furos.map(f => f.id));
+    return proprias.flatMap(g => sobreposicoes(g, vizinhos, MINIMO_SOBREPOSICAO_HA, contornos)).filter(s => !furados.has(s.id));
+  }, [modo, geometriaMedida, divisao, vizinhos, contornos, afetados]);
 
   /* -05: num lado longo com o meio FORA da tela, um "ponto do meio" no meio do TRECHO VISÍVEL (o do Geoman fica no meio do lado);
      clicar nele cria o vértice ali. Refeito a cada movimento do mapa. */
@@ -878,8 +892,9 @@ export function useEdicaoDoPoligono(args: {
     const juntos = afetados.lista.map(v => ({ id: v.id, versao: -1, geojson: v.depois }));
     if ((modo === 'vertices' || modo === 'redesenhar') && alvo && geometriaNova) {
       if (afetados.erro) return null;
-      return { g: { acao: modo === 'vertices' ? 'editar' : 'redesenhar', alterar: [{ id: alvo.id, versao: alvo.versao, geojson: geometriaNova }, ...juntos] },
-        antes, depois: areaEmHectares(geometriaNova) };
+      const forma = formaFinal ?? geometriaNova;
+      return { g: { acao: modo === 'vertices' ? 'editar' : 'redesenhar', alterar: [{ id: alvo.id, versao: alvo.versao, geojson: forma }, ...juntos] },
+        antes, depois: areaEmHectares(forma) };
     }
     if (modo === 'dividir' && alvo && divisao) {
       const fica = originalFicaCom === 'a' ? divisao.a : divisao.b;
@@ -905,12 +920,13 @@ export function useEdicaoDoPoligono(args: {
     }
     if (modo === 'desenhar' && geometriaNova) {
       if (afetados.erro) return null;
-      const g: Gesto = { acao: 'desenhar', criar: [criarDoDesenho(geometriaNova, nomeNovo, pastoDoDesenho)] };
+      const forma = formaFinal ?? geometriaNova;
+      const g: Gesto = { acao: 'desenhar', criar: [criarDoDesenho(forma, nomeNovo, pastoDoDesenho)] };
       if (juntos.length) g.alterar = juntos;
-      return { g, antes: 0, depois: areaEmHectares(geometriaNova) };
+      return { g, antes: 0, depois: areaEmHectares(forma) };
     }
     return null;
-  }, [modo, alvo, geometriaNova, divisao, originalFicaCom, pastoVaiParaNova, nomeNovo, membrosDaUniao, ficaComDe, somaDaUniaoHa, geometrias, motivo, destinoDoPasto, pastoDoDesenho, afetados, cruzamentos]);
+  }, [modo, alvo, geometriaNova, divisao, originalFicaCom, pastoVaiParaNova, nomeNovo, membrosDaUniao, ficaComDe, somaDaUniaoHa, geometrias, motivo, destinoDoPasto, pastoDoDesenho, afetados, cruzamentos, formaFinal]);
 
   /** A versão de cada polígono que entra no gesto sem ser o alvo (vizinho do unir, destino do apagar) é lida na hora. */
   const comVersoesFrescas = useCallback(async (g: Gesto): Promise<Gesto | null> => {
@@ -956,13 +972,14 @@ export function useEdicaoDoPoligono(args: {
       if (!r) return;
       /* a área de cada polígono antes × depois, pela conta da tela (o alvo, os vizinhos que mudam junto, o criado) */
       const areas = new Map<string, [number | null, number | null]>();
-      if (alvo) areas.set(alvo.id, [areaEmHectares(alvo.geojson), geometriaMedida && modo !== 'apagar' ? areaEmHectares(geometriaMedida) : null]);
+      const medidaFinal = afetados.forma ?? geometriaMedida; // com buraco, o depois é o ÚTIL
+      if (alvo) areas.set(alvo.id, [areaEmHectares(alvo.geojson), medidaFinal && modo !== 'apagar' ? areaEmHectares(medidaFinal) : null]);
       for (const a of afetados.lista) areas.set(a.id, [areaEmHectares(a.antes), areaEmHectares(a.depois)]);
       for (const m of membrosDaUniao.slice(1)) areas.set(m.id, [areaEmHectares(m.geojson), null]); // -04: os que somem na união
       const lista: ItemDaPrevia[] = (Array.isArray(r.poligonos) ? r.poligonos : []).map((p: ItemDaPrevia) => {
         const ar = areas.get(p.id);
         if (ar) return { ...p, areaAntesHa: ar[0], areaDepoisHa: p.mudanca === 'removido' ? null : ar[1] };
-        if (p.mudanca === 'criado' && geometriaNova && modo === 'desenhar') return { ...p, areaAntesHa: null, areaDepoisHa: areaEmHectares(geometriaNova) };
+        if (p.mudanca === 'criado' && geometriaNova && modo === 'desenhar') return { ...p, areaAntesHa: null, areaDepoisHa: areaEmHectares(afetados.forma ?? geometriaNova) };
         return p;
       });
       setPrevia({
@@ -998,25 +1015,56 @@ export function useEdicaoDoPoligono(args: {
     } finally { setGravando(false); }
   }, [aoMudar, ultimoGesto]);
 
-  /** Apagar vários (o "Excluir" da lista virou Apagar, D4): um gesto por polígono, o mesmo motivo; devolve as recusas. */
-  const apagarVarios = useCallback(async (ids: readonly string[], motivoDeTodos: string) => {
-    const recusas: { nome: string; frase: string }[] = [];
-    if (!fazendaId) return recusas;
+  /** MAPA-APAGAR-POLIGONO-01 — o polígono LIGADO a pasto: a prévia diz se o pasto pode ser inativado (sem histórico) e por quê. */
+  const preverApagarLigado = useCallback(async (): Promise<{ podeInativar: boolean; frase: string | null } | string> => {
+    if (!alvo) return 'Nenhum polígono selecionado.';
+    const { data, error } = await (supabase as any).rpc('fn_mapa_apagar_poligono', {
+      p_geometria: alvo.id, p_caminho: 'so_poligono', p_tipo_area: null, p_motivo: 'prévia', p_simular: true,
+    });
+    if (error) { console.error('[edicao] fn_mapa_apagar_poligono (prévia)', error); return fraseDoErro(error); }
+    return { podeInativar: data?.pode_inativar === true, frase: typeof data?.frase_inativar === 'string' ? data.frase_inativar : null };
+  }, [alvo]);
+  /** …e grava o caminho escolhido (uma transação no banco); devolve a frase da recusa ou nulo. */
+  const apagarLigado = useCallback(async (caminho: 'reclassificar' | 'inativar' | 'so_poligono', tipoArea: string | null, motivoDoGesto: string): Promise<string | null> => {
+    if (!alvo) return 'Nenhum polígono selecionado.';
+    setGravando(true); setErro(null);
+    try {
+      const { data, error } = await (supabase as any).rpc('fn_mapa_apagar_poligono', {
+        p_geometria: alvo.id, p_caminho: caminho, p_tipo_area: tipoArea, p_motivo: motivoDoGesto, p_simular: false,
+      });
+      if (error) { console.error('[edicao] fn_mapa_apagar_poligono', error); return fraseDoErro(error); }
+      setUltimoGesto(typeof data?.gesto_id === 'string' ? data.gesto_id : null);
+      encerrar();
+      aoMudar();
+      return null;
+    } finally { setGravando(false); }
+  }, [alvo, encerrar, aoMudar]);
+
+  /** Apagar vários (o "Excluir" da lista virou Apagar, D4): um gesto por polígono, o mesmo motivo. BUG MAPA-APAGAR-LOTE: devolve o que
+   *  apagou, o que JÁ não existia (silencioso, nunca id) e as recusas com o nome e se é ligado a pasto (a tela agrupa: `linhasDoResultado`). */
+  const apagarVarios = useCallback(async (ids: readonly string[], motivoDeTodos: string): Promise<ResultadoDoLote> => {
+    const r: ResultadoDoLote = { apagados: [], jaApagados: [], recusas: [] };
+    if (!fazendaId) return r;
     setGravando(true);
     try {
       for (const id of ids) {
-        const a = await lerAlvo(id);
-        if (!a) { recusas.push({ nome: id, frase: 'não encontrado' }); continue; }
+        const { data, error: erroLer } = await (supabase as any).from('fazenda_geometrias')
+          .select('id, versao, nome_original, pasto_id').eq('id', id).maybeSingle();
+        if (erroLer) { console.error('[edicao] apagar: leitura', erroLer); r.recusas.push({ id, nome: 'um polígono', frase: 'não consegui ler; recarregue o mapa', ligadoAPasto: false }); continue; }
+        if (!data) { r.jaApagados.push(id); continue; }
         const { error } = await (supabase as any).rpc('fn_geometria_gravar', {
           p_fazenda_id: fazendaId, p_simular: false,
-          p_gesto: { acao: 'apagar', motivo: motivoDeTodos.trim(), remover: [{ id: a.id, versao: a.versao }] },
+          p_gesto: { acao: 'apagar', motivo: motivoDeTodos.trim(), remover: [{ id: data.id, versao: data.versao }] },
         });
-        if (error) { console.error('[edicao] apagar', error); recusas.push({ nome: a.nome, frase: fraseDoErro(error) }); }
+        if (error) {
+          console.error('[edicao] apagar', error);
+          r.recusas.push({ id, nome: data.nome_original || 'Sem nome', frase: fraseDoErro(error), ligadoAPasto: !!data.pasto_id });
+        } else r.apagados.push(id);
       }
       aoMudar();
-      return recusas;
+      return r;
     } finally { setGravando(false); }
-  }, [fazendaId, lerAlvo, aoMudar]);
+  }, [fazendaId, aoMudar]);
 
   // sair da tela: nada fica ligado no mapa
   useEffect(() => () => { limparCamada(); }, [limparCamada]);
@@ -1027,8 +1075,8 @@ export function useEdicaoDoPoligono(args: {
     divisao, originalFicaCom, setOriginalFicaCom, pastoVaiParaNova, setPastoVaiParaNova,
     candidatosAUnir, unidos, alternarNaUniao, iniciarUniao, membrosDaUniao, ficaComDe, setFicaComDe, somaDaUniaoHa,
     motivo, setMotivo, destinoDoPasto, setDestinoDoPasto, nomeNovo, setNomeNovo, pastoDoDesenho, setPastoDoDesenho,
-    ultimoGesto, desfazer, apagarVarios,
-    encaixe, setEncaixe, divisaJunto, setDivisaJunto, recortar, setRecortar, afetados: afetados.lista, erroDoRecorte: afetados.erro,
+    ultimoGesto, desfazer, apagarVarios, preverApagarLigado, apagarLigado,
+    encaixe, setEncaixe, divisaJunto, setDivisaJunto, recortar, setRecortar, afetados: afetados.lista, erroDoRecorte: afetados.erro, furos: afetados.furos, utilHa: afetados.forma ? areaEmHectares(afetados.forma) : null,
     reenquadrar, desfazerPasso, podeDesfazerPasso: nPassos > 0, desenhando, temRascunho,
     desenhandoAgora, pontosNoDesenho: pontosDoDesenho.length, desfazerPonto, fecharEAjustar, confirmarCancelar, setConfirmarCancelar,
     pedirCancelar, descartar, guardado, retomarRascunho, esquecerGuardado, verticeEscolhido, tirarPonto, cruzamentos, corrigir, correcao,
