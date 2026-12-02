@@ -47,7 +47,7 @@ describe('FIN-FILTROS-02 — as regras puras da escolha múltipla', () => {
   });
   it('a linha sob o campo: vazia · "CNPJ · cidade" de um · "N escolhidos"', () => {
     const cad = [{ id: 'a', doc: '11.222.333/0001-44 · Cascavel/PR' }, { id: 'b', doc: 'sem CNPJ/CPF' }];
-    const linha = (f: { doc: string }) => f.doc;
+    const linha = (f: { id: string; doc: string }) => f.doc;
     expect(linhaSobOsEscolhidos([], cad, linha)).toBe('');
     expect(linhaSobOsEscolhidos(['a'], cad, linha)).toBe('11.222.333/0001-44 · Cascavel/PR');
     expect(linhaSobOsEscolhidos(['a', 'b'], cad, linha)).toBe('2 escolhidos');

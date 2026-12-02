@@ -157,14 +157,17 @@ const CENARIOS = [
      fornecedor e voltar a "Todos" não movem a barra, os totais nem a tabela (o +6px do card é o mesmo nos três) */
   ...(() => {
     const escolher = (texto) => async (p) => {
-      await p.locator('[data-testid="filtro-fornecedor-largo"] [role="combobox"]').first().click(); await espera(p, 300);
-      await p.locator('[data-testid="favorecido-lista"] button').filter({ hasText: texto }).first().click(); await espera(p, 600);
+      /* FIN-FILTROS-02: o SelectMultiplo — Limpar, marcar UM (sem texto = volta a Todos) e o Esc fecha */
+      await p.locator('[data-testid="filtro-fornecedor-gatilho"]').click(); await espera(p, 300);
+      await p.locator('[data-testid="filtro-fornecedor-limpar"]').click(); await espera(p, 300);
+      if (texto) { await p.locator('[data-testid="filtro-fornecedor-lista"] [role="option"]').filter({ hasText: texto }).first().click(); await espera(p, 300); }
+      await p.keyboard.press('Escape'); await espera(p, 600);
     };
     /* os tamanhos da barra de DESKTOP (Gabriel 30/10: 1024/1126/1366/1920); abaixo de 1000 a tela mostra a barra do celular, sem este campo */
     return [{ nome: 'financeiro-filtro-fornecedor-linha', url: 'tela=financeiro', tamanhos: [[1024, 640], [1126, 579], [1366, 768], [1920, 1080]], estados: [
       ['escolhe um fornecedor com CNPJ e cidade', escolher('Agro')],
       ['troca por um com CPF e sem cidade', escolher('Cooperativa')],
-      ['volta a Todos', escolher(/^Todos$/)],
+      ['volta a Todos', escolher(null)],
     ] }];
   })(),
   /* TABELA-ALTURA-FIXA-01 — o mesmo no Ampliado (como no app: a tela da barra de 32px) */

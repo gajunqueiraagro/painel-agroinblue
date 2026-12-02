@@ -45,7 +45,7 @@ describe('SelectMultiplo', () => {
     fireEvent.click(screen.getByTestId('forn-gatilho'));
     const ops = within(screen.getByTestId('forn-lista')).getAllByRole('option');
     expect(ops.map((o) => o.getAttribute('data-marcado'))).toEqual(['sim', 'nao', 'nao', 'nao']);
-    expect(ops[0].getAttribute('title')).toBe('Semecat');
+    expect(ops[0].querySelector('[data-reticencias-com-title]')?.getAttribute('title')).toBe('Semecat');
     expect(screen.getByTestId('forn-separador')).toBeTruthy();
     expect(screen.getByTestId('forn-marcar-todos').textContent).toBe('Marcar todos (4)');
     fireEvent.click(screen.getByTestId('forn-marcar-todos'));
@@ -59,12 +59,12 @@ describe('SelectMultiplo', () => {
     expect(screen.getByTestId('forn-rotulo').textContent).toBe('Todos');
     expect(screen.getByTestId('forn-limpar-campo').className).toContain('invisible');
   });
-  it('a medida do padrão novo: item 12px em 24px, busca 12px de 28px, lista de ~12 itens (288px)', () => {
-    expect(MENU_ITEM_LISTA).toBe('h-6 min-h-[24px] px-2 text-[12px] leading-[16px]');
-    expect(MENU_BUSCA_LISTA).toContain('text-[12px]');
+  it('a medida do padrão novo: item 11px em 24px (a régua: até 11), busca 11px de 28px, lista de ~12 itens (288px)', () => {
+    expect(MENU_ITEM_LISTA).toBe('h-6 min-h-[24px] px-2 text-[11px] leading-[16px]');
+    expect(MENU_BUSCA_LISTA).toContain('text-[11px]');
     render(<Host />);
     fireEvent.click(screen.getByTestId('forn-gatilho'));
-    expect(within(screen.getByTestId('forn-lista')).getAllByRole('option')[0].className).toContain('text-[12px]');
+    expect(within(screen.getByTestId('forn-lista')).getAllByRole('option')[0].className).toContain('text-[11px]');
     expect(screen.getByTestId('forn-lista').className).toContain('max-h-[288px]');
     expect(screen.getByTestId('forn-busca').className).toContain('h-7');
   });

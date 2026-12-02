@@ -109,7 +109,7 @@ export function SelectMultiplo({
               triggerClassName, inexistente && CLASSE_DO_INEXISTENTE)}>
             {inexistente && !aberto
               ? <span data-testid="valor-inexistente" className="uma-linha-que-rola min-w-0 flex-1 text-left">{FRASE_VALOR_INEXISTENTE}</span>
-              : <span className="min-w-0 flex-1 truncate text-left" data-testid={`${testid}-rotulo`}>{rotulo}</span>}
+              : <span className="min-w-0 flex-1 truncate text-left" title={titulo} data-reticencias-com-title="" data-testid={`${testid}-rotulo`}>{rotulo}</span>}
             <span className="flex items-center gap-0">
               {/* o ✕ tem o lugar reservado (A23): aparecer não move o texto */}
               <span onClick={ativo && !disabled ? (e) => { e.stopPropagation(); onValoresChange([]); } : undefined}
@@ -146,13 +146,13 @@ export function SelectMultiplo({
                 <div key={o.value}>
                   {i === marcadas.length && marcadas.length > 0 && <div className="my-0.5 h-px bg-zinc-500/50" role="separator" data-testid={`${testid}-separador`} />}
                   <button type="button" role="option" aria-selected={marcado} data-idx={i} data-marcado={marcado ? 'sim' : 'nao'}
-                    onClick={() => marcar(o.value)} onMouseEnter={() => setRealce(i)} title={o.titulo ?? o.label}
+                    onClick={() => marcar(o.value)} onMouseEnter={() => setRealce(i)}
                     className={cn('flex w-full items-center gap-1.5 rounded-sm text-left', MENU_ITEM_LISTA, i === realce ? MENU_REALCE : MENU_REALCE_HOVER)}>
                     <span className={cn('flex h-3 w-3 flex-none items-center justify-center rounded-[2px] border',
                       marcado ? 'border-white bg-white text-[#1a2742]' : 'border-zinc-300')}>
                       {marcado && <Check className="h-2.5 w-2.5" strokeWidth={3} />}
                     </span>
-                    <span className="min-w-0 flex-1 truncate">{o.label}</span>
+                    <span className="min-w-0 flex-1 truncate" title={o.titulo ?? o.label} data-reticencias-com-title="">{o.label}</span>
                     {o.hint && <span className={cn('flex-none pl-2 text-[11px] tabular-nums', MENU_SECUNDARIO)}>{o.hint}</span>}
                   </button>
                 </div>

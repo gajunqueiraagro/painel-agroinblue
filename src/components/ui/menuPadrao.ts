@@ -29,9 +29,9 @@ export const MENU_ITEM = 'min-h-[20px] px-2 py-[3px] text-[9.5px] leading-[14px]
  * 12 px, linha 24 px"). ⚠ POR ORA SÓ NO `SelectMultiplo` (Status e Fornecedor de Lançamentos, D1 do mock): levar ao `MENU_ITEM` é mudar
  * TODO menu do sistema, e isso pede o gate de tela completo — frente própria.
  */
-export const MENU_ITEM_LISTA = 'h-6 min-h-[24px] px-2 text-[12px] leading-[16px]';
+export const MENU_ITEM_LISTA = 'h-6 min-h-[24px] px-2 text-[11px] leading-[16px]';
 /** A busca dessas listas: 28px (quem a usa põe `h-7`), 12px. */
-export const MENU_BUSCA_LISTA = 'bg-zinc-700 text-[12px] text-white placeholder:text-zinc-300';
+export const MENU_BUSCA_LISTA = 'bg-zinc-700 text-[11px] text-white placeholder:text-zinc-300';
 
 /** O rótulo de grupo / label do menu. */
 export const MENU_ROTULO = 'text-[9.5px] font-medium text-zinc-200';

@@ -72,12 +72,12 @@ describe('o resumo: Caixa × A pagar, números do banco', () => {
   it('Saídas negativas, Resultado = Entradas − Saídas; sem resposta = nulo', () => {
     expect(caixaDoResumo({ entradas: 100, saidas: 250.5, transferencias: 40 })).toEqual({ entradas: 100, saidas: -250.5, transferencias: 40, resultado: -150.5 });
     expect(caixaDoResumo(null)).toBeNull();
-    expect(aPagarDoResumo({ prontos: 3, prontosValor: 10, faltando: 1, faltandoValor: 3163 })).toMatchObject({ prontos: 3, total: 4, faltando: 1, fracaoPronta: 0.75 });
+    expect(aPagarDoResumo({ prontos: 3, prontosValor: 10, faltando: 1, faltandoValor: 3163, previsao: null, previsaoValor: null })).toMatchObject({ prontos: 3, total: 4, faltando: 1, fracaoPronta: 0.75 });
     expect(moedaComSinal(-15684.46)).toMatch(/^−R\$\s15\.684,46$/);
   });
   it('desenha os 7 cards; sem a resposta, "—"; sem BPO, "sem BPO"', () => {
     const { rerender } = render(<ResumoDaListaV2 totais={{ entradas: 0, saidas: 15684.46, transferencias: 0 }}
-      pronto={{ prontos: 0, prontosValor: 0, faltando: 1, faltandoValor: 3163 }} bpoAtivo={false} peloExtrato={null} />);
+      pronto={{ prontos: 0, prontosValor: 0, faltando: 1, faltandoValor: 3163, previsao: null, previsaoValor: null }} bpoAtivo={false} peloExtrato={null} />);
     expect(screen.getByTestId('resumo-saidas-valor').textContent).toMatch(/^−R\$\s15\.684,46$/);
     expect(screen.getByTestId('resumo-saidas-valor').className).toContain('text-[#c03030]');
     expect(screen.getByTestId('resumo-resultado-valor').textContent).toMatch(/^−R\$/);
