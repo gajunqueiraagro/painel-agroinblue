@@ -1063,7 +1063,7 @@ describe('A — dividir pelos itens no NOVO lançamento', () => {
     const faixa = await waitFor(() => naLista().getByTestId('origem-xml-subcentro'));
     expect(faixa.textContent).toBe('A nota tem 6 itens em 1 classificação (1 a decidir: obra ou manutenção)ver por item');
     await waitFor(() => expect(screen.getAllByRole('tab').some((t) => /Itens da nota/.test(t.textContent ?? ''))).toBe(true));
-    fireEvent.click(screen.getByTestId('ver-por-item'));
+    fireEvent.click(naLista().getByTestId('ver-por-item'));
     /* SUGESTAO-ITENS-02 — a aba mostra o resumo; a classificação mora no modal "Classificar itens" */
     expect((await screen.findByTestId('contas-frase')).textContent).toBe('6 itens em 1 conta · 1 sem conta');
     fireEvent.click(screen.getByTestId('classificar-itens'));
