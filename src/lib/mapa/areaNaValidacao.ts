@@ -78,3 +78,43 @@ export function pracasEscondidas(pracas: readonly CaixaDoRotulo[], pastos: reado
   const cobre = (a: CaixaDoRotulo, b: CaixaDoRotulo) => a.left < b.right && a.right > b.left && a.top < b.bottom && a.bottom > b.top;
   return new Set(pracas.filter(p => pastos.some(q => cobre(p, q))).map(p => p.id));
 }
+
+// --- MAPA-AREA-DENTRO-DO-PASTO-01 (mock B): o pasto com BURACO na barra — "15,60 ha − 3,40 Mata = 12,20 útil" -------------------------
+const dentroDoAnel = (p: readonly number[], anel: readonly (readonly number[])[]) => {
+  let dentro = false;
+  for (let i = 0, j = anel.length - 1; i < anel.length; j = i++) {
+    const [xi, yi] = anel[i], [xj, yj] = anel[j];
+    if ((yi > p[1]) !== (yj > p[1]) && p[0] < ((xj - xi) * (p[1] - yi)) / (yj - yi) + xi) dentro = !dentro;
+  }
+  return dentro;
+};
+const meioDaCaixa = (g: GeoJSON.Geometry): number[] | null => {
+  const pts = g.type === 'Polygon' ? g.coordinates[0] : g.type === 'MultiPolygon' ? g.coordinates.flatMap(p => p[0] ?? []) : [];
+  if (!pts || pts.length === 0) return null;
+  const xs = pts.map(p => p[0]), ys = pts.map(p => p[1]);
+  return [(Math.min(...xs) + Math.max(...xs)) / 2, (Math.min(...ys) + Math.max(...ys)) / 2];
+};
+
+/** Bruto (só os anéis externos) e o que está dentro (os buracos), em ha de 2 casas; nulo quando o polígono não tem buraco. */
+export function brutoEDentroHa(g: GeoJSON.Geometry): { brutoHa: number; dentroHa: number; buracos: number[][][] } | null {
+  if (g.type !== 'Polygon' && g.type !== 'MultiPolygon') return null;
+  const partes = g.type === 'Polygon' ? [g.coordinates] : g.coordinates;
+  const buracos = partes.flatMap(p => p.slice(1));
+  if (buracos.length === 0) return null;
+  const bruto = haDoBanco(areaDoBancoHa({ type: 'MultiPolygon', coordinates: partes.map(p => [p[0]]) }));
+  const dentro = haDoBanco(areaDoBancoHa({ type: 'MultiPolygon', coordinates: buracos.map(b => [b]) }));
+  return { brutoHa: bruto, dentroHa: dentro, buracos };
+}
+
+/** "15,60 ha − 3,40 Mata = 12,20 útil": quem ocupa o buraco é o polígono (não pasto) cujo meio cai nele; 2+ = "N áreas"; nenhum = "buraco". */
+export function fraseDoUtil(g: GeoJSON.Geometry, outros: readonly { id: string; nome: string; tipo: string | null; geojson: GeoJSON.Geometry }[]): string | null {
+  const b = brutoEDentroHa(g);
+  if (!b) return null;
+  const quem = outros.filter(o => {
+    const meio = o.tipo !== 'pasto' ? meioDaCaixa(o.geojson) : null;
+    return !!meio && b.buracos.some(anel => dentroDoAnel(meio, anel));
+  });
+  const rotulo = quem.length === 1 ? quem[0].nome : quem.length > 1 ? `${quem.length} áreas` : 'buraco';
+  const util = haDoBanco(b.brutoHa - b.dentroHa);
+  return `${numHa2(b.brutoHa)} ha − ${numHa2(b.dentroHa)} ${rotulo} = ${numHa2(util)} útil`;
+}

@@ -8,14 +8,16 @@
  * O código é UMA parte ou DUAS juntas por "+" (o meio que falta + o documento que falta: "falta_boleto+falta_nota"):
  *   · o meio: pronto_boleto · nada_a_fazer · pronto_dados_lancamento · pronto_chave_cadastro · pronto_dados_bancarios · falta_boleto ·
  *     falta_chave · falta_dados_bancarios · falta_forma · falta_outro;
- *   · o documento: falta_nota · falta_recibo · falta_holerite · falta_guia · falta_nota_ou_guia;
+ *   · o documento: falta_nota · falta_recibo · falta_holerite · falta_guia · falta_nota_ou_guia · falta_nota_ou_recibo (P03, G3);
  *   · 'previsao': o previsto (nunca verde).
  * A cor: verde · âmbar · vermelho (falta e vence em até 2 dias) · cinza (previsto). Sem código = sem ponto (entrada, paga, sem caixa,
  * compra no cartão).
  */
+/* FIN-PRONTO-PAGAR-03 (Gabriel 01/12 17:28, lote 117660): 'pronto_guia' (G2 — a guia anexada é o meio E o documento) e
+   'falta_nota_ou_recibo' (G3 — fornecedor SEM CPF/CNPJ pede um comprovante: NF ou recibo, qualquer um vale) */
 export const CODIGOS_DO_MEIO = ['pronto_boleto', 'nada_a_fazer', 'pronto_dados_lancamento', 'pronto_chave_cadastro', 'pronto_dados_bancarios',
-  'falta_boleto', 'falta_chave', 'falta_dados_bancarios', 'falta_forma', 'falta_outro'] as const;
-export const CODIGOS_DO_DOCUMENTO = ['falta_nota', 'falta_recibo', 'falta_holerite', 'falta_guia', 'falta_nota_ou_guia'] as const;
+  'pronto_guia', 'falta_boleto', 'falta_chave', 'falta_dados_bancarios', 'falta_forma', 'falta_outro'] as const;
+export const CODIGOS_DO_DOCUMENTO = ['falta_nota', 'falta_recibo', 'falta_holerite', 'falta_guia', 'falta_nota_ou_guia', 'falta_nota_ou_recibo'] as const;
 export const CODIGOS_PRONTO = [...CODIGOS_DO_MEIO, ...CODIGOS_DO_DOCUMENTO, 'previsao'] as const;
 /** Uma parte do código (o código inteiro pode ter duas, juntas por "+"). */
 export type ParteDoPronto = (typeof CODIGOS_PRONTO)[number];
@@ -74,6 +76,7 @@ export const faltaMeio = (c: CodigoPronto | null): boolean =>
 /* o que falta, em palavra: as que são "coisa" entram em "falta X e Y"; as que são "gesto" vão inteiras */
 const COISA: Partial<Record<ParteDoPronto, string>> = {
   falta_nota: 'NF', falta_recibo: 'recibo', falta_holerite: 'holerite', falta_guia: 'guia', falta_nota_ou_guia: 'NF ou guia', falta_boleto: 'boleto',
+  falta_nota_ou_recibo: 'nota ou recibo',
 };
 const GESTO: Partial<Record<ParteDoPronto, string>> = {
   falta_chave: 'cadastrar chave Pix', falta_dados_bancarios: 'cadastrar dados bancários', falta_forma: 'escolher a forma de pagamento',
@@ -132,6 +135,7 @@ export function fraseDoPronto(c: CodigoPronto, forma: string | null): string {
     pronto_dados_lancamento: 'dados de pagamento no próprio lançamento',
     pronto_chave_cadastro: 'PIX: chave do cadastro do fornecedor',
     pronto_dados_bancarios: 'TED: banco, agência e conta do cadastro',
+    pronto_guia: 'guia anexada (paga e vale como documento)',
   };
   if (ehPrevisao(c)) return ['Previsão — confirmar o valor', `Forma: ${forma ?? 'em branco'}`].join('\n');
   const partes = partesDoPronto(c) ?? [];
@@ -147,6 +151,7 @@ export interface ItemDoPronto { ok: boolean; rotulo: 'Pagamento' | 'Documento'; 
 const MEIO_PRONTO: Partial<Record<ParteDoPronto, string>> = {
   pronto_boleto: 'boleto ligado ou anexado', nada_a_fazer: 'nada a fazer (débito/dinheiro)', pronto_dados_lancamento: 'dados no próprio lançamento',
   pronto_chave_cadastro: 'chave Pix do cadastro', pronto_dados_bancarios: 'banco, agência e conta do cadastro',
+  pronto_guia: 'guia anexada',
 };
 /** Os dois itens (previsão = nenhum: ainda não se confere). `semNfMotivo` = o motivo gravado do "Sem NF" (o documento conta em ordem). */
 export function itensDoPronto(c: CodigoPronto, semNfMotivo: string | null | undefined): ItemDoPronto[] {
@@ -169,11 +174,12 @@ const ACAO: Partial<Record<ParteDoPronto, AcaoDoPronto>> = {
   falta_nota: { rotulo: 'Anexar NF', vai: 'documentos' }, falta_recibo: { rotulo: 'Anexar recibo', vai: 'documentos' },
   falta_holerite: { rotulo: 'Anexar holerite', vai: 'documentos' }, falta_guia: { rotulo: 'Anexar guia', vai: 'documentos' },
   falta_nota_ou_guia: { rotulo: 'Anexar NF ou guia', vai: 'documentos' }, falta_boleto: { rotulo: 'Anexar boleto', vai: 'documentos' },
+  falta_nota_ou_recibo: { rotulo: 'Anexar NF ou recibo', vai: 'documentos' },
   falta_chave: { rotulo: 'Cadastrar chave Pix', vai: 'pagamento' }, falta_dados_bancarios: { rotulo: 'Cadastrar dados bancários', vai: 'pagamento' },
   falta_forma: { rotulo: 'Escolher a forma', vai: 'pagamento' }, falta_outro: { rotulo: 'Escolher a forma', vai: 'pagamento' },
 };
 /** D2c (Gabriel 07:59): "Sem NF" só onde a conta pede NF ou recibo — nunca automático (quem marca + motivo). */
-const ACEITA_SEM_NF: readonly ParteDoPronto[] = ['falta_nota', 'falta_recibo', 'falta_nota_ou_guia'];
+const ACEITA_SEM_NF: readonly ParteDoPronto[] = ['falta_nota', 'falta_recibo', 'falta_nota_ou_guia', 'falta_nota_ou_recibo'];
 /** Os botões do minimodal, o documento primeiro; "Sem NF…" por último, quando cabe. */
 export function acoesDoPronto(c: CodigoPronto): AcaoDoPronto[] {
   const partes = partesDoPronto(c) ?? [];

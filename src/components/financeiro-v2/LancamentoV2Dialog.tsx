@@ -39,7 +39,7 @@ import { AreaDeArquivo } from '@/components/ui/area-de-arquivo';
 import type { RegraDeAceite } from '@/lib/arquivo/aceitarArquivo';
 import { Dialog, DialogContent, DialogHeader, DialogTitle } from '@/components/ui/dialog';
 import { linhaDoDocumento as textoDaLinhaDoDocumento } from '@/lib/fornecedores/fornecedorTexto';
-import { ResumoDoLancamento } from '@/components/financeiro-v2/ResumoDoLancamento';
+import { ResumoDoLancamento, mesDaCompetencia } from '@/components/financeiro-v2/ResumoDoLancamento';
 import { useEntregasDoLancamento } from '@/hooks/useEntregasDoLancamento';
 import { xmlDaCaixaDaReceita } from '@/lib/fiscal/danfeDasNotasGuardadas';
 import { fraseDasEntregas } from '@/lib/financeiro/entregasDoLancamento';
@@ -91,6 +91,7 @@ import { useQueryClient } from '@tanstack/react-query';
 /* PAR-02 — a montagem do payload e a previa, compartilhadas com a tela de Parcelamentos. */
 import { montarPayloadParcelamento, preverParcelas } from '@/lib/financiamentos/montarPayloadParcelamento';
 import type { LancamentoV2, LancamentoV2Form, ContaBancariaV2, ClassificacaoItem, FornecedorV2, Safra } from '@/hooks/useFinanceiroV2';
+import { useProntoDoLancamento } from '@/hooks/useProntoDoLancamento';
 import { notificarLancamentosMudaram } from '@/hooks/useFinanceiroV2';
 import { useFornecedoresDoCliente } from '@/hooks/useFornecedoresDoCliente';
 import type { Fazenda } from '@/contexts/FazendaContext';
@@ -181,7 +182,7 @@ import {
   LINK_DO_CADASTRO_DAS_CONTAS, faturaDaCompra, formaPelaConta, porQueOVencimento, rotuloDaSugestao, statusNoCartao, vencimentoPelaFatura,
 } from '@/lib/financeiro/pagamentoNoCartao';
 import { SearchableSelect } from '@/components/ui/searchable-select';
-import { useSafraDaCompetencia } from '@/hooks/useSafraDaCompetencia';
+import { useSafraDaCompetencia, useSafraDaCompetenciaRespondida } from '@/hooks/useSafraDaCompetencia';
 import {
   type OrigemOC, type CampoTravavelDoModal, lancarPeloModal, parcelasParaRpc, classificacoesDaDespesa, fraseAcimaDoSaldo,
   tituloDoModoOC, textoDoDreDaOC, AJUDA_DRE_DA_OC, MOTIVO_ITEM_OBRIGATORIO, MOTIVO_VENCIMENTO_OBRIGATORIO, MOTIVO_STATUS_TRAVADO_OC, MOTIVO_CLASSIFICACAO_DA_OC,
@@ -688,6 +689,9 @@ export function LancamentoV2Dialog({
      nasce desligado (`null`) e a aba diz o que fazer, em vez de oferecer um botão que
      recusaria no servidor. */
   const documentosApi = useLancamentoDocumentos(lancamento?.id ?? null, clienteAtual?.id ?? null);
+  /* FIN-PRONTO-PAGAR-03 · G1: o ponto "pronto para pagar" do Resumo é o da REGRA DO BANCO (o da lista e da CPR), do lançamento GRAVADO;
+     relido quando os documentos mudam (anexar a guia/NF muda o ponto) */
+  const prontoDoBanco = useProntoDoLancamento(lancamento?.id ?? null, lancamento?.data_vencimento ?? null, documentosApi.documentos);
   /* NOTA-ENTREGA-FUTURA-01 (B) — o papel dos documentos e o saldo a entregar: UMA leitura para a aba Documentos e o Resumo */
   const entregasApi = useEntregasDoLancamento(lancamento?.id ?? null, documentosApi.documentos);
   const entregasDoResumo = entregasApi.entregas?.ok && entregasApi.entregas.valor.entregas > 0
@@ -705,6 +709,8 @@ export function LancamentoV2Dialog({
     arquivo: !lancamento ? prefill?.doXml?.arquivo ?? null : null,
     daCaixa: chaveDaCompra ? xmlDaCaixaDaReceita : undefined,
   });
+  /* FASE-SUGERIDA-01 — o produto para a fase sugerida = os itens da nota (NCM + descrição) */
+  const itensParaAFase = useMemo(() => (itensDaNota?.lidos.itens ?? []).map((i) => ({ ncm: i.ncm, descricao: i.descricao })), [itensDaNota]);
   /* FIN-CLASSIF-DIVIDIDA-01b — a classificacao dividida do lancamento SALVO: as partes gravadas e a ultima operacao que se desfaz (relidas
      a cada dividir/voltar/desfazer: `divisaoSeq`). O que se grava e' so' pelas RPCs da divisao, com motivo. */
   const [divisao, setDivisao] = useState<DivisaoLida | null>(null);
@@ -1966,6 +1972,11 @@ export function LancamentoV2Dialog({
      resposta guardada na sessão: não volta ao banco), mostrada "sugerida" no Resumo. O banco grava a mesma ao salvar (P138). */
   const safraDaCompetenciaId = useSafraDaCompetencia(clienteAtual?.id, atividade, dataCompetencia, !isEdit && !safraId && !ehAdministrativo);
   const resumoSafraSugerida = safraDaCompetenciaId ? (safras ?? []).find(s => s.id === safraDaCompetenciaId)?.nome ?? null : null;
+  /* SAFRA-NAO-PASSA-01 (C) — atividade operacional SEM safra e o banco já disse que NENHUMA safra cobre a competência: o rodapé avisa
+     "sem safra — escolha" (pequeno, sem travar o Salvar). Silvicultura não tem safra cadastrada: avisa também. OC/transferência/presa: não. */
+  const respostaDaSafra = useSafraDaCompetenciaRespondida(clienteAtual?.id, atividade, dataCompetencia, open && !safraId && !ehAdministrativo);
+  const semSafraOperacional = open && !safraId && !modoOC && !isTransferencia && !subcentroTravado && !travado('classificacao')
+    && (atividade === 'pecuaria' || atividade === 'agricultura' || atividade === 'silvicultura') && respostaDaSafra.respondido && !respostaDaSafra.id;
   const resumoTipoLabel = TIPOS_OPERACAO.find(t => t.value === tipoOperacao)?.label ?? tipoOperacao;
   // Cor semântica SÓ do valor do Tipo (categorias reais do form): saída=vermelho, entrada=azul, transferência=cinza.
   const resumoTipoCor = isTransferencia ? 'text-zinc-400' : isEntrada ? 'text-blue-500' : 'text-red-500';
@@ -3648,6 +3659,9 @@ export function LancamentoV2Dialog({
               ocultarLinhaDaSafra={!!modoOC || undefined}
               novo={!isEdit}
               clienteId={clienteAtual?.id ?? null}
+              /* FASE-SUGERIDA-01 — o fornecedor e o produto (os itens da nota, só no NOVO) para a fase sugerida */
+              favorecidoId={favorecidoId || null}
+              itensDaNota={!isEdit ? itensParaAFase : null}
               erroSubcentro={erroDirecao && erroDirecao.subcentro === subcentro && erroDirecao.tipo === tipoOperacao
                 ? erroDirecao.texto : null}
             />
@@ -4211,6 +4225,12 @@ export function LancamentoV2Dialog({
                 motivo de valor e vencimento estarem em leitura; valor mudado = o total novo da compra, ANTES de salvar. */}
             {/* FIN-CONCILIADO-NAO-REBAIXA-01 — o lançamento casado com o extrato diz AQUI por que status, pagamento, valor e
                 conta estão em leitura (uma linha, altura do rodapé; os campos não mudam de tamanho nem de lugar). */}
+            {semSafraOperacional && (
+              <span className="min-w-0 truncate whitespace-nowrap text-[10px] leading-tight text-amber-700 dark:text-amber-400"
+                title="Nenhuma safra cadastrada cobre a competência desta atividade: escolha a safra (ou cadastre a safra do período)." data-testid="sem-safra">
+                sem safra — escolha
+              </span>
+            )}
             {casadoComExtrato && (
               <span className="min-w-0 truncate whitespace-nowrap text-[10px] leading-tight text-amber-700 dark:text-amber-400"
                 title={TITLE_CASADO_NO_RODAPE} data-testid="casado-com-extrato">
@@ -4380,7 +4400,7 @@ export function LancamentoV2Dialog({
             <div className="col-start-2 row-start-2 min-h-0 max-[899px]:hidden">
               <ResumoDoLancamento
                 tipo={{ rotulo: resumoTipoLabel, cor: resumoTipoCor }}
-                competencia={resumoFmtData(dataCompetencia)}
+                competencia={mesDaCompetencia(dataCompetencia)}
                 favorecido={resumoFavorecido}
                 favorecidoDocumento={favorecidoId ? textoDaLinhaDoDocumento(fornecedorPorId(favorecidoId)) : ''}
                 descricao={descricao.trim() || null}
@@ -4396,6 +4416,7 @@ export function LancamentoV2Dialog({
                    O resumo do D3 dizia "fora da lavoura" — trocado: na pecuária o campo mostra "Todas (rateia)" e o Resumo dizia "não se aplica". */
                 faseNaoSeAplica={atividade !== 'pecuaria'}
                 faltando={validacao.faltando}
+                pronto={prontoDoBanco}
                 fase={fase || null}
                 centro={centroCusto || null}
                 subcentro={subcentro || null}

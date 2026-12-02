@@ -7,17 +7,18 @@
  *              também vão no próprio mapa) e o aviso que trava a prévia (cruzamento, recorte impossível, falta de motivo).
  * A PRÉVIA é a própria função do banco com simular, com cada polígono afetado e a área antes × depois. Cancelar não grava nada.
  */
-import { useLayoutEffect, useRef, useState } from 'react';
+import { useEffect, useLayoutEffect, useRef, useState } from 'react';
 import { Button } from '@/components/ui/button';
 import { DropdownMenu, DropdownMenuCheckboxItem, DropdownMenuContent, DropdownMenuItem, DropdownMenuTrigger } from '@/components/ui/dropdown-menu';
 import { Input } from '@/components/ui/input';
 import { DicaDoMapa } from '@/components/mapa-geo/DicaDoMapa';
+import { ApagarPoligonoLigadoDialog } from '@/components/mapa-geo/ApagarPoligonoLigadoDialog';
 import { Segmentado } from '@/components/ui/segmentado';
 import { SearchableSelect } from '@/components/ui/searchable-select';
 import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle } from '@/components/ui/dialog';
 import { AlertTriangle, ChevronDown, Info, Undo2 } from 'lucide-react';
 import { arranjarZona, type ArranjoDaZona } from '@/lib/mapa/barraQueCabe';
-import { chaveDoNomeDoPoligono, fraseCompactaDasMedidas, fraseDasSobreposicoes, textoHa, textoM } from '@/lib/mapa/edicaoDoPoligono';
+import { chaveDoNomeDoPoligono, fraseCompactaDasMedidas, fraseDasSobreposicoes, fraseDosFuros, textoHa, textoM } from '@/lib/mapa/edicaoDoPoligono';
 import { areaEmHectares as areaDe } from '@/lib/mapa/areaDoPoligono';
 import { idsDoAlterar, travaDaLinha } from '@/lib/mapa/piquetesVolta';
 import type { ModoDaEdicao, PoligonoDaFazenda, useEdicaoDoPoligono } from '@/hooks/useEdicaoDoPoligono';
@@ -67,6 +68,10 @@ export function BarraDeEdicaoDoPoligono({ edicao, geometrias, nomeDoPasto, areaC
   areaCadastroHa: number | null;
 }) {
   const [verLados, setVerLados] = useState(false);
+  /* MAPA-APAGAR-POLIGONO-01: o "Outro polígono fica com o pasto" do diálogo devolve a escolha à barra (a prévia de sempre) */
+  const [ficaComNaBarra, setFicaComNaBarra] = useState(false);
+  const alvoId = edicao.alvo?.id ?? null;
+  useEffect(() => { setFicaComNaBarra(false); }, [edicao.modo, alvoId]);
   const e = edicao;
 
   /* os botões de ação (os que não couberem vão para o "Mais ▾") */
@@ -157,7 +162,7 @@ export function BarraDeEdicaoDoPoligono({ edicao, geometrias, nomeDoPasto, areaC
     && !((e.modo === 'dividir' || e.modo === 'desenhar') && !e.nomeNovo.trim());
   const motivoDoBloqueio = e.fraseDoCruzamento ?? e.erroDoRecorte ?? travaLinha
     ?? (e.modo === 'apagar' && !e.motivo.trim() ? 'Diga o motivo para apagar.'
-      : e.modo === 'apagar' && e.alvo?.pasto_id && !e.destinoDoPasto ? 'Escolha o polígono que fica com o pasto (ou desligue o vínculo antes).'
+      : e.modo === 'apagar' && e.alvo?.pasto_id && !e.destinoDoPasto ? 'Escolha o polígono que fica com o pasto.'
       : e.modo === 'unir' && e.membrosDaUniao.length < 2 ? 'Escolha os vizinhos: clique no mapa ou "+ vizinho".'
       /* MAPA-DICA-GEOMAN-01: a dica do Geoman que seguia o cursor saiu (tapava o clique); como FECHAR o desenho fica aqui, na 2ª linha da
          barra (o lugar que nunca cede: a 1ª linha vira ⓘ quando falta largura) */
@@ -356,6 +361,13 @@ export function BarraDeEdicaoDoPoligono({ edicao, geometrias, nomeDoPasto, areaC
               soma das partes {textoHa(e.somaDaUniaoHa)}
             </span>
           )}
+          {/* MAPA-AREA-DENTRO-DO-PASTO-01 (mock A): a área inteira dentro do pasto vira BURACO — âmbar, nunca bloqueia */}
+          {e.furos && e.furos.length > 0 && e.utilHa != null && !avisoVermelho && (
+            <span className="flex-none whitespace-nowrap font-medium text-amber-700" data-testid="edicao-furos"
+              title={e.furos.map(f => f.nome).join(', ')}>
+              {fraseDosFuros(e.furos, e.utilHa)}
+            </span>
+          )}
           {e.afetados.length > 0 && !avisoVermelho && (
             <span className="flex-none whitespace-nowrap text-[#c2410c]" data-testid="edicao-afetados"
               title={e.afetados.map(a => a.nome).join(', ')}>
@@ -410,20 +422,31 @@ export function BarraDeEdicaoDoPoligono({ edicao, geometrias, nomeDoPasto, areaC
         )}
       </div>
 
+      {/* MAPA-APAGAR-POLIGONO-01: polígono LIGADO a pasto abre os caminhos no diálogo; "Outro polígono fica com o pasto" volta para a barra */}
+      {e.modo === 'apagar' && e.alvo?.pasto_id && !ficaComNaBarra && (
+        <ApagarPoligonoLigadoDialog nome={e.alvo.nome} pastoNome={pastoDoAlvo ?? 'o pasto'} pastoAreaHa={areaCadastroHa ?? null}
+          candidatos={geometrias.filter(g => g.id !== e.alvo?.id && !g.pasto_id).map(g => ({ value: g.id, label: g.nome_original }))}
+          prever={e.preverApagarLigado} gravar={e.apagarLigado}
+          ficaCom={(geoId, motivoDoGesto) => { e.setDestinoDoPasto(geoId); e.setMotivo(motivoDoGesto); setFicaComNaBarra(true); }}
+          aoFechar={() => e.cancelar()} />
+      )}
       <Dialog open={!!e.previa} onOpenChange={(o) => { if (!o) e.setPrevia(null); }}>
-        <DialogContent className="max-w-md" data-testid="edicao-dialogo-previa">
-          <DialogHeader>
+        {/* MAPA-UNIR-QUEBRA (Chat 16:50): ALTURA FIXA — a lista de polígonos rola por dentro, cabeçalho e Voltar/Gravar sempre à vista
+            (o Unir de 40 polígonos passava da janela e os botões sumiam) */}
+        <DialogContent className="flex h-[min(460px,90vh)] max-w-md flex-col" data-testid="edicao-dialogo-previa">
+          <DialogHeader className="flex-none">
             <DialogTitle className="text-sm">Prévia — {NOME_DO_GESTO[e.modo]}</DialogTitle>
             <DialogDescription className="text-[11px]">Nada foi gravado ainda. Confira e grave.</DialogDescription>
           </DialogHeader>
           {e.previa && (
-            <div className="space-y-2 text-[11px]">
-              <p className="tabular-nums" data-testid="previa-areas">
+            <div className="flex min-h-0 flex-1 flex-col gap-2 text-[11px]">
+              <p className="flex-none tabular-nums" data-testid="previa-areas">
                 Área do mapa: antes <b>{textoHa(e.previa.areaAntesHa)}</b> · depois <b>{textoHa(e.previa.areaDepoisHa)}</b>
               </p>
+              <div className="min-h-0 flex-1 overflow-y-auto" data-testid="previa-rolagem">
               <table className="w-full table-fixed text-[11px] tabular-nums" data-testid="previa-poligonos">
                 <colgroup><col /><col className="w-[64px]" /><col className="w-[60px]" /><col className="w-[60px]" /></colgroup>
-                <thead><tr className="text-left text-muted-foreground"><th className="font-medium">Polígono</th><th className="font-medium">Mudança</th>
+                <thead className="sticky top-0 bg-background"><tr className="text-left text-muted-foreground"><th className="font-medium">Polígono</th><th className="font-medium">Mudança</th>
                   <th className="text-right font-medium">Antes</th><th className="text-right font-medium">Depois</th></tr></thead>
                 <tbody>
                   {e.previa.poligonos.map(p => (
@@ -440,18 +463,19 @@ export function BarraDeEdicaoDoPoligono({ edicao, geometrias, nomeDoPasto, areaC
                   ))}
                 </tbody>
               </table>
+              </div>
               {e.previa.pastosSemPoligono.length > 0 && (
-                <p className="font-medium text-amber-700" data-testid="previa-sem-poligono">
+                <p className="max-h-[52px] flex-none overflow-y-auto font-medium text-amber-700" data-testid="previa-sem-poligono">
                   Fica sem polígono: {e.previa.pastosSemPoligono.map(p => p.nome).join(', ')}
                 </p>
               )}
               {e.previa.sobreposicoes.length > 0 && (
-                <p className="font-medium text-amber-700">{fraseDasSobreposicoes(e.previa.sobreposicoes)}</p>
+                <p className="flex-none font-medium text-amber-700">{fraseDasSobreposicoes(e.previa.sobreposicoes)}</p>
               )}
-              <p className="text-muted-foreground">A área do cadastro não muda (adotar a área do mapa é outro gesto, na tela de pastos).</p>
+              <p className="flex-none text-muted-foreground">A área do cadastro não muda (adotar a área do mapa é outro gesto, na tela de pastos).</p>
             </div>
           )}
-          <DialogFooter>
+          <DialogFooter className="flex-none">
             <Button variant="outline" size="sm" onClick={() => e.setPrevia(null)}>Voltar</Button>
             <Button size="sm" disabled={e.gravando} onClick={() => void e.gravar()} data-testid="previa-gravar">{e.gravando ? 'Gravando…' : 'Gravar'}</Button>
           </DialogFooter>

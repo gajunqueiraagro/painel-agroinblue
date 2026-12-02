@@ -337,6 +337,18 @@ const CENARIOS = [
         const v = await pg.getByTestId('importar-mapa-nome').evaluateAll((els) => els.map((e) => e.value));
         if (!v.includes('Talhão 01') || !v.includes('Talhão 12')) throw new Error(`numerar não preencheu: ${v.join(',')}`); }
     } })),
+  /* FASE-SUGERIDA-01 — o NOVO de pecuária com a fase sugerida (campo âmbar + selo + "pelo histórico (dd/mm/aaaa)"; a frase inteira no title):
+     pelo produto (nome curto e o de 120 letras da nota), pelo fornecedor+subcentro, e sem histórico ("Todas (rateia)", o lugar da linha fica) */
+  ...[['produto', 'base=produto'], ['produto-longo', 'base=produto&nome=longo'], ['fornecedor', 'base=fornecedor_subcentro'], ['nada', 'base=nada']]
+    .map(([n, p]) => ({ nome: `lancamento-fase-sugerida-${n}`, url: `tela=lancamento&m=novo&v=fase&${p}`,
+      antes: async (pg) => { await pg.waitForTimeout(900);
+        const sel = await pg.getByTestId('fase-selo-sugerida').count();
+        if ((n === 'nada') !== (sel === 0)) throw new Error(`fase sugerida: selo ${sel ? 'presente' : 'ausente'} no caso ${n}`); } })),
+  /* SAFRA-NAO-PASSA-01 (C) — a EDIÇÃO sem safra: a sugerida no campo (âmbar + selo + "grava ao salvar") e o "sem safra — escolha" no rodapé */
+  { nome: 'lancamento-safra-sugerida-edicao', url: 'tela=lancamento&m=editar&v=sal&safra=sem',
+    antes: async (p) => { await p.waitForTimeout(900); if (!(await p.getByTestId('safra-selo-sugerida').count())) throw new Error('edição sem a safra sugerida no campo'); } },
+  { nome: 'lancamento-safra-nenhuma-edicao', url: 'tela=lancamento&m=editar&v=sal&safra=nenhuma',
+    antes: async (p) => { await p.waitForTimeout(900); if (!(await p.getByTestId('sem-safra').count())) throw new Error('sem o aviso "sem safra — escolha"'); } },
   { nome: 'lancamento-resumo-longo', url: 'tela=lancamento&m=editar&v=sal&resumo=longo', alturasComo: 'tela=lancamento&m=editar&v=sal' },
   /* NOTA-PAGA-POR-TERCEIRO-01 — "Quem paga" na aba Pagamento de uma saída Programada: Nós (o de sempre), Terceiro (o formulário) e já marcado */
   { nome: 'lancamento-terceiro-nos', url: 'tela=lancamento&m=editar&v=sal', antes: clicarTexto('Pagamento') },

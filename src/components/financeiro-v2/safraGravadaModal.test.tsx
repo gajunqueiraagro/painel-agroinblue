@@ -160,33 +160,37 @@ describe('T2 — lançamento NOVO (P138 + RESUMO-LANC-02): o campo mostra a da c
   });
 });
 
-describe('T5 — P138: EDITAR um lançamento gravado SEM safra (o defeito: a tela mostrava uma safra que o banco não tinha)', () => {
+/* SAFRA-NAO-PASSA-01 (C) (Gabriel 01/12 10:34: "a sugestão passa despercebida e não salva; não pode passar") — A REGRA DA EDIÇÃO MUDOU: o
+   lançamento gravado SEM safra abre com a safra da competência NO CAMPO (âmbar + selo "sugerida", "grava ao salvar") e o Salvar a grava;
+   escolher "Sem safra" de propósito vale. (Antes, P138: abria "Sem safra" com "sugestão: … · Usar" e salvar sem tocar não gravava.) */
+describe('T5 — EDITAR um lançamento gravado SEM safra (SAFRA-NAO-PASSA-01 C)', () => {
   const SEM = { ...VENDA, id: 'sem-safra', descricao: 'Gravado sem safra', safra_id: null, cultura: null } as LancamentoV2;
-  it('abre "Sem safra" (o gravado) com "sugestão: Safra 26/27 Lavoura · Usar"; salvar sem tocar NÃO grava a sugestão', async () => {
+  it('abre com a sugerida NO CAMPO (selo + "grava ao salvar"); salvar sem tocar GRAVA a sugerida', async () => {
     const { abrir, onSave } = montar({});
     abrir({ open: true, lancamento: SEM });
     await screen.findByDisplayValue('Gravado sem safra');
     await assentar();
-    await waitFor(() => expect(campoSafra().sugerida?.textContent).toBe('sugestão: Safra 26/27 Lavoura · Usar'));
-    expect(campoSafra().gatilho.textContent).toBe('Sem safra');
+    await waitFor(() => expect(campoSafra().gatilho.textContent).toBe('Safra 26/27 Lavourasugerida'));
+    expect(campoSafra().sugerida?.textContent).toBe('pela competência · grava ao salvar');
+    expect(campoSafra().usar).toBeNull();
     await waitFor(() => expect(botaoSalvar().disabled).toBe(false));
     fireEvent.click(botaoSalvar());
     await waitFor(() => expect(onSave).toHaveBeenCalledTimes(1));
-    expect(onSave.mock.calls[0][0].safra_id || null).toBeNull();
+    expect(onSave.mock.calls[0][0].safra_id).toBe(L2627);
   });
-  it('"Usar" põe a safra no campo (o operador aceitou) e ela vai no payload', async () => {
+  it('escolher "Sem safra" de propósito vale: o selo sai e o payload vai sem safra', async () => {
     const { abrir, onSave } = montar({});
     abrir({ open: true, lancamento: SEM });
     await screen.findByDisplayValue('Gravado sem safra');
     await assentar();
-    const usar = await waitFor(() => { const u = campoSafra().usar; if (!u) throw new Error('sem o Usar'); return u; });
-    fireEvent.click(usar);
+    await waitFor(() => expect(campoSafra().gatilho.textContent).toBe('Safra 26/27 Lavourasugerida'));
+    fireEvent.click(campoSafra().gatilho);
+    fireEvent.click(await screen.findByRole('option', { name: 'Sem safra' }));
     await assentar();
-    expect(campoSafra().gatilho.textContent).toBe('Safra 26/27 Lavoura');
-    expect(campoSafra().sugerida).toBeNull();
+    expect(campoSafra().gatilho.textContent).toBe('Sem safra');
     fireEvent.click(botaoSalvar());
     await waitFor(() => expect(onSave).toHaveBeenCalledTimes(1));
-    expect(onSave.mock.calls[0][0].safra_id).toBe(L2627);
+    expect(onSave.mock.calls[0][0].safra_id || null).toBeNull();
   });
 });
 
@@ -205,15 +209,15 @@ describe('T3 — cultura e atividade num lançamento com safra gravada', () => {
     expect(campoSafra().sugerida).toBeNull();
   });
 
-  it('trocar a ATIVIDADE para Pecuária limpa a safra de lavoura e mostra a da competência como sugestão (PR-FIN-SAFRA-ESCOPO-01; P138)', async () => {
+  it('trocar a ATIVIDADE para Pecuária limpa a safra de lavoura e a da competência ENTRA sugerida (PR-FIN-SAFRA-ESCOPO-01; SAFRA-NAO-PASSA-01 C)', async () => {
     const { abrir } = montar({});
     abrir({ open: true, lancamento: VENDA });
     await screen.findByDisplayValue('Venda 17,68 t Mandioca · NF 9297983');
     await assentar();
     fireEvent.click(screen.getByRole('button', { name: /Pecuária/ }));
     await assentar();
-    await waitFor(() => expect(campoSafra().sugerida?.textContent).toBe('sugestão: Safra 26/27 Pecuária · Usar'));
-    expect(campoSafra().gatilho.textContent).toBe('Sem safra');
+    await waitFor(() => expect(campoSafra().gatilho.textContent).toBe('Safra 26/27 Pecuáriasugerida'));
+    expect(campoSafra().sugerida?.textContent).toBe('pela competência · grava ao salvar');
   });
 });
 

@@ -11,6 +11,7 @@
 import { difference, intersection, union } from 'polyclip-ts';
 import { areaEmHectares } from '@/lib/mapa/areaDoPoligono';
 import { casaNaBusca, normalizarParaBusca } from '@/lib/texto/busca';
+import { definicaoDoTipoDeArea } from '@/lib/mapa/tiposDeArea';
 
 const RAIO_DA_TERRA_M = 6371008.8;
 
@@ -234,6 +235,68 @@ export function recortarDosVizinhos(forma: GeoJSON.Geometry, vizinhos: readonly 
     saida.push({ id: v.id, nome: v.nome, geojson: resto });
   }
   return { ok: true, valor: saida };
+}
+
+// --- o pasto com BURACO (MAPA-AREA-DENTRO-DO-PASTO-01, mock v1 aprovado — Gabriel 01/12 13:36; D1–D3 como recomendado) ---------------
+/** D1 — o que FURA o pasto quando fica inteiro dentro dele: ambiental, água, estruturas comuns e estrada/pista/cascalheira/descarte.
+ *  NÃO furam (seguem bloqueando): as estruturas da pecuária (curral, manga, praça…: são do uso do pasto), pasto e sem classificação (D2). */
+const OUTROS_QUE_FURAM: readonly string[] = ['estrada', 'pista', 'cascalheira', 'descarte'];
+export function furaOPasto(tipo: string | null | undefined): boolean {
+  const def = definicaoDoTipoDeArea(tipo ?? '');
+  if (!def) return false;
+  return def.familia === 'ambiental' || def.familia === 'agua' || def.familia === 'estruturas' || OUTROS_QUE_FURAM.includes(def.tipo);
+}
+export interface Furo { id: string; nome: string; areaHa: number }
+
+/** O recorte de sempre + o BURACO: editando um PASTO, o vizinho que fura (D1) e ficaria inteiro dentro não recusa — vira anel interno do
+ *  pasto (a forma perde a área dele) e ele fica como está. Pasto inteiro dentro: "pasto dentro de pasto não"; sem classificação: D2. */
+export function recortarOuFurar(forma: GeoJSON.Geometry, vizinhos: readonly Vizinho[], ignorar: ReadonlySet<string>, editandoPasto: boolean):
+  Resultado<{ recortes: { id: string; nome: string; geojson: GeoJSON.Polygon | GeoJSON.MultiPolygon }[]; furos: Furo[]; forma: GeoJSON.Geometry }> {
+  if (!ehPoligono(forma)) return { ok: true, valor: { recortes: [], furos: [], forma } };
+  const corte = paraPoli(forma);
+  const recortes: { id: string; nome: string; geojson: GeoJSON.Polygon | GeoJSON.MultiPolygon }[] = [];
+  const furos: Furo[] = [];
+  let furada: Poli[] | null = null;
+  for (const v of vizinhos) {
+    const g = v.geojson;
+    if (ignorar.has(v.id) || TIPOS_DE_CONTORNO.includes(v.tipo ?? '') || !ehPoligono(g)) continue;
+    const i = deMultiPoli(intersection(corte, paraPoli(g)));
+    if (!i || areaEmHectares(i) < MINIMO_SOBREPOSICAO_HA) continue;
+    const resto = deMultiPoli(difference(paraPoli(g), corte));
+    if (!resto || areaEmHectares(resto) < MINIMO_SOBREPOSICAO_HA) {
+      if (editandoPasto && furaOPasto(v.tipo)) {
+        furada = difference(furada ?? corte, paraPoli(g));
+        furos.push({ id: v.id, nome: v.nome, areaHa: areaEmHectares(g) });
+        continue;
+      }
+      if (editandoPasto && v.tipo === 'pasto') return { ok: false, motivo: `${v.nome} é pasto: pasto dentro de pasto não — apague antes ou desenhe sem ele.` };
+      if (editandoPasto && v.tipo === 'outra') return { ok: false, motivo: `${v.nome} está sem classificação e inteiro dentro: classifique antes (área vira buraco do pasto).` };
+      return { ok: false, motivo: `${v.nome} ficaria inteiro dentro do polígono novo: apague-o antes (com motivo) ou desenhe sem recortar.` };
+    }
+    recortes.push({ id: v.id, nome: v.nome, geojson: resto });
+  }
+  if (!furada) return { ok: true, valor: { recortes, furos, forma } };
+  const nova = deMultiPoli(furada);
+  if (!nova) return { ok: false, motivo: 'O pasto ficaria sem área depois dos buracos: desenhe o contorno de novo.' };
+  return { ok: true, valor: { recortes, furos, forma: nova } };
+}
+
+/** A frase âmbar da edição: "Mata (3,40 ha) inteira dentro: vira buraco do pasto · útil 12,20 ha" (mock A). */
+export function fraseDosFuros(furos: readonly Furo[], utilHa: number): string {
+  const n2 = (ha: number) => ha.toLocaleString('pt-BR', { minimumFractionDigits: 2, maximumFractionDigits: 2 });
+  const soma = furos.reduce((t, f) => t + f.areaHa, 0);
+  const util = `útil ${n2(utilHa)} ha`;
+  if (furos.length === 1) return `${furos[0].nome} (${n2(soma)} ha) inteira dentro: vira buraco do pasto · ${util}`;
+  return `${furos.length} áreas (${n2(soma)} ha) inteiras dentro: viram buracos do pasto · ${util}`;
+}
+
+/** MAPA-UNIR-QUEBRA (Chat 16:50): ÁREA (reserva, APP, mata, estrutura…) NUNCA se une a pasto/talhão — o Unir da Sta. Luzia engolia a
+ *  RESERVA (168,9 ha) no "01A". Devolve a frase da recusa (a 1ª área da união) ou nulo. Só pastos, ou só áreas: passa. */
+export function recusaDaUniao(membros: readonly { nome: string; tipo: string | null | undefined; pasto_id: string | null }[]): string | null {
+  const temPasto = membros.some(m => !!m.pasto_id || m.tipo === 'pasto');
+  const area = membros.find(m => !m.pasto_id && !!definicaoDoTipoDeArea(m.tipo ?? ''));
+  if (!temPasto || !area) return null;
+  return `${area.nome} (${definicaoDoTipoDeArea(area.tipo ?? '')?.rotulo ?? 'área'}) não se une a pasto: tire-o da união.`;
 }
 
 // --- dividir ----------------------------------------------------------------------------------------------------------------

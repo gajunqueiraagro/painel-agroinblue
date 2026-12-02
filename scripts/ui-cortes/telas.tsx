@@ -4116,6 +4116,10 @@ if (tela === 'mesclar') {
       antes: { status: 'programado', data_pagamento: null, sem_caixa: false }, depois: { status: 'realizado', data_pagamento: '2026-11-20', sem_caixa: true },
       avisos: ['Tem boleto ligado: confirme que o terceiro pagou esse boleto.'],
       efeitos: ['sai de "a pagar", da aprovação, dos vencidos e da procura no extrato', 'a despesa continua no DRE com a mesma conta', 'Livro Caixa: fora (sem movimento de caixa) até o contador definir'] }
+    : v === 'fase' && fn === 'fn_fase_sugerida' ? (q.get('base') === 'nada' ? null : { fase: 'engorda', base: q.get('base') ?? 'produto',
+        nome: q.get('base') === 'produto' || !q.get('base')
+          ? (q.get('nome') === 'longo' ? 'CASCA DE SOJA PELETIZADA A GRANEL PARA SUPLEMENTACAO DE BOVINOS EM CONFINAMENTO SAFRA 2026 LOTE 4471 SACARIA 50 KG TIPO EXPORTACAO' : 'Casca de soja peletizada')
+          : 'Agropecuaria Exemplo Comércio de Insumos Ltda', subcentro: 'Nutrição Engorda', data: '2026-03-27', lancamento_id: 'sint' })
     : fn === '_fn_safra_da_competencia' ? (SAFRAS.find((s: any) => s.escopo_negocio === a?.p_escopo && a?.p_data >= s.data_inicio && a?.p_data <= s.data_fim)?.id ?? null)
     : PARCELA_DA_COMPRA && fn === 'fn_financiamento_situacao' ? SITUACAO_DA_COMPRA
     /* P143 — a prévia do "Juntar num parcelamento" das 6 soltas (SINTÉTICO) */
@@ -4199,6 +4203,11 @@ if (m === 'editar' && (v === 'salcartao' || v === 'salpago')) props.lancamento =
    a frase e a forma "Cartão de crédito" automática */
 if (v === 'cartaoavista' && m === 'novo') props.prefill = { tipo_operacao: '2-Saídas', status_transacao: 'previsto', data_competencia: '2026-10-30', valor: 312.4,
   descricao: 'Combustível posto exemplo', fazenda_id: 'f-pur', conta_bancaria_id: q.get('conta') ?? 'elo' };   // `&conta=bb`: a mesma compra numa conta comum (a base do desloca)
+/* FASE-SUGERIDA-01 — `v=fase`: o NOVO de pecuária (Agropecuaria Exemplo · Nutrição Engorda) e a fase sugerida pelo banco (SINTÉTICO):
+   `&base=produto|fornecedor_subcentro|fornecedor` · `&nome=longo` (o produto de 120 letras, o pior caso da faixa) · `&base=nada` (sem histórico) */
+if (v === 'fase' && m === 'novo') props.prefill = { tipo_operacao: '2-Saídas', escopo_negocio: 'pecuaria', subcentro: 'Nutrição Engorda', plano_conta_id: 'pl-nut',
+  macro_custo: 'Custeio Produtivo', grupo_custo: 'Nutrição', centro_custo: 'Suplementação', fase: '', fazenda_id: 'f-pur', data_competencia: '2026-05-10',
+  valor: 1345.5, descricao: 'Casca de soja', favorecido_id: 'agro' };
 if (v === 'rateio' && m === 'novo') props.prefill = { tipo_operacao: '2-Saídas', escopo_negocio: 'agricultura', subcentro: 'Insumos Lavoura Milho', plano_conta_id: 'pl-ins',
   macro_custo: 'Custeio Produtivo', grupo_custo: 'Custeio Lavoura', centro_custo: 'Insumos', cultura: '', fazenda_id: 'f-pur', data_competencia: '2026-05-10', valor: 5000 };
 /* P121 — `&resumo=longo`: o caso "Nomes bem longos" do mock (SINTÉTICO) sobre o `v=sal` — favorecido, fazenda, conta, centro e subcentro
@@ -4219,6 +4228,10 @@ if (m === 'editar' && (q.get('nome') === '45' || q.get('nome') === '91')) {
     : 'Cooperativa Agroindustrial dos Produtores Rurais do Vale do Rio Exemplo e Região Centro Lt'.padEnd(91, 'a').slice(0, 91);
 }
 if (m === 'editar' && q.get('forma')) props.lancamento = { ...(props.lancamento ?? SAL), forma_pagamento: q.get('forma') };
+/* SAFRA-NAO-PASSA-01 (C) — `&safra=sem`: o Sal gravado SEM safra numa competência que a safra 25/26 Pecuária cobre (a sugerida entra no campo e
+   grava); `&safra=nenhuma`: sem safra numa competência que nenhuma safra cobre (o rodapé diz "sem safra — escolha"). SINTÉTICO. */
+if (m === 'editar' && q.get('safra') === 'sem') props.lancamento = { ...(props.lancamento ?? SAL), safra_id: null, data_competencia: '2026-05-10' };
+if (m === 'editar' && q.get('safra') === 'nenhuma') props.lancamento = { ...(props.lancamento ?? SAL), safra_id: null, data_competencia: '2026-09-10' };
 const NOME_LONGO ='COOPERATIVA AGROINDUSTRIAL DOS PRODUTORES RURAIS DO MATO GROSSO DO SUL E REGIAO CENTRO OESTE LTDA FILIAL CAMPO GRANDE';
 if (v === 'xmlnome') {
   const SEM_DOC = { id: 'agro-nd', nome: NOME_LONGO, cpf_cnpj: null, fazenda_id: null, ativo: true, tipo_recebimento: null } as any;
