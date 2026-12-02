@@ -580,7 +580,9 @@ export function notaDoDanfe(paginas: readonly ItemDoDanfe[][]): ResultadoDoDanfe
     const cUn = col((n) => n === 'UN.' || n === 'UN' || n === 'UND' || n.startsWith('UNID'));
     const cQtd = col((n) => n.startsWith('QTD') || n.startsWith('QUANT'));
     const cUnit = col((n) => n.startsWith('V.UNIT') || n.startsWith('VALOR UNIT') || n.startsWith('VLR. UNIT') || n.startsWith('VLR UNIT') || n.startsWith('V. UNIT') || n === 'PRECO');
-    const cTotal = col((n) => n.startsWith('V.TOTAL') || n.startsWith('VALOR TOTAL') || n.startsWith('VLR. TOTAL') || n.startsWith('V. TOTAL') || n === 'PRECO TOTAL');
+    /* NOTA-PDF-IBS-CBS-02 (Gabriel 02/12 12:41): o DANFE da reforma escreve "VLR TOTAL" (sem o ponto) — sem ele a coluna do total não
+       existia e a nota vinha com 0 itens */
+    const cTotal = col((n) => n.startsWith('V.TOTAL') || n.startsWith('VALOR TOTAL') || n.startsWith('VLR. TOTAL') || n.startsWith('VLR TOTAL') || n.startsWith('V. TOTAL') || n === 'PRECO TOTAL');
     /* ITENS-NOTA-01 — as colunas fiscais do item, quando o DANFE as tem */
     const cCod = col((n) => n.startsWith('CODIGO') || n.startsWith('COD.') || n.startsWith('COD PROD'));
     const cNcm = col((n) => n.startsWith('NCM'));

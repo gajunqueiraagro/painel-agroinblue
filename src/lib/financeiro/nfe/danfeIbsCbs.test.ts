@@ -8,7 +8,9 @@ import { notaDoDanfe, type ItemDoDanfe } from './danfe';
 import { PAGINAS_DANFE_SINTETICO } from './__fixtures__/danfeSintetico';
 
 const layoutDaReforma = (paginas: ItemDoDanfe[][]): ItemDoDanfe[][] => paginas.map((p, i) => {
-  const trocadas = p.map((it) => (it.str === 'CÁLCULO DO IMPOSTO' ? { ...it, str: 'TOTAL DOS PRODUTOS E TOTAL DA NOTA' } : it));
+  /* o layout da reforma: o título dos totais e os cabeçalhos "VLR UNIT"/"VLR TOTAL" (sem ponto) nos itens */
+  const novo: Record<string, string> = { 'CÁLCULO DO IMPOSTO': 'TOTAL DOS PRODUTOS E TOTAL DA NOTA', 'V.UNIT.': 'VLR UNIT', 'V.TOTAL': 'VLR TOTAL' };
+  const trocadas = p.map((it) => (novo[it.str] ? { ...it, str: novo[it.str] } : it));
   if (i !== 0) return trocadas;
   const titulo = p.find((it) => it.str === 'CÁLCULO DO IMPOSTO');
   if (!titulo) return trocadas;
@@ -22,6 +24,8 @@ const layoutDaReforma = (paginas: ItemDoDanfe[][]): ItemDoDanfe[][] => paginas.m
 describe('NOTA-PDF-IBS-CBS-01 — DANFE com o layout IBS/CBS', () => {
   it('o título trocado existe no sintético (sem ele o teste não prova nada)', () => {
     const p = layoutDaReforma(PAGINAS_DANFE_SINTETICO);
+    expect(p.flat().some((it) => it.str === 'VLR TOTAL')).toBe(true);
+    expect(p.flat().some((it) => it.str === 'V.TOTAL')).toBe(false);
     expect(p.flat().some((it) => it.str === 'TOTAL DOS PRODUTOS E TOTAL DA NOTA')).toBe(true);
     expect(p.flat().some((it) => it.str === 'CÁLCULO DO IMPOSTO')).toBe(false);
   });
@@ -30,5 +34,14 @@ describe('NOTA-PDF-IBS-CBS-01 — DANFE com o layout IBS/CBS', () => {
     if (r.ok === false) throw new Error(r.frase);
     expect(r.nota.totais).toEqual({ produtosCent: 204000, freteCent: 0, descontoCent: 7344, notaCent: 196656 });
     expect(r.nota.somaDuplicatasCent).toBe(196656);
+  });
+  it('NOTA-PDF-IBS-CBS-02: os ITENS com o cabeçalho "VLR TOTAL" — os mesmos do DANFE de sempre, nunca 0 itens', () => {
+    const antes = notaDoDanfe(PAGINAS_DANFE_SINTETICO);
+    const r = notaDoDanfe(layoutDaReforma(PAGINAS_DANFE_SINTETICO));
+    if (antes.ok === false) throw new Error(antes.frase);
+    if (r.ok === false) throw new Error(r.frase);
+    expect(r.nota.itens.length).toBeGreaterThan(0);
+    expect(r.nota.itens.map((i) => [i.descricao, i.quantidade, i.unitarioCent, i.valorCent]))
+      .toEqual(antes.nota.itens.map((i) => [i.descricao, i.quantidade, i.unitarioCent, i.valorCent]));
   });
 });
