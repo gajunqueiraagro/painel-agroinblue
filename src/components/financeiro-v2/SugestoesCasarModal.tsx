@@ -25,7 +25,7 @@
  *   lançamento). NUNCA casa sozinha. Vencimento ESTIMADO (nada o declara, lote 114390) = "~" cinza itálico e Δ dias neutro.
  */
 import { useEffect, useMemo, useRef, useState } from 'react';
-import { X } from 'lucide-react';
+import { ListX, X } from 'lucide-react';
 import { Dialog, DialogContent, DialogTitle } from '@/components/ui/dialog';
 import { cn } from '@/lib/utils';
 import { fmtBRL } from '@/components/conciliacao/TabelaExtratoDoMes';
@@ -441,10 +441,12 @@ export function SugestoesCasarModal({ open, onClose, extrato, nomeConta, sugesto
           <span className="flex w-[136px] shrink-0 justify-between gap-1 whitespace-nowrap tabular-nums"><span className="text-muted-foreground">diferença</span>
             <span className={cn('font-semibold', !resumo.n ? 'text-muted-foreground' : Math.abs(resumo.diferenca) < 0.005 ? 'text-emerald-600' : 'text-amber-600')}
               data-testid="selecionados-diferenca">{resumo.n ? fmtBRL(resumo.diferenca) : '—'}</span></span>
-          {/* CONC-EXATA-NAO-SUGERE (Chat 01/12 11:06): desmarcar tudo de uma vez (lugar fixo; sem marcados fica apagado, não some) */}
+          {/* CONC-EXATA-NAO-SUGERE (Chat 01/12 11:06): desmarcar tudo de uma vez (lugar fixo; sem marcados fica apagado, não some) — ícone de 22px
+              com o nome no title: a 750 o texto empurrava o "Casar selecionados" para fora (gate 01/12) */}
           <button type="button" disabled={marcados.size === 0} onClick={() => setMarcados(new Map())} data-testid="desmarcar-todos"
-            className="ml-auto h-[22px] shrink-0 whitespace-nowrap rounded border px-2 text-[10px] font-medium hover:bg-muted disabled:cursor-not-allowed disabled:opacity-50">
-            Desmarcar todos
+            title="Desmarcar todos" aria-label="Desmarcar todos"
+            className="ml-auto flex h-[22px] w-[22px] shrink-0 items-center justify-center rounded border hover:bg-muted disabled:cursor-not-allowed disabled:opacity-50">
+            <ListX className="h-3.5 w-3.5" />
           </button>
           <button type="button" disabled={!podeCasarSelecionados} onClick={() => onCasarSelecionados?.([...marcados.values()])} data-testid="casar-selecionados"
             title={podeCasarSelecionados ? 'Abre o "Casar com o banco" com os marcados: lá se ajusta o valor de um ou mais para bater com o extrato.' : 'Marque um ou mais lançamentos nas listas.'}

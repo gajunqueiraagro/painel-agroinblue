@@ -170,13 +170,13 @@ export function ProcurarNoHistorico({ clienteId, movimento, onCriarIgual, campoR
           rotuloVazio={periodo.tipo === 'todos' ? 'Todos' : rotuloDoPadraoDoHistorico(ano)}
           onChange={(i) => setPeriodo({ tipo: 'intervalo', de: i.de, ate: i.ate })}
           todos={{ ativo: periodo.tipo === 'todos', aoEscolher: () => setPeriodo({ tipo: 'todos' }) }}
-          className="h-[22px] w-[150px] shrink-0 text-[10px]" />
+          className="h-[22px] w-[130px] shrink-0 text-[10px]" />
         <button type="button" onClick={() => void procurar()} disabled={!podeProcurar} data-testid="procurar-historico-botao"
           className="shrink-0 rounded bg-primary px-2 leading-[20px] font-semibold text-primary-foreground disabled:opacity-50">
           Procurar
         </button>
         {/* a contagem tem lugar reservado: "procurando…", "N achados" e vazio ocupam o mesmo (vazio = um espaço fixo) */}
-        <span className="ml-auto w-[100px] shrink-0 truncate text-right tabular-nums text-muted-foreground" title={contagem || undefined}
+        <span className="ml-auto w-[80px] shrink-0 truncate text-right tabular-nums text-muted-foreground" title={contagem || undefined}
           data-testid="procurar-historico-contagem">{contagem || ' '}</span>
       </div>
 

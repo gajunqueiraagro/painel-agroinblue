@@ -121,7 +121,7 @@ describe('as listas da Conciliação no tamanho da lista do Financeiro (sem a va
   /* UI-FONTE-GATE-01 (Chat 12/11 15:22) — Faz. e NF só quando alguma linha da lista tem o dado; vazias, a largura vai para Descrição/Fornecedor */
   it('colunasParaCasar: Faz. e NF só com dado na lista; a ordem e as outras larguras não mudam', async () => {
     const { colunasParaCasar, largurasParaCasar } = await import('@/components/conciliacao/TabelaParaCasar');
-    const vazia = { fazendaCodigo: null, fazendaNome: null, numeroDocumento: null };
+    const vazia = { fazendaCodigo: null, fazendaNome: null, tipoDocumento: null, numeroDocumento: null };
     expect(colunasParaCasar([vazia, vazia])).toEqual({ faz: false, nf: false });
     expect(colunasParaCasar([vazia, { ...vazia, fazendaNome: 'Fazenda X' }])).toEqual({ faz: true, nf: false });
     expect(colunasParaCasar([{ ...vazia, numeroDocumento: '518' }])).toEqual({ faz: false, nf: true });

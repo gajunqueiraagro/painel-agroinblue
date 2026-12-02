@@ -5,7 +5,7 @@
  * texto com "…" e o inteiro no `title`; data, NF, valor e status nunca cortam (as larguras da lista do Financeiro).
  */
 import { useLarguraDaJanela } from '@/hooks/useLarguraDaJanela';
-import type { ReactNode } from 'react';
+import { useLayoutEffect, useRef, type ReactNode } from 'react';
 import { docDaLinha, type DocumentoDaLinha } from '@/lib/financeiro/documentoHelper';
 import { valorAssinadoDaLinha } from '@/lib/financeiro/sinalPorConta';
 import { hojeLocal } from '@/lib/datas/hojeLocal';
@@ -224,6 +224,14 @@ export function LinhaParaCasarNaTabela({ l, marcada, alternar, podeMarcar, motiv
   /** CONC-SUGESTOES-V2 ajuste (1) 07:45 — o clique na Descrição abre o mini-modal SÓ LEITURA (o inteiro segue no `title`) */
   onAbrir?: () => void;
 }) {
+  /* CONC-EXATA-NAO-SUGERE (gate 01/12): o Motivo é selo + chip (ReactNode) e a coluna corta — o INTEIRO vai no `title` da célula, pelos
+     textos das peças lidos do próprio DOM (uma regra para todos os hospedeiros; "parcela · valor ≠ · Itaú") */
+  const refMotivo = useRef<HTMLTableCellElement>(null);
+  useLayoutEffect(() => {
+    const td = refMotivo.current; if (!td) return;
+    const pecas = Array.from(td.children).map((c) => (c.textContent ?? '').trim()).filter(Boolean);
+    td.title = pecas.length > 1 ? pecas.join(' · ') : (td.textContent ?? '').trim();
+  });
   const v = valorAssinadoDaLinha(l.valor);
   const doc = docDaLinha({ tipo_documento: l.tipoDocumento, numero_documento: l.numeroDocumento }, l.documentos ?? null);
   const st = statusDaLinha(l.status, l.conciliado);
@@ -257,7 +265,7 @@ export function LinhaParaCasarNaTabela({ l, marcada, alternar, podeMarcar, motiv
       {colunas.deltas && (() => { const d = textoDoDelta('valor', l.deltaValor); return (
         <td className={`whitespace-nowrap px-1 py-1 text-right align-middle text-[9px] tabular-nums leading-tight ${d.classe}`} data-testid={`${testid}-delta-valor`}>{d.texto}</td>); })()}
       <CelulaStatus title={st.stPilula || st.stEstagio ? undefined : st.stLabel}><RotuloDoStatus st={st} /></CelulaStatus>
-      <td className="truncate px-1 py-1 align-middle leading-tight" data-testid={`${testid}-coluna-motivo`}>{motivo}</td>
+      <td ref={refMotivo} className="truncate px-1 py-1 align-middle leading-tight" data-testid={`${testid}-coluna-motivo`}>{motivo}</td>
       <td className="whitespace-nowrap px-1 py-1 text-right align-middle leading-tight" data-testid={`${testid}-coluna-acao`}>{acao}</td>
     </LinhaDaLista>
   );
