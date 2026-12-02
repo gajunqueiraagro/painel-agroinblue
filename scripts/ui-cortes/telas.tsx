@@ -3773,6 +3773,27 @@ if (tela === 'mesclar') {
     raiz.render(<JuntarLancamentosDialog fica={fica} sai={sai} nomeDaConta={(id) => nomes.get(id)} aoFechar={() => {}} aoJuntou={() => {}} />);
   };
   void montarJuntar();
+} else if (tela === 'resolver-vencidos') {
+  /* VENCIDOS-RESOLVER-01 — a lista "Resolver vencidos", dados SINTÉTICOS e longos (os seis casos; o cartão sem a função do Code 5):
+     `v=` ''  a lista cheia (40 linhas: o corpo rola) · `vazio` nenhum vencido · `falha` a leitura falhou ("Tentar de novo") */
+  const montarVencidos = async () => {
+    const { ResolverVencidosDialog } = await import('@/components/financeiro-v2/ResolverVencidosDialog');
+    const casos = ['extrato', 'duplicado', 'cartao', 'pago_direto', 'saldo_contrato', 'sem_pista'];
+    const linhas = v === 'vazio' ? [] : Array.from({ length: 40 }, (_, i) => {
+      const caso = casos[i % casos.length];
+      return { lancamento_id: `v${i}`, caso, tipo_operacao: '2-Saídas', vencimento: `2026-${String(1 + (i % 11)).padStart(2, '0')}-${String(1 + (i % 27)).padStart(2, '0')}`,
+        competencia: '2026-08-01', descricao: `Construção Armazém Sintético - Maquinários e Equipamentos do Exemplo (saldo do contrato, recurso próprio) ${i}`,
+        fornecedor: 'Serralheria e Metalúrgica Sintética do Exemplo e Região Centro-Oeste Ltda', conta_id: 'bb', conta: 'Banco Sintético do Exemplo S/A — C/C 12345-6',
+        valor: 9876543.21 - i * 1000, status: i % 2 ? 'programado' : 'previsto', mes_vizinho_pago: caso === 'sem_pista' && i % 4 === 0,
+        vizinho: 'Arrendamento Sintético · 10/10/2026', par_lancamento_id: caso === 'duplicado' ? `p${i}` : null, par_extrato_id: caso === 'extrato' ? `x${i}` : null,
+        par_conta_id: caso === 'extrato' ? 'bb' : null, par_data: '2026-11-16', nome_difere: caso === 'extrato' && i % 2 === 0, financiamento_id: null,
+        prova: caso === 'sem_pista' || caso === 'cartao' ? null : '16/11 · PAGAMENTO DE BOLETO - SERRALHERIA E METALURGICA SINTETICA DO EXEMPLO LTDA · 99.999.999/0001-99' };
+    });
+    g.__bancoBancada = { from: () => [], rpc: (fn: string) => fn === 'fn_vencidos_proposta' ? (v === 'falha' ? { __erro: 'falha sintética' } : linhas)
+      : fn === 'fn_vencido_cartao_proposta' ? { __erro: 'function does not exist', __codigo: '42883' } : null };
+    raiz.render(<ResolverVencidosDialog clienteId="cli" aberto aoFechar={() => {}} nomeDaConta={() => 'Banco Sintético do Exemplo S/A'} abrirLancamento={() => {}} />);
+  };
+  void montarVencidos();
 } else if (tela === 'itens-nota') {
   /* ITENS-NOTA-01 — os itens da nota fora do lancamento, com dado SINTETICO (a nota de 3 itens do teste, repetida):
      `v=` ''         o dialogo da aba Documentos da OC, PIOR CASO: 40 itens, metade com descricao de 120 caracteres (o corpo rola no quadro)

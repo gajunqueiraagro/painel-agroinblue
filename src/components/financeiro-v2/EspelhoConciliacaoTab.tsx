@@ -24,6 +24,7 @@ import { cn } from '@/lib/utils';
 import { iconeOrigemLancamento, LEGENDA_ICONES, rotuloOrigem } from '@/v2/lib/origemLancamento';
 import { desfazerVinculo, desfazerGrupo, vincularSelecao } from '@/hooks/useConciliacaoDoMes';
 import { LancamentoV2Dialog } from '@/components/financeiro-v2/LancamentoV2Dialog';
+import { ResolverVencidosDialog } from '@/components/financeiro-v2/ResolverVencidosDialog';
 import { useFinanceiroV2, notificarLancamentosMudaram, type LancamentoV2 } from '@/hooks/useFinanceiroV2';
 import { useFazenda } from '@/contexts/FazendaContext';
 import { tipoDaLinha, nfDaLinha, type TipoDaLinha, type NfDaLinha } from '@/lib/conciliacao/tipoENfDaConferencia';
@@ -1137,6 +1138,8 @@ function AbaConferencia({ data, dias, anoMes, nomeConta, clienteId, contaId, onA
   }), [clienteId, ocs, parcelasQ.data, docsQ.data, irmasQ.data]);
   const [sel, setSel] = useState<EstadoSelecao>({ extratos: new Set(), lancamentos: new Set() });
   const [erro, setErro] = useState<string | null>(null);
+  /** VENCIDOS-RESOLVER-01 — a lista que propõe a baixa (a mesma da CPR), aberta pelo "Resolver ▸" da faixa dos vencidos */
+  const [resolverAberto, setResolverAberto] = useState(false);
   const [gravando, setGravando] = useState(false);
 
   /* ⚠ O IGNORADO NÃO ESTÁ NO ESPELHO, e é por isso que precisa de leitura própria: a RPC
@@ -1843,7 +1846,12 @@ function AbaConferencia({ data, dias, anoMes, nomeConta, clienteId, contaId, onA
             {mostrarVencidos && vencidos.length > 0 && (<>
               <tr className="bg-amber-50 dark:bg-amber-950/20" data-vencidos="">
                 <td colSpan={10} className="h-[22px] px-[5px] py-0 text-[10px] font-bold text-amber-900 dark:text-amber-200">
-                  Vencidos de meses anteriores <span className="font-normal opacity-80">· {vencidos.length} em aberto</span>
+                  <span className="flex items-center gap-2">
+                    <span>Vencidos de meses anteriores <span className="font-normal opacity-80">· {vencidos.length} em aberto</span></span>
+                    <span className="flex-1" />
+                    <button type="button" className="flex-none font-medium text-[#2B6CB0] underline underline-offset-2" onClick={() => setResolverAberto(true)}
+                      data-testid="conf-resolver-vencidos">Resolver vencidos ▸</button>
+                  </span>
                 </td>
               </tr>
               {vencidos.map((c) => (
@@ -1851,6 +1859,12 @@ function AbaConferencia({ data, dias, anoMes, nomeConta, clienteId, contaId, onA
                   marcado={marcado('lancamentos', c.lancamento_id)}
                   onMarcar={() => alterna('lancamentos', c.lancamento_id)} onAbrir={onAbrir} />
               ))}
+              {resolverAberto && (
+                <tr hidden><td>
+                  <ResolverVencidosDialog clienteId={clienteId} aberto aoFechar={() => { setResolverAberto(false); onMudou(); }}
+                    abrirLancamento={(id) => { setResolverAberto(false); onAbrir?.(id); }} />
+                </td></tr>
+              )}
             </>)}
 
             {dias.map((d) => {

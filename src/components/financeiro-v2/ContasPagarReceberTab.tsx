@@ -85,6 +85,7 @@ import { codigoProntoDaLinha, corProntoDaLinha, formaEfetivaDaLinha, semNfDaLinh
 import { larguraMinimaCpr, maiorValorCpr, reguaDaCpr, FORNECEDOR_MAXIMO_CPR, SUBCENTRO_MAXIMO_CPR, type Regua } from '@/lib/financeiro/cprLargura';
 import { ORDEM_PADRAO_CPR, ROTULO_DA_COLUNA_CPR, faixaDosVencidosCpr, numeroCurtoDoDocCpr, ordenarLinhasCpr, proximaOrdemCpr, saldoPorLinhaCpr, saldoAntesDoGrupoCpr, type ChavesDaLinhaCpr, type ColunaCpr, type OrdemCpr } from '@/lib/financeiro/cprOrdem';
 import { CprVencidosDialog } from '@/components/financeiro-v2/CprVencidosDialog';
+import { ResolverVencidosDialog } from '@/components/financeiro-v2/ResolverVencidosDialog';
 import { MOTIVO_NAO_VAI_ACONTECER_CPR, MOTIVO_NAO_VAI_DESLIGADO, formDoNovoVencimentoCpr } from '@/lib/financeiro/cprConfirmarVencido';
 import { hojeLocal as hojeNoClique } from '@/lib/datas/hojeLocal';
 import { cn } from '@/lib/utils';
@@ -373,6 +374,8 @@ export function ContasPagarReceberTab({ onIntensiveToggle, onAbrirFinanciamento,
   const [filtros, setFiltros] = useState<FiltrosCpr>(SEM_FILTROS_CPR);
   /** CPR-LAYOUT-03 (pontos 2–3) — a lista dos vencidos, aberta pelo "Ver e confirmar" da faixa. */
   const [vencidosAbertos, setVencidosAbertos] = useState(false);
+  /** VENCIDOS-RESOLVER-01 — a lista de resolver (a mesma da Conferência e dos Lançamentos) */
+  const [resolverAberto, setResolverAberto] = useState(false);
   const [statusLigados, setStatusLigados] = useState<string[]>(retorno?.statusLigados ?? STATUS_INICIAIS);
   const [lancEdicao, setLancEdicao] = useState<LancamentoV2 | null>(null);
   /* P152 — o "NF nnnn" abre o lançamento direto na aba Documentos (a regra de abrir a nota mora lá) */
@@ -1979,6 +1982,9 @@ export function ContasPagarReceberTab({ onIntensiveToggle, onAbrirFinanciamento,
                 {' · contam no saldo de hoje'}
                 {faixaDosVencidos.foraDoExtrato > 0 && <span className="text-muted-foreground">{` · ${faixaDosVencidos.foraDoExtrato} fora do extrato conciliado`}</span>}
               </span>
+              {/* VENCIDOS-RESOLVER-01 — a lista que propõe a baixa de cada vencido (extrato, duplicado, cartão, contrato, sem pista) */}
+              <button type="button" data-testid="cpr-resolver-vencidos" onClick={() => setResolverAberto(true)}
+                className="flex h-[22px] shrink-0 items-center rounded-md border border-primary bg-primary px-2.5 text-[12px] text-primary-foreground hover:bg-primary/90">Resolver vencidos ▸</button>
               <button type="button" data-testid="cpr-ver-vencidos" onClick={() => setVencidosAbertos(true)}
                 className="flex h-[22px] shrink-0 items-center rounded-md border px-2.5 text-[12px] hover:bg-muted">Ver e confirmar ▸</button>
             </div>
@@ -2071,6 +2077,9 @@ export function ContasPagarReceberTab({ onIntensiveToggle, onAbrirFinanciamento,
         </div>
       </div>
 
+      <ResolverVencidosDialog clienteId={clienteId} aberto={resolverAberto} aoFechar={() => { setResolverAberto(false); void invalidarTela(); }}
+        nomeDaConta={(id) => { const c = fin.contasBancarias.find((x) => x.id === id); return c ? (c.nome_exibicao || c.nome_conta) : null; }}
+        abrirLancamento={(id) => { setResolverAberto(false); void abrir(id); }} />
       <CprVencidosDialog<LinhaCpr>
         aberto={vencidosAbertos}
         aoFechar={() => setVencidosAbertos(false)}
