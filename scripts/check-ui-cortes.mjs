@@ -2154,6 +2154,11 @@ const CENARIOS = [
   ...[['cpr-largura', 'tela=cpr', undefined], ['cpr-largura-ampliado', 'tela=cpr&semlateral=1', clicar('[data-testid="cpr-ampliar"]')]].map(([nome, url, antes]) => ({
     nome, url, antes, tamanhos: [[1280, 720], [1440, 800], [1920, 1000]],
     semRolarNoX: { lista: '[data-tabela-que-rola]', celulas: '[data-celula-valor], [data-celula-nf], [data-celula-data], [data-celula-status], :has(> [data-valor-da-linha])' } })),
+  /* HOTFIX CPR-REGUA (Chat 02/12 14:23; Gabriel 14:21, a TELA DELE: 1168 com a barra lateral ABERTA e a barra real do topo) — a lista NÃO rola
+     para o lado a 1168/1366/1440, com e sem a aprovação (BPO: + seleção, Aprovação, Lançado por); cada número inteiro na célula */
+  ...[['cpr-1168', 'tela=cpr&barra=32'], ['cpr-1168-bpo', 'tela=cpr&barra=32&bpo=1']].map(([nome, url]) => ({
+    nome, url, tamanhos: [[1168, 680], [1366, 768], [1440, 800]],
+    semRolarNoX: { lista: '[data-tabela-que-rola]', celulas: '[data-celula-valor], [data-celula-nf], [data-celula-data], [data-celula-status], :has(> [data-valor-da-linha])' } })),
   { nome: 'cpr-selo-estimado', url: 'tela=cpr', tamanhos: TAMANHOS_DO_CONSORCIO, regiao: '[data-testid="cpr-selo-estimado"]' },
   { nome: 'cpr-ampliado-totais', url: 'tela=cpr', tamanhos: TAMANHOS_DO_CONSORCIO, regiao: '[data-testid="cpr-confirmado-estimado"]', antes: clicar('[data-testid="cpr-ampliar"]') },
   /* ACESSOS-PERFIL-01 — Acessos (lista + Novo, com as mensagens dos campos, + Editar) nos sete tamanhos, e a aba Auditoria do lançamento */

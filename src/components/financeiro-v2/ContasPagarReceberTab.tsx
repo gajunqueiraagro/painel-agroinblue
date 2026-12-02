@@ -31,7 +31,7 @@ import { PainelDeDecisao } from '@/components/financeiro-v2/PainelDeDecisao';
 import { Checkbox } from '@/components/ui/checkbox';
 import { useLarguraDaJanela } from '@/hooks/useLarguraDaJanela';
 import { useAprovacaoDaCpr } from '@/hooks/useAprovacaoDaCpr';
-import { chipDaAprovacao, contarEtapas, entraNaEtapa, lancadoPorTexto, motivoSemSelecao, type EtapaCpr, type TomDoChip } from '@/lib/financeiro/aprovacaoNaCpr';
+import { chipDaAprovacao, seloCurtoDaAprovacao, contarEtapas, entraNaEtapa, lancadoPorTexto, motivoSemSelecao, type EtapaCpr, type TomDoChip } from '@/lib/financeiro/aprovacaoNaCpr';
 import { supabase } from '@/integrations/supabase/client';
 import { notificarLancamentosMudaram, useFinanceiroV2, type LancamentoV2 } from '@/hooks/useFinanceiroV2';
 import { LancamentoV2Dialog } from '@/components/financeiro-v2/LancamentoV2Dialog';
@@ -214,6 +214,8 @@ const RESERVA_DO_VALOR_NA_FAIXA = `R$\u00a0${reservaDeNumero(10)},99`;
 /* CPR-LAYOUT-04 (Gabriel 24/11 07:28) — a linha a 11px e 22px de altura; as DATAS a 10px cinza; o cabeçalho a 10,5; as faixas seguem a
    12px negrito. O status a 10px (abaixo da linha, como as datas). */
 /* CPR-REGUA-01 (UI-FONTES-REGUA-01): o texto da linha a 10,5 (era 11) */
+/* HOTFIX CPR-REGUA (02/12; regra do Gabriel: cabeçalho NUNCA em 2 linhas — abrevia, o inteiro no title "Ordenar por …"): as colunas de 56px */
+const CABECALHO_CURTO_CPR: Partial<Record<ColunaCpr, string>> = { aprovacao: 'Aprov.', lancado: 'Lanç. por' };
 const FONTE_LINHA = 'text-[10.5px]';
 const FONTE_STATUS = 'text-[10px]';
 const FONTE_DATA = 'text-[10px]';
@@ -1379,7 +1381,7 @@ export function ContasPagarReceberTab({ onIntensiveToggle, onAbrirFinanciamento,
         title={`Ordenar por ${rotulo}${ativa ? (ordem.sentido === 'asc' ? ' (crescente — clique para decrescente)' : ' (decrescente — clique para crescente)') : ''}`}
         className={cn('flex h-full min-w-0 items-center gap-0.5 whitespace-nowrap hover:underline',
           alinhar === 'right' ? 'justify-end' : alinhar === 'center' ? 'justify-center' : 'justify-start')}>
-        <span className="whitespace-nowrap">{rotulo}</span>
+        <span className="whitespace-nowrap">{CABECALHO_CURTO_CPR[coluna] ?? rotulo}</span>
         <span className="inline-block w-[8px] shrink-0 text-[8px] leading-none" aria-hidden>{ativa ? (ordem.sentido === 'asc' ? '▲' : '▼') : ''}</span>
       </button>
     );
@@ -1404,7 +1406,9 @@ export function ContasPagarReceberTab({ onIntensiveToggle, onAbrirFinanciamento,
   const ehSaidaAprovavel = (l: Pick<LinhaCpr, 'tipo_operacao'>) => l.tipo_operacao === '2-Saídas';
   const chipDaLinha = (id: string): ReactNode => {
     const c = chipDaAprovacao(aprovacao.estados.get(id));
-    return <span className={cn('inline-block whitespace-nowrap rounded-full px-1.5 text-[10px] font-semibold leading-[15px]', COR_DO_CHIP[c.tom])} title={c.titulo}>{c.texto}</span>;
+    /* HOTFIX CPR-REGUA (02/12) — o selo curto (56px); o texto inteiro e o motivo no title */
+    return <span className={cn('inline-block whitespace-nowrap rounded-full px-1 text-[10px] font-semibold leading-[15px]', COR_DO_CHIP[c.tom])}
+      title={c.texto === '—' ? c.titulo : `${c.texto} · ${c.titulo}`}>{seloCurtoDaAprovacao(c.texto)}</span>;
   };
   const MOTIVO_SALDO_NA_ETAPA = 'numa etapa o saldo fica vazio: o saldo corrido é do grupo inteiro (volte a "Tudo")';
   /* CPR-LAYOUT-04 — com filtro, o saldo corrido fica vazio: ele é do caixa inteiro, não só das contas filtradas */
@@ -1665,8 +1669,10 @@ export function ContasPagarReceberTab({ onIntensiveToggle, onAbrirFinanciamento,
               </span>
             )}
             {regua.lancado != null && (
-              <span data-celula-lancado style={larg(regua.lancado)} className={cn(FONTE_FINA, 'truncate text-muted-foreground')} title={lancadoTxt} data-reticencias-com-title="">
-                {lancadoTxt}
+              /* HOTFIX CPR-REGUA (02/12) — o nome cede com "…"; a data dd/mm nunca corta */
+              <span data-celula-lancado style={larg(regua.lancado)} className={cn(FONTE_FINA, 'flex min-w-0 items-center gap-[2px] text-muted-foreground')} title={lancadoTxt}>
+                <span className="min-w-0 truncate" title={lancadoTxt} data-reticencias-com-title="">{lancadoTxt.split(' · ')[0]}</span>
+                {lancadoTxt.includes(' · ') && <span className="shrink-0 tabular-nums">{lancadoTxt.split(' · ')[1]}</span>}
               </span>
             )}
             {celValor}
