@@ -37,6 +37,10 @@ describe('LANC-DUPLICATA-01', () => {
     render(<JuntarLancamentosDialog fica={fica} sai={sai} nomeDaConta={nome} aoFechar={() => {}} aoJuntou={aoJuntou} />);
     await waitFor(() => expect(screen.getByTestId('juntar-conta').textContent).toContain('Cartão Sicredi 3114'));
     expect(screen.getByTestId('juntar-situacao').textContent).toContain('Realizado');
+    /* a REGRA DE CORTE (gate do trem 1, 15:51): toda célula que corta ("truncate") tem o texto INTEIRO no title */
+    const cortaveis = [...screen.getByTestId('juntar-par').querySelectorAll('td.truncate')];
+    expect(cortaveis.length).toBeGreaterThan(10);
+    for (const td of cortaveis) expect(td.getAttribute('title')).toBe(td.textContent);
     fireEvent.click(screen.getByTestId('juntar-confirmar'));
     await waitFor(() => expect(rpc).toHaveBeenLastCalledWith('fn_lancamentos_juntar', { p_fica: 'f1', p_sai: 's1', p_motivo: 'mesma compra lançada pela NF e pela fatura/extrato', p_simular: false }));
     await waitFor(() => expect(aoJuntou).toHaveBeenCalledWith('j1'));

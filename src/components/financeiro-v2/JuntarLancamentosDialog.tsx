@@ -56,13 +56,20 @@ export function JuntarLancamentosDialog({ fica, sai, nomeDaConta, aoFechar, aoJu
     } finally { setGravando(false); }
   };
 
-  const muda = (antes: unknown, depois: unknown, fmt: (v: unknown) => string) => {
+  /** a célula que muda: "antes → depois" (o texto inteiro vai no title — a regra de corte) */
+  const muda = (antes: unknown, depois: unknown, fmt: (v: unknown) => string): { no: ReactNode; texto: string } => {
     const a = fmt(antes), d = fmt(depois);
-    return a === d ? <span>{a}</span> : <><span className="text-muted-foreground">{a}</span> → <b className="text-[#1e7a4e]">{d}</b></>;
+    return a === d ? { no: <span>{a}</span>, texto: a }
+      : { no: <><span className="text-muted-foreground">{a}</span> → <b className="text-[#1e7a4e]">{d}</b></>, texto: `${a} → ${d}` };
   };
-  const linha = (rotulo: string, f: ReactNode, s: ReactNode, testid?: string) => (
-    <tr className="h-[20px]" data-testid={testid}><td className="text-[9.5px] text-muted-foreground">{rotulo}</td>
-      <td className="truncate bg-[#e3f2ea]/60 px-1.5">{f}</td><td className="truncate px-1.5 text-muted-foreground">{s}</td></tr>
+  type Celula = string | { no: ReactNode; texto: string };
+  const no = (c: Celula) => (typeof c === 'string' ? c : c.no);
+  const texto = (c: Celula) => (typeof c === 'string' ? c : c.texto);
+  /* REGRA DE CORTE (gate do trem 1, 02/12 15:51): célula que corta com "…" leva o texto inteiro no title */
+  const linha = (rotulo: string, f: Celula, s: Celula, testid?: string) => (
+    <tr className="h-[20px]" data-testid={testid}><td className="text-[9.5px] text-muted-foreground" title={rotulo}>{rotulo}</td>
+      <td className="truncate bg-[#e3f2ea]/60 px-1.5" title={texto(f)}>{no(f)}</td>
+      <td className="truncate px-1.5 text-muted-foreground" title={texto(s)}>{no(s)}</td></tr>
   );
   const a = previa?.antes ?? {}, d = previa?.depois ?? {};
 
@@ -85,9 +92,11 @@ export function JuntarLancamentosDialog({ fica, sai, nomeDaConta, aoFechar, aoJu
               {linha('Conta', muda(a.conta_id ?? fica.contaId, d.conta_id ?? sai.contaId, conta), conta(sai.contaId), 'juntar-conta')}
               {linha('Situação', muda(a.status ?? fica.status, d.status ?? sai.status, status), status(sai.status), 'juntar-situacao')}
               {linha('Vencimento', muda(a.vencimento ?? fica.vencimento, d.vencimento ?? sai.vencimento, dataBR), dataBR(sai.vencimento))}
-              {linha('Conciliação', previa && previa.vinculos > 0 ? <b className="text-[#1e7a4e]">{previa.vinculos} vínculo(s) do extrato passam para este</b> : '—',
+              {linha('Conciliação', previa && previa.vinculos > 0
+                ? { no: <b className="text-[#1e7a4e]">{previa.vinculos} vínculo(s) do extrato passam para este</b>, texto: `${previa.vinculos} vínculo(s) do extrato passam para este` } : '—',
                 previa && previa.vinculos > 0 ? 'casado no extrato' : '—')}
-              {linha('Depois', <b>fica, com a conta e o pagamento do outro</b>, `é CANCELADO ("${previa?.saiMotivo ?? 'juntado'}")`)}
+              {linha('Depois', { no: <b>fica, com a conta e o pagamento do outro</b>, texto: 'fica, com a conta e o pagamento do outro' },
+                `é CANCELADO ("${previa?.saiMotivo ?? 'juntado'}")`)}
             </tbody>
           </table>
           {recusa && <p className="mt-2 text-[11px] font-medium text-destructive" data-testid="juntar-recusa">{recusa}</p>}
