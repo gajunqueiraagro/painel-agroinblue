@@ -16,6 +16,7 @@
  *
  * Frontend puro: sem RPC, sem migration, sem tabela nova.
  */
+import { apelidoDaConta } from '@/lib/financeiro/apelidoDaConta';
 import { motivoDaFalhaDoPdf } from '@/lib/pdf/cpr/falhaDoPdf';
 import { importarDoApp } from '@/lib/app/falhaDeVersao';
 import { Fragment, useEffect, useMemo, useRef, useState, type CSSProperties, type ReactNode } from 'react';
@@ -69,7 +70,7 @@ import { useNomesDeFornecedores } from '@/hooks/useNomesDeFornecedores';
 import { ChevronDown, Maximize2, Minimize2 } from 'lucide-react';
 import { DropdownMenu, DropdownMenuCheckboxItem, DropdownMenuContent, DropdownMenuItem, DropdownMenuLabel, DropdownMenuSeparator, DropdownMenuTrigger } from '@/components/ui/dropdown-menu';
 import {
-  GRUPOS_DO_FILTRO_CPR, ROTULO_DO_GRUPO_CPR, SEM_FILTROS_CPR, algumFiltroCpr, alternarFiltroCpr, apelidoCurtoDaContaCpr, chipsDosFiltrosCpr,
+  GRUPOS_DO_FILTRO_CPR, ROTULO_DO_GRUPO_CPR, SEM_FILTROS_CPR, algumFiltroCpr, alternarFiltroCpr, chipsDosFiltrosCpr,
   fraseDosFiltrosCpr, marcadoNoFiltroCpr, opcoesDoGrupoCpr, passaNosFiltrosCpr, prontaDoCodigoCpr, type FiltrosCpr, type GrupoDoFiltroCpr,
 } from '@/lib/financeiro/cprFiltros';
 import { montarModeloCpr, nomeDoArquivoCpr, type EntradaDoModelo } from '@/lib/pdf/cpr/modeloCpr';
@@ -805,11 +806,14 @@ export function ContasPagarReceberTab({ onIntensiveToggle, onAbrirFinanciamento,
     const a = aprovacao.estados.get(id);
     return lancadoPorTexto(a?.lancadoPor ? aprovacao.nomes.get(a.lancadoPor) ?? null : null, a?.lancadoEm ?? null);
   };
-  /* CPR-LAYOUT-04 — a coluna Banco: o apelido curto da conta da linha (`apelidoCurtoDaContaCpr`), o nome inteiro no `title` */
+  /* CPR-LAYOUT-04 — a coluna Banco: o apelido curto da conta da linha, o nome inteiro no `title` */
   const bancoDaLinha = (l: LinhaCpr): { curto: string; inteiro: string } => {
     const id = contaDaConta(l);
     const c = id ? fin.contasBancarias.find((x) => x.id === id) : undefined;
-    return { curto: (c && apelidoCurtoDaContaCpr(c.nome_exibicao || c.nome_conta)) || '—', inteiro: nomeConta(id) };
+    /* FIN-LISTA-CONTA-01 D3 (Gabriel 02/12 10:06) — o MESMO apelido da lista de Lançamentos (`apelidoDaConta`: o do cadastro, ou a sigla
+       automática), uma regra só para as listas irmãs */
+    return { curto: c ? apelidoDaConta({ nome: c.nome_exibicao || c.nome_conta, tipo: c.tipo_conta, banco: c.banco, numero: c.numero_conta, apelido: c.apelido ?? null }) : '—',
+      inteiro: nomeConta(id) };
   };
   const chavesDaLinha = (l: LinhaCpr): ChavesDaLinhaCpr => {
     const st = (l.status_transacao ?? '').toLowerCase();

@@ -144,12 +144,17 @@ describe('FinanceiroV2Tab — a coluna ST', () => {
     const grupo = tela.slice(tela.indexOf('<TabelaDaLista larguras={['), tela.indexOf(']} cabecalho={<>')).replace(/\/\*[\s\S]*?\*\//g, '');
     /* LIVRO CAIXA F1: `(modoIntensivo ? … : N) - (comLivro ? d : 0)` — a soma SEM produtor rural (a coluna LC e os descontos ficam fora;
        com ele a soma é a mesma, provado em finV2ColunasOC01.test.ts) */
-    const cols = grupo.split('\n').filter(l => /^\s*(\d+|\(?modoIntensivo .+),\s*$/.test(l) && !l.includes('modoIntensivo &&'));
+    /* FIN-LISTA-CONTA-01: a coluna Conta (`...(comConta ? [56] : [])`) e o desconto dela (`- (comConta ? n : 0)`) nas três que cortam */
+    const cols = grupo.split('\n').filter(l => (/^\s*(\d+|\(?modoIntensivo .+),\s*$/.test(l) && !l.includes('modoIntensivo &&'))
+      || /^\s*\.\.\.\(comConta \? \[\d+\] : \[\]\),\s*$/.test(l));
     const larguras = cols.map(l => {
-      const tern = l.match(/modoIntensivo \? .+? : (\d+)\)?(?: - \(comLivro \? \d+ : 0\))?,/);
-      return Number(tern ? tern[1] : l.match(/(\d+),/)![1]);
+      const conta = l.match(/^\s*\.\.\.\(comConta \? \[(\d+)\] : \[\]\),/);
+      if (conta) return Number(conta[1]);
+      const tern = l.match(/modoIntensivo \? \(contasAmpliado \? \d+ : \d+\) : (\d+)\)/);
+      const menosConta = l.match(/ - \(comConta \? (\d+) : 0\),/);
+      return Number(tern ? tern[1] : l.match(/(\d+),/)![1]) - (menosConta ? Number(menosConta[1]) : 0);
     });
-    expect(larguras.length).toBe(16);   // FIN-V2-COLUNAS-02: Macro e Centro viraram UMA coluna; FIN-PRONTO-PAGAR-01 PR B: + Forma
+    expect(larguras.length).toBe(17);   // FIN-V2-COLUNAS-02: Macro e Centro viraram UMA coluna; FIN-PRONTO-PAGAR-01 PR B: + Forma; FIN-LISTA-CONTA-01: + Conta
     expect(larguras.reduce((a, b) => a + b, 0)).toBe(916);   // FIN-V2-DESEMPENHO-01b: datas dd/mm/aaaa e Valor 94
     expect(larguras.reduce((a, b) => a + b, 0)).toBeLessThanOrEqual(919);
   });
