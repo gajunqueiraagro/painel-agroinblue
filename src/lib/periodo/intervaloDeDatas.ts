@@ -134,13 +134,18 @@ export function atalhosDoPeriodo(e: {
   };
   const comSafra = e.atividades.filter((at) => chave(at) != null);
   const mesmas = comSafra.length > 1 && comSafra.every((at) => chave(at) === chave(comSafra[0]));
-  const varias = e.atividades.length > 1 && !mesmas;
-  for (const at of mesmas ? comSafra.slice(0, 1) : e.atividades) {
+  /* HOTFIX 02/12 (Gabriel 14:16, Vera: "Safra · Pecuária" com UM atalho só tirava o "Todos" da caixa) — o "· Atividade" só quando saem
+     DOIS atalhos de safra de verdade; com um, o rótulo é "Safra" em todo cliente (o layout não depende do cadastro) */
+  const alvo = mesmas ? comSafra.slice(0, 1) : comSafra;
+  const varias = alvo.length > 1;
+  /* o NOME e o title dizem a atividade quando a safra não é das duas (Vera: só pecuária) */
+  const comAtividade = e.atividades.length > 1 && !mesmas;
+  for (const at of alvo) {
     const esta = safraQueContem(e.safras, at, e.hoje);
     if (!esta) continue;
     const suf = varias ? ` · ${ROTULO_ATIVIDADE[at]}` : '';
-    lista.push({ id: `esta-safra-${at}`, rotulo: `Safra${suf}`, titulo: rotuloDaSafra(esta, varias),
-      intervalo: { de: esta.de, ate: esta.ate, nome: rotuloDaSafra(esta, varias) } });
+    lista.push({ id: `esta-safra-${at}`, rotulo: `Safra${suf}`, titulo: rotuloDaSafra(esta, comAtividade),
+      intervalo: { de: esta.de, ate: esta.ate, nome: rotuloDaSafra(esta, comAtividade) } });
   }
   return lista;
 }

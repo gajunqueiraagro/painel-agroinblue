@@ -41,8 +41,14 @@ describe('a lista cabe a 1.280px', () => {
     }
     /* CPR-LAYOUT-04 — a conta: 27 de moldura + as colunas (Comp. 46 + Banco 70 + NF 72 + Status 70 + 118 + 118; Venc. saiu) + 3 × 95 +
        4px por vão. CPR-REGUA-01: + a Forma (40) e o vão dela (7 colunas + as 3 de texto = 9 vãos) */
-    expect(larguraMinimaCpr(reguaDaCpr(false, 0))).toBe(27 + (46 + 70 + 72 + 40 + 70 + 118 + 118) + 3 * 95 + 4 * 9);
-    expect(reguaDaCpr(false, 0)).toMatchObject({ comp: 46, venc: 0, banco: 70 });
+    /* HOTFIX CPR-REGUA (02/12): Banco 56, NF 62, texto mínimo 75 */
+    expect(larguraMinimaCpr(reguaDaCpr(false, 0))).toBe(27 + (46 + 56 + 62 + 40 + 70 + 118 + 118) + 3 * 75 + 4 * 9);
+    expect(reguaDaCpr(false, 0)).toMatchObject({ comp: 46, venc: 0, banco: 56 });
+  });
+  /* HOTFIX CPR-REGUA (Gabriel 02/12 14:21, a tela dele: 1168 com a barra lateral ABERTA — a lista tem 990px; com a aprovação pedia 1.146) */
+  it('a 1168 com a barra aberta (990px de lista): cabe COM a aprovação, até 99.999.999,99', () => {
+    for (const v of [0, 113386.53, 99999999.99]) expect(larguraMinimaCpr(reguaDaCpr(false, v, true)), `aprovação ${v}`).toBeLessThanOrEqual(990);
+    expect(reguaDaCpr(false, 0, true)).toMatchObject({ sel: 20, aprov: 56, lancado: 56 });
   });
 });
 

@@ -6399,6 +6399,7 @@ export type Database = {
         Row: {
           agencia: string | null
           aliases: Json | null
+          apelido: string | null
           ativa: boolean | null
           banco: string | null
           cliente_id: string | null
@@ -6421,6 +6422,7 @@ export type Database = {
         Insert: {
           agencia?: string | null
           aliases?: Json | null
+          apelido?: string | null
           ativa?: boolean | null
           banco?: string | null
           cliente_id?: string | null
@@ -6443,6 +6445,7 @@ export type Database = {
         Update: {
           agencia?: string | null
           aliases?: Json | null
+          apelido?: string | null
           ativa?: boolean | null
           banco?: string | null
           cliente_id?: string | null

@@ -139,7 +139,8 @@ describe('o Ampliado com e sem as contas, e as preferências', () => {
     /* FIN-PRONTO-PAGAR-01 PR B: a coluna Forma (52px) tirou 18px do Produto nos três modos */
     /* FIN-PRONTO-PAGAR-02 (Gabriel 08:27): Forma 52→40, +6 para o Produto nos três modos */
     /* LIVRO CAIXA F1: com a coluna LC (só com produtor rural) o Produto cede mais 8 (colunaLivroCaixa.test.tsx) */
-    expect(tela).toContain('(modoIntensivo ? (contasAmpliado ? 108 : 170) : 103) - (comLivro ? 8 : 0),');
+    /* FIN-LISTA-CONTA-01: a coluna Conta (56) tirou 19 do Produto fora do Ampliado com as contas */
+    expect(tela).toContain('(modoIntensivo ? (contasAmpliado ? 108 : 170) : 103) - (comLivro ? 8 : 0) - (comConta ? 19 : 0),');
   });
   it('a escolha é lembrada; valor desconhecido = o padrão', () => {
     instalarStorage();

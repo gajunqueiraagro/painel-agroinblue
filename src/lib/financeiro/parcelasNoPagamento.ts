@@ -20,6 +20,8 @@ export interface LinhaDaParcela {
   valorCent: number;
   situacao: SituacaoDaParcela;
   conta: string | null;
+  /** PARCELA-LEVAR-ALTERACAO-01 (2) — a prévia: o Salvar muda o valor/vencimento desta linha (âmbar na tabela) */
+  muda?: boolean;
 }
 
 export interface TotaisDaCompra { qtd: number; totalCent: number; pagasQtd: number; pagasCent: number; aPagarQtd: number; aPagarCent: number }

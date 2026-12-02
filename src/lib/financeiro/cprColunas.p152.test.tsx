@@ -68,7 +68,8 @@ describe('P152 — a tela (lida da fonte)', () => {
   it('a régua (CPR-LAYOUT-03: datas, NF e Status justos, UMA coluna Valor de 118 e a Saldo) e o ampliado = a mesma + Safra e Faz.', () => {
     /* CPR-LAYOUT-04: Comp. a 10px (46), Venc. SAI (0: a data está na faixa do dia), entra o Banco (70) */
     /* CPR-REGUA-01 (adendo 20:25): entra a Forma (40) antes do Status */
-    expect(reguaDaCpr(false, 0)).toEqual({ comp: 46, venc: 0, banco: 70, safra: 0, faz: 0, nf: 72, forma: 40, status: 70, valor: 118, saldo: 118 });
+    /* HOTFIX CPR-REGUA (02/12): Banco 56 e NF 62 (a 1168 com a barra aberta a lista rolava para o lado) */
+    expect(reguaDaCpr(false, 0)).toEqual({ comp: 46, venc: 0, banco: 56, safra: 0, faz: 0, nf: 62, forma: 40, status: 70, valor: 118, saldo: 118 });
     expect(reguaDaCpr(true, 0)).toEqual({ ...reguaDaCpr(false, 0), safra: 56, faz: 26 });
     const cab = tela.slice(tela.indexOf('data-testid="cpr-cabecalho"'), tela.indexOf('{/* CAIXA INICIAL'));
     const ordem = ["'comp'", "'venc'", "'descricao'", "'fornecedor'", "'subcentro'", 'Safra', 'Faz.', "'banco'", "'nf'", '>Forma<', "'status'", "'valor'", '>Saldo<'];

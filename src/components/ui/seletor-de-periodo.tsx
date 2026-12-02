@@ -58,6 +58,11 @@ const BOTAO_NAV = 'inline-flex h-[22px] w-[22px] items-center justify-center rou
 const CHIP_C = 'inline-flex h-[18px] flex-none items-center whitespace-nowrap rounded-full border px-[4px] text-[9.5px] leading-none';
 /* PERIODO-MESES-ANOS-01 — os 8 atalhos cabem NUMA linha dos 420 px pelos rótulos curtos (o nome inteiro no `title`) */
 const ROTULO_CURTO: Readonly<Record<string, string>> = { 'proximo-ano': 'Próx. ano', 'proximo-mes': 'Próx. mês', 'mes-passado': 'Mês pass.', 'ultimo-ano': 'Ano pass.' };
+/* HOTFIX 02/12 (Gabriel 14:16) — no compacto o atalho de safra tem rótulo FIXO: "Safra" (um) ou "Safra Pec."/"Safra Lav." (dois, na fileira
+   de 2 linhas); a safra inteira vai no `title`. Nenhum rótulo do compacto vem do cadastro. */
+const SAFRA_CURTA: Readonly<Record<string, string>> = { 'esta-safra-pecuaria': 'Safra Pec.', 'esta-safra-agricultura': 'Safra Lav.' };
+export const rotuloCompacto = (id: string, rotulo: string): string =>
+  ROTULO_CURTO[id] ?? (id.startsWith('esta-safra-') ? (rotulo === 'Safra' ? 'Safra' : (SAFRA_CURTA[id] ?? 'Safra')) : rotulo);
 const NOME_INTEIRO: Readonly<Record<string, string>> = { 'proximo-ano': 'Próximo ano', 'proximo-mes': 'Próximo mês', 'mes-passado': 'Mês passado', 'ultimo-ano': 'Ano passado' };
 export type VistaDoPeriodo = 'dias' | 'meses' | 'anos' | 'safras';
 const SO_PECUARIA: readonly AtividadeDaSafra[] = ['pecuaria'];
@@ -288,7 +293,7 @@ export function SeletorDePeriodo({
             <button key={a.id} type="button" title={a.titulo ?? (compacto && ROTULO_CURTO[a.id] ? (NOME_INTEIRO[a.id] ?? a.rotulo) : undefined)} data-atalho={a.id}
               onClick={() => escolherAtalho(a.intervalo)}
               className={cn(chip, !rascunho.todos && rascunho.de === a.intervalo.de && rascunho.ate === a.intervalo.ate ? CHIP_LIGADO : CHIP_DESLIGADO)}>
-              {compacto ? (ROTULO_CURTO[a.id] ?? a.rotulo) : a.rotulo}
+              {compacto ? rotuloCompacto(a.id, a.rotulo) : a.rotulo}
             </button>
           ))}
           {todos && (

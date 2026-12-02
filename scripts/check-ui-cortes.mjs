@@ -932,6 +932,11 @@ const CENARIOS = [
     await p.locator('[data-testid="seletor-de-periodo-popup"]').waitFor(); await p.waitForTimeout(300); } },
   { nome: 'periodo-fin-todos', url: 'tela=periodo&abrir=1&modo=datas&ativ=duas&fin=1', botoesDentro: '[data-testid="seletor-de-periodo-atalhos"]', antes: async (p) => {
     await p.locator('[data-testid="seletor-de-periodo-popup"]').waitFor(); await p.locator('[data-atalho="todos"]').click(); await p.waitForTimeout(300); } },
+  /* HOTFIX 02/12 (Gabriel 14:16, Vera › Lançamentos › Período): a fileira com o cadastro de cada tipo de cliente — só pecuária (Vera: 8 numa
+     linha, o "Todos" saía da caixa) e códigos longos — o rótulo do atalho é fixo, os chips inteiros dentro da fileira */
+  ...[['vera', 'pec'], ['safra-longa', 'longo']].map(([n, sf]) => ({ nome: `periodo-fin-dias-${n}`, url: `tela=periodo&abrir=1&modo=datas&ativ=duas&fin=1&safras=${sf}`,
+    botoesDentro: '[data-testid="seletor-de-periodo-atalhos"]', antes: async (p) => {
+      await p.locator('[data-testid="seletor-de-periodo-popup"]').waitFor(); await p.waitForTimeout(300); } })),
   /* CALENDARIO-ANOS-LIVRES (Gabriel 30/11 07:39): 2020 numa página, › para a seguinte (sempre livre), 2035 — o rodapé "2020 a 2035 · 01/01/2020 a 31/12/2035" */
   { nome: 'periodo-anos-2020-a-2035', url: 'tela=periodo&abrir=1&modo=datas&ativ=duas&fin=1', antes: async (p) => {
     await p.locator('[data-testid="seletor-de-periodo-popup"]').waitFor(); await p.locator('[data-vista="anos"]').click(); await p.waitForTimeout(200);
@@ -2148,6 +2153,11 @@ const CENARIOS = [
      Ampliado sem a barra lateral (`&semlateral=1`), como no app (o Ampliar a esconde) */
   ...[['cpr-largura', 'tela=cpr', undefined], ['cpr-largura-ampliado', 'tela=cpr&semlateral=1', clicar('[data-testid="cpr-ampliar"]')]].map(([nome, url, antes]) => ({
     nome, url, antes, tamanhos: [[1280, 720], [1440, 800], [1920, 1000]],
+    semRolarNoX: { lista: '[data-tabela-que-rola]', celulas: '[data-celula-valor], [data-celula-nf], [data-celula-data], [data-celula-status], :has(> [data-valor-da-linha])' } })),
+  /* HOTFIX CPR-REGUA (Chat 02/12 14:23; Gabriel 14:21, a TELA DELE: 1168 com a barra lateral ABERTA e a barra real do topo) — a lista NÃO rola
+     para o lado a 1168/1366/1440, com e sem a aprovação (BPO: + seleção, Aprovação, Lançado por); cada número inteiro na célula */
+  ...[['cpr-1168', 'tela=cpr&barra=32'], ['cpr-1168-bpo', 'tela=cpr&barra=32&bpo=1']].map(([nome, url]) => ({
+    nome, url, tamanhos: [[1168, 680], [1366, 768], [1440, 800]],
     semRolarNoX: { lista: '[data-tabela-que-rola]', celulas: '[data-celula-valor], [data-celula-nf], [data-celula-data], [data-celula-status], :has(> [data-valor-da-linha])' } })),
   { nome: 'cpr-selo-estimado', url: 'tela=cpr', tamanhos: TAMANHOS_DO_CONSORCIO, regiao: '[data-testid="cpr-selo-estimado"]' },
   { nome: 'cpr-ampliado-totais', url: 'tela=cpr', tamanhos: TAMANHOS_DO_CONSORCIO, regiao: '[data-testid="cpr-confirmado-estimado"]', antes: clicar('[data-testid="cpr-ampliar"]') },
