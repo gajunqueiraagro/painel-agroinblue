@@ -5,7 +5,7 @@
  *  · a resposta só vale se vier assinada com o MESMO nonce; qualquer falha LANÇA `FalhaDaSaida` (a tela diz "Não consegui falar com o banco").
  */
 import { CAB, deB64, hmacHex, iguaisHex, JANELA_S, textoDaResposta, textoDoPedido } from '../dfe/protocoloLambda.ts';
-import { type MetodoSaida, type PedidoSaida, type RespostaSaida, VERSAO_SAIDA } from './protocoloSaida.ts';
+import { CAMINHO_DA_CONECTIVIDADE, type MetodoSaida, type PedidoSaida, type RespostaSaida, VERSAO_SAIDA } from './protocoloSaida.ts';
 
 /** qual caminho o Open Finance usa: "pluggy" (o de hoje, a borda chama a Pluggy) ou "tecnospeed" (pela Lambda com IP fixo).
  *  Qualquer outro valor, ou vazio = "pluggy" — a volta atrás é trocar o segredo, sem deploy. */
@@ -107,5 +107,36 @@ export async function sondarSaida(p: PecasDaSonda): Promise<ResultadoDaSonda> {
   } catch (e) {
     const falha = e instanceof FalhaDaSaida ? e.falha : 'conexao';
     return fim(200, falha === 'caminho', falha);
+  }
+}
+
+/* ─── a SONDA DE CONECTIVIDADE (OF-OAUTH-01, Chat 18:47 — o IP .4.90 aprovado pela TecnoSpeed): a Lambda chama o /oauth/token do provedor SEM
+ * credencial e devolve só o status. 400/401 = a TecnoSpeed respondeu A PARTIR DO IP FIXO e o TLS fechou (é o esperado: sem credencial ela recusa);
+ * 403 = o IP ainda não passa; tls/tempo/conexao = a rede. Só o admin; devolve SÓ o resultado e a frase (nunca a URL, o corpo ou o segredo). */
+export async function sondarConectividade(p: PecasDaSonda): Promise<ResultadoDaSonda> {
+  const fim = (status: number, ok: boolean, resultado: string, frase: string): ResultadoDaSonda => ({ status, corpo: { ok, resultado, frase } });
+  if (!p.token) return fim(401, false, 'sem_login', 'Entre no sistema para rodar a sonda.');
+  const autor = await p.autorDoToken(p.token);
+  if (!autor) return fim(401, false, 'sem_login', 'Entre no sistema para rodar a sonda.');
+  if (!(await p.ehAdmin(autor))) return fim(403, false, 'so_admin', 'Só o admin AGROinBLUE roda a sonda da saída.');
+  if (!p.config) return fim(200, false, 'configuracao_supabase', fraseDaSonda('configuracao_supabase'));
+  try {
+    const r = await chamarPelaSaida({ config: p.config, metodo: 'GET', caminho: CAMINHO_DA_CONECTIVIDADE, busca: p.busca, agoraSegundos: p.agoraSegundos });
+    if (r.status === 400 || r.status === 401) {
+      return fim(200, true, `provedor_${r.status}`, `A TecnoSpeed respondeu a partir do IP fixo (HTTP ${r.status} sem credencial = o IP passou e o TLS fechou). Pronto para a credencial do kickoff.`);
+    }
+    if (r.status === 403) return fim(200, false, 'provedor_403', 'A TecnoSpeed respondeu 403: o IP ainda não passa (ou o DestinoBase é de outro ambiente). Confira o protocolo KOLG836KJY e o DestinoBase.');
+    return fim(200, false, `provedor_${r.status}`, `A TecnoSpeed respondeu HTTP ${r.status} (inesperado sem credencial). Me mande este texto.`);
+  } catch (e) {
+    const falha = e instanceof FalhaDaSaida ? e.falha : 'conexao';
+    const frase: Record<string, string> = {
+      tls: 'O TLS com a TecnoSpeed não fechou (certificado/host): confira o DestinoBase (https://staging.pagamentobancario.com.br no staging).',
+      tempo: 'A TecnoSpeed não respondeu a tempo a partir do IP fixo: provável IP ainda bloqueado ou rota da NAT. Me mande este texto.',
+      conexao: 'Não houve conexão com a TecnoSpeed a partir da Lambda (ou com a própria Lambda). Me mande este texto.',
+      configuracao: 'A Lambda está sem o DestinoBase (ou inválido): preencha o parâmetro da pilha.',
+      pedido: 'A Lambda no ar é a versão antiga (sem a sonda de conectividade): suba o of-saida.zip novo.',
+      caminho: 'A Lambda no ar é a versão antiga (sem a sonda de conectividade): suba o of-saida.zip novo.',
+    };
+    return fim(200, false, falha, frase[falha] ?? fraseDaSonda(falha));
   }
 }

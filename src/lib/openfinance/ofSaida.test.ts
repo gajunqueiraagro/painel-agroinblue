@@ -14,7 +14,7 @@ import { describe, expect, it } from 'vitest';
 import { atender, type EventoUrl, FalhaDaChamada, lerCredenciais, type PecasSaida } from '../../../infra/of-saida/src/regra';
 import {
   CAMINHO_DA_SONDA, chamarPelaSaida, configuracaoDaSaida, FalhaDaSaida, lerRespostaSaida, montarPedidoSaida, type PecasDaSonda, provedorDoOF,
-  sondarSaida,
+  sondarConectividade, sondarSaida,
 } from '../../../supabase/functions/_shared/of/clienteSaida';
 import { baseValida, caminhoPermitido, prefixosPermitidos } from '../../../supabase/functions/_shared/of/protocoloSaida';
 import { CAB } from '../../../supabase/functions/_shared/dfe/protocoloLambda';
@@ -329,5 +329,58 @@ describe('OF-IP-FIXO-01 — a SONDA da saída (o teste de ponta a ponta sem prov
     const tudo = JSON.stringify([r, l.logs]);
     for (const proibido of ['tok-sintetico', OPER.client_secret, MGMT.client_secret, 'Basic ', 'Bearer ']) expect(tudo).not.toContain(proibido);
     expect(l.logs.some((x) => x.includes('"cred":"operational"'))).toBe(true);
+  });
+
+  /* ─── OF-OAUTH-01 · a SONDA DE CONECTIVIDADE (Chat 18:47: o IP .4.90 aprovado; testar sem credencial) ─── */
+  function sondaConect(status: number | 'tls' | 'tempo', o: { admin?: boolean; credLida?: { n: number } } = {}) {
+    const credLida = o.credLida ?? { n: 0 };
+    const l = lambda({
+      credenciais: async () => { credLida.n += 1; return null; },
+      caminhosPermitidos: '',
+      chamar: async (url, metodo, cabecalhos, corpo) => {
+        l.chamadas.push({ url, metodo, cabecalhos, corpo });
+        if (status === 'tls' || status === 'tempo') throw new FalhaDaChamada(status);
+        return { status, corpo: new TextEncoder().encode('{"error":"invalid_client","detalhe":"sintetico"}') };
+      },
+    });
+    const pecas: PecasDaSonda = {
+      token: 't', autorDoToken: async () => 'u-admin', ehAdmin: async () => o.admin ?? true,
+      config: { url: 'https://abc.lambda-url.sa-east-1.on.aws/', segredo: SEGREDO }, agoraSegundos: () => T,
+      busca: async (_u, init) => { const r = await atender(evento({ corpo: init.body, headers: init.headers }), l.pecas); return { status: r.statusCode, header: (n) => r.headers[n] ?? null, texto: async () => r.body }; },
+    };
+    return { l, pecas, credLida };
+  }
+
+  it('C1 a sonda de conectividade: UM POST <base>/oauth/token SEM credencial (o cofre nem é lido); 401 = o IP passou', async () => {
+    const s = sondaConect(401);
+    const r = await sondarConectividade(s.pecas);
+    expect(r.corpo).toMatchObject({ ok: true, resultado: 'provedor_401' });
+    expect(s.l.chamadas).toHaveLength(1);
+    expect(s.l.chamadas[0]).toMatchObject({ url: `${BASE}/oauth/token`, metodo: 'POST', corpo: 'grant_type=client_credentials' });
+    expect(Object.keys(s.l.chamadas[0].cabecalhos).map((k) => k.toLowerCase())).not.toContain('authorization');
+    expect(s.credLida.n).toBe(0);
+  });
+
+  it('C2 cada resposta com a sua frase: 403 (IP não passa), tls, tempo; só o admin', async () => {
+    expect((await sondarConectividade(sondaConect(403).pecas)).corpo).toMatchObject({ ok: false, resultado: 'provedor_403' });
+    expect((await sondarConectividade(sondaConect('tls').pecas)).corpo).toMatchObject({ ok: false, resultado: 'tls' });
+    expect((await sondarConectividade(sondaConect('tempo').pecas)).corpo).toMatchObject({ ok: false, resultado: 'tempo' });
+    expect((await sondarConectividade(sondaConect(401, { admin: false }).pecas)).corpo).toMatchObject({ ok: false, resultado: 'so_admin' });
+  });
+
+  it('C3 o corpo do provedor nunca volta à borda nem ao log; o caminho especial não abre outro caminho', async () => {
+    const s = sondaConect(401);
+    const r = await sondarConectividade(s.pecas);
+    const tudo = JSON.stringify([r, s.l.logs]);
+    expect(tudo).not.toContain('invalid_client');
+    expect(tudo).not.toContain('sintetico');
+    expect(s.l.logs.some((x) => x.includes('"etapa":"conectividade"') && x.includes('"http":401'))).toBe(true);
+    /* a resposta da PRÓPRIA Lambda já vem sem o corpo do provedor (só o status) */
+    const direto = await chamarPelaSaida({ config: { url: 'https://abc.lambda-url.sa-east-1.on.aws/', segredo: SEGREDO }, metodo: 'GET', caminho: '/agro-conectividade',
+      agoraSegundos: () => T, busca: s.pecas.busca });
+    expect(direto).toEqual({ status: 401, corpo: '' });
+    /* com os caminhos vazios, um caminho do provedor continua fechado */
+    expect(await chamarPelaSaida({ config: { url: 'https://abc.lambda-url.sa-east-1.on.aws/', segredo: SEGREDO }, metodo: 'GET', caminho: '/api/v1/account', agoraSegundos: () => T,
+      busca: s.pecas.busca }).catch((e: unknown) => (e instanceof FalhaDaSaida ? e.falha : 'x'))).toBe('caminho');
   });
 });

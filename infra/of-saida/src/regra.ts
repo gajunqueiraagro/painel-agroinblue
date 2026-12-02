@@ -12,7 +12,7 @@
  * MANAGEMENT; o resto, a OPERATIONAL do `pagador` do pedido. O formato A (cabeçalhos fixos) segue valendo; misturar os dois = sem credencial.
  */
 import {
-  baseValida, CAB, caminhoPermitido, deB64, hmacHex, iguaisHex, JANELA_S, type MetodoSaida, NONCE_OK, PAGADOR_OK, paraB64, type PedidoSaida,
+  baseValida, CAB, CAMINHO_DA_CONECTIVIDADE, caminhoPermitido, deB64, hmacHex, iguaisHex, JANELA_S, type MetodoSaida, NONCE_OK, PAGADOR_OK, paraB64, type PedidoSaida,
   prefixosPermitidos, putPermitido, type RespostaSaida, TEMPO_OK, textoDaResposta, textoDoPedido, usaManagement, VERSAO_SAIDA,
 } from '../../../supabase/functions/_shared/of/protocoloSaida.ts';
 
@@ -137,6 +137,17 @@ export async function atender(ev: EventoUrl, p: PecasSaida): Promise<RespostaUrl
   /* 4. o destino: o HOST é fixo (variável da função) e o caminho tem de começar por um prefixo permitido */
   const base = baseValida(p.destinoBase);
   if (!base) return responder(500, { ok: false, falha: 'configuracao' });
+  /* OF-OAUTH-01 (Chat 18:47) — a SONDA DE CONECTIVIDADE: UM POST <base>/oauth/token SEM credencial (o cofre do provedor nem é lido); só o
+     status volta (o corpo do provedor é descartado: nunca vai à borda nem ao log). 400/401 = o provedor respondeu do IP fixo, o TLS fechou. */
+  if (pedido.caminho === CAMINHO_DA_CONECTIVIDADE && pedido.metodo === 'GET') {
+    try {
+      const r = await p.chamar(`${base}/oauth/token`, 'POST', { Accept: 'application/json', 'Content-Type': 'application/x-www-form-urlencoded' },
+        'grant_type=client_credentials', null);
+      return responder(200, { ok: true, http: r.status, corpo: '' }, { etapa: 'conectividade', http: r.status });
+    } catch (e) {
+      return responder(502, { ok: false, falha: e instanceof FalhaDaChamada ? e.falha : 'conexao' }, { etapa: 'conectividade' });
+    }
+  }
   if (!caminhoPermitido(pedido.caminho, prefixosPermitidos(p.caminhosPermitidos))) return responder(422, { ok: false, falha: 'caminho' });
   /* OF-OAUTH-01 — o PUT só nos dois caminhos da documentação (ativar o pagador; revogar a conta) */
   if (pedido.metodo === 'PUT' && !putPermitido(pedido.caminho)) return responder(422, { ok: false, falha: 'caminho' });
