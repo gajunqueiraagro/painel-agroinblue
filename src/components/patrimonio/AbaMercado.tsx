@@ -80,19 +80,19 @@ export function AbaMercado({ bemId, avaliacoes, categoria, areaDoBem, contabil }
         </div>
         <Barra><Link onClick={() => setNovo(true)} testId="bem-nova-avaliacao">+ nova avaliação</Link><span className="text-destructive">{erro ?? ''}</span></Barra>
         {/* A NOVA AVALIAÇÃO — linha fixa (invisível até "+ nova avaliação") */}
-        <div className={cn('flex h-[28px] shrink-0 items-center gap-1.5', !novo && 'invisible')} data-testid="bem-form-avaliacao">
+        <div className={cn('flex h-6 shrink-0 items-center gap-1.5', !novo && 'invisible')} data-testid="bem-form-avaliacao">
           <div className="w-[112px]"><DatePicker size="compact" value={data} onChange={setData} /></div>
-          <Input value={fonte} onChange={e => setFonte(e.target.value)} placeholder={terra ? 'fonte (ITR 2025, laudo…)' : 'fonte (revenda, tabela FIPE…)'} className="h-[24px] min-w-0 flex-1 text-[11px]" />
+          <Input value={fonte} onChange={e => setFonte(e.target.value)} placeholder={terra ? 'fonte (ITR 2025, laudo…)' : 'fonte (revenda, tabela FIPE…)'} className="h-[24px] min-w-0 flex-1 text-[10px]" />
           {terra ? (
             <>
               <Segmentado altura={24} valor={base} onEscolher={setBase} opcoes={[{ valor: 'terra_nua', rotulo: 'Terra nua' }, { valor: 'terra_formada', rotulo: 'Terra formada' }]} />
-              <div className="w-[110px]"><CampoMoeda valor={valorHa} onChange={setValorHa} className="h-[24px] text-[11px]" /></div>
+              <div className="w-[110px]"><CampoMoeda valor={valorHa} onChange={setValorHa} className="h-[24px] text-[10px]" /></div>
               <span className="text-[10px] text-muted-foreground">/ha ×</span>
-              <div className="w-[80px]"><CampoNumeroComConta valor={area} onChange={setArea} className="h-[24px] text-[11px]" /></div>
+              <div className="w-[80px]"><CampoNumeroComConta valor={area} onChange={setArea} className="h-[24px] text-[10px]" /></div>
               <span className="text-[10px] text-muted-foreground">ha</span>
             </>
           ) : (
-            <div className="w-[130px]"><CampoMoeda valor={total} onChange={setTotal} className="h-[24px] text-[11px]" /></div>
+            <div className="w-[130px]"><CampoMoeda valor={total} onChange={setTotal} className="h-[24px] text-[10px]" /></div>
           )}
           <Button size="sm" className="h-[24px] text-[10px]" onClick={() => void registrar()}>Registrar</Button>
         </div>
@@ -107,7 +107,7 @@ export function AbaMercado({ bemId, avaliacoes, categoria, areaDoBem, contabil }
           ].map(x => (
             <div key={x.r} className="border-b px-2 py-1 last:border-b-0">
               <div className="truncate text-[9.5px] text-muted-foreground" title={x.r}>{x.r}</div>
-              <div className={cn('whitespace-nowrap text-right text-[12px] font-semibold tabular-nums', x.cor)}>{x.v}</div>
+              <div className={cn('whitespace-nowrap text-right text-[10px] font-semibold tabular-nums', x.cor)}>{x.v}</div>
             </div>
           ))}
         </div>

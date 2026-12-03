@@ -93,7 +93,7 @@ import { AgriBarterTab } from '@/pages/AgriBarterTab';
 import { AgriEstoqueGraosTab } from '@/pages/AgriEstoqueGraosTab';
 import { ContratosTab } from '@/pages/ContratosTab';
 import FinanciamentosListaPage from '@/pages/FinanciamentosListaPage';
-import ParcelamentosPage from '@/pages/ParcelamentosPage';
+import ParcelamentosPage, { type AbaDosParcelamentos } from '@/pages/ParcelamentosPage';
 import FinanciamentoDetalhe from '@/pages/FinanciamentoDetalhe';
 import FinanciamentosPainelTab from '@/pages/FinanciamentosPainelTab';
 import { ConciliacaoBancariaTab } from '@/pages/ConciliacaoBancariaTab';
@@ -467,6 +467,8 @@ export default function V2Index() {
     return 'home';
   })();
   const [section, setSection] = useState<V2Section>(sectionInicial);
+  /* a aba com que Parcelamentos abre (o modal do bem abre direto em Seguros); o menu volta ao padrão */
+  const [abaDosParcelamentos, setAbaDosParcelamentos] = useState<AbaDosParcelamentos>('parcelas');
   /* DRE-PAINEL-01 — o pedido "abra as Notas da Receita nesta aba", levado ao Financeiro e limpo quando ele o atende. */
   const [pedidoNotasDaReceita, setPedidoNotasDaReceita] = useState<AbaDaReceita | null>(null);
   // PR-B1-R5 — espelho da section ativa para captura sem closure stale.
@@ -1200,7 +1202,7 @@ export default function V2Index() {
     );
     /* PARCELAMENTOS-01 — a tela nova (compras · consórcios · seguros); o detalhe da compra abre na tela dos Financiamentos de sempre */
     if (section === 'parcelamentos') return (
-      <ParcelamentosPage onDetalhe={(id) => { setFinanciamentoIdAlvo(id); setSection('financiamentos'); }} />
+      <ParcelamentosPage key={abaDosParcelamentos} abaInicial={abaDosParcelamentos} onDetalhe={(id) => { setFinanciamentoIdAlvo(id); setSection('financiamentos'); }} />
     );
     if (section === 'financiamentos') return (
       <FinanciamentosViewV2
@@ -1226,7 +1228,8 @@ export default function V2Index() {
     /* Cadastros › Locais de estoque — onde o grão fica (EL-01). */
     if (section === 'locais-estoque') return <CadastroLocaisEstoqueTab />;
     /* Cadastros › Patrimônio — os bens ligados aos lançamentos de Investimento (PATR-01). */
-    if (section === 'patrimonio') return <PatrimonioTela />;
+    /* PATR-BEM-MODAL-02 (Chat 14:08): o seguro do bem mora na aba Seguros (dono único) — o modal do bem abre Parcelamentos › Seguros */
+    if (section === 'patrimonio') return <PatrimonioTela aoAbrirSeguros={() => { setAbaDosParcelamentos('seguros'); setSection('parcelamentos'); }} />;
     /* Cadastros › Produtores — os titulares fiscais do cliente (FISCAL onda 1). */
     if (section === 'produtores') return <ProdutoresTela onIrParaContabilidade={() => setSection('contabilidade')} />;
     /* Cadastros › Contabilidade — o escritório e os contatos por área (CONTADOR-CONTATOS-01). */
@@ -1837,6 +1840,7 @@ export default function V2Index() {
     setVoltarAVisaoGeral(false);
     setVoltarPara(null);
     limparOCAoSairDoLancar(s);
+    setAbaDosParcelamentos('parcelas');
     setSection(s);
   }
 

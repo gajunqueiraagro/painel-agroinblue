@@ -141,7 +141,7 @@ const SITUACAO_COR: Record<BemDaLista['situacao'], string> = {
   em_uso: 'bg-emerald-50 text-emerald-800', em_formacao: 'bg-amber-50 text-amber-800', baixado: 'bg-muted text-muted-foreground',
 };
 
-export function PatrimonioTela() {
+export function PatrimonioTela({ aoAbrirSeguros }: { aoAbrirSeguros?: () => void } = {}) {
   const { clienteAtual } = useCliente();
   const clienteId = clienteAtual?.id ?? null;
   const { fazendas } = useFazenda();
@@ -323,7 +323,7 @@ export function PatrimonioTela() {
 
       {aberto && clienteId && (
         <BemDialog bemId={aberto.bemId} clienteId={clienteId} posicao={posicao} linha={bens.find(b => b.bem_id === aberto.bemId) ?? null}
-          aoFechar={() => setAberto(null)} aoCriar={id => setAberto({ bemId: id })} />
+          aoFechar={() => setAberto(null)} aoCriar={id => setAberto({ bemId: id })} aoAbrirSeguros={aoAbrirSeguros} />
       )}
     </div>
   );

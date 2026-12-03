@@ -169,6 +169,9 @@ const CENARIOS = [
      nos campos, no lugar reservado) e o "Trocar senha" (aberto; e com os três erros) */
   { nome: 'entrada', url: 'tela=entrada' },
   { nome: 'entrada-esqueci', url: 'tela=entrada', antes: clicar('[data-testid="entrada-trocar-modo"]') },
+  /* SEGURANCA-02 S2 — a entrada com a faixa da saída automática e o aviso de inatividade */
+  { nome: 'entrada-sessao-encerrada', url: 'tela=entrada&saida=inatividade' },
+  { nome: 'sessao-aviso', url: 'tela=sessao-aviso' },
   { nome: 'definir-senha-convite', url: 'tela=definir-senha&token_hash=bancada&type=invite' },
   { nome: 'definir-senha-erros', url: 'tela=definir-senha&token_hash=bancada&type=invite', antes: clicar('[data-testid="definir-senha"] button[type="submit"]') },
   { nome: 'definir-senha-sem-link', url: 'tela=definir-senha' },
