@@ -18,21 +18,21 @@ export function TabelaDeAuditoria({ linhas, vazio = 'Sem histórico.', carregand
   return (
     <div className="flex h-full min-h-0 flex-col overflow-hidden rounded-md border border-border bg-card" data-testid="tabela-auditoria">
       <div className="min-h-0 flex-1 overflow-auto">
-        <table className="w-full table-fixed border-collapse text-[11px]">
+        <table className="w-full table-fixed border-collapse text-[10px]">
           <colgroup>{COLS.map((w, i) => <col key={i} style={{ width: w }} />)}<col /></colgroup>
-          <thead className="sticky top-0 z-10"><tr className="h-[22px] bg-primary text-left text-[10px] font-medium text-primary-foreground">
+          <thead className="sticky top-0 z-10"><tr className="h-[22px] bg-primary text-left text-[9.5px] font-medium text-primary-foreground">
             <th className="px-1.5">Data</th><th className="px-1.5">Hora</th><th className="px-1.5">Usuário</th><th className="px-1.5">Ação</th>
             <th className="px-1.5">Campo</th><th className="px-1.5">Antes</th><th className="px-1.5">Depois</th></tr></thead>
           <tbody>
-            {carregando && <tr><td colSpan={7} className="h-[26px] px-2 text-muted-foreground">Carregando…</td></tr>}
-            {!carregando && linhas.length === 0 && <tr><td colSpan={7} className="h-[26px] px-2 text-muted-foreground">{vazio}</td></tr>}
+            {carregando && <tr><td colSpan={7} className="h-[24px] px-2 text-muted-foreground">Carregando…</td></tr>}
+            {!carregando && linhas.length === 0 && <tr><td colSpan={7} className="h-[24px] px-2 text-muted-foreground">{vazio}</td></tr>}
             {!carregando && linhas.map((l) => {
               const selo = SELO_DA_ACAO[l.acao];
               const [primeiro, ...resto] = l.titulo ? [null, ...l.campos] : l.campos;
               const sub = (c: { campo: string; antes: string; depois: string }, k: number) => (
                 <tr key={`${l.chave}-${k}`} className="h-[20px]" data-testid="auditoria-sublinha">
                   <td colSpan={4} />
-                  <td className="truncate px-1.5 text-[10.5px] text-muted-foreground" title={c.campo}>{c.campo}</td>
+                  <td className="truncate px-1.5 text-muted-foreground" title={c.campo}>{c.campo}</td>
                   <td className="truncate px-1.5 text-muted-foreground" title={c.antes}>{c.antes}</td>
                   <td className="truncate px-1.5 font-semibold text-[#1e7a4e]" title={c.depois}>{c.depois}</td>
                 </tr>
@@ -40,15 +40,15 @@ export function TabelaDeAuditoria({ linhas, vazio = 'Sem histórico.', carregand
               const titulo = l.titulo ? `${l.titulo}${l.eventos > 1 ? ` — ${l.eventos} eventos` : ''}` : null;
               return (
                 <Fragment key={l.chave}>
-                  <tr className="h-[26px] border-t border-border/70" data-testid="auditoria-linha" data-acao={l.acao}>
-                    <td className="whitespace-nowrap px-1.5 text-[10px] tabular-nums text-muted-foreground">{dataDaLinha(l.quando)}</td>
-                    <td className="whitespace-nowrap px-1.5 text-[10px] tabular-nums text-muted-foreground">{horaDaLinha(l.quando)}</td>
+                  <tr className="h-[24px] [&>td]:shadow-[inset_0_-1px_0_hsl(var(--border))]" data-testid="auditoria-linha" data-acao={l.acao}>
+                    <td className="whitespace-nowrap px-1.5 text-[9px] tabular-nums text-muted-foreground" data-celula-data="">{dataDaLinha(l.quando)}</td>
+                    <td className="whitespace-nowrap px-1.5 text-[9px] tabular-nums text-muted-foreground">{horaDaLinha(l.quando)}</td>
                     <td className="truncate px-1.5" title={l.autor} data-testid="auditoria-autor">{l.autor}</td>
                     <td className="px-1.5"><span className={`inline-block h-4 whitespace-nowrap rounded-[3px] px-1.5 text-[9.5px] font-bold leading-4 ${selo.classe}`}>{selo.rotulo}</span></td>
                     {titulo
                       ? <td colSpan={3} className="truncate px-1.5 font-semibold" title={titulo}>{titulo}</td>
                       : primeiro ? <>
-                        <td className="truncate px-1.5 text-[10.5px] text-muted-foreground" title={primeiro.campo}>{primeiro.campo}</td>
+                        <td className="truncate px-1.5 text-muted-foreground" title={primeiro.campo}>{primeiro.campo}</td>
                         <td className="truncate px-1.5 text-muted-foreground" title={primeiro.antes}>{primeiro.antes}</td>
                         <td className="truncate px-1.5 font-semibold text-[#1e7a4e]" title={primeiro.depois}>{primeiro.depois}</td></>
                         : <td colSpan={3} />}
