@@ -22,12 +22,14 @@ export interface EntradaDaFolha {
   /** a linha do e-mail (o arrastado: null) */
   entradaId: string | null;
   bytes: ArrayBuffer; nomeDoArquivo: string; folha: FolhaLida;
+  /** FOLHA peça 4 — o recibo veio do ANEXO de lançamentos (não da Caixa): a url dele sai desses lançamentos e o inteiro vira o documento do mês */
+  anexadoUrl?: string;
 }
 
 export function useFolhaDaCaixa(e: EntradaDaFolha, opcoes: { api?: FolhaCaixaApi; dividir?: (b: Uint8Array, g: number[][]) => Promise<Divisao> } = {}) {
   const api = opcoes.api ?? folhaCaixaApiDoBanco;
   const dividir = opcoes.dividir ?? dividirDeVerdade;
-  const { clienteId, entradaId, bytes, nomeDoArquivo, folha } = e;
+  const { clienteId, entradaId, bytes, nomeDoArquivo, folha, anexadoUrl } = e;
   const [fase, setFase] = useState<FaseDaFolha>('preparando');
   const [frase, setFrase] = useState<string | null>(null);
   const [resposta, setResposta] = useState<RespostaDaFolha | null>(null);
@@ -41,8 +43,8 @@ export function useFolhaDaCaixa(e: EntradaDaFolha, opcoes: { api?: FolhaCaixaApi
   const pedido = useCallback((marcados: ReadonlySet<number>) => {
     const p = preparo.current;
     if (!p) return null;
-    return pedidoDaFolha(folha, nomeDoArquivo, p.md5, p.chaves, marcados);
-  }, [folha, nomeDoArquivo]);
+    return pedidoDaFolha(folha, nomeDoArquivo, p.md5, p.chaves, marcados, anexadoUrl ? { url: anexadoUrl, tamanho: bytes.byteLength } : undefined);
+  }, [folha, nomeDoArquivo, anexadoUrl, bytes]);
 
   const previa = useCallback(async (marcados: ReadonlySet<number>) => {
     const p = pedido(marcados);
@@ -84,12 +86,13 @@ export function useFolhaDaCaixa(e: EntradaDaFolha, opcoes: { api?: FolhaCaixaApi
   }, [criar, fase, previa]);
 
   const subir = useCallback(async (path: string, k: number) => {
-    const pedaco = preparo.current?.pedacos[k];
+    /* k = -2: o documento do MÊS (o PDF inteiro) */
+    const pedaco = k === -2 ? new Uint8Array(bytes.slice(0)) : preparo.current?.pedacos[k];
     if (!pedaco) { setSubidas((x) => ({ ...x, [path]: 'falhou' })); return; }
     setSubidas((x) => ({ ...x, [path]: 'subindo' }));
     const r = await api.subir(path, pedaco);
     if (vivo.current) setSubidas((x) => ({ ...x, [path]: r.ok ? 'ok' : 'falhou' }));
-  }, [api]);
+  }, [api, bytes]);
 
   /** O índice da pessoa de um documento gravado (pelas páginas, únicas no documento). */
   const pessoaDoDocumento = useCallback((paginas: readonly number[]) =>
@@ -106,13 +109,13 @@ export function useFolhaDaCaixa(e: EntradaDaFolha, opcoes: { api?: FolhaCaixaApi
     if (r.ok === false) { setFrase(r.erro); setFase('previa'); return false; }
     setResposta(r.dados);
     setFase('aplicado');
-    await Promise.all(r.dados.documentos.map((d) => subir(d.storagePath, pessoaDoDocumento(d.paginas))));
+    await Promise.all(r.dados.documentos.map((d) => subir(d.storagePath, d.documentoMes ? -2 : pessoaDoDocumento(d.paginas))));
     return true;
   }, [api, clienteId, criar, entradaId, fase, motivo, pedido, pessoaDoDocumento, subir]);
 
   const tentarDeNovo = useCallback((path: string) => {
     const d = resposta?.documentos.find((x) => x.storagePath === path);
-    if (d) void subir(path, pessoaDoDocumento(d.paginas));
+    if (d) void subir(path, d.documentoMes ? -2 : pessoaDoDocumento(d.paginas));
   }, [resposta, subir, pessoaDoDocumento]);
 
   /** Desfazer: 1º a prévia (o que volta), depois de verdade. O motivo é obrigatório (o banco também recusa sem). */
