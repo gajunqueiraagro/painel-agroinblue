@@ -64,10 +64,22 @@ export function filtrosDaPaginaV2(f: FiltrosDaTelaV2): Record<string, unknown> {
   return out;
 }
 
-export type CampoDeOrdemV2 = 'default' | 'data' | 'venc' | 'pgto' | 'valor' | 'produto' | 'fornecedor' | 'centro' | 'status' | 'doc' | 'safra';
-/** A ordem no formato de `p_ordem`; os campos têm os MESMOS nomes do `SortField` da tela. */
-export function ordemDaPaginaV2(campo: CampoDeOrdemV2, dir: 'asc' | 'desc', nivel: NivelClassificacao): Record<string, string> {
-  return { campo, dir, nivel };
+/* FIN-ORDENAR-TODAS-01 (lote 115710) — TODA coluna ordena no banco: + faz · conta · corig · cdest · forma · anexo · lc · vinc; status pelo ciclo */
+export type CampoDeOrdemV2 = 'default' | 'data' | 'venc' | 'pgto' | 'valor' | 'produto' | 'fornecedor' | 'centro' | 'status' | 'doc' | 'safra'
+  | 'faz' | 'conta' | 'corig' | 'cdest' | 'forma' | 'anexo' | 'lc' | 'vinc';
+/** As ordens que só a TELA sabe (o apelido da conta é a sigla dela; o catálogo das formas é dela) — o banco ordena pela posição nesta lista. */
+export interface OrdensDaTelaV2 { contasEmOrdem?: readonly string[]; formasEmOrdem?: readonly string[] }
+/** A ordem no formato de `p_ordem`; os campos têm os MESMOS nomes do `SortField` da tela. A lista das contas/formas só vai quando o campo é
+ *  dela (as outras ordens seguem com o mesmo `p_ordem` de antes — a mesma chave de recorte). */
+export function ordemDaPaginaV2(campo: CampoDeOrdemV2, dir: 'asc' | 'desc', nivel: NivelClassificacao, telas: OrdensDaTelaV2 = {}): Record<string, string | string[]> {
+  const out: Record<string, string | string[]> = { campo, dir, nivel };
+  if ((campo === 'conta' || campo === 'corig' || campo === 'cdest') && telas.contasEmOrdem?.length) out.contas_em_ordem = [...telas.contasEmOrdem];
+  if (campo === 'forma' && telas.formasEmOrdem?.length) out.formas_em_ordem = [...telas.formasEmOrdem];
+  return out;
+}
+/** As contas na ordem em que a coluna Conta as MOSTRA (o apelido, pt-BR; empate pelo nome inteiro). PURA. */
+export function contasNaOrdemDoApelido(contas: ReadonlyMap<string, { nome: string; apelido: string }>): string[] {
+  return [...contas.entries()].sort(([, a], [, b]) => a.apelido.localeCompare(b.apelido, 'pt-BR') || a.nome.localeCompare(b.nome, 'pt-BR')).map(([id]) => id);
 }
 
 export interface PaginaDaListaV2 {

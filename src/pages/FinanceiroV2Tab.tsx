@@ -133,7 +133,7 @@ import { useListaPaginaV2 } from '@/hooks/useListaPaginaV2';
 import { useAlturaAteOFim } from '@/hooks/useAlturaAteOFim';
 import { leitorDeFornecedores } from '@/hooks/useFornecedoresDoCliente';
 import {
-  filtrosDaPaginaV2, ordemDaPaginaV2, intervaloDaPaginaV2, paginasDaListaV2, reservasDaPaginaV2,
+  filtrosDaPaginaV2, ordemDaPaginaV2, contasNaOrdemDoApelido, type CampoDeOrdemV2, intervaloDaPaginaV2, paginasDaListaV2, reservasDaPaginaV2,
   lerPorPaginaV2, guardarPorPaginaV2, POR_PAGINA_V2, TOTAIS_VAZIOS, porPaginaV2DoTexto, textoDoPorPaginaV2, type PorPaginaV2, type PorPaginaV2Texto,
   fornecedoresDoFiltroV2, ordemDoFiltroDeFornecedor,
 } from '@/lib/financeiro/listaPaginaV2';
@@ -144,6 +144,7 @@ import { PontoProntoPagar } from '@/components/financeiro-v2/PontoProntoPagar';
 import { FormaPeloExtratoDialog } from '@/components/financeiro-v2/FormaPeloExtratoDialog';
 import { RODAPE_REGUA, TextoReservado, reservaDeNumero } from '@/components/ui/regua-tabela';
 import { apelidoDaConta } from '@/lib/financeiro/apelidoDaConta';
+import { FORMAS_PAGAMENTO_V2 } from '@/lib/financeiro/formasPagamentoV2';
 /* a volta do financiamento (ano, meses, contas) — P94: guardada POR CLIENTE (`chaveDoCliente`) */
 const CHAVE_ESTADO_FIN = 'financeiro_v2_state';
 
@@ -862,7 +863,8 @@ export function FinanceiroV2Tab({ onBack, filtroAnoInicial, filtroMesInicial, on
 
   // Sorting state
    // PR-FIN-GRADE-DATAS-03 — 'data' = competência; 'venc' e 'pgto' são colunas independentes (nunca fundidas).
-   type SortField = 'default' | 'data' | 'venc' | 'pgto' | 'valor' | 'produto' | 'fornecedor' | 'centro' | 'status' | 'doc' | 'safra';
+   /* FIN-ORDENAR-TODAS-01 — todas as colunas ordenam (no banco, lote 115710) */
+   type SortField = CampoDeOrdemV2;
   type SortDir = 'asc' | 'desc';
    const [sortField, setSortField] = useState<SortField>('default');
    const [sortDir, setSortDir] = useState<SortDir>('asc');
@@ -1547,7 +1549,10 @@ export function FinanceiroV2Tab({ onBack, filtroAnoInicial, filtroMesInicial, on
     livro: comLivro ? livroFiltro : 'todos',
   }), [fazendaId, anosSelecionados, mesesSelecionados, periodo, dataPor, tipoOperacao, statusSelecionados, contaOrigem, contaDestino, macroFiltro,
        grupoFiltro, centroFiltro, subcentroFiltro, safraFiltro, culturaFiltro, atividadeFiltro, produtoFiltro, documentoFiltro, fornecedorUnico, conjuntoDoFornecedor, modoSemCaixa, prontoPagarFiltro, comLivro, livroFiltro]);
-  const ordemV2 = useMemo(() => ordemDaPaginaV2(sortField, sortDir, nivelClassif), [sortField, sortDir, nivelClassif]);
+  /* FIN-ORDENAR-TODAS-01 — a Conta e a Forma ordenam pela ordem que a TELA mostra (o apelido; o catálogo) */
+  const contasEmOrdem = useMemo(() => contasNaOrdemDoApelido(contaDaColuna), [contaDaColuna]);
+  const ordemV2 = useMemo(() => ordemDaPaginaV2(sortField, sortDir, nivelClassif, { contasEmOrdem, formasEmOrdem: FORMAS_PAGAMENTO_V2 }),
+    [sortField, sortDir, nivelClassif, contasEmOrdem]);
   const chaveDoRecorte = JSON.stringify([filtrosV2, ordemV2, porPagina]);
   useEffect(() => { setPaginaV2(0); }, [chaveDoRecorte]);
   /* FIN-V2-DESEMPENHO-01c — com o cadastro carregado, a página não busca os nomes de novo */
@@ -3203,28 +3208,28 @@ export function FinanceiroV2Tab({ onBack, filtroAnoInicial, filtroMesInicial, on
                       números em oito lugares (th + td). */}
                   <ThDaLista recuo="px-0.5" ordenar={() => toggleSort('venc')} fixa="sticky left-[74px] z-30 bg-primary">Venc.<SortIndicator field="venc" /></ThDaLista>
                   <ThDaLista recuo="px-0.5" ordenar={() => toggleSort('pgto')} fixa="sticky left-[120px] z-30 bg-primary">Pgto.<SortIndicator field="pgto" /></ThDaLista>
-                  <ThDaLista recuo="px-0" title="Vínculos: O operação comercial · F financiamento · R recorrência · P parcelamento">Vínc.</ThDaLista>
+                  <ThDaLista recuo="px-0" ordenar={() => toggleSort('vinc')} title="Vínculos: O operação comercial · F financiamento · R recorrência · P parcelamento">Vínc.<SortIndicator field="vinc" /></ThDaLista>
                   <ThDaLista recuo="px-1" ordenar={() => toggleSort('produto')}>Produto<SortIndicator field="produto" /></ThDaLista>
                   <ThDaLista recuo="px-1" ordenar={() => toggleSort('fornecedor')}>Fornecedor<SortIndicator field="fornecedor" /></ThDaLista>
                   <ThDaLista recuo="px-1" ordenar={() => toggleSort('centro')} data-testid="th-classificacao">{ROTULO_NIVEL[nivelClassif]}<SortIndicator field="centro" /></ThDaLista>
-                  <ThDaLista recuo="px-1" title="Fazenda">Faz.</ThDaLista>
+                  <ThDaLista recuo="px-1" ordenar={() => toggleSort('faz')} title="Fazenda">Faz.<SortIndicator field="faz" /></ThDaLista>
                   <ThDaLista recuo="px-1" ordenar={() => toggleSort('safra')}>Safra<SortIndicator field="safra" /></ThDaLista>
                   {modoIntensivo && contasAmpliado && (
-                    <ThDaLista recuo="px-1">C. Origem</ThDaLista>
+                    <ThDaLista recuo="px-1" ordenar={() => toggleSort('corig')}>C. Origem<SortIndicator field="corig" /></ThDaLista>
                   )}
                   {modoIntensivo && contasAmpliado && (
-                    <ThDaLista recuo="px-1">C. Destino</ThDaLista>
+                    <ThDaLista recuo="px-1" ordenar={() => toggleSort('cdest')}>C. Destino<SortIndicator field="cdest" /></ThDaLista>
                   )}
                   <ThDaLista recuo="px-1" ordenar={() => toggleSort('valor')}>Valor<SortIndicator field="valor" /></ThDaLista>
                   {comLivro && (
-                    <ThDaLista recuo="px-0" title="Livro caixa: ✓ entra · ○ fora · ? confirmar com o contador · ± partes em lados diferentes · ◆ tem exceção" data-testid="th-livro-caixa">LC</ThDaLista>
+                    <ThDaLista recuo="px-0" title="Livro caixa: ✓ entra · ○ fora · ? confirmar com o contador · ± partes em lados diferentes · ◆ tem exceção" data-testid="th-livro-caixa" ordenar={() => toggleSort('lc')}>LC<SortIndicator field="lc" /></ThDaLista>
                   )}
                   {/* PARC-FECHA-02 item 6 — o clipe entre Valor e Doc.; DOC-ANEXO-E-IMPORT-01 F2 (mock D1): a coluna "Anexo", com o separador
                       de grupo antes dela e antes do Status */}
-                  <ThDaLista recuo="px-0.5" separador title="Documentos anexados: clique no clipe para abrir">Anexo</ThDaLista>
+                  <ThDaLista recuo="px-0.5" separador ordenar={() => toggleSort('anexo')} title="Documentos anexados: clique no clipe para abrir">Anexo<SortIndicator field="anexo" /></ThDaLista>
                   <ThDaLista recuo="px-1" ordenar={() => toggleSort('doc')}>Doc.<SortIndicator field="doc" /></ThDaLista>
-                  {comConta && <ThDaLista recuo="px-1" title="Conta do lançamento (o apelido do cadastro; o nome inteiro no mouse)" data-testid="th-conta">Conta</ThDaLista>}
-                  <ThDaLista recuo="px-1" title="Forma de pagamento · ponto verde = pronto para pagar, laranja = falta algo (passe o mouse na linha: diz o quê)">Forma</ThDaLista>
+                  {comConta && <ThDaLista recuo="px-1" title="Conta do lançamento (o apelido do cadastro; o nome inteiro no mouse)" data-testid="th-conta" ordenar={() => toggleSort('conta')}>Conta<SortIndicator field="conta" /></ThDaLista>}
+                  <ThDaLista recuo="px-1" title="Forma de pagamento · ponto verde = pronto para pagar, laranja = falta algo (passe o mouse na linha: diz o quê)" ordenar={() => toggleSort('forma')}>Forma<SortIndicator field="forma" /></ThDaLista>
                   <ThDaLista recuo="px-1" separador ordenar={() => toggleSort('status')}>Status<SortIndicator field="status" /></ThDaLista>
                   {/* ⚠ O "…" NÃO É FIXO — decisão soberana do Gabriel, 30/09 (PR-FIN-V2-STATUS-PGTO-01-fix1),
                       e revoga a do FIN-V2-HOMOLOG-FIX-01 ("fixo à direita, nunca some na rolagem"). Fixo, ele
