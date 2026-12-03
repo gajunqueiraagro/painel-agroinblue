@@ -6,9 +6,10 @@
  * ⚠ Não loga corpo, cabeçalho, caminho, token, nonce nem assinatura: só o resultado, o status, os bytes e o tempo.
  */
 import { request } from 'node:https';
-import { SecretsManagerClient, GetSecretValueCommand } from '@aws-sdk/client-secrets-manager';
+import { SecretsManagerClient, GetSecretValueCommand, PutSecretValueCommand, CreateSecretCommand, ResourceNotFoundException } from '@aws-sdk/client-secrets-manager';
+import { gerarChavesDeEnvio, parValido } from '../../../supabase/functions/_shared/of/envelopeChave.ts';
 import { DynamoDBClient, PutItemCommand, ConditionalCheckFailedException } from '@aws-sdk/client-dynamodb';
-import { atender, type CacheDeTokens, FalhaDaChamada, lerCredenciais, MAX_RESPOSTA, type CredenciaisDoProvedor, type EventoUrl } from './regra.ts';
+import { atender, type CacheDeTokens, FalhaDaChamada, lerCredenciais, MAX_RESPOSTA, type CredenciaisDoProvedor, type EventoUrl, type ParOAuth } from './regra.ts';
 
 const regiao = 'sa-east-1';
 const sm = new SecretsManagerClient({ region: regiao });
@@ -17,6 +18,11 @@ let hmacEmCache: { lista: string[]; ate: number } | null = null;
 let credEmCache: { cred: CredenciaisDoProvedor | null; ate: number } | null = null;
 /** OF-OAUTH-01 — os Access Tokens, por client_id, entre invocações (nunca logados) */
 const tokens: CacheDeTokens = new Map();
+/** OF-TECNOSPEED-F5 — o par de envio e as operationals por pagador, em memória por 5 min (nunca logados) */
+let envioEmCache: { k: { publica: string; privada: string }; ate: number } | null = null;
+const operationalEmCache = new Map<string, { par: ParOAuth | null; ate: number }>();
+const PREFIXO_PAGADOR = 'agro-of-saida/pagador/';
+const naoAchou = (e: unknown) => e instanceof ResourceNotFoundException;
 const TEMPO_MS = 25_000;
 
 /** UMA chamada HTTPS: o certificado do servidor é sempre conferido (o padrão do Node; nunca `rejectUnauthorized: false`) */
@@ -69,6 +75,50 @@ export const handler = async (ev: EventoUrl) => {
           credEmCache = { cred: lerCredenciais(r.SecretString), ate: Date.now() + 5 * 60_000 };
         }
         return credEmCache.cred;
+      },
+      /* OF-TECNOSPEED-F5 (D2) — o par de envio: lido do cofre; vazio = gerado AQUI uma vez e gravado (a privada nunca sai da AWS) */
+      chavesDeEnvio: async () => {
+        const envioId = process.env.SEGREDO_ENVIO_ID;
+        if (!envioId) return null;
+        if (envioEmCache && envioEmCache.ate > Date.now()) return envioEmCache.k;
+        const r = await sm.send(new GetSecretValueCommand({ SecretId: envioId }));
+        let k: { publica: string; privada: string } | null = null;
+        try {
+          const o: unknown = JSON.parse(String(r.SecretString ?? '{}'));
+          const pu = o && typeof o === 'object' ? Reflect.get(o, 'publica') : null; const pr = o && typeof o === 'object' ? Reflect.get(o, 'privada') : null;
+          if (typeof pu === 'string' && typeof pr === 'string' && pu.length > 100 && pr.length > 100) k = { publica: pu, privada: pr };
+        } catch { k = null; }
+        if (!k) {
+          k = await gerarChavesDeEnvio();
+          await sm.send(new PutSecretValueCommand({ SecretId: envioId, SecretString: JSON.stringify(k) }));
+        }
+        envioEmCache = { k, ate: Date.now() + 5 * 60_000 };
+        return k;
+      },
+      /* OF-TECNOSPEED-F5 (D3) — a operational do pagador no segredo PRÓPRIO */
+      operationalDoPagador: async (chave) => {
+        const c = operationalEmCache.get(chave);
+        if (c && c.ate > Date.now()) return c.par;
+        let par: ParOAuth | null = null;
+        try {
+          const r = await sm.send(new GetSecretValueCommand({ SecretId: `${PREFIXO_PAGADOR}${chave}` }));
+          const o: unknown = JSON.parse(String(r.SecretString ?? '{}'));
+          par = parValido(o) ? { client_id: o.client_id, client_secret: o.client_secret } : null;
+        } catch (e) { if (!naoAchou(e)) throw e; par = null; }
+        operationalEmCache.set(chave, { par, ate: Date.now() + 5 * 60_000 });
+        return par;
+      },
+      gravarOperational: async (chave, par) => {
+        const SecretString = JSON.stringify({ client_id: par.client_id, client_secret: par.client_secret });
+        try {
+          await sm.send(new PutSecretValueCommand({ SecretId: `${PREFIXO_PAGADOR}${chave}`, SecretString }));
+        } catch (e) {
+          if (!naoAchou(e)) throw e;
+          await sm.send(new CreateSecretCommand({ Name: `${PREFIXO_PAGADOR}${chave}`, SecretString,
+            Description: 'OF-TECNOSPEED-F5 - a chave OPERATIONAL de um pagador (gravada pela Lambda depois de testada no /oauth/token)',
+            Tags: [{ Key: 'Projeto', Value: 'agroinblue' }, { Key: 'Frente', Value: 'OF-TECNOSPEED' }] }));
+        }
+        operationalEmCache.set(chave, { par, ate: Date.now() + 5 * 60_000 });
       },
       chamar,
       destinoBase: process.env.DESTINO_BASE,

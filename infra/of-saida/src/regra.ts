@@ -12,9 +12,10 @@
  * MANAGEMENT; o resto, a OPERATIONAL do `pagador` do pedido. O formato A (cabeçalhos fixos) segue valendo; misturar os dois = sem credencial.
  */
 import {
-  baseValida, CAB, CAMINHO_DA_CONECTIVIDADE, caminhoPermitido, deB64, hmacHex, iguaisHex, JANELA_S, type MetodoSaida, NONCE_OK, PAGADOR_OK, paraB64, type PedidoSaida,
+  baseValida, CAB, CAMINHO_DA_CHAVE_PUBLICA, CAMINHO_DA_CONECTIVIDADE, CAMINHO_GRAVAR_OPERATIONAL, caminhoPermitido, deB64, hmacHex, iguaisHex, JANELA_S, type MetodoSaida, NONCE_OK, PAGADOR_OK, paraB64, type PedidoSaida,
   prefixosPermitidos, putPermitido, type RespostaSaida, TEMPO_OK, textoDaResposta, textoDoPedido, usaManagement, VERSAO_SAIDA,
 } from '../../../supabase/functions/_shared/of/protocoloSaida.ts';
+import { abrirPar } from '../../../supabase/functions/_shared/of/envelopeChave.ts';
 
 export const MAX_CORPO = 64 * 1024;
 /** OF-TECNOSPEED-F1 (FASE 0 03/12) — a API da TecnoSpeed EXIGE `User-Agent` (doc lida em 27/11); o `node:https` não põe nenhum. Sem ele, o
@@ -56,6 +57,12 @@ export interface PecasSaida {
   log(linha: Record<string, string | number | null>): void;
   /** OF-OAUTH-01 — o cache dos tokens (vive entre invocações na Lambda; sem ele, um por chamada) */
   tokens?: CacheDeTokens;
+  /** OF-TECNOSPEED-F5 (D2) — o par de envio (pública SPKI / privada PKCS8, base64) do cofre agro-of-saida/chave-de-envio; a peça o gera na 1ª vez */
+  chavesDeEnvio?(): Promise<{ publica: string; privada: string } | null>;
+  /** OF-TECNOSPEED-F5 (D3) — a OPERATIONAL do pagador no segredo PRÓPRIO (agro-of-saida/pagador/<chave>); nulo = não há */
+  operationalDoPagador?(chave: string): Promise<ParOAuth | null>;
+  /** OF-TECNOSPEED-F5 (D3) — grava (cria ou troca; a anterior fica como AWSPREVIOUS) o segredo do pagador */
+  gravarOperational?(chave: string, par: ParOAuth): Promise<void>;
 }
 
 /** os cabeçalhos do provedor: só nome de cabeçalho válido e valor texto; nada de Host, Content-Length, Connection (quem põe é a rede) */
@@ -142,6 +149,26 @@ export async function atender(ev: EventoUrl, p: PecasSaida): Promise<RespostaUrl
   if (!base) return responder(500, { ok: false, falha: 'configuracao' });
   /* OF-TECNOSPEED-F1 — toda chamada ao provedor passa por aqui: o User-Agent é da Lambda (o pedido não o escolhe nem o tira) */
   const chamarProvedor: PecasSaida['chamar'] = (url, metodo, cab, corpo, par) => p.chamar(url, metodo, { ...cab, 'User-Agent': USER_AGENT }, corpo, par);
+  /* OF-OAUTH-01 — o Access Token de um par (cache por client_id até expires_in − 60 s); a falha volta como 'credencial' ou a da rede */
+  const pedirToken = async (par: ParOAuth, parTls: { cert: string; key: string } | null = null): Promise<{ token: string } | { falha: 'credencial' | 'conexao' | 'tempo' | 'tls'; http?: number }> => {
+    const cache = p.tokens ?? new Map();
+    const agoraT = p.agoraSegundos();
+    const emCache = cache.get(par.client_id);
+    if (emCache && emCache.ate > agoraT) return { token: emCache.token };
+    let r: { status: number; corpo: Uint8Array };
+    try {
+      r = await chamarProvedor(`${base}/oauth/token`, 'POST', {
+        Accept: 'application/json', 'Content-Type': 'application/x-www-form-urlencoded',
+        Authorization: `Basic ${btoa(`${par.client_id}:${par.client_secret}`)}`,
+      }, 'grant_type=client_credentials', parTls);
+    } catch (e) { return { falha: e instanceof FalhaDaChamada ? e.falha : 'conexao' }; }
+    let acesso: unknown = null; let expira: unknown = null;
+    try { const j: unknown = JSON.parse(new TextDecoder().decode(r.corpo)); if (j && typeof j === 'object') { acesso = Reflect.get(j, 'access_token'); expira = Reflect.get(j, 'expires_in'); } } catch { /* corpo não é JSON */ }
+    if (r.status !== 200 || typeof acesso !== 'string' || !/^[\x21-\x7e]{8,4096}$/.test(acesso)) return { falha: 'credencial', http: r.status };
+    const vida = typeof expira === 'number' && Number.isFinite(expira) && expira > 0 ? expira : 300;
+    cache.set(par.client_id, { token: acesso, ate: agoraT + Math.max(0, Math.floor(vida) - 60) });
+    return { token: acesso };
+  };
   /* OF-OAUTH-01 (Chat 18:47) — a SONDA DE CONECTIVIDADE: UM POST <base>/oauth/token SEM credencial (o cofre do provedor nem é lido); só o
      status volta (o corpo do provedor é descartado: nunca vai à borda nem ao log). 400/401 = o provedor respondeu do IP fixo, o TLS fechou. */
   if (pedido.caminho === CAMINHO_DA_CONECTIVIDADE && pedido.metodo === 'GET') {
@@ -152,6 +179,25 @@ export async function atender(ev: EventoUrl, p: PecasSaida): Promise<RespostaUrl
     } catch (e) {
       return responder(502, { ok: false, falha: e instanceof FalhaDaChamada ? e.falha : 'conexao' }, { etapa: 'conectividade' });
     }
+  }
+  /* OF-TECNOSPEED-F5 (D2) — a chave PÚBLICA de envio: o navegador cifra o par com ela (a privada nunca sai do cofre) */
+  if (pedido.caminho === CAMINHO_DA_CHAVE_PUBLICA && pedido.metodo === 'GET') {
+    const k = p.chavesDeEnvio ? await p.chavesDeEnvio() : null;
+    if (!k) return responder(500, { ok: false, falha: 'configuracao' }, { etapa: 'chave_publica' });
+    return responder(200, { ok: true, http: 200, corpo: paraB64(new TextEncoder().encode(k.publica)) }, { etapa: 'chave_publica' });
+  }
+  /* OF-TECNOSPEED-F5 (D2/D3) — GRAVAR a operational: abre o envelope, TESTA o par no /oauth/token e só então grava no segredo do pagador.
+     Nunca devolve nem loga o par ou o token; recusado = nada gravado. */
+  if (pedido.caminho === CAMINHO_GRAVAR_OPERATIONAL && pedido.metodo === 'POST') {
+    if (!pedido.pagador || !pedido.corpo || !p.chavesDeEnvio || !p.gravarOperational) return responder(400, { ok: false, falha: 'pedido' }, { etapa: 'gravar' });
+    const k = await p.chavesDeEnvio();
+    if (!k) return responder(500, { ok: false, falha: 'configuracao' }, { etapa: 'gravar' });
+    const par = await abrirPar(k.privada, pedido.corpo);
+    if (!par) return responder(422, { ok: false, falha: 'pedido' }, { etapa: 'gravar' });
+    const t = await pedirToken(par);
+    if ('falha' in t) return responder(502, { ok: false, falha: t.falha }, { etapa: 'gravar', ...(t.http ? { http: t.http } : {}) });
+    await p.gravarOperational(pedido.pagador, par);
+    return responder(200, { ok: true, http: 200, corpo: '' }, { etapa: 'gravar', cred: 'operational' });
   }
   if (!caminhoPermitido(pedido.caminho, prefixosPermitidos(p.caminhosPermitidos))) return responder(422, { ok: false, falha: 'caminho' });
   /* OF-OAUTH-01 — o PUT só nos dois caminhos da documentação (ativar o pagador; revogar a conta) */
@@ -167,30 +213,12 @@ export async function atender(ev: EventoUrl, p: PecasSaida): Promise<RespostaUrl
   if (cred.oauth) {
     const mgmt = usaManagement(pedido.caminho);
     qual = mgmt ? 'management' : 'operational';
-    const par = mgmt ? cred.oauth.management : (pedido.pagador ? cred.oauth.pagadores[pedido.pagador] ?? null : null);
+    /* OF-TECNOSPEED-F5 (D3) — a operational do pagador vem do segredo PRÓPRIO; sem ele, do formato B (o de antes) */
+    const doCofre = !mgmt && pedido.pagador && p.operationalDoPagador ? await p.operationalDoPagador(pedido.pagador) : null;
+    const par = mgmt ? cred.oauth.management : (doCofre ?? (pedido.pagador ? cred.oauth.pagadores[pedido.pagador] ?? null : null));
     if (!par) return mgmt ? responder(500, { ok: false, falha: 'configuracao' }, { cred: qual }) : responder(422, { ok: false, falha: 'pagador' }, { cred: qual });
-    const cache = p.tokens ?? new Map();
-    const agoraT = p.agoraSegundos();
-    let token = cache.get(par.client_id);
-    if (!token || token.ate <= agoraT) {
-      let r: { status: number; corpo: Uint8Array };
-      try {
-        r = await chamarProvedor(`${base}/oauth/token`, 'POST', {
-          Accept: 'application/json', 'Content-Type': 'application/x-www-form-urlencoded',
-          Authorization: `Basic ${btoa(`${par.client_id}:${par.client_secret}`)}`,
-        }, 'grant_type=client_credentials', parTls);
-      } catch (e) {
-        return responder(502, { ok: false, falha: e instanceof FalhaDaChamada ? e.falha : 'conexao' }, { cred: qual, etapa: 'token' });
-      }
-      let acesso: unknown = null; let expira: unknown = null;
-      try { const j: unknown = JSON.parse(new TextDecoder().decode(r.corpo)); if (j && typeof j === 'object') { acesso = Reflect.get(j, 'access_token'); expira = Reflect.get(j, 'expires_in'); } } catch { /* corpo não é JSON */ }
-      if (r.status !== 200 || typeof acesso !== 'string' || !/^[\x21-\x7e]{8,4096}$/.test(acesso)) {
-        return responder(502, { ok: false, falha: 'credencial' }, { cred: qual, etapa: 'token', http: r.status });
-      }
-      const vida = typeof expira === 'number' && Number.isFinite(expira) && expira > 0 ? expira : 300;
-      token = { token: acesso, ate: agoraT + Math.max(0, Math.floor(vida) - 60) };
-      cache.set(par.client_id, token);
-    }
+    const token = await pedirToken(par, parTls);
+    if ('falha' in token) return responder(502, { ok: false, falha: token.falha }, { cred: qual, etapa: 'token', ...(token.http ? { http: token.http } : {}) });
     cabecalhos.Authorization = `Bearer ${token.token}`;
   }
 

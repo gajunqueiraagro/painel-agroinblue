@@ -1,13 +1,13 @@
 /**
  * OF-TECNOSPEED-F3/F4 · a borda do Open Finance pela TecnoSpeed (só o admin AGROinBLUE): { acao: 'pagador' | 'conta' | 'estado' | 'buscar' |
- *   'resultado' | 'saldo' | 'cartoes' | 'ligar_cartao', ... }. O extrato volta à TELA (que converte e abre a prévia de sempre).
+ *   'resultado' | 'saldo' | 'cartoes' | 'ligar_cartao' | 'chave_publica' | 'chave', ... }. A chave operational chega CIFRADA (envelope) e a borda não a abre. O extrato volta à TELA (que converte e abre a prévia de sempre).
  * Só liga as peças; a regra mora em `_shared/of/tecnospeed.ts` (provada no vitest). Tudo sai pela Lambda com IP fixo (`chamarPelaSaida`).
  * Secrets: OF_SAIDA_URL, OF_SAIDA_HMAC, OF_TECNOSPEED_AMBIENTE ('producao' | 'homologacao' — o MESMO da pilha agro-of-saida).
  * ⚠ Não loga corpo, cabeçalho, documento, agência/conta, link, URL nem segredo: só a ação e o resultado.
  */
 import { createClient } from "https://esm.sh/@supabase/supabase-js@2.45.4";
 import { chamarPelaSaida, configuracaoDaSaida, FalhaDaSaida } from "../_shared/of/clienteSaida.ts";
-import { ambienteDoOF, buscarExtrato, cadastrarPagador, cartoesDaConta, criarConta, estadoDaConta, ligarCartao, type PecasExtrato, resultadoDoExtrato, saldoDaConta } from "../_shared/of/tecnospeed.ts";
+import { ambienteDoOF, buscarExtrato, cadastrarPagador, cartoesDaConta, chavePublica, criarConta, estadoDaConta, gravarChaveDoPagador, ligarCartao, type PecasExtrato, resultadoDoExtrato, saldoDaConta } from "../_shared/of/tecnospeed.ts";
 
 const corsHeaders = {
   "Access-Control-Allow-Origin": "*",
@@ -80,6 +80,10 @@ Deno.serve(async (req) => {
     ? await saldoDaConta({ token, permitidaId: corpo.permitida_id }, pecas)
     : corpo.acao === "cartoes"
     ? await cartoesDaConta({ token, permitidaId: corpo.permitida_id }, pecas)
+    : corpo.acao === "chave_publica"
+    ? await chavePublica({ token }, pecas)
+    : corpo.acao === "chave"
+    ? await gravarChaveDoPagador({ token, clienteId: corpo.cliente_id, envelope: corpo.envelope }, pecas)
     : corpo.acao === "ligar_cartao"
     ? await ligarCartao({ token, permitidaId: corpo.permitida_id, final4: corpo.final4, contaBancariaId: corpo.conta_bancaria_id, rotulo: corpo.rotulo }, pecas)
     : { status: 400, corpo: { ok: false, frase: "Ação desconhecida." } };

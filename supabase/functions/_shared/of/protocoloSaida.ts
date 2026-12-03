@@ -35,6 +35,11 @@ export function caminhoPermitido(caminho: unknown, prefixos: readonly string[]):
 /** OF-OAUTH-01 (Chat 18:47) — a SONDA DE CONECTIVIDADE: o caminho especial (nunca um caminho do provedor) em que a Lambda, depois da assinatura,
  *  do relógio e do nonce, faz UM POST <base>/oauth/token SEM credencial e devolve SÓ o status (o corpo do provedor é descartado). */
 export const CAMINHO_DA_CONECTIVIDADE = '/agro-conectividade';
+/** OF-TECNOSPEED-F5 (D2/D3, Gabriel 03/12) — dois caminhos ESPECIAIS (nunca do provedor): a chave PÚBLICA de envio (GET) e GRAVAR a chave
+ *  OPERATIONAL de um pagador no cofre (POST; corpo = o par CIFRADO no navegador; `pagador` = a chave interna). A Lambda testa o par no
+ *  /oauth/token antes de gravar e só devolve ok/falha — nunca o par, nunca o token. */
+export const CAMINHO_DA_CHAVE_PUBLICA = '/agro-chave-publica';
+export const CAMINHO_GRAVAR_OPERATIONAL = '/agro-gravar-operational';
 /** OF-OAUTH-01 — a chave interna do pagador (nunca o segredo) */
 export const PAGADOR_OK = /^[A-Za-z0-9_-]{1,64}$/;
 /** OF-OAUTH-01 — o PUT só nos dois caminhos que a documentação pede (ativar o pagador; revogar a conta) */

@@ -365,3 +365,42 @@ export async function ligarCartao(pedido: { token: string | null; permitidaId: u
     w.error.code === '42501' ? 'O cartão do sistema não é deste cliente.' : w.error.code === '23505' ? 'Este cartão (ou o do sistema) já está ligado.' : 'Não consegui ligar o cartão.');
   return fim(200, true, `Cartão final ${final4} ligado.`, { permitida_id: w.data && typeof w.data === 'object' ? Reflect.get(w.data, 'id') : null });
 }
+
+/* ─── OF-TECNOSPEED-F5 (D1–D3) — a "Chave da TecnoSpeed" do cliente: a tela pede a chave PÚBLICA, cifra o par NO NAVEGADOR e manda só o
+ * envelope; a borda o repassa à Lambda (que testa no /oauth/token e grava no segredo do pagador) e só então marca no banco
+ * "cadastrada em DD/MM · ambiente · por". A borda nunca abre o envelope. ──────────────────────────────────────────────────────────── */
+export const CAMINHO_DA_CHAVE_PUBLICA_BORDA = '/agro-chave-publica';
+export const CAMINHO_GRAVAR_OPERATIONAL_BORDA = '/agro-gravar-operational';
+
+export async function chavePublica(pedido: { token: string | null }, p: PecasTecnoSpeed): Promise<RespostaDaBorda> {
+  const q = await quem(pedido.token, p);
+  if (!('autor' in q)) return q;
+  let r: RespostaDoProvedor;
+  try { r = await p.saida({ metodo: 'GET', caminho: CAMINHO_DA_CHAVE_PUBLICA_BORDA }); } catch (x) { return fim(502, false, fraseDaFalha(falhaDe(x))); }
+  if (r.status !== 200 || !/^[A-Za-z0-9+/=]{200,2000}$/.test(r.corpo)) return fim(502, false, 'A Lambda não devolveu a chave de envio (suba o of-saida.zip novo e o template da F5).');
+  return fim(200, true, 'ok', { publica: r.corpo, ambiente: q.ambiente });
+}
+
+export async function gravarChaveDoPagador(pedido: { token: string | null; clienteId: unknown; envelope: unknown }, p: PecasTecnoSpeed): Promise<RespostaDaBorda> {
+  const q = await quem(pedido.token, p);
+  if (!('autor' in q)) return q;
+  const clienteId = typeof pedido.clienteId === 'string' && UUID.test(pedido.clienteId) ? pedido.clienteId : null;
+  const env = typeof pedido.envelope === 'string' && pedido.envelope.length <= 8192 && pedido.envelope.startsWith('{"v":1,') ? pedido.envelope : null;
+  if (!clienteId || !env) return fim(400, false, 'Cole o Client ID e o Client Secret da chave operational.');
+  const g = await p.pagadorVivo(clienteId, q.ambiente);
+  if (g === 'erro') return fim(500, false, 'Não consegui ler o cadastro agora. Nada foi gravado.');
+  if (!g) return fim(409, false, 'Cadastre primeiro o pagador deste cliente na TecnoSpeed (neste ambiente).');
+  let r: RespostaDoProvedor;
+  try { r = await p.saida({ metodo: 'POST', caminho: CAMINHO_GRAVAR_OPERATIONAL_BORDA, corpo: env, pagador: g.chave_interna }); }
+  catch (x) {
+    const f = falhaDe(x);
+    if (f === 'credencial') return fim(422, false, 'A TecnoSpeed recusou esta chave: confira se é a OPERATIONAL deste pagador, do ambiente certo, e se o segredo foi colado inteiro. Nada foi gravado.');
+    if (f === 'pedido') return fim(422, false, 'A chave não chegou inteira à Lambda (cifra). Recarregue a tela e cole de novo. Nada foi gravado.');
+    return fim(502, false, fraseDaFalha(f));
+  }
+  if (r.status !== 200) return fim(502, false, 'A Lambda não confirmou a gravação. Nada foi marcado aqui.');
+  const m = await p.rpc('_fn_openfinance_operational_marcar', { p_pagador: g.id, p_autor: q.autor });
+  if (m.error || !m.data || typeof m.data !== 'object') return fim(500, false, 'A chave foi gravada no cofre, mas não consegui marcar aqui. Clique em Atualizar.');
+  return fim(200, true, Reflect.get(m.data, 'troca') === true ? 'Chave trocada no cofre.' : 'Chave cadastrada no cofre.',
+    { cadastrada_em: Reflect.get(m.data, 'cadastrada_em') ?? null, ambiente: q.ambiente, troca: Reflect.get(m.data, 'troca') === true });
+}

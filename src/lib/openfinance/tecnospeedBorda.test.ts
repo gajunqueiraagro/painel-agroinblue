@@ -4,9 +4,11 @@
  *   pagador (management) e só depois o banco; recusa do provedor = nada gravado · B3 já cadastrado = nada sai · B4 conta: sem a chave do
  *   pagador = recusa antes da saída; POST /api/v1/account COM a chave interna; o link volta à tela e NUNCA vai ao banco · B5 resposta sem
  *   accountHash = nada gravado · B6 estado pelo GET da conta grava só o estado · B7 nenhuma resposta leva CPF inteiro, agência/conta ou corpo
+ *   B8 (F5) a chave pública pelo caminho especial · B9 (F5) a chave do pagador: o ENVELOPE vai intacto à Lambda com a chave interna; só o
+ *   aceite da Lambda marca no banco; recusa = nada marcado; sem pagador = nada sai
  */
 import { describe, expect, it } from 'vitest';
-import { cadastrarPagador, chaveInternaDoPagador, criarConta, estadoDaConta, lerContaDaTecnoSpeed, type PecasTecnoSpeed, type PagadorDoBanco } from '../../../supabase/functions/_shared/of/tecnospeed';
+import { cadastrarPagador, chaveInternaDoPagador, chavePublica, criarConta, estadoDaConta, gravarChaveDoPagador, lerContaDaTecnoSpeed, type PecasTecnoSpeed, type PagadorDoBanco } from '../../../supabase/functions/_shared/of/tecnospeed';
 import { FalhaDaSaida } from '../../../supabase/functions/_shared/of/clienteSaida';
 
 const CLI = '43f32d07-dba8-4670-900c-bf645440c04a';
@@ -127,5 +129,31 @@ describe('OF-TECNOSPEED-F3 — a borda TecnoSpeed', () => {
     const r2 = await cadastrarPagador({ token: 't', clienteId: CLI, nome: 'F', documento: DOC, endereco: END, simular: true }, pecas().p);
     const tudo = JSON.stringify([r1, r2]);
     for (const proibido of [DOC, '987654', 'corpo-do-provedor-sintetico']) expect(tudo).not.toContain(proibido);
+  });
+
+  it('B8 a chave pública vem da Lambda pelo caminho especial (sem pagador)', async () => {
+    const PUB = 'M'.repeat(392);
+    const a = pecas({ resposta: { status: 200, corpo: PUB } });
+    const r = await chavePublica({ token: 't' }, a.p);
+    expect(r.corpo).toMatchObject({ ok: true, publica: PUB, ambiente: 'homologacao' });
+    expect(a.saidas[0]).toEqual({ metodo: 'GET', caminho: '/agro-chave-publica' });
+    expect((await chavePublica({ token: 't' }, pecas({ resposta: { status: 200, corpo: '' } }).p)).corpo.ok).toBe(false);
+  });
+
+  it('B9 a chave do pagador: o envelope vai INTACTO à Lambda com a chave interna; só o aceite marca no banco', async () => {
+    const ENV = '{"v":1,"k":"kSint","iv":"ivSint","c":"cSint"}';
+    const a = pecas({ pagador: PAG, resposta: { status: 200, corpo: '' } });
+    const r = await gravarChaveDoPagador({ token: 't', clienteId: CLI, envelope: ENV }, a.p);
+    expect(r.corpo.ok).toBe(true);
+    expect(a.saidas[0]).toEqual({ metodo: 'POST', caminho: '/agro-gravar-operational', corpo: ENV, pagador: PAG.chave_interna });
+    expect(a.rpcs).toEqual([{ nome: '_fn_openfinance_operational_marcar', args: { p_pagador: 'pag-1', p_autor: 'u-admin' } }]);
+    const b = pecas({ pagador: PAG, falha: 'credencial' });
+    const rb = await gravarChaveDoPagador({ token: 't', clienteId: CLI, envelope: ENV }, b.p);
+    expect(rb.corpo.frase).toContain('recusou esta chave');
+    expect(b.rpcs).toHaveLength(0);
+    const c = pecas();
+    expect((await gravarChaveDoPagador({ token: 't', clienteId: CLI, envelope: ENV }, c.p)).status).toBe(409);
+    expect(c.saidas).toHaveLength(0);
+    expect((await gravarChaveDoPagador({ token: 't', clienteId: CLI, envelope: '{"client_secret":"em claro"}' }, pecas({ pagador: PAG }).p)).status).toBe(400);
   });
 });
