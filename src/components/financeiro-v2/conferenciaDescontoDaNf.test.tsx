@@ -75,7 +75,7 @@ async function abrir(partes: { saldo_de_id: string; valor: number }[]) {
     </QueryClientProvider>,
   );
   await screen.findByTestId('resumo-espelho');
-  fireEvent.click(screen.getByRole('button', { name: 'Conferência' }));
+  fireEvent.click(screen.getByRole('tab', { name: 'Conferência' }));
   return screen.findByTestId('modal-conferencia');
 }
 const fechamento = (modal: HTMLElement, ddmm: string) =>

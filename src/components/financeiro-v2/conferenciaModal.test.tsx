@@ -158,9 +158,9 @@ function montar(props: Partial<React.ComponentProps<typeof EspelhoConciliacaoTab
   return { ...r, qc };
 }
 
-const botaoSubAba = (nome: string) => screen.getByRole('button', { name: nome });
-/* P159a: a fileira é o `Segmentado` da casa — a escolhida em navy */
-const ativa = (nome: string) => botaoSubAba(nome).className.includes('bg-primary text-primary-foreground');
+const botaoSubAba = (nome: string) => screen.getByRole('tab', { name: nome });
+/* ABAS-PADRAO-01: a fileira é o componente Abas da casa — a escolhida é a de aria-selected */
+const ativa = (nome: string) => botaoSubAba(nome).getAttribute('aria-selected') === 'true';
 
 async function abrirConferencia() {
   montar();
