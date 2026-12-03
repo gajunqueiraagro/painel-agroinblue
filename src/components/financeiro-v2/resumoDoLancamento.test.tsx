@@ -53,9 +53,11 @@ describe('P121 — o Resumo do lançamento, os 3 casos do mock', () => {
     expect(screen.getByTestId('resumo-nota').textContent).toBe('NF 000.544.330');
     expect(screen.getByTestId('resumo-valor').textContent).toBe('R$ 804,40');
     expect(screen.getByTestId('resumo-valor').className).toContain('text-destructive');
-    /* RESUMO-LANC-02: o Centro entra na linha do Subcentro ("Centro › Subcentro", até 2 linhas) */
+    /* Gabriel 02/12 14:33 (trem 1): o Subcentro em UMA linha — só o subcentro; "Centro › Subcentro" inteiro no title da célula */
     expect(celulas('classificacao').map((c) => c[0])).toEqual(['Pecuária', '26/27 Pecuária' /* Chat 19:25: sem o prefixo */, 'Todas (rateia)',
-      'Manutenção Fazenda › Ferramentas e Equipamentos Pecuária']);
+      'Ferramentas e Equipamentos Pecuária']);
+    expect(screen.getByTestId('resumo-subcentro').parentElement?.getAttribute('title')).toBe('Manutenção Fazenda › Ferramentas e Equipamentos Pecuária');
+    expect(screen.getByTestId('resumo-subcentro').parentElement?.className).toContain('truncate');
     expect(screen.getByTestId('resumo-subcentro').className).toContain('font-semibold');
   });
   it('Alvorada: o pagamento em pares (Status/Forma, Venc./Pgto., Modalid./Parcelas) e o status com a cor recebida', () => {

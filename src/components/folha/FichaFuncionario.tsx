@@ -36,14 +36,14 @@ export function FichaFuncionario({ clienteId, funcionarioId, linha, onFechar, on
   return (
     <aside className="flex min-h-0 min-w-0 flex-col overflow-hidden rounded-lg border bg-card" data-testid="folha-ficha">
       {!funcionarioId ? (
-        <div className="flex flex-1 items-center justify-center px-3 text-[11px] text-muted-foreground" data-testid="folha-ficha-vazia">
+        <div className="flex flex-1 items-center justify-center px-3 text-[10px] text-muted-foreground" data-testid="folha-ficha-vazia">
           Escolha um funcionário na lista.
         </div>
       ) : (
         <>
           <div className="flex h-[30px] shrink-0 items-center gap-1.5 border-b bg-primary px-2 text-primary-foreground">
-            <span className="uma-linha-que-rola min-w-0 flex-1 text-[11px] font-semibold" title={ficha?.funcionario.nome ?? linha?.nome}>{ficha?.funcionario.nome ?? linha?.nome ?? '…'}</span>
-            <button type="button" className="inline-flex h-[24px] shrink-0 items-center gap-1 rounded border border-white/25 px-1.5 text-[11px] hover:bg-white/10"
+            <span className="uma-linha-que-rola min-w-0 flex-1 text-[10px] font-semibold" title={ficha?.funcionario.nome ?? linha?.nome}>{ficha?.funcionario.nome ?? linha?.nome ?? '…'}</span>
+            <button type="button" className="inline-flex h-[24px] shrink-0 items-center gap-1 rounded border border-white/25 px-1.5 text-[10px] hover:bg-white/10"
               onClick={() => onEditar(funcionarioId)} data-testid="folha-ficha-editar"><Pencil className="h-3 w-3" /> Editar</button>
             <button type="button" className="inline-flex h-[24px] w-[24px] shrink-0 items-center justify-center rounded hover:bg-white/10" aria-label="Fechar a ficha"
               onClick={onFechar}><X className="h-3.5 w-3.5" /></button>
@@ -78,7 +78,7 @@ function Titulo({ children }: { children: ReactNode }) {
 function Campo({ rotulo, valor, aConfirmar, testid }: { rotulo: string; valor: string | null; aConfirmar?: boolean; testid?: string }) {
   const texto = valor ?? (aConfirmar ? 'a confirmar' : '—');
   return (
-    <div className="flex h-[17px] items-center text-[10.5px] leading-[14px]">
+    <div className="flex h-[17px] items-center text-[10px] leading-[14px]">
       <span className="w-[96px] shrink-0 truncate text-[10px] text-muted-foreground">{rotulo}</span>
       <span className={cn('uma-linha-que-rola min-w-0 flex-1', valor == null && !aConfirmar && 'text-muted-foreground', aConfirmar && 'text-amber-700', valor == null && aConfirmar && 'italic')}
         title={texto} data-testid={testid}>{texto}</span>
@@ -125,7 +125,7 @@ function Cadastro({ ficha, linha, onHistorico }: { ficha: Ficha; linha: Funciona
       <p className="h-[14px] text-[10px] leading-[14px] text-muted-foreground">Pix, banco e contato se editam no Editar (aba Cadastro).</p>
 
       <Titulo>Atuação (rateio do custo)</Titulo>
-      {vigencias.length === 0 ? <p className="h-[17px] text-[10.5px] italic text-amber-700">a confirmar</p> : vigencias.map(v => v.itens.map((a, i) => (
+      {vigencias.length === 0 ? <p className="h-[17px] text-[10px] italic text-amber-700">a confirmar</p> : vigencias.map(v => v.itens.map((a, i) => (
         <Campo key={`${v.desde ?? ''}-${i}`} rotulo={i > 0 ? '' : v.desde ? `desde ${dataBR(v.desde)}` : 'hoje'}
           valor={`${[a.fazenda, a.atividade && rotuloAtividade(a.atividade)].filter(Boolean).join(' · ')} · ${a.pct.toLocaleString('pt-BR')}%`} testid="folha-ficha-atuacao" />
       )))}
@@ -146,9 +146,9 @@ const COR_DO_SELO: Record<string, string> = {
 /** um bloco de pagamentos: colunas FIXAS (data 70 · descrição o resto · valor 64 à direita · situação 72 num selo, "Programado" inteiro); a descrição corta com o
  *  inteiro no `title`; data, valor e selo nunca cortam */
 function Pagamentos({ lista, vazio, testid }: { lista: readonly PagamentoLigado[]; vazio: string; testid: string }) {
-  if (lista.length === 0) return <p className="h-[18px] text-[10.5px] leading-[18px] text-muted-foreground" data-testid={testid}>{vazio}</p>;
+  if (lista.length === 0) return <p className="h-[18px] text-[10px] leading-[18px] text-muted-foreground" data-testid={testid}>{vazio}</p>;
   return (
-    <table className="w-full table-fixed border-collapse text-[10.5px]" data-testid={testid}>
+    <table className="w-full table-fixed border-collapse text-[10px]" data-testid={testid}>
       <colgroup><col style={{ width: 70 }} /><col /><col style={{ width: 64 }} /><col style={{ width: 72 }} /></colgroup>
       <tbody>
         {lista.map(u => (

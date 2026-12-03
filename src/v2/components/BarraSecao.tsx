@@ -16,6 +16,7 @@
  * havendo uma porta só — o que mudou foi qual: a sidebar não existe no mobile, e ali o
  * operador ficava sem saída.
  */
+import { DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuTrigger } from '@/components/ui/dropdown-menu';
 import { cn } from '@/lib/utils';
 import type { ReactNode } from 'react';
 import { KeyRound, LogOut } from 'lucide-react';
@@ -50,7 +51,7 @@ export interface BarraSecaoProps {
 
 export function BarraSecao({ area, secao, atalho, aviso, voltar, reservarVoltar = false }: BarraSecaoProps) {
   const { nome } = useProfileAtual();
-  const { signOut } = useAuth();
+  const { signOut, signOutTodos } = useAuth();
   return (
     /* ⚠ TODOS OS NÚMEROS DAQUI FORAM MEDIDOS, NÃO ESCOLHIDOS — PR-BARRA-FINANCAS-01. Saíram
        de `getComputedStyle` na barra do Finanças em 10/09/2026, e é por isso que são
@@ -79,16 +80,16 @@ export function BarraSecao({ area, secao, atalho, aviso, voltar, reservarVoltar 
       <div className="flex min-w-0 items-center gap-1.5">
         {voltar && (
           <button type="button" onClick={voltar.onVoltar} data-testid="barra-voltar"
-            className="shrink-0 rounded px-1.5 py-0.5 text-[11px] font-semibold leading-none text-white hover:bg-white/15"
+            className="shrink-0 rounded px-1.5 py-0.5 text-[10px] font-semibold leading-none text-white hover:bg-white/15"
             style={{ letterSpacing: '0.275px' }}>
             ‹ {voltar.rotulo}
           </button>
         )}
         {!voltar && reservarVoltar && (
-          <span aria-hidden data-testid="barra-voltar-reservado" className="invisible shrink-0 rounded px-1.5 py-0.5 text-[11px] font-semibold leading-none"
+          <span aria-hidden data-testid="barra-voltar-reservado" className="invisible shrink-0 rounded px-1.5 py-0.5 text-[10px] font-semibold leading-none"
             style={{ letterSpacing: '0.275px' }}>‹ Voltar</span>
         )}
-        <p className="min-w-0 truncate text-[11px] leading-none text-white" style={{ letterSpacing: '0.275px' }}>
+        <p className="min-w-0 truncate text-[10px] leading-none text-white" style={{ letterSpacing: '0.275px' }}>
           <span className="font-semibold">{area}</span>
           {/* PEC-ABAS-01 (gate de 05/11, 1000×600): com as abas na barra, a seção repete a aba marcada — abaixo de 1.100px ela sai e a
               área fica (o "Lançar movimentação" cortava 6px); de 1.100px para cima, como aprovado */}
@@ -113,10 +114,20 @@ export function BarraSecao({ area, secao, atalho, aviso, voltar, reservarVoltar 
             <KeyRound style={{ width: 15, height: 15 }} />
           </button>
         } />
-        <button type="button" onClick={signOut} title="Sair" aria-label="Sair"
-          className="shrink-0 text-white/80 transition-colors hover:text-white">
-          <LogOut style={{ width: 16, height: 16 }} />
-        </button>
+        {/* SEGURANCA-02 S2 (D4, C do mock): o Sair abre o menu — "Sair" (esta aba/aparelho) e "Sair de todos os dispositivos"
+            (`scope: 'global'`, derruba a sessão em todos os aparelhos). */}
+        <DropdownMenu>
+          <DropdownMenuTrigger asChild>
+            <button type="button" title="Sair" aria-label="Sair" data-testid="barra-sair"
+              className="shrink-0 text-white/80 transition-colors hover:text-white">
+              <LogOut style={{ width: 16, height: 16 }} />
+            </button>
+          </DropdownMenuTrigger>
+          <DropdownMenuContent align="end">
+            <DropdownMenuItem data-testid="barra-sair-todos" onSelect={() => { void signOutTodos(); }}>Sair de todos os dispositivos</DropdownMenuItem>
+            <DropdownMenuItem data-testid="barra-sair-aqui" onSelect={() => { void signOut(); }}>Sair</DropdownMenuItem>
+          </DropdownMenuContent>
+        </DropdownMenu>
       </span>
     </header>
   );

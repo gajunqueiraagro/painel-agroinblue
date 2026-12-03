@@ -54,7 +54,10 @@ describe('o botão "+ Novo ▾"', () => {
 describe('o lugar na tela de Lançamentos', () => {
   const fonte = readFileSync(resolve(__dirname, '../../pages/FinanceiroV2Tab.tsx'), 'utf8');
   it('LANC-FILTROS-02a: o menu no topo navy (e, no Ampliado, sem o topo, no cabeçalho da caixa de filtros); nenhum botão "Da nota" solto', () => {
-    expect(fonte).toContain(': <CabecalhoDaTela className="-mx-2.5" titulo="Lançamentos" acoes={menuNovo()} />');
+    /* VENCIDOS-RESOLVER-01 (Gabriel 02/12 12:22): o topo ganhou o "Vencidos ▸" (a lista Resolver) ao lado do "+ Novo" — e só eles */
+    expect(fonte).toContain(': <CabecalhoDaTela className="-mx-2.5" titulo="Lançamentos" acoes={<span className="flex items-center gap-1">');
+    expect(fonte).toContain('data-testid="lanc-resolver-vencidos"');
+    expect(fonte).toContain('{menuNovo()}</span>} />');
     expect(fonte).toContain('{modoIntensivo && menuNovo()}');
     expect(fonte).not.toMatch(/<Plus className="h-3 w-3" \/> Da nota/);
     expect(fonte).not.toMatch(/title="Novo Lançamento"/);

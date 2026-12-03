@@ -30,12 +30,12 @@ export function PrecisaDeAtencao({ itens, carregando, className, mes }: {
   mes?: string;
 }) {
   const umaLinha = (conteudo: ReactNode, cls: string) => (
-    <tr className="h-[20px] border-t border-border/60"><td colSpan={3} className={`whitespace-nowrap px-2.5 text-[11px] ${cls}`}>{conteudo}</td></tr>
+    <tr className="h-[20px] border-t border-border/60"><td colSpan={3} className={`whitespace-nowrap px-2.5 text-[10px] ${cls}`}>{conteudo}</td></tr>
   );
   return (
     <Card titulo="Pendências do mês" testid="vg-atencao" className={className}
       extra={mes ? <span className="ml-auto whitespace-nowrap text-[9.5px] text-muted-foreground" data-testid="vg-atencao-mes">{mes}</span> : undefined}>
-      <table className="mb-1.5 w-full table-fixed border-collapse text-[11px]" data-testid="vg-atencao-tabela">
+      <table className="mb-1.5 w-full table-fixed border-collapse text-[10px]" data-testid="vg-atencao-tabela">
         <colgroup><col /><col style={{ width: 64 }} /><col style={{ width: 78 }} /></colgroup>
         <tbody>
           {carregando && itens.length === 0 ? umaLinha('Conferindo…', 'text-muted-foreground')

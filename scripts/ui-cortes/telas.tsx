@@ -113,6 +113,8 @@ import * as VG from './dados/visaoGeral';
 import * as DRE from './dados/dre';
 import { AgriDreLavouraTab } from '@/pages/AgriDreLavouraTab';
 import { BarraSecao } from '@/v2/components/BarraSecao';
+import { AvisoDeInatividade } from '@/components/auth/AvisoDeInatividade';
+import { CHAVE_SAIDA } from '@/hooks/useSaidaPorInatividade';
 import AuthPage from '@/pages/AuthPage';
 import DefinirSenhaPage from '@/pages/DefinirSenhaPage';
 import FinanciamentosListaPage from '@/pages/FinanciamentosListaPage';
@@ -1436,7 +1438,16 @@ if (tela === 'mesclar') {
   /* ACESSO-CONVITE-01 PR 1 — a tela de entrada (sem "Criar conta"; "Esqueci minha senha") e a página do link do e-mail
      (`&token_hash=…&type=invite|recovery|email_change`, só verificada no clique). Tela inteira, sem a casca do V2. */
   g.__bancoBancada = { from: () => [], rpc: () => null };
+  /* SEGURANCA-02 S2 — `&saida=inatividade|teto`: a entrada logo depois da saída automática (a faixa âmbar, B do mock) */
+  const saida = q.get('saida');
+  if (saida === 'inatividade' || saida === 'teto') {
+    try { localStorage.setItem(CHAVE_SAIDA, JSON.stringify({ motivo: saida, inatividadeMs: 30 * 60_000 })); } catch { /* sem armazenamento */ }
+  }
   raiz.render(<MemoryRouter>{tela === 'entrada' ? <AuthPage /> : <DefinirSenhaPage />}</MemoryRouter>);
+} else if (tela === 'sessao-aviso') {
+  /* SEGURANCA-02 S2 — o aviso 2 min antes da saída por inatividade (A do mock), aberto com 1:59 */
+  g.__bancoBancada = { from: () => [], rpc: () => null };
+  raiz.render(<AvisoDeInatividade restanteMs={119_000} onContinuar={() => {}} onSairAgora={() => {}} />);
 } else if (tela === 'filtros-padrao') {
   /* PROD-LANC-FILTROS-01 — Produção › Lançamentos: a fita (o "Personalizado…" = o SeletorDePeriodo do DRE) e o filtro de Categorias no padrão
      único de seleção múltipla, com as 9 categorias do cadastro; `&n=grande` = contagens de 4 dígitos (o pior caso de largura). SINTÉTICO. */
@@ -3200,8 +3211,14 @@ if (tela === 'mesclar') {
     F('f4', 'Água Limpa', 'ALP', 'inativa'), F('f5', 'Lagoa Seca', 'LGS'), F('f6', 'Administrativo', 'ADM')];
   /* NOVA-FAZENDA-01 (30/11): `&f=so-adm` = o cliente NOVO, só com a ADM automática — a ficha dela com o "+ Fazenda" no cabeçalho */
   const soAdm = modo === 'so-adm';
+  /* CAD-FAZENDAS-02 — `globalThis.__casoFazendas`: o caso REAL injetado SÓ pelo script de foto (arquivo fora do repositório) */
+  const CASOF: any = g.__casoFazendas ?? null;
+  if (CASOF) { CLI.nome = CASOF.cliente.nome; FAZENDAS.splice(0, FAZENDAS.length, ...CASOF.fazendas.map((f: any) => ({ ...f, cliente_id: 'cli' }))); }
   const ADM = { ...FAZENDAS[5], tem_pecuaria: false, eh_administrativa: true };
-  const atual = soAdm ? ADM : modo === 'cadastro' ? FAZENDAS[0] : { id: '__global__', nome: 'Global', owner_id: '' };
+  /* VALOR-TERRA-01 — com o caso real, `&abrir=<código>` abre a ficha daquela fazenda */
+  const abrir = new URLSearchParams(location.search).get('abrir');
+  const atual = soAdm ? ADM : modo === 'cadastro' ? (FAZENDAS.find((f) => abrir && (f.codigo === abrir || f.codigo_importacao === abrir)) ?? FAZENDAS[0])
+    : { id: '__global__', nome: 'Global', owner_id: '' };
   g.__fazendaBancada = { fazendas: soAdm ? [ADM] : FAZENDAS, fazendaAtual: atual, isGlobal: modo === 'lista', fazendaId: atual.id,
     setFazendaAtual: () => {}, reloadFazendas: async () => {}, criarFazenda: async () => null };
   const P = (id: string, fazenda: string, nome: string, ha: number, tipo: string, mais: Record<string, unknown> = {}) => ({ id, fazenda_id: fazenda, cliente_id: 'cli',
@@ -3223,8 +3240,8 @@ if (tela === 'mesclar') {
   const CADASTROS = [
     C('f1', { municipio: 'Rio Verde de Mato Grosso', estado: 'MS', car: null, nirf: '1.234.567-8', ie: '28.867.397-2', roteiro: null, area_total_ha: 576.6,
       matricula_conferida_em: '2026-08-22T12:00:00Z' }),
-    C('f2', { municipio: 'Coxim', estado: 'MS', car: 'MS-5003-ABC', nirf: '2', ie: '3', roteiro: 'BR-163, km 720', area_total_ha: 843.5 }),
-    C('f3', { municipio: 'Bataguassu', estado: 'MS', car: 'MS-1', nirf: '4', ie: '5', roteiro: 'MS-395', area_total_ha: 2890.32 }),
+    C('f2', { municipio: 'Coxim', estado: 'MS', car: 'MS-5003207-1A2B3C4D5E6F7A8B9C0D1E2F3A4B5C6D', nirf: '2', ccir: '950.123.456.789-0', ie: '28.123.456-7', roteiro: 'BR-163, km 720', area_total_ha: 843.5 }),
+    C('f3', { municipio: 'Bataguassu', estado: 'MS', car: 'MS-5002704-FFEEDDCCBBAA99887766554433221100', nirf: '4', ie: '5', roteiro: 'MS-395', area_total_ha: 2890.32 }),
     C('f4', { municipio: 'Camapuã', estado: 'Mato Grosso do Sul', area_total_ha: 515.5 }),
   ];
   const cache = (fazenda_id: string, ano_mes: string, cab: number[], fonte = 'fechamento') => cab.map((saldo_final, i) => ({ fazenda_id, cliente_id: 'cli',
@@ -3247,9 +3264,14 @@ if (tela === 'mesclar') {
     { created_at: '2026-02-10T10:00:00Z', usuario_id: null, via: 'sistema:notas-fazenda', acao: 'editou', resumo: 'IE vazia → 28.867.397-2 · pela nota do destinatário',
       dados_anteriores: null, dados_novos: null },
   ];
+  if (CASOF) {
+    PASTOS.splice(0, PASTOS.length, ...CASOF.pastos); GRUPOS.splice(0, GRUPOS.length, ...CASOF.grupos); CADASTROS.splice(0, CADASTROS.length, ...CASOF.cadastros);
+    GEOS.splice(0, GEOS.length, ...CASOF.geos); CACHE.splice(0, CACHE.length);
+  }
   g.__bancoBancada = {
     from: (t: string, e: any) => {
       const daFaz = (ls: any[]) => (e.eq.fazenda_id ? ls.filter((l) => l.fazenda_id === e.eq.fazenda_id) : ls);
+      if (CASOF && t === 'saldos_iniciais') return CASOF.saldos.map((fazenda_id: string) => ({ fazenda_id, quantidade: 1 }));
       if (t === 'pastos') return daFaz(PASTOS);
       if (t === 'pasto_grupos') return GRUPOS;
       if (t === 'fazenda_cadastros') return daFaz(CADASTROS);
@@ -3265,6 +3287,25 @@ if (tela === 'mesclar') {
     },
     rpc: (fn: string, a: any) => {
       if (fn === 'fn_lotacao_do_mes') return LOT[a.p_fazenda_id] ?? [];
+      /* VALOR-TERRA-01 — 3 avaliações INVENTADAS (laudo 2022 · pesquisa 2024 · consultor 2026) + 6% a.a.; a resposta tem a forma da RPC do lote */
+      if (fn === 'fn_terra_do_cliente') return { ok: true, fazendas: 4, avaliadas: 1, valor_total: 111748800, valor_ha_medio: 24000 };
+      if (fn === 'fn_terra_projecao_definir') return { ok: true, simulado: a.p_simular, antes: 6, depois: a.p_pct };
+      if (fn === 'fn_terra_avaliacao_gravar') {
+        const mat = Number(CADASTROS.find((c: any) => c.fazenda_id === a.p_fazenda)?.area_total_ha ?? 1000);
+        const vh = Number(a.p_avaliacao?.valor_ha ?? 0);
+        return { ok: true, simulado: a.p_simular, cria_terra: false, base: a.p_avaliacao?.fonte_tipo === 'vtn_itr' ? 'terra_nua' : a.p_avaliacao?.base, valor_ha: vh, area_ha: mat, valor_total: Math.round(vh * mat * 100) / 100 };
+      }
+      if (fn === 'fn_terra_da_fazenda') {
+        const mat = Number(CADASTROS.find((c: any) => c.fazenda_id === a.p_fazenda_id)?.area_total_ha ?? 1000);
+        const AV = [{ id: 't1', data: '2022-06-15', valor_ha: 18000, area_ha: Math.round((mat - 56.2) * 100) / 100, base: 'terra_formada', fonte_tipo: 'laudo', fonte: 'Laudo Eng. Exemplo', observacao: 'laudo para o banco (custeio)' },
+          { id: 't2', data: '2024-03-10', valor_ha: 21500, area_ha: mat, base: 'terra_formada', fonte_tipo: 'pesquisa_regional', fonte: 'Pesquisa de corretores da região', observacao: null },
+          { id: 't3', data: '2026-02-20', valor_ha: 24000, area_ha: mat, base: 'terra_formada', fonte_tipo: 'estimativa_consultor', fonte: null, observacao: 'oferta de vizinho a 25 mil/ha, pasto formado' }]
+          .map((x) => ({ ...x, valor_total: Math.round(x.valor_ha * x.area_ha * 100) / 100 }));
+        const vig = (ano: number) => AV.filter((x) => Number(x.data.slice(0, 4)) <= ano).slice(-1)[0] ?? null;
+        const anos = [2022, 2023, 2024, 2025, 2026].map((ano) => { const v = vig(ano); return { ano, tipo: 'historico', valor_ha: v?.valor_ha ?? null, valor_total: v?.valor_total ?? null }; })
+          .concat([1, 2, 3, 4, 5].map((n) => { const vh = Math.round(24000 * 1.06 ** n * 100) / 100; return { ano: 2026 + n, tipo: 'projecao', valor_ha: vh, valor_total: Math.round(vh * mat * 100) / 100 }; }));
+        return { ok: true, matricula_ha: mat, valorizacao_anual_pct: 6, valorizacao_definida_em: '2026-02-20', ano_atual: 2026, avaliacoes: AV, anos };
+      }
       if (fn === 'fn_pastos_area_comparar') return PASTOS.filter((p) => p.fazenda_id === a.p_fazenda)
         .map((p) => ({ pasto_id: p.id, nome: p.nome, area_mapa_ha: MAPA[p.id] ?? null, n_poligonos: MAPA[p.id] ? 1 : 0 }));
       return null;
@@ -3790,6 +3831,112 @@ if (tela === 'mesclar') {
       onEscolherOutro={() => {}} onCadastrarNovo={() => {}} />);
   };
   void montarComparar();
+} else if (tela === 'juntar-lancamentos') {
+  /* LANC-DUPLICATA-01 — "Juntar os dois lançamentos — fica UM", dados SINTÉTICOS e longos (o par Cardan × "Verificar NF" do mock):
+     `v=` ''  a prévia (conta, situação e vencimento mudam) · `vinculos` o que sai estava casado no extrato (2 vínculos passam) ·
+          `recusa` o banco recusa (a frase dele no diálogo, o Juntar travado) */
+  const montarJuntar = async () => {
+    const { JuntarLancamentosDialog } = await import('@/components/financeiro-v2/JuntarLancamentosDialog');
+    g.__bancoBancada = { from: () => [], rpc: (fn: string) => fn !== 'fn_lancamentos_juntar' ? null
+      : v === 'recusa' ? { __erro: 'O que sai já está pago por outro caminho (casado no extrato com outro lançamento): confira antes de juntar.', __codigo: 'P0001' }
+      : { antes: { conta_id: 'cc', status: 'programado', vencimento: '2026-10-10', valor: 805.69 }, depois: { conta_id: 'cartao', status: 'realizado', vencimento: '2026-10-13', valor: 805.69 },
+        vinculos: v === 'vinculos' ? 2 : 0, sai_motivo: 'juntado com Cardan Sintético do Trator Exemplo 7815 NF 000.435.182' } };
+    const nomes = new Map([['cc', 'C/C Sicredi Lavoura Sintética Exemplo 12345-6'], ['cartao', 'Cartão Sicredi Mastercard Sintético final 3114']]);
+    const fica = { id: 'f1', descricao: 'Cardan Sintético do Trator Exemplo 7815 com Cruzeta e Maçaneta da Cabine (peças de reposição)',
+      fornecedor: 'Shark Tratores e Peças Agrícolas Sintéticas do Centro-Oeste Ltda', valor: 805.69, documento: 'NF 000.435.182', contaId: 'cc', status: 'programado', vencimento: '2026-10-10' };
+    const sai = { id: 's1', descricao: 'Verificar NF — compra no cartão Sicredi Mastercard Sintético', fornecedor: 'Shark Tratores e Peças Agrícolas Sintéticas do Centro-Oeste Ltda',
+      valor: 805.69, documento: null, contaId: 'cartao', status: 'realizado', vencimento: '2026-10-13' };
+    raiz.render(<JuntarLancamentosDialog fica={fica} sai={sai} nomeDaConta={(id) => nomes.get(id)} aoFechar={() => {}} aoJuntou={() => {}} />);
+  };
+  void montarJuntar();
+} else if (tela === 'resolver-vencidos') {
+  /* VENCIDOS-RESOLVER-01 — a lista "Resolver vencidos", dados SINTÉTICOS e longos (os seis casos; o cartão sem a função do Code 5):
+     `v=` ''  a lista cheia (40 linhas: o corpo rola) · `vazio` nenhum vencido · `falha` a leitura falhou ("Tentar de novo") */
+  const montarVencidos = async () => {
+    const { ResolverVencidosDialog } = await import('@/components/financeiro-v2/ResolverVencidosDialog');
+    const casos = ['extrato', 'duplicado', 'cartao', 'pago_direto', 'saldo_contrato', 'sem_pista'];
+    const linhas = v === 'vazio' ? [] : Array.from({ length: 40 }, (_, i) => {
+      const caso = casos[i % casos.length];
+      return { lancamento_id: `v${i}`, caso, tipo_operacao: '2-Saídas', vencimento: `2026-${String(1 + (i % 11)).padStart(2, '0')}-${String(1 + (i % 27)).padStart(2, '0')}`,
+        competencia: '2026-08-01', descricao: `Construção Armazém Sintético - Maquinários e Equipamentos do Exemplo (saldo do contrato, recurso próprio) ${i}`,
+        fornecedor: 'Serralheria e Metalúrgica Sintética do Exemplo e Região Centro-Oeste Ltda', conta_id: 'bb', conta: 'Banco Sintético do Exemplo S/A — C/C 12345-6',
+        valor: 9876543.21 - i * 1000, status: i % 2 ? 'programado' : 'previsto', mes_vizinho_pago: caso === 'sem_pista' && i % 4 === 0,
+        vizinho: 'Arrendamento Sintético · 10/10/2026', par_lancamento_id: caso === 'duplicado' ? `p${i}` : null, par_extrato_id: caso === 'extrato' ? `x${i}` : null,
+        par_conta_id: caso === 'extrato' ? 'bb' : null, par_data: '2026-11-16', nome_difere: caso === 'extrato' && i % 2 === 0, financiamento_id: null,
+        prova: caso === 'sem_pista' || caso === 'cartao' ? null : '16/11 · PAGAMENTO DE BOLETO - SERRALHERIA E METALURGICA SINTETICA DO EXEMPLO LTDA · 99.999.999/0001-99' };
+    });
+    g.__bancoBancada = { from: () => [], rpc: (fn: string) => fn === 'fn_vencidos_proposta' ? (v === 'falha' ? { __erro: 'falha sintética' } : linhas)
+      : fn === 'fn_vencido_cartao_proposta' ? { __erro: 'function does not exist', __codigo: '42883' } : null };
+    raiz.render(<ResolverVencidosDialog clienteId="cli" aberto aoFechar={() => {}} nomeDaConta={() => 'Banco Sintético do Exemplo S/A'} abrirLancamento={() => {}} />);
+  };
+  void montarVencidos();
+} else if (tela === 'tabela-auditoria') {
+  /* AUDITORIA-ABA-01 — a tabela única de auditoria (a aba do lançamento), dados SINTÉTICOS e longos: um editar com 3 campos (sublinhas), o
+     cancelar + desfazer conciliação do mesmo minuto (agrupado, título comprido), a classificação em Subcentro/Centro/Atividade. `v=` '' · `vazio` */
+  const montarAuditoria = async () => {
+    const { TabelaDeAuditoria } = await import('@/components/ui/tabela-de-auditoria');
+    const { agruparNoMinuto, eventoDoLancamento, eventoDaConciliacao } = await import('@/lib/auditoria/linhasDaTrilha');
+    const cat = { safra: () => 'Safra 26/27 Pecuária Sintética do Exemplo', fornecedor: () => 'Consultoria e Assessoria Agropecuária Sintética do Exemplo Ltda' };
+    const cbi = { snapshot_historico_banco: 'PIX ENVIADO CONSULTORIA E ASSESSORIA AGROPECUARIA SINTETICA DO EXEMPLO', snapshot_extrato_data: '2026-08-06', snapshot_extrato_valor: -1234567.89 };
+    const evs = v === 'vazio' ? [] : [
+      eventoDoLancamento({ id: 'a1', acao: 'editou', criadoEm: '2026-12-02T17:36:00Z', autorId: 'u1', antes: { subcentro: 'Contabilidade, Jurídico e Consultoria Pecuária Sintética', centro_custo: 'Administração', escopo_negocio: 'pecuaria' },
+        depois: { subcentro: 'Salários e Encargos Administrativos da Fazenda Sintética', centro_custo: 'Mão de Obra', escopo_negocio: 'agricultura' } }, 'Maria Sintética da Silva Exemplo', cat),
+      eventoDaConciliacao({ id: 'a2', acao: 'conciliacao_desfeita', criadoEm: '2026-10-03T13:39:05Z', autorId: 'u1', antes: cbi, depois: cbi, motivo: 'mês errado na importação sintética do extrato de agosto' }, 'Maria Sintética da Silva Exemplo'),
+      eventoDoLancamento({ id: 'a3', acao: 'cancelou', criadoEm: '2026-10-03T13:39:30Z', autorId: 'u1', antes: { cancelado: false }, depois: { cancelado: true, cancelado_motivo: 'arquivo desfeito: AGO26 -b7e4052e-a3cc-43ea-b199-2f3aa2b545a1.csv' } }, 'Maria Sintética da Silva Exemplo', cat),
+      eventoDoLancamento({ id: 'a4', acao: 'editou', criadoEm: '2026-09-09T17:41:00Z', autorId: 'u1', antes: { descricao: 'PIX ENVIADO', numero_documento: '8031817', safra_id: null, valor: 10000 },
+        depois: { descricao: 'Serviços prestados de consultoria e assessoria agropecuária sintética (contrato anual)', numero_documento: '000.000.090', safra_id: 's', valor: 1234567.89 } }, 'Maria Sintética da Silva Exemplo', cat),
+      eventoDaConciliacao({ id: 'a5', acao: 'conciliacao_criada', criadoEm: '2026-09-09T13:55:00Z', autorId: 'u1', antes: null, depois: cbi, motivo: null }, 'Maria Sintética da Silva Exemplo'),
+    ].filter((e): e is NonNullable<typeof e> => e !== null);
+    function Hospedeiro() {
+      return <div style={{ width: 1060, height: 380, padding: 8 }}><TabelaDeAuditoria linhas={agruparNoMinuto(evs)} /></div>;
+    }
+    montar(<Hospedeiro />);
+  };
+  void montarAuditoria();
+} else if (tela === 'central-auditoria') {
+  /* AUDITORIA-CENTRAL-01 — a Central de Auditoria com dado SINTÉTICO e longo (o pior caso): 40 linhas do audit_log (lançamento criado + NF + boleto
+     no mesmo minuto = 1 linha; editar de valor; cancelar com motivo comprido; conciliação; fornecedor; extrato), nomes e descrições de 100+
+     caracteres. `v=` '' · `vazio` (nenhum evento) · `detalhe` (o detalhe aberto na 1ª linha) */
+  const montarCentral = async () => {
+    const { AuditoriaTab } = await import('@/pages/AuditoriaTab');
+    const L = (i: number) => `00000000-0000-4000-8000-${String(i).padStart(12, '0')}`;
+    const desc = 'Diesel B S10 aditivado, Arla 32 granel e filtros de combustível sintéticos para a frota da fazenda (NF de exemplo)';
+    const forn = 'Comércio de Máquinas e Implementos Agrícolas Sintéticos do Exemplo e Região Ltda';
+    const quem = 'Maria Sintética da Silva Exemplo de Oliveira';
+    const base = '2026-12-02T';
+    const audit: any[] = [];
+    for (let i = 0; i < 8; i++) {
+      const h = String(20 - i).padStart(2, '0');
+      audit.push({ id: `c${i}`, created_at: `${base}${h}:10:05Z`, usuario_id: 'u1', modulo: 'financeiro', acao: 'criou', tabela_origem: 'financeiro_lancamentos_v2', registro_id: L(i), resumo: null,
+        dados_anteriores: null, dados_novos: { descricao: `${desc} ${i}`, valor: 1234567.89, favorecido_id: 'f1', cancelado: false } });
+      audit.push({ id: `d${i}`, created_at: `${base}${h}:10:20Z`, usuario_id: 'u1', modulo: 'financeiro', acao: 'criou', tabela_origem: 'financeiro_lancamento_documentos', registro_id: `doc${i}`, resumo: null,
+        dados_anteriores: null, dados_novos: { lancamento_id: L(i), especie: 'nf', numero: '000.123.456', nome: 'nota.pdf', url: 'https://exemplo/nota.pdf' } });
+      audit.push({ id: `b${i}`, created_at: `${base}${h}:10:40Z`, usuario_id: 'u1', modulo: 'financeiro', acao: 'criou', tabela_origem: 'financeiro_lancamento_documentos', registro_id: `bol${i}`, resumo: null,
+        dados_anteriores: null, dados_novos: { lancamento_id: L(i), especie: 'boleto', nome: 'boleto.pdf' } });
+      audit.push({ id: `e${i}`, created_at: `${base}${h}:05:00Z`, usuario_id: 'u1', modulo: 'financeiro', acao: 'editou', tabela_origem: 'financeiro_lancamentos_v2', registro_id: L(i), resumo: null,
+        dados_anteriores: { descricao: `${desc} ${i}`, valor: 974.63, favorecido_id: 'f1', data_vencimento: '2026-11-10' }, dados_novos: { descricao: `${desc} ${i}`, valor: 1234567.89, favorecido_id: 'f1', data_vencimento: '2026-12-10' } });
+      audit.push({ id: `x${i}`, created_at: `${base}${h}:01:00Z`, usuario_id: 'u1', modulo: 'financeiro', acao: 'cancelou', tabela_origem: 'financeiro_lancamentos_v2', registro_id: L(100 + i), resumo: null,
+        dados_anteriores: { descricao: 'Energia elétrica da sede sintética', valor: 482.3, cancelado: false }, dados_novos: { descricao: 'Energia elétrica da sede sintética', valor: 482.3, cancelado: true, cancelado_motivo: 'Mês sem consumo de energia na sede sintética do exemplo (medidor desligado para manutenção)' } });
+      audit.push({ id: `k${i}`, created_at: `${base}${h}:00:30Z`, usuario_id: 'u1', modulo: 'financeiro', acao: 'criou', tabela_origem: 'conciliacao_bancaria_itens', registro_id: `cb${i}`, resumo: null,
+        dados_anteriores: null, dados_novos: { lancamento_id: L(i), snapshot_historico_banco: 'DÉBITO AUTOMÁTICO PEDÁGIO CONCESSIONÁRIA SINTÉTICA DO EXEMPLO', snapshot_extrato_data: '2026-11-10' } });
+      audit.push({ id: `f${i}`, created_at: `${base}${h}:00:10Z`, usuario_id: 'u1', modulo: 'financeiro', acao: 'editou', tabela_origem: 'financeiro_fornecedores', registro_id: `f${i}`, resumo: null,
+        dados_anteriores: { nome: forn, tipo_recebimento: null, pix_tipo_chave: null }, dados_novos: { nome: forn, tipo_recebimento: 'PIX', pix_tipo_chave: 'email' } });
+    }
+    g.__bancoBancada = {
+      from: (t: string) => t === 'audit_log' ? (v === 'vazio' ? [] : audit)
+        : t === 'financeiro_lancamentos_v2' ? Array.from({ length: 8 }, (_, i) => ({ id: L(i), descricao: `${desc} ${i}`, valor: -1234567.89, favorecido_id: 'f1' }))
+        : t === 'financeiro_fornecedores' ? [{ id: 'f1', nome: forn }]
+        : t === 'cliente_membros' ? [{ user_id: 'u1' }]
+        : t === 'profiles' ? [{ user_id: 'u1', nome: quem }] : [],
+      rpc: () => null,
+    };
+    montar(<div style={{ height: '100%' }}><AuditoriaTab /></div>);
+    if (v === 'detalhe') {
+      for (let i = 0; i < 50 && !document.querySelector('[data-testid="central-linha"]'); i++) await new Promise((r) => setTimeout(r, 100));
+      document.querySelector<HTMLElement>('[data-testid="central-linha"]')?.click();
+    }
+  };
+  void montarCentral();
 } else if (tela === 'itens-nota') {
   /* ITENS-NOTA-01 — os itens da nota fora do lancamento, com dado SINTETICO (a nota de 3 itens do teste, repetida):
      `v=` ''         o dialogo da aba Documentos da OC, PIOR CASO: 40 itens, metade com descricao de 120 caracteres (o corpo rola no quadro)

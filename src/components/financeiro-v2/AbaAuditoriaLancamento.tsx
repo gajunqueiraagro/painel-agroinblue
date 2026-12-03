@@ -23,13 +23,11 @@
 import { useEffect, useState } from 'react';
 import { supabase } from '@/integrations/supabase/client';
 import { useCliente } from '@/contexts/ClienteContext';
-import { TrilhaAuditoria, type EventoTrilha } from '@/components/ui/trilha-auditoria';
+import { TabelaDeAuditoria } from '@/components/ui/tabela-de-auditoria';
+import { agruparNoMinuto, eventoDaConciliacao, eventoDoLancamento, type EventoDaTrilha, type LinhaDaTrilha } from '@/lib/auditoria/linhasDaTrilha';
 import { buscarNomesDosAutores } from '@/hooks/useNomesDosAutores';
 import { autorNaTrilha, mapaDosNomes, type NomeDoAutor } from '@/lib/acessos/nomesDosAutores';
-import {
-  fraseDoEvento, camposMudados, camposTecnicosMudados,
-  type CatalogosAuditoria, type EventoAuditoriaBruto,
-} from '@/v2/lib/auditoriaLancamento';
+import { type CatalogosAuditoria } from '@/v2/lib/auditoriaLancamento';
 
 interface Props {
   lancamentoId: string | null;
@@ -57,7 +55,8 @@ const COLUNAS_CONCIL = 'id, acao, actor_user_id, created_at, extrato_id, motivo,
 export function AbaAuditoriaLancamento({ lancamentoId, criadoPor, criadoEm, descricao, catalogos }: Props) {
   const { clienteAtual } = useCliente();
   const clienteId = clienteAtual?.id ?? null;
-  const [eventos, setEventos] = useState<EventoTrilha[] | null>(null);
+  /* AUDITORIA-ABA-01 (mock v2 aprovado 17:55): as linhas da tabela única (uma por evento, uma sublinha por campo; o mesmo minuto junto) */
+  const [eventos, setEventos] = useState<LinhaDaTrilha[] | null>(null);
 
   useEffect(() => {
     if (!lancamentoId) { setEventos([]); return; }
@@ -82,32 +81,13 @@ export function AbaAuditoriaLancamento({ lancamentoId, criadoPor, criadoEm, desc
       const resAudit = semColuna(resAuditComVia.error) ? await lerAudit(COLUNAS_AUDIT) : resAuditComVia;
       const resConcil = semColuna(resConcilComVia.error) ? await lerConcil(COLUNAS_CONCIL) : resConcilComVia;
 
-      const brutos: (EventoAuditoriaBruto & { via?: string | null; blocos: { rotulo: string; valor: unknown }[] })[] = [];
-
       const linhasAudit: unknown[] = Array.isArray(resAudit.data) ? resAudit.data : [];
-      for (const r of linhasAudit.map(lerLinhaAudit).filter((x): x is LinhaAudit => x !== null)) {
-        brutos.push({
-          id: r.id, acao: r.acao, criadoEm: r.created_at, autorId: r.usuario_id, via: r.via ?? null,
-          antes: r.dados_anteriores, depois: r.dados_novos,
-          motivo: motivoDoCancelamento(r.dados_novos),
-          blocos: [{ rotulo: 'antes', valor: r.dados_anteriores }, { rotulo: 'depois', valor: r.dados_novos }],
-        });
-      }
+      const audits = linhasAudit.map(lerLinhaAudit).filter((x): x is LinhaAudit => x !== null);
       const linhasConcil: unknown[] = Array.isArray(resConcil.data) ? resConcil.data : [];
-      for (const r of linhasConcil.map(lerLinhaConcil).filter((x): x is LinhaConcil => x !== null)) {
-        brutos.push({
-          id: r.id, acao: r.acao, criadoEm: r.created_at, autorId: r.actor_user_id, via: r.via ?? null,
-          antes: r.payload_antes, depois: r.payload_depois, motivo: r.motivo,
-          dataExtrato: dataDoPayload(r.payload_depois) ?? dataDoPayload(r.payload_antes),
-          blocos: [{ rotulo: 'antes', valor: r.payload_antes }, { rotulo: 'depois', valor: r.payload_depois }],
-        });
-      }
-
-      /* Uma trilha só, do mais recente para o mais antigo. */
-      brutos.sort((a, b) => (a.criadoEm < b.criadoEm ? 1 : a.criadoEm > b.criadoEm ? -1 : 0));
+      const concils = linhasConcil.map(lerLinhaConcil).filter((x): x is LinhaConcil => x !== null);
 
       /* Os nomes: a fonte única, com a guarda do cliente (quem não aparece na trilha deste cliente não volta). */
-      const ids = [...new Set([criadoPor, ...brutos.map((b) => b.autorId)].filter((x): x is string => !!x))];
+      const ids = [...new Set([criadoPor, ...audits.map((r) => r.usuario_id), ...concils.map((r) => r.actor_user_id)].filter((x): x is string => !!x))];
       let lidos: NomeDoAutor[] = [];
       if (ids.length && clienteId) {
         try { lidos = await buscarNomesDosAutores(clienteId, ids); } catch { lidos = []; }
@@ -115,66 +95,29 @@ export function AbaAuditoriaLancamento({ lancamentoId, criadoPor, criadoEm, desc
       const nomes = mapaDosNomes(lidos);
       const autorDe = (id: string | null, via?: string | null) => autorNaTrilha(id, nomes, via);
 
-      const linhas: EventoTrilha[] = brutos.flatMap((b) => {
-        const { frase, detalhe, oculto } = fraseDoEvento(b, catalogos);
-        if (oculto) return [];
-        const mudou = [...camposMudados(b.antes, b.depois, catalogos), ...camposTecnicosMudados(b.antes, b.depois)];
-        return [{
-          id: b.id,
-          quando: b.criadoEm,
-          autor: autorDe(b.autorId, b.via),
-          autorId: b.autorId,
-          frase,
-          detalhe,
-          chips: [
-            { rotulo: 'ação', valor: b.acao, copiavel: true },
-            { rotulo: 'quando', valor: new Date(b.criadoEm).toLocaleString('pt-BR') },
-            ...(mudou.length
-              ? [{ rotulo: 'campos', valor: mudou.map((m) => `${m.rotulo}: ${m.de} → ${m.para}`).join(' · ') }]
-              : []),
-            ...(b.autorId ? [{ rotulo: 'autor', valor: b.autorId, copiavel: true }] : []),
-          ],
-          blocos: b.blocos,
-        }];
-      });
+      /* o dicionário único: cada evento vira os campos de gente; a gravação sem mudança de gente não aparece (P116) */
+      const evs: EventoDaTrilha[] = [
+        ...audits.map((r) => eventoDoLancamento({ id: r.id, acao: r.acao, criadoEm: r.created_at, autorId: r.usuario_id, antes: r.dados_anteriores, depois: r.dados_novos },
+          autorDe(r.usuario_id, r.via), catalogos)),
+        ...concils.map((r) => eventoDaConciliacao({ id: r.id, acao: r.acao, criadoEm: r.created_at, autorId: r.actor_user_id, antes: r.payload_antes, depois: r.payload_depois,
+          motivo: r.motivo }, autorDe(r.actor_user_id, r.via))),
+      ].filter((e): e is EventoDaTrilha => e !== null);
 
-      /* A linha de criação montada do registro: só no lançamento antigo, sem o "criou" do gatilho. Fecha a trilha, por último. */
-      if (criadoEm && !brutos.some((b) => b.acao === 'criou')) {
-        linhas.push({
-          id: `criacao-${lancamentoId}`,
-          quando: criadoEm,
-          autor: autorDe(criadoPor),
-          autorId: criadoPor,
-          frase: 'criou',
-          detalhe: descricao,
-          chips: [{ rotulo: 'quando', valor: new Date(criadoEm).toLocaleString('pt-BR') }],
-          blocos: [],
-        });
+      /* A linha de criação montada do registro: só no lançamento antigo, sem o "criou" do gatilho. */
+      if (criadoEm && !audits.some((r) => r.acao === 'criou')) {
+        evs.push({ id: `criacao-${lancamentoId}`, quando: criadoEm, autorId: criadoPor, autor: autorDe(criadoPor), acao: 'criou',
+          titulo: descricao ? `Criou "${descricao}"` : 'Criou', campos: [], tecnico: [] });
       }
+      const linhas = agruparNoMinuto(evs);
 
       if (!cancelado) setEventos(linhas);
     })();
     return () => { cancelado = true; };
   }, [lancamentoId, criadoPor, criadoEm, descricao, catalogos, clienteId]);
 
-  const lista = eventos ?? [];
-  const pessoas = new Set(lista.map((e) => e.autorId).filter(Boolean)).size;
-  const resumo = `${lista.length} evento${lista.length === 1 ? '' : 's'}`
-    + (pessoas > 1 ? ` · ${pessoas} pessoas` : '');
-
   return (
-    <div className="flex min-h-0 flex-col gap-2">
-      {/* A21 — o cabeçalho da aba não rola; só a lista abaixo dele. P116: `-top-1.5` cobre os 6px do `pt-1.5` do corpo (como o `-top-2` da
-          aba Documentos) — com a trilha mais longa a lista rolava e as linhas passavam visíveis nessa faixa acima do cabeçalho. */}
-      <div className="sticky -top-1.5 z-10 flex items-center justify-between gap-2 border-b bg-background pb-1">
-        <span className="text-[11px] font-semibold text-foreground">Histórico do lançamento</span>
-        {eventos && <span className="text-[10px] text-muted-foreground shrink-0">{resumo}</span>}
-      </div>
-      {eventos === null ? (
-        <div className="rounded-md border px-3.5 py-4 text-center text-[10px] text-muted-foreground">Carregando…</div>
-      ) : (
-        <TrilhaAuditoria eventos={lista} vazio="Sem histórico." autorSempre />
-      )}
+    <div className="flex h-full min-h-[240px] flex-col gap-1.5">
+      <TabelaDeAuditoria linhas={eventos ?? []} carregando={eventos === null} vazio="Sem histórico." />
     </div>
   );
 }
@@ -199,20 +142,4 @@ function lerLinhaConcil(r: unknown): LinhaConcil | null {
     payload_antes: Reflect.get(r, 'payload_antes'), payload_depois: Reflect.get(r, 'payload_depois'), via: txt('via') };
 }
 
-/** O motivo do cancelamento mora no próprio registro novo, não numa coluna de evento. */
-function motivoDoCancelamento(depois: unknown): string | null {
-  if (!depois || typeof depois !== 'object') return null;
-  const m = (depois as Record<string, unknown>).cancelado_motivo;
-  return typeof m === 'string' && m ? m : null;
-}
 
-/** A data do movimento, quando o payload da conciliação a carrega. */
-function dataDoPayload(p: unknown): string | null {
-  if (!p || typeof p !== 'object') return null;
-  const o = p as Record<string, unknown>;
-  for (const k of ['data_movimento', 'extrato_data', 'snapshot_extrato_data']) {
-    const v = o[k];
-    if (typeof v === 'string' && v.length >= 10) return v;
-  }
-  return null;
-}

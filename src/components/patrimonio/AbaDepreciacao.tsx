@@ -17,7 +17,7 @@ import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
 import { Segmentado } from '@/components/ui/segmentado';
 import { CampoNumeroComConta } from '@/components/ui/campo-numero-com-conta';
-import { BlocoFormulario, Rotulo, REGUA_CAMPO, GRADE_FORMULARIO } from '@/components/ui/bloco-formulario';
+import { BlocoFormulario, Rotulo, GRADE_FORMULARIO } from '@/components/ui/bloco-formulario';
 import { hojeLocal } from '@/lib/datas/hojeLocal';
 import { cn } from '@/lib/utils';
 import { usePatrimonioApi, useRelerPatrimonio, useSerieDoBem } from '@/hooks/usePatrimonio';
@@ -26,6 +26,8 @@ import {
 } from '@/lib/patrimonio/patrimonio';
 import type { FormBem } from '@/lib/patrimonio/patrimonioApi';
 import { QUADRO_MODAL, TD_MODAL, TD_MODAL_NUM, TH_MODAL, TH_MODAL_NUM } from './pecas';
+/* PATR-BEM-MODAL-02 — a régua do CPR no modal do bem: campo 24 · texto 10 */
+const CAMPO_DO_BEM = 'h-6 text-[10px]';
 
 /** o último mês da vida útil (até onde a série vale a pena pedir) */
 function fimDaVida(emUso: string, meses: number): string {
@@ -37,9 +39,11 @@ function fimDaVida(emUso: string, meses: number): string {
 type Modo = 'estimativa' | 'correcao';
 interface Previa { modo: Modo; frase: string; semEfeito: boolean; depois: LadoDaPrevia }
 
-export function AbaDepreciacao({ bemId, clienteId, posicao, form, set, categoria, jaDeprecia, linha }: {
+export function AbaDepreciacao({ bemId, clienteId, posicao, form, set, categoria, jaDeprecia, linha, inicioASalvar }: {
   bemId: string; clienteId: string; posicao: string; form: FormBem; set: <K extends keyof FormBem>(k: K, v: FormBem[K]) => void;
   categoria: CategoriaBem | null; jaDeprecia: boolean; linha: BemDaLista | null;
+  /** PATR-DEPREC-INICIO-01: o "em uso desde" corrigido em Dados e ainda não salvo (o início É o "em uso desde": esta aba só LÊ) */
+  inicioASalvar?: string;
 }) {
   const api = usePatrimonioApi();
   const reler = useRelerPatrimonio();
@@ -116,32 +120,35 @@ export function AbaDepreciacao({ bemId, clienteId, posicao, form, set, categoria
           <div>
             <Rotulo texto="Vida útil (anos)" />
             <CampoNumeroComConta casas={1} valor={vida != null ? vida / 12 : null} onChange={setVida}
-              className={cn(REGUA_CAMPO, 'text-right', sugVida && 'border-sky-300 bg-sky-50')} />
+              className={cn(CAMPO_DO_BEM, 'text-right', sugVida && 'border-sky-300 bg-sky-50')} />
           </div>
           <div>
             <Rotulo texto="Valor residual" />
             <CampoNumeroComConta percentual valor={residual} onChange={setResidual}
-              className={cn(REGUA_CAMPO, 'text-right', sugRes && 'border-sky-300 bg-sky-50')} sufixoDentro="%" />
+              className={cn(CAMPO_DO_BEM, 'text-right', sugRes && 'border-sky-300 bg-sky-50')} sufixoDentro="%" />
           </div>
           <div>
             <Rotulo texto="Início" />
-            <div className={cn(REGUA_CAMPO, 'flex items-center rounded-md border bg-muted/60 px-2')}>{emUso ? mesBR(emUso) : 'no “em uso”'}</div>
+            {/* o início É o "em uso desde" do bem (uma fonte): corrigido em Dados e não salvo, mostra o novo com "a salvar" */}
+            <div className={cn(CAMPO_DO_BEM, 'flex items-center rounded-md border bg-muted/60 px-2', inicioASalvar !== undefined && 'border-[#E08A00] text-[#b45309]')}
+              title={inicioASalvar !== undefined ? 'corrigido na aba Dados — Salvar grava e recalcula a série' : 'o início é o "em uso desde" (aba Dados)'} data-testid="bem-inicio-depreciacao">
+              {inicioASalvar !== undefined ? `${inicioASalvar ? mesBR(inicioASalvar) : '—'} · a salvar` : emUso ? mesBR(emUso) : 'no “em uso”'}</div>
           </div>
           <div>
             <Rotulo texto="Método" />
-            <div className={cn(REGUA_CAMPO, 'flex items-center rounded-md border bg-muted/60 px-2')}>linear</div>
+            <div className={cn(CAMPO_DO_BEM, 'flex items-center rounded-md border bg-muted/60 px-2')}>linear</div>
           </div>
         </div>
-        <p className="mt-1 h-[26px] text-[10px] leading-snug text-muted-foreground">
+        <p className="mt-1 h-6 text-[10px] leading-snug text-muted-foreground">
           {!jaDeprecia ? 'campos azuis vêm do padrão da categoria; mudar aqui vale só para este bem — grava no Salvar'
             : modo === 'correcao' ? 'o cadastro estava errado: a depreciação se refaz desde o “em uso”, inclusive os meses passados'
               : 'a estimativa mudou: vale deste mês em diante; os meses passados ficam'}
         </p>
         <div className="mt-1 grid grid-cols-2 overflow-hidden rounded border" data-testid="bem-dep-quota">
           <div className="border-r px-2 py-1"><div className="text-[9.5px] text-muted-foreground">no mês da posição</div>
-            <div className="whitespace-nowrap text-right text-[11px] font-semibold tabular-nums">{mesDaPosicao ? brl(mesDaPosicao.quota) : '—'}</div></div>
+            <div className="whitespace-nowrap text-right text-[10px] font-semibold tabular-nums">{mesDaPosicao ? brl(mesDaPosicao.quota) : '—'}</div></div>
           <div className="px-2 py-1"><div className="text-[9.5px] text-muted-foreground">no ano da posição</div>
-            <div className="whitespace-nowrap text-right text-[11px] font-semibold tabular-nums">{anoDaPosicao ? brl(anoDaPosicao.depreciacao) : '—'}</div></div>
+            <div className="whitespace-nowrap text-right text-[10px] font-semibold tabular-nums">{anoDaPosicao ? brl(anoDaPosicao.depreciacao) : '—'}</div></div>
         </div>
         {/* A MUDANÇA DO BEM QUE JÁ DEPRECIA — o lugar existe sempre; liga só para bem que já deprecia */}
         <div className={cn('mt-1.5 flex flex-col gap-1', !jaDeprecia && 'invisible')} aria-hidden={!jaDeprecia || undefined} data-testid="bem-dep-mudar">
@@ -150,7 +157,7 @@ export function AbaDepreciacao({ bemId, clienteId, posicao, form, set, categoria
             { valor: 'correcao', rotulo: 'Corrigir cadastro', title: 'o cadastro estava errado desde o início: refaz a depreciação inteira' },
           ]} />
           <Rotulo texto={modo === 'correcao' ? `Motivo da correção — refaz desde ${emUso ? mesBR(emUso) : 'o “em uso”'}` : `Motivo da mudança — vale de ${mesBR(mesAtual)} em diante`} obrig />
-          <Input value={motivo} onChange={e => { setMotivo(e.target.value); limpar(); }} className={cn(REGUA_CAMPO, erro && 'border-destructive')} data-testid="bem-dep-motivo" />
+          <Input value={motivo} onChange={e => { setMotivo(e.target.value); limpar(); }} className={cn(CAMPO_DO_BEM, erro && 'border-destructive')} data-testid="bem-dep-motivo" />
           <div className="flex items-center gap-1.5">
             <Button size="sm" variant="outline" className="h-[24px] text-[10px]" disabled={!pode || indo} onClick={() => void executar(true)} data-testid="bem-dep-ver">Ver o efeito</Button>
             <Button size="sm" className="h-[24px] w-[104px] text-[10px]" disabled={!pode || indo || !previa || previa.semEfeito || previa.modo !== modo}

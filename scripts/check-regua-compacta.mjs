@@ -20,7 +20,10 @@ import { fileURLToPath } from 'node:url';
 const RAIZ = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..');
 const ARQ_BASELINE = path.join(RAIZ, 'scripts/regua-compacta.baseline.json');
 
-export const LIMITE = { texto: 10, titulo: 12, controle: 22, linha: 24 };
+/* REGUA-UNICA-01 (Chat 03/12 14:46) — os limites saem do MESMO arquivo dos componentes e do check:regua (`src/lib/ui/regua.json`): título 14,
+   controle 24, linha 24, texto 10 (a régua de 30/11 tinha título 12 e controle 22 — a de 14:46 manda) */
+const R_JSON = JSON.parse(fs.readFileSync(path.join(path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..'), 'src/lib/ui/regua.json'), 'utf8'));
+export const LIMITE = { texto: R_JSON.texto, titulo: R_JSON.tituloTela, controle: R_JSON.controle.altura, linha: R_JSON.linha };
 /* os tamanhos do Tailwind por nome (o `text-xs` é 12 px: acima da régua fora de título) */
 const TAMANHO_DO_NOME = { xs: 12, sm: 14, base: 16, lg: 18, xl: 20, '2xl': 24, '3xl': 30, '4xl': 36 };
 /* `h-6` = 24 px … (só os que passam de 22) */
@@ -45,17 +48,17 @@ export function excessosDoTexto(fonte) {
     const titulo = EH_TITULO.test(l);
     const teto = titulo ? LIMITE.titulo : LIMITE.texto;
     for (const m of l.matchAll(/(?<![\w-])text-\[(\d+(?:\.\d+)?)px\]/g)) {
-      if (Number(m[1]) > teto) out.push({ linha: i + 1, classe: m[0], regra: titulo ? 'título > 12' : 'texto > 10' });
+      if (Number(m[1]) > teto) out.push({ linha: i + 1, classe: m[0], regra: titulo ? `título > ${LIMITE.titulo}` : `texto > ${LIMITE.texto}` });
     }
     for (const m of l.matchAll(/(?<![\w\-[:])text-(xs|sm|base|lg|xl|2xl|3xl|4xl)(?![\w-])/g)) {
-      if (TAMANHO_DO_NOME[m[1]] > teto) out.push({ linha: i + 1, classe: m[0], regra: titulo ? 'título > 12' : 'texto > 10' });
+      if (TAMANHO_DO_NOME[m[1]] > teto) out.push({ linha: i + 1, classe: m[0], regra: titulo ? `título > ${LIMITE.titulo}` : `texto > ${LIMITE.texto}` });
     }
     if (EH_CONTROLE.test(l)) {
-      for (const m of l.matchAll(/(?<![\w-])h-\[(\d+)px\]/g)) if (Number(m[1]) > LIMITE.controle) out.push({ linha: i + 1, classe: m[0], regra: 'controle > 22' });
-      for (const m of l.matchAll(/(?<![\w\-[:])h-(\d+)(?![\w.\-[])/g)) if (ALTURA_DO_NOME(m[1]) > LIMITE.controle) out.push({ linha: i + 1, classe: m[0], regra: 'controle > 22' });
+      for (const m of l.matchAll(/(?<![\w-])h-\[(\d+)px\]/g)) if (Number(m[1]) > LIMITE.controle) out.push({ linha: i + 1, classe: m[0], regra: `controle > ${LIMITE.controle}` });
+      for (const m of l.matchAll(/(?<![\w\-[:])h-(\d+)(?![\w.\-[])/g)) if (ALTURA_DO_NOME(m[1]) > LIMITE.controle) out.push({ linha: i + 1, classe: m[0], regra: `controle > ${LIMITE.controle}` });
     }
     if (EH_LINHA.test(l)) {
-      for (const m of l.matchAll(/(?<![\w-])h-\[(\d+)px\]/g)) if (Number(m[1]) > LIMITE.linha) out.push({ linha: i + 1, classe: m[0], regra: 'linha > 24' });
+      for (const m of l.matchAll(/(?<![\w-])h-\[(\d+)px\]/g)) if (Number(m[1]) > LIMITE.linha) out.push({ linha: i + 1, classe: m[0], regra: `linha > ${LIMITE.linha}` });
     }
   }
   return out;
@@ -79,9 +82,9 @@ function arquivosDeSrc() {
 function autoTeste() {
   const fixture = [
     '<td className="h-[32px] text-[11px]">',                 // linha > 24 + texto > 10
-    '<DialogTitle className="text-[12px]">T</DialogTitle>',   // título a 12: dentro
-    '<DialogTitle className="text-[14px]">T</DialogTitle>',   // título > 12
-    '<Button className="h-[26px] text-[10px]">',             // controle > 22 (o texto 10 está dentro)
+    '<DialogTitle className="text-[14px]">T</DialogTitle>',   // título a 14: dentro (régua de 14:46)
+    '<DialogTitle className="text-[15px]">T</DialogTitle>',   // título > 14
+    '<Button className="h-[26px] text-[10px]">',             // controle > 24 (o texto 10 está dentro)
     '<Input className="h-8 text-xs" />',                      // h-8 = 32 > 22 + text-xs = 12 > 10
     '<span className="text-[9.5px] h-[40px]">',              // fora de controle/linha: a altura não conta; o texto está dentro
     '// <td className="h-[40px] text-[20px]"> comentário não conta',
@@ -89,8 +92,8 @@ function autoTeste() {
     '<div className="hover:text-sm md:text-[14px]">',         // variantes: `md:text-[14px]` conta (texto acima) — `hover:text-sm` não casa o nome solto
   ].join('\n');
   const achou = excessosDoTexto(fixture).map((x) => `${x.linha}:${x.classe}:${x.regra}`);
-  const esperado = ['1:text-[11px]:texto > 10', '1:h-[32px]:linha > 24', '3:text-[14px]:título > 12', '4:h-[26px]:controle > 22',
-    '5:text-xs:texto > 10', '5:h-8:controle > 22', '9:text-[14px]:texto > 10'];
+  const esperado = ['1:text-[11px]:texto > 10', '1:h-[32px]:linha > 24', '3:text-[15px]:título > 14', '4:h-[26px]:controle > 24',
+    '5:text-xs:texto > 10', '5:h-8:controle > 24', '9:text-[14px]:texto > 10'];
   const ordenar = (a) => [...a].sort();
   if (JSON.stringify(ordenar(achou)) !== JSON.stringify(ordenar(esperado))) {
     console.error('check-regua-compacta: AUTO-TESTE FALHOU — o contador não acha o conhecido (ou acha o que está dentro da régua).');
@@ -124,17 +127,28 @@ if (process.argv[1] && path.resolve(process.argv[1]) === fileURLToPath(import.me
     console.log(`check-regua-compacta: baseline baixada de ${antes} para ${depois} (nunca sobe).`);
     process.exit(0);
   }
-  const subiu = Object.keys(contagem).filter((arq) => contagem[arq] > (base[arq] ?? 0));
+  /* REGUA-UNICA-01 (Chat 14:46: "em TODA tela tocada") — `--so-diff`: só os arquivos tocados contra a origin, e neles NENHUMA classe acima da
+     régua (a baseline não perdoa arquivo tocado); os não tocados seguem pela baseline no modo de sempre */
+  const SO_DIFF = process.argv.includes('--so-diff');
+  let tocados = null;
+  if (SO_DIFF) {
+    const { execFileSync } = await import('node:child_process');
+    const mb = execFileSync('git', ['merge-base', 'HEAD', process.env.UI_GATE_BASE || 'origin/proto'], { cwd: RAIZ, encoding: 'utf8' }).trim();
+    const nomes = execFileSync('git', ['diff', '--name-only', mb, '--', 'src'], { cwd: RAIZ, encoding: 'utf8' }).split('\n').filter(Boolean);
+    const novos = execFileSync('git', ['ls-files', '--others', '--exclude-standard', '--', 'src'], { cwd: RAIZ, encoding: 'utf8' }).split('\n').filter(Boolean);
+    tocados = new Set([...nomes, ...novos]);
+  }
+  const subiu = SO_DIFF ? Object.keys(contagem).filter((arq) => tocados.has(arq)) : Object.keys(contagem).filter((arq) => contagem[arq] > (base[arq] ?? 0));
   if (process.argv.includes('--relatorio')) {
     const porArquivo = Object.entries(contagem).sort((a, b) => b[1] - a[1]);
     console.log(`check-regua-compacta: ${total} classes acima da régua em ${porArquivo.length} arquivos (baseline ${Object.values(base).reduce((s, n) => s + n, 0)}).`);
     for (const [arq, n] of porArquivo.slice(0, 40)) console.log(`  ${String(n).padStart(4)}  ${arq}`);
   }
   if (subiu.length) {
-    console.error(`check-regua-compacta: ${subiu.length} arquivo(s) acima da baseline da RÉGUA COMPACTA (texto 10 · título 12 · campo/botão 22 · linha 24):`);
+    console.error(`check-regua-compacta: ${subiu.length} arquivo(s) ${SO_DIFF ? 'TOCADO(S) com classe' : ''} acima ${SO_DIFF ? '' : 'da baseline '}da RÉGUA (regua.json: texto ${LIMITE.texto} · título ${LIMITE.titulo} · campo/botão ${LIMITE.controle} · linha ${LIMITE.linha}):`);
     for (const arq of subiu) {
-      console.error(`  ${arq}: ${base[arq] ?? 0} → ${contagem[arq]}`);
-      for (const x of detalhe[arq].slice(0, 12)) console.error(`    linha ${x.linha}: ${x.classe} (${x.regra})`);
+      console.error(`  ${arq}: ${SO_DIFF ? `${contagem[arq]} (tocado: tem de ser 0)` : `${base[arq] ?? 0} → ${contagem[arq]}`}`);
+      for (const x of detalhe[arq].slice(0, SO_DIFF ? 40 : 12)) console.error(`    linha ${x.linha}: ${x.classe} (${x.regra})`);
     }
     console.error('  Conserte para a régua compacta; consertou a mais? `node scripts/check-regua-compacta.mjs --baixar` (a baseline só cai).');
     process.exit(1);

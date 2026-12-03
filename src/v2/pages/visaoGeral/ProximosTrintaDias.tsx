@@ -25,7 +25,8 @@ const rotuloComN = (rotulo: string, c: ContaDoPeriodo | undefined) => (c ? `${ro
 function Linha({ rotulo, valor, tipo, cor, porque, testid }: {
   rotulo: string; valor: string; tipo: 'total' | 'detalhe' | 'subtotal'; cor?: string; porque?: string; testid: string;
 }) {
-  const base = tipo === 'total' ? 'text-[11px] font-medium text-foreground'
+  /* REGUA-UNICA-01: o total a 10 (era 11, acima da régua) — a hierarquia fica no peso e na cor, não no tamanho */
+  const base = tipo === 'total' ? 'text-[10px] font-semibold text-foreground'
     : tipo === 'subtotal' ? 'text-[10px] font-medium text-muted-foreground' : 'pl-2 text-[9px] leading-tight text-muted-foreground';
   return (
     <div className={`flex items-baseline justify-between gap-3 ${base}`} title={porque} data-testid={testid}>
