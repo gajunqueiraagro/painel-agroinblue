@@ -1289,6 +1289,8 @@ export function FinanceiroV2Tab({ onBack, filtroAnoInicial, filtroMesInicial, on
     })),
     [hook.todasAsContas, hook.contasBancarias],
   );
+  /* CONTA-INATIVA-NO-LANCAMENTO-01 — as inativas só dão o nome à conta gravada no modal (nunca viram opção) */
+  const inativasDoCliente = useMemo(() => (hook.todasAsContas ?? []).filter((c) => c.ativa === false), [hook.todasAsContas]);
   const contaNomeMap = useMemo(
     () => new Map((hook.todasAsContas ?? hook.contasBancarias ?? []).map(c => [c.id, c.nome_exibicao || c.nome_conta])),
     [hook.todasAsContas, hook.contasBancarias],
@@ -3682,6 +3684,7 @@ export function FinanceiroV2Tab({ onBack, filtroAnoInicial, filtroMesInicial, on
         lancamento={editingLanc}
         fazendas={fazendas}
         contas={hook.contasBancarias}
+        contasInativas={inativasDoCliente}
         classificacoes={hook.classificacoes}
         fornecedores={hook.fornecedores}
         safras={hook.safras}
