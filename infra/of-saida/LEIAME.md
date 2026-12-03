@@ -62,6 +62,16 @@ Arquivos: `template.yaml` (a pilha) · `src/` (o código da Lambda) · `npm run 
 11. **O lado Supabase** (os 2 segredos + a sonda): a seção "Ligar o lado Supabase" abaixo.
     **Não criar `OF_PROVEDOR`**: sem ele, o Open Finance segue pela Pluggy.
 
+## PRODUÇÃO (OF-TECNOSPEED-F1, 03/12 — decisão do Gabriel na call: produção direto)
+- **Código:** enviar o `of-saida.zip` novo (passo 9). Ele põe o `User-Agent: AGROinBLUE-of-saida/1` em toda chamada (a API exige; sem ele
+  vinha o 403 da sonda de 03/12 13:27, com o IP já liberado).
+- **Pilha** ("Atualizar a pilha" → "Usar o modelo atual"; o IP não muda):
+  - `DestinoBase` = `https://api.pagamentobancario.com.br`
+  - `CaminhosPermitidos` = `/api/v1/payer,/api/v1/account,/api/v1/statement/openfinance`
+  (o `/oauth/token` fica FORA de propósito: só a própria Lambda o chama, com o par do cofre).
+- **Cofre:** a MANAGEMENT de PRODUÇÃO no formato B (passo 10), com `"pagadores":{}` até a 1ª operational.
+- **Prova:** a sonda de conectividade tem de dar 400/401 (sem credencial); depois, com o OK do Gabriel, `GET /api/v1/payer` (só lê).
+
 ## Ligar o lado Supabase (PROTO) e testar de ponta a ponta — sem o token da TecnoSpeed
 Você copia e cola os segredos. Nenhum Code vê os valores: eles não vão à FILA, ao chat nem a print.
 1. **Copiar o HMAC:** console da AWS (sa-east-1) → **Secrets Manager** → **Segredos** → `agro-of-saida/hmac` → **Recuperar valor do

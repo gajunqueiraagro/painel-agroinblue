@@ -9,9 +9,10 @@
  *   O1 o formato B lido (e misturar A+B = sem credencial) · O2 o /oauth/token (Basic, grant, form) e o Bearer · O3 o token em cache até
  *   expires_in − 60 s · O4 /api/v1/payer = MANAGEMENT, o resto = a OPERATIONAL do pagador · O5 pagador sem par = 'pagador' (nada sai) ·
  *   O6 o provedor recusa o par = 'credencial' · O7 PUT só em payer e revoke · O8 o log e a resposta nunca têm o token nem o segredo
+ *   U1 OF-TECNOSPEED-F1 (03/12): o User-Agent fixo em TODA chamada ao provedor (sonda, /oauth/token, pedido); o cofre não o troca
  */
 import { describe, expect, it } from 'vitest';
-import { atender, type EventoUrl, FalhaDaChamada, lerCredenciais, type PecasSaida } from '../../../infra/of-saida/src/regra';
+import { atender, type EventoUrl, FalhaDaChamada, lerCredenciais, type PecasSaida, USER_AGENT } from '../../../infra/of-saida/src/regra';
 import {
   CAMINHO_DA_SONDA, chamarPelaSaida, configuracaoDaSaida, FalhaDaSaida, lerRespostaSaida, montarPedidoSaida, type PecasDaSonda, provedorDoOF,
   sondarConectividade, sondarSaida,
@@ -382,5 +383,20 @@ describe('OF-IP-FIXO-01 — a SONDA da saída (o teste de ponta a ponta sem prov
     /* com os caminhos vazios, um caminho do provedor continua fechado */
     expect(await chamarPelaSaida({ config: { url: 'https://abc.lambda-url.sa-east-1.on.aws/', segredo: SEGREDO }, metodo: 'GET', caminho: '/api/v1/account', agoraSegundos: () => T,
       busca: s.pecas.busca }).catch((e: unknown) => (e instanceof FalhaDaSaida ? e.falha : 'x'))).toBe('caminho');
+  });
+
+  it('U1 o User-Agent fixo em TODA chamada ao provedor: a sonda, o /oauth/token e o pedido; nem o cofre (formato A) o troca', async () => {
+    expect(USER_AGENT).toMatch(/^AGROinBLUE-of-saida\/\d+$/);
+    const s = sondaConect(401);
+    await sondarConectividade(s.pecas);
+    expect(s.l.chamadas[0].cabecalhos['User-Agent']).toBe(USER_AGENT);
+    const o = lambdaOAuth();
+    await voltaOAuth(o, '/api/v1/account', 'GET', 'cli-santa-rita');
+    expect(o.chamadas).toHaveLength(2);
+    for (const c of o.chamadas) expect(c.cabecalhos['User-Agent']).toBe(USER_AGENT);
+    const a = lambda({ credenciais: async () => lerCredenciais(JSON.stringify({ cabecalhos: { Authorization: TOKEN, 'User-Agent': 'outro/9' } })) });
+    await volta(a);
+    expect(a.chamadas[0].cabecalhos['User-Agent']).toBe(USER_AGENT);
+    expect(a.chamadas[0].cabecalhos.Authorization).toBe(TOKEN);
   });
 });

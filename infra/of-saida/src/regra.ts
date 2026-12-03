@@ -17,6 +17,9 @@ import {
 } from '../../../supabase/functions/_shared/of/protocoloSaida.ts';
 
 export const MAX_CORPO = 64 * 1024;
+/** OF-TECNOSPEED-F1 (FASE 0 03/12) — a API da TecnoSpeed EXIGE `User-Agent` (doc lida em 27/11); o `node:https` não põe nenhum. Sem ele, o
+ *  provedor recusava antes da rota (o 403 da sonda de 03/12 13:27, com o IP já liberado). Fixo, em TODA chamada ao provedor (sonda, token, pedido). */
+export const USER_AGENT = 'AGROinBLUE-of-saida/1';
 export const MAX_RESPOSTA = 4 * 1024 * 1024;
 
 export interface EventoUrl {
@@ -137,11 +140,13 @@ export async function atender(ev: EventoUrl, p: PecasSaida): Promise<RespostaUrl
   /* 4. o destino: o HOST é fixo (variável da função) e o caminho tem de começar por um prefixo permitido */
   const base = baseValida(p.destinoBase);
   if (!base) return responder(500, { ok: false, falha: 'configuracao' });
+  /* OF-TECNOSPEED-F1 — toda chamada ao provedor passa por aqui: o User-Agent é da Lambda (o pedido não o escolhe nem o tira) */
+  const chamarProvedor: PecasSaida['chamar'] = (url, metodo, cab, corpo, par) => p.chamar(url, metodo, { ...cab, 'User-Agent': USER_AGENT }, corpo, par);
   /* OF-OAUTH-01 (Chat 18:47) — a SONDA DE CONECTIVIDADE: UM POST <base>/oauth/token SEM credencial (o cofre do provedor nem é lido); só o
      status volta (o corpo do provedor é descartado: nunca vai à borda nem ao log). 400/401 = o provedor respondeu do IP fixo, o TLS fechou. */
   if (pedido.caminho === CAMINHO_DA_CONECTIVIDADE && pedido.metodo === 'GET') {
     try {
-      const r = await p.chamar(`${base}/oauth/token`, 'POST', { Accept: 'application/json', 'Content-Type': 'application/x-www-form-urlencoded' },
+      const r = await chamarProvedor(`${base}/oauth/token`, 'POST', { Accept: 'application/json', 'Content-Type': 'application/x-www-form-urlencoded' },
         'grant_type=client_credentials', null);
       return responder(200, { ok: true, http: r.status, corpo: '' }, { etapa: 'conectividade', http: r.status });
     } catch (e) {
@@ -170,7 +175,7 @@ export async function atender(ev: EventoUrl, p: PecasSaida): Promise<RespostaUrl
     if (!token || token.ate <= agoraT) {
       let r: { status: number; corpo: Uint8Array };
       try {
-        r = await p.chamar(`${base}/oauth/token`, 'POST', {
+        r = await chamarProvedor(`${base}/oauth/token`, 'POST', {
           Accept: 'application/json', 'Content-Type': 'application/x-www-form-urlencoded',
           Authorization: `Basic ${btoa(`${par.client_id}:${par.client_secret}`)}`,
         }, 'grant_type=client_credentials', parTls);
@@ -191,7 +196,7 @@ export async function atender(ev: EventoUrl, p: PecasSaida): Promise<RespostaUrl
 
   /* 6. UMA chamada */
   try {
-    const r = await p.chamar(`${base}${pedido.caminho}`, pedido.metodo, cabecalhos, pedido.corpo ?? null, parTls);
+    const r = await chamarProvedor(`${base}${pedido.caminho}`, pedido.metodo, cabecalhos, pedido.corpo ?? null, parTls);
     if (r.corpo.length > MAX_RESPOSTA) return responder(502, { ok: false, falha: 'conexao' }, { http: r.status, bytes_volta: r.corpo.length });
     return responder(200, { ok: true, http: r.status, corpo: paraB64(r.corpo) },
       { metodo: pedido.metodo, http: r.status, bytes_ida: (pedido.corpo ?? '').length, bytes_volta: r.corpo.length, cred: qual });
