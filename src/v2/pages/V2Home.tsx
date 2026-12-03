@@ -1412,7 +1412,7 @@ export function V2Home({ ano, mes, viewMode = 'mes', onViewModeChange, onIrPara,
                           .financeiro-table-head. Nao usar aquela classe: ela traz
                           position:sticky e z-index, que aqui nao fazem sentido.
                           Unidade nas CELULAS; a linha "% da area" nao ganha sufixo. */}
-                      <tr className="bg-primary text-primary-foreground">
+                      <tr className="bg-primary text-[9.5px] text-primary-foreground">
                         <th className="text-left font-normal px-1.5 py-1">Fazenda</th>
                         <th className="text-right px-1.5 py-1 font-medium">Total</th>
                         <th className="text-right px-1.5 py-1 font-medium">Produtiva</th>

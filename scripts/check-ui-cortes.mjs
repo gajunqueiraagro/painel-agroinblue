@@ -4085,6 +4085,8 @@ function medirFonteRegua(alvo) {
   for (let n = andar.nextNode(); n; n = andar.nextNode()) {
     const texto = curto(n.textContent); const el = n.parentElement;
     if (!texto || !el || el.closest('svg, script, style, [aria-hidden="true"]') || !visivel(el)) continue;
+    /* o texto SÓ DE LEITOR DE TELA (`sr-only`: 1×1 recortado, o "Close" do X do Dialog) não é desenhado — não tem fonte que se veja */
+    { const r = el.getBoundingClientRect(); if (r.width <= 1 && r.height <= 1) continue; }
     const c = classe(el, texto); if (!c) continue;
     const fs = parseFloat(getComputedStyle(el).fontSize);
     if (fs > c[1] + 0.05) acusar(el, c[0], 'fonte', fs, c[1], texto);
@@ -4554,7 +4556,8 @@ try {
       <button style="font-size:10px;height:24px">Botao</button><input style="font-size:10px;height:24px" value="campo"><label style="font-size:10px">Rotulo</label><div style="font-size:24px">—</div>
       <div role="tab" style="font-size:10px;height:26px">Aba</div><div style="font-size:24px">R$ 9.876,54</div><p style="font-size:10px">Texto de pagina na regua</p>
       <h2 style="font-size:14px">Titulo de tela</h2><div role="dialog" aria-labelledby="tb"><h2 id="tb" style="font-size:14px">Titulo</h2></div>
-      <button data-cartao style="height:63px"><div style="font-size:24px">4.580</div><div style="font-size:10px">Area produtiva</div></button></div>`);
+      <button data-cartao style="height:63px"><div style="font-size:24px">4.580</div><div style="font-size:10px">Area produtiva</div></button>
+      <button style="font-size:10px;height:24px"><span style="position:absolute;width:1px;height:1px;overflow:hidden;clip:rect(0,0,0,0);white-space:nowrap;font-size:16px">Close</span>X</button></div>`);
     const mau = await pf.evaluate(medirFonteRegua, { regiao: '#mau', regua: REGUA_JSON }); const bom = await pf.evaluate(medirFonteRegua, { regiao: '#bom', regua: REGUA_JSON }); await pf.close();
     const tiposMau = new Set(mau.map((a) => `${a.tipo}/${a.medida}`));
     const esperados = ['rótulo/cabeçalho/fonte', 'linha de tabela/fonte', 'data/fonte', 'botão/fonte', 'botão/altura', 'campo/fonte', 'aba/fonte', 'aba/altura',
