@@ -1,0 +1,57 @@
+/* OF-TECNOSPEED-F5 — a aba TecnoSpeed de "Bancos conectados" a 1168×700 com a barra lateral real: medição (getComputedStyle) contra a RÉGUA
+ * DO CPR + os prints (a aba e o formulário da chave aberto). Uso: `node scripts/ui-cortes/fotoTecnoSpeed.mjs <pasta>`. */
+import { createServer } from 'vite';
+import { chromium } from '@playwright/test';
+import fs from 'node:fs';
+import path from 'node:path';
+import { fileURLToPath } from 'node:url';
+const AQUI = path.dirname(fileURLToPath(import.meta.url));
+const [PASTA] = process.argv.slice(2);
+if (!PASTA) { console.error('uso: fotoTecnoSpeed.mjs <pasta>'); process.exit(2); }
+fs.mkdirSync(PASTA, { recursive: true });
+const s = await createServer({ configFile: path.join(AQUI, 'vite.config.mts'), server: { port: 0, host: '127.0.0.1' } }); await s.listen();
+const base = `http://127.0.0.1:${s.httpServer.address().port}`; const b = await chromium.launch();
+const LAT = '&lateral=1&cli=NJ%20Pecu%C3%A1ria&faz=Global';
+const MEDIR = [
+  ['título do modal', '[role="dialog"] h2', 14, null],
+  ['abas Pluggy | TecnoSpeed (a faixa)', '[data-testid="openfinance-provedor"] > *', null, 26],
+  ['abas: fonte do botão', '[data-testid="openfinance-provedor"] button', 10, null],
+  ['título do bloco', '[data-testid="tecnospeed-pagador"] > div:first-child', 9.5, null],
+  ['frase do pagador', '[data-testid="tecnospeed-pagador-frase"]', 10, null],
+  ['frase da chave', '[data-testid="tecnospeed-chave-frase"]', 10, null],
+  ['botão Trocar', '[data-testid="tecnospeed-trocar-chave"]', 10, 22],
+  ['botão + Nova conta', '[data-testid="tecnospeed-nova-conta"]', 10, 22],
+  ['cabeçalho da tabela', '[data-testid="tecnospeed-contas"] thead tr', 9.5, 22],
+  ['linha da conta', '[data-testid="tecnospeed-conta"]', null, 24],
+  ['célula Conta', '[data-testid="tecnospeed-conta"] td:nth-child(1)', 10, null],
+  ['célula Estado', '[data-testid="tecnospeed-conta"] td:nth-child(2)', 10, null],
+  ['célula Desde (data)', '[data-testid="tecnospeed-conta"] td:nth-child(3)', 9, null],
+  ['botão Ver estado', '[data-testid="tecnospeed-ver-estado"]', 10, 22],
+  ['aviso', '[data-testid="tecnospeed-aviso"]', 10, null],
+];
+const MEDIR_FORM = [
+  ['campo Client ID', '[data-testid="tecnospeed-client-id"]', 10, 22],
+  ['campo Client Secret', '[data-testid="tecnospeed-client-secret"]', 10, 22],
+  ['botão Gravar no cofre', '[data-testid="tecnospeed-gravar-chave"]', 10, 22],
+];
+const linhas = ['| Cena | Item | Fonte (px) | Régua | Altura (px) | Régua | OK |', '|---|---|---|---|---|---|---|'];
+let falhas = 0;
+for (const [rotulo, extra, medir] of [['aba', '', MEDIR], ['form-chave', '&form=chave', MEDIR_FORM]]) {
+  const p = await b.newPage({ viewport: { width: 1168, height: 700 } });
+  await p.goto(`${base}/?tela=contas&of=tecnospeed${extra}${LAT}`); await p.waitForSelector('[data-testid="tecnospeed-do-cliente"]', { timeout: 20000 });
+  await p.waitForTimeout(rotulo === 'form-chave' ? 900 : 500);
+  for (const [item, sel, fMax, h] of medir) {
+    const m = await p.evaluate((sel) => { const e = document.querySelector(sel); if (!e) return null; const cs = getComputedStyle(e); return { f: parseFloat(cs.fontSize), h: e.getBoundingClientRect().height }; }, sel);
+    if (!m) { linhas.push(`| ${rotulo} | ${item} | — | ${fMax ?? '—'} | — | ${h ?? '—'} | NÃO ACHADO |`); falhas++; continue; }
+    const okF = fMax == null || m.f <= fMax; const okH = h == null || Math.abs(m.h - h) < 0.6;
+    if (!okF || !okH) falhas++;
+    linhas.push(`| ${rotulo} | ${item} | ${m.f} | ${fMax ?? '—'} | ${m.h.toFixed(1)} | ${h ?? '—'} | ${okF && okH ? 'ok' : 'FORA'} |`);
+  }
+  const sem = await p.evaluate(() => document.documentElement.scrollWidth > window.innerWidth);
+  linhas.push(`| ${rotulo} | rolagem lateral da página | — | — | — | — | ${sem ? 'FORA' : 'ok'} |`); if (sem) falhas++;
+  await p.screenshot({ path: path.join(PASTA, `${rotulo}-1168.png`) });
+  await p.close();
+}
+fs.writeFileSync(path.join(PASTA, 'medicao.md'), `# OF-TECNOSPEED-F5 — medição a 1168×700 (barra lateral real)\n\n${linhas.join('\n')}\n\nFora da régua: ${falhas}\n`);
+console.log(linhas.join('\n')); console.log(`fora: ${falhas}`);
+await b.close(); await s.close();

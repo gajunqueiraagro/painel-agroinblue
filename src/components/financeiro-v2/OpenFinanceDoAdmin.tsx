@@ -232,12 +232,14 @@ export function OpenFinanceDoAdmin({ clienteId, pedido, onFechar, onMudou }: {
           <DialogHeader>
             <DialogTitle className={TITULO_MODAL}>Bancos conectados</DialogTitle>
             <DialogDescription className="text-[11px]">
-              As conexões do Open Finance deste cliente, como a Pluggy as vê — inclusive as tentativas que não completaram. Só as contas escolhidas entram.
+              {provedor === 'tecnospeed' && isAdmin
+                ? 'O Open Finance deste cliente pela TecnoSpeed: o pagador, a chave (só no cofre) e as contas. Só as contas criadas aqui entram.'
+                : 'As conexões do Open Finance deste cliente, como a Pluggy as vê — inclusive as tentativas que não completaram. Só as contas escolhidas entram.'}
             </DialogDescription>
           </DialogHeader>
           {/* OF-TECNOSPEED-F5 — só o admin vê a aba da TecnoSpeed (pagador, chave, contas); os outros seguem só com a Pluggy */}
           {isAdmin && clienteId && (
-            <Segmentado valor={provedor} onEscolher={setProvedor} opcoes={[{ valor: 'pluggy', rotulo: 'Pluggy (hoje)' }, { valor: 'tecnospeed', rotulo: 'TecnoSpeed' }]} />
+            <div data-testid="openfinance-provedor"><Segmentado valor={provedor} onEscolher={setProvedor} opcoes={[{ valor: 'pluggy', rotulo: 'Pluggy (hoje)' }, { valor: 'tecnospeed', rotulo: 'TecnoSpeed' }]} /></div>
           )}
           {isAdmin && clienteId && provedor === 'tecnospeed' ? <TecnoSpeedDoCliente clienteId={clienteId} /> : <>
           {/* OF-OAUTH-01 (Gabriel 19:27) — só o admin: testar a saída com IP fixo (sem credencial; só o status) */}

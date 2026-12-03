@@ -1269,8 +1269,15 @@ if (tela === 'mesclar') {
   g.__bancoBancada = {
     from: (t: string, e: any) => t === 'financeiro_contas_bancarias' ? (e.in.id ? lista.filter((c: any) => e.in.id.includes(c.id)) : lista)
       : t === 'openfinance_eventos' ? OF_EVENTOS
-      : t === 'openfinance_contas_permitidas' ? [{ item_id: 'it-itau', conta_bancaria_id: 'k1', final4: '7225', ativo: true },
-          { item_id: 'it-brad', conta_bancaria_id: 'k2', final4: '0001', ativo: true }]
+      /* OF-TECNOSPEED-F5 — `&of=tecnospeed`: a aba TecnoSpeed de "Bancos conectados" (SINTÉTICO): pagador cadastrado, chave cadastrada, 2 contas
+         (a cc esperando o titular com o rótulo mais longo; o cartão ativo) */
+      : t === 'openfinance_pagadores' ? (q.get('of') === 'tecnospeed' ? [{ id: 'pag-s', ambiente: 'producao', nome: 'Fazenda Santa Rita Sintética Agropecuária',
+          documento_tipo: 'cpf', documento_final4: '4321', payer_cadastrado_em: '2026-12-04T12:00:00Z', operational_cadastrada_em: '2026-12-04T13:42:00Z', operational_por: 'u1' }] : [])
+      : t === 'openfinance_contas_permitidas' ? (q.get('of') === 'tecnospeed' ? [
+          { id: 'ts-1', rotulo: '341 · cc final 3456 → Itaú Santa Rita Conta Movimento Sintética', tipo: 'BANK', final4: null, status_of: 'PENDING', criado_em: '2026-12-04T14:00:00Z' },
+          { id: 'ts-2', rotulo: '341 · cartão final 9876 → Cartão Itaú Santa Rita', tipo: 'CREDIT', final4: '9876', status_of: 'ACTIVE', criado_em: '2026-12-05T09:00:00Z' }]
+        : [{ item_id: 'it-itau', conta_bancaria_id: 'k1', final4: '7225', ativo: true },
+          { item_id: 'it-brad', conta_bancaria_id: 'k2', final4: '0001', ativo: true }])
       : t === 'openfinance_saldos' ? [{ conta_bancaria_id: 'k1', lido_em: hojeAs(7, 40) }]
       : t === 'openfinance_convites' ? (q.get('of') === 'link' ? [{ expira_em: new Date(Date.now() + 20 * 3600e3).toISOString(), usado_em: null, revogado_em: null }] : [])
       : t === 'bancos_referencia' ? CONTAS_BANC.BANCOS
@@ -1306,7 +1313,12 @@ if (tela === 'mesclar') {
     ] }, error: null } : { data: null, error: { message: 'sem função na bancada' } }),
   };
   montar(<div className="h-full"><FinV2ContasTab /></div>);
-  if (q.get('of') === 'lista') setTimeout(() => { const b = document.querySelector('[data-testid="openfinance-selo"]'); if (b instanceof HTMLElement) b.click(); }, 600);
+  if (q.get('of') === 'lista' || q.get('of') === 'tecnospeed') setTimeout(() => { const b = document.querySelector('[data-testid="openfinance-selo"]'); if (b instanceof HTMLElement) b.click(); }, 600);
+  if (q.get('of') === 'tecnospeed') setTimeout(() => {
+    const b = [...document.querySelectorAll('[role="dialog"] button')].find((x) => (x.textContent ?? '').trim() === 'TecnoSpeed');
+    if (b instanceof HTMLElement) b.click();
+    if (q.get('form') === 'chave') setTimeout(() => (document.querySelector('[data-testid="tecnospeed-trocar-chave"]') as HTMLElement | null)?.click(), 200);
+  }, 1100);
   if (q.get('of') === 'conectar') setTimeout(() => { const b = document.querySelector('[data-testid="of-conectar"]'); if (b instanceof HTMLElement) b.click(); }, 600);
   const abre = q.get('v');
   if (abre) setTimeout(() => {
