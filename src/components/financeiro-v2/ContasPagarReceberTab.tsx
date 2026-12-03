@@ -1997,7 +1997,7 @@ export function ContasPagarReceberTab({ onIntensiveToggle, onAbrirFinanciamento,
               </span>
               {/* VENCIDOS-RESOLVER-01 — a lista que propõe a baixa de cada vencido (extrato, duplicado, cartão, contrato, sem pista) */}
               <button type="button" data-testid="cpr-resolver-vencidos" onClick={() => setResolverAberto(true)}
-                className="flex h-[22px] shrink-0 items-center rounded-md border border-primary bg-primary px-2.5 text-[12px] text-primary-foreground hover:bg-primary/90">Resolver vencidos ▸</button>
+                className="flex h-[22px] shrink-0 items-center rounded-md border border-primary bg-primary px-2.5 text-[11px] text-primary-foreground hover:bg-primary/90">Resolver vencidos ▸</button>
               <button type="button" data-testid="cpr-ver-vencidos" onClick={() => setVencidosAbertos(true)}
                 className="flex h-[22px] shrink-0 items-center rounded-md border px-2.5 text-[12px] hover:bg-muted">Ver e confirmar ▸</button>
             </div>
