@@ -463,6 +463,15 @@ describe('o painel (componente)', () => {
     expect(props.aoFechar).not.toHaveBeenCalled();
   });
 
+  it('E4 (TREM 2 voltou 02/12 19:30) sem conta → com conta: nenhum hook depois do return (o "Rendered more hooks" do conciliacao-painel-*)', () => {
+    const props: PainelDaContaProps = { aberto: true, aoFechar: vi.fn(), clienteId: 'cli', conta: null, linha: CORRENTE.linha, anoMes: '2031-09',
+      comprovantes: [], aoMudarArquivos: vi.fn(), ordem: [], aoTrocarConta: vi.fn(), aoImportar: vi.fn(), aoCasar: vi.fn(), aoInformarSaldo: vi.fn() };
+    const { rerender } = render(<PainelDaConta {...props} />);
+    expect(screen.queryByTestId('painel-da-conta')).toBeNull();
+    expect(() => rerender(<PainelDaConta {...props} conta={CORRENTE.conta} />)).not.toThrow();
+    expect(screen.getByTestId('painel-da-conta')).toBeTruthy();
+  });
+
   it('LARGURA E ALTURAS FIXAS (UI-LARGURA-FIXA-01): 980 = 430 | 550; topo 56 · arquivos 72 · rodapé 44 — iguais com 0 ou N arquivos', () => {
     montar({ comprovantes: [] });
     const painel = screen.getByTestId('painel-da-conta');

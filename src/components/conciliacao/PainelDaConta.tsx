@@ -115,6 +115,9 @@ export function PainelDaConta(props: PainelDaContaProps) {
   const [sobrePalco, setSobrePalco] = useState(false);
   const [sobreSistema, setSobreSistema] = useState(false);
   const [alvoDesfazer, setAlvoDesfazer] = useState<{ id: string; nome_arquivo: string | null } | null>(null);
+  /* CARTAO-FATURA-05: o estado da leitura da fatura anexada — ANTES do `if (!conta) return null` (hook nunca é condicional; o trem 2 pegou) */
+  const [lendoAnexada, setLendoAnexada] = useState(false);
+  const [anexadaFalhou, setAnexadaFalhou] = useState(false);
 
   /* voltou da aba Importar: relê as importações (a nova entra na lista); o passo fica onde estava */
   const estavaEscondido = useRef(escondido);
@@ -142,8 +145,6 @@ export function PainelDaConta(props: PainelDaContaProps) {
   const voltarAoPasso = () => setDireita({ k: 'passo', id: passoInicial(passos) });
   /* CARTAO-FATURA-05: a fatura anexada do mês abre no leitor pelos BYTES do bucket (sem baixar); falhou = diz e o arrastar segue */
   const anexada = faturaAnexada(arquivos);
-  const [lendoAnexada, setLendoAnexada] = useState(false);
-  const [anexadaFalhou, setAnexadaFalhou] = useState(false);
   const lerAnexada = async (a: ArquivoDoMes) => {
     if (!a.caminho) return;
     setLendoAnexada(true); setAnexadaFalhou(false);
