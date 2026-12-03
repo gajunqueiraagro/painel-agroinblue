@@ -10,7 +10,7 @@ import { supabase } from '@/integrations/supabase/client';
 import { Dialog, DialogContent, DialogTitle, DialogDescription } from '@/components/ui/dialog';
 import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
-import { Segmentado } from '@/components/ui/segmentado';
+import { Abas } from '@/components/ui/abas';
 import { SearchableSelect } from '@/components/ui/searchable-select';
 import { CampoNumeroComConta } from '@/components/ui/campo-numero-com-conta';
 import { DatePicker } from '@/components/ui/date-picker';
@@ -24,6 +24,8 @@ import { useHistoricoDoLote } from '@/hooks/useHistoricoDoLote';
 import { antigosCurto, dataBr, mapaDoCadastro, motivoDoDesfazer, mudancasDaTrilha, nomeDe, oQueDaTrilha, type MudancaDoHistorico } from '@/lib/lotes/lista';
 import { CARIMBO_VALIDO, FRASE_CARIMBO_INVALIDO, nomeDoLote, type CadastroDoLote, type CamposDoLote, type LoteDaLista, type SituacaoDoLote, type TipoDoCadastro } from '@/lib/lotes/tipos';
 import { carimbosDoLote } from '@/lib/lotes/assistente';
+
+type AbaDaFicha = 'resumo' | 'historico';
 
 /** A altura da ficha: fixa, cabe em 1126×579 (a página nunca rola por causa dela). */
 export const ALTURA_DA_FICHA = 'h-[min(560px,calc(100vh-16px))]';
@@ -69,7 +71,7 @@ export interface PropsDaFicha {
 }
 
 export function FichaDoLote({ open, lote, clienteId, fazendaId, fazendaCodigo, cadastros, onFechar, onEditarIdentidade }: PropsDaFicha) {
-  const [aba, setAba] = useState<'resumo' | 'historico'>('resumo');
+  const [aba, setAba] = useState<AbaDaFicha>('resumo');
   const [faixa, setFaixa] = useState<Faixa | null>(null);
   const [gravando, setGravando] = useState(false);
   useEffect(() => { if (open) { setAba('resumo'); setFaixa(null); } }, [open, lote?.id]);
@@ -161,12 +163,11 @@ export function FichaDoLote({ open, lote, clienteId, fazendaId, fazendaCodigo, c
     <Dialog open={open} onOpenChange={o => { if (!o) onFechar(); }}>
       <DialogContent className={cn(ALTURA_DA_FICHA, 'flex w-[min(1000px,calc(100vw-20px))] max-w-none flex-col gap-0 bg-muted p-0 [&>button:last-child]:hidden')}
         data-testid="ficha-do-lote">
-        <DialogTitle className="sr-only">Ficha do lote {nomeDoLote(l)}</DialogTitle>
         <DialogDescription className="sr-only">Identidade, perfil, metas e histórico do lote.</DialogDescription>
         {/* cabeçalho */}
         <div className="flex h-[48px] flex-none items-center gap-3 whitespace-nowrap bg-primary pl-3.5 pr-2 text-primary-foreground">
-          <span className="text-[19px] font-extrabold" data-testid="ficha-codigo" title={l.carimbo ? l.codigo : undefined}>{carimbosDoLote(l).length > 1 ? carimbosDoLote(l).join(' · ') : nomeDoLote(l)}</span>
-          <span className="min-w-0 max-w-[260px] truncate text-[11.5px] opacity-85" title={l.nomeCampeiro ?? undefined}>{l.nomeCampeiro ?? 'sem nome do campeiro'}</span>
+          <DialogTitle className="text-[14px] font-extrabold" data-testid="ficha-codigo" title={l.carimbo ? l.codigo : undefined}>{carimbosDoLote(l).length > 1 ? carimbosDoLote(l).join(' · ') : nomeDoLote(l)}</DialogTitle>
+          <span className="min-w-0 max-w-[260px] truncate text-[10px] opacity-85" title={l.nomeCampeiro ?? undefined}>{l.nomeCampeiro ?? 'sem nome do campeiro'}</span>
           <span className="rounded bg-white/15 px-1.5 text-[10px] font-semibold">{fazendaCodigo}</span>
           <span className={cn('rounded px-1.5 text-[10px] font-semibold', l.situacao === 'ativo' ? 'bg-[#2f8a5b]' : 'bg-[#6b7280]')} data-testid="ficha-situacao">
             {ROTULO_SITUACAO[l.situacao]}
@@ -176,11 +177,11 @@ export function FichaDoLote({ open, lote, clienteId, fazendaId, fazendaCodigo, c
             <BotaoDoCabecalho onClick={clicarEncerrar} disabled={gravando} testid="ficha-encerrar">{l.situacao === 'ativo' ? 'Encerrar lote' : 'Reabrir lote'}</BotaoDoCabecalho>
             <BotaoDoCabecalho onClick={() => { void cancelar(); }} disabled={gravando} testid="ficha-cancelar">Cancelar lote</BotaoDoCabecalho>
             <button type="button" onClick={onFechar} title="Fechar (Esc)" aria-label="Fechar"
-              className="h-[26px] w-[26px] rounded text-[15px] opacity-75 hover:bg-white/10 hover:opacity-100">✕</button>
+              className="h-[24px] w-[24px] rounded text-[10px] font-bold opacity-75 hover:bg-white/10 hover:opacity-100">✕</button>
           </div>
         </div>
         {/* a faixa: lugar fixo de 26px (nunca empurra), a frase do banco inteira */}
-        <div className="flex h-[26px] flex-none items-center gap-2 px-3 text-[11px]" data-testid="ficha-faixa">
+        <div className="flex h-[26px] flex-none items-center gap-2 px-3 text-[10px]" data-testid="ficha-faixa">
           {!faixa && l.conferir && (
             <>
               <span className="min-w-0 flex-1 truncate font-medium text-[#92400e]" title={l.conferir} data-testid="ficha-conferir">Conferir: {l.conferir}</span>
@@ -201,15 +202,16 @@ export function FichaDoLote({ open, lote, clienteId, fazendaId, fazendaCodigo, c
           {kpis.map(k => (
             <div key={k.rotulo} className="min-w-0 rounded-md border bg-card px-2 py-1" title={k.title}>
               <div className="h-[13px] whitespace-nowrap text-[9.5px] text-muted-foreground">{k.rotulo}</div>
-              <div className="truncate whitespace-nowrap text-[16px] font-bold leading-[21px] tabular-nums">
-                {k.valor}{k.unidade && <small className="ml-0.5 text-[10.5px] font-medium text-muted-foreground">{k.unidade}</small>}
+              <div data-cartao="" className="truncate whitespace-nowrap text-[16px] font-bold leading-[21px] tabular-nums">
+                {k.valor}{k.unidade && <small className="ml-0.5 text-[10px] font-medium text-muted-foreground">{k.unidade}</small>}
               </div>
               <div className={cn('h-[13px] truncate whitespace-nowrap text-[9.5px]', k.tom === 'ok' ? 'text-[#22693f]' : k.tom === 'alerta' ? 'text-[#8a5212]' : 'text-muted-foreground')}>{k.detalhe}</div>
             </div>
           ))}
         </div>
-        <div className="flex flex-none items-end gap-2 px-2.5 pb-1.5 pt-2">
-          <Segmentado valor={aba} onEscolher={setAba} altura={24}
+        {/* ABAS-PADRAO-01: Resumo · Histórico são navegação — o componente Abas da casa, assentado na linha de baixo da faixa */}
+        <div className="flex flex-none items-end gap-2 border-b border-slate-400 px-2.5 pt-2">
+          <Abas<AbaDaFicha> className="-mb-px border-b-0" testId="lote-abas" rotuloDaLista="Abas da ficha do lote" valor={aba} onEscolher={setAba}
             opcoes={[{ valor: 'resumo', rotulo: 'Resumo' }, { valor: 'historico', rotulo: 'Histórico' }]} />
           <span className="ml-auto flex items-center gap-1 pb-1 text-[10px] text-muted-foreground">
             <span className="rounded bg-[#e3edfb] px-1 text-[9px] font-semibold text-[#24508f]">do sistema</span> números do fechamento
@@ -230,14 +232,14 @@ export function FichaDoLote({ open, lote, clienteId, fazendaId, fazendaCodigo, c
 function BotaoDoCabecalho({ children, onClick, disabled, testid }: { children: ReactNode; onClick: () => void; disabled?: boolean; testid: string }) {
   return (
     <button type="button" onClick={onClick} disabled={disabled} data-testid={testid}
-      className="h-[26px] rounded-md border border-white/25 bg-white/10 px-2.5 text-[11px] hover:bg-white/20 disabled:opacity-50">{children}</button>
+      className="h-[24px] rounded-md border border-white/25 bg-white/10 px-2.5 text-[10px] hover:bg-white/20 disabled:opacity-50">{children}</button>
   );
 }
 
 function Bloco({ titulo, ajuda, acao, children, className, testid }: { titulo: string; ajuda: string; acao?: ReactNode; children: ReactNode; className?: string; testid?: string }) {
   return (
     <div className={cn('flex min-h-0 min-w-0 flex-col rounded-md border bg-card px-2.5 pb-2 pt-1.5', className)} data-testid={testid}>
-      <div className="mb-1 flex h-[22px] items-center gap-1.5 whitespace-nowrap border-b pb-1 text-[11px] font-semibold">
+      <div className="mb-1 flex h-[22px] items-center gap-1.5 whitespace-nowrap border-b pb-1 text-[10px] font-semibold">
         {titulo}<Ajuda titulo={titulo} oQueE={ajuda} porQue="O lote guarda só identidade e estratégia." comoFazer="Use ✎ Editar no próprio bloco." />
         <span className="ml-auto flex gap-1">{acao}</span>
       </div>
@@ -252,8 +254,8 @@ const Par = ({ rotulo, children, title }: { rotulo: string; children: ReactNode;
     <span className="min-w-0 truncate font-medium" title={title}>{children}</span>
   </>
 );
-const KV = 'grid grid-cols-[104px_minmax(0,1fr)] items-center gap-y-0.5 text-[11px] leading-[20px] whitespace-nowrap';
-const LINK = 'rounded px-1 text-[10.5px] font-medium text-[#24508f] hover:bg-[#eef3fa] disabled:opacity-50';
+const KV = 'grid grid-cols-[104px_minmax(0,1fr)] items-center gap-y-0.5 text-[10px] leading-[20px] whitespace-nowrap';
+const LINK = 'rounded px-1 text-[10px] font-medium text-[#24508f] hover:bg-[#eef3fa] disabled:opacity-50';
 
 function opcoesDe(cadastros: readonly CadastroDoLote[], tipo: TipoDoCadastro, atual: string | null) {
   return cadastros.filter(c => c.tipo === tipo && (c.ativo || c.id === atual)).map(c => ({ value: c.id, label: c.nome }));
@@ -326,13 +328,13 @@ function AbaResumo({ lote: l, nomes, cadastros, gravando, salvar }: {
             <span className="text-muted-foreground">Destino</span>
             <SearchableSelect value={perfil.destino} onValueChange={v => setPerfil({ ...perfil, destino: v })} options={opcoesDe(cadastros, 'destino', l.destinoId)} semTodos dense placeholder="—" />
             <span className="text-muted-foreground">Safra</span>
-            <Input className={cn('h-[20px] px-1 text-[11px]', erroPerfil?.startsWith('Safra') && 'border-red-500')} value={perfil.safra} maxLength={5} placeholder="26/27"
+            <Input className={cn('h-[20px] px-1 text-[10px]', erroPerfil?.startsWith('Safra') && 'border-red-500')} value={perfil.safra} maxLength={5} placeholder="26/27"
               onChange={e => { setErroPerfil(null); setPerfil({ ...perfil, safra: e.target.value }); }} />
             <span className="text-muted-foreground">Carimbo</span>
-            <Input className={cn('h-[20px] px-1 text-[11px]', erroPerfil?.startsWith('Carimbo') && 'border-red-500')} value={perfil.carimbo} maxLength={40} placeholder="ex.: 7.1, 8.1"
+            <Input className={cn('h-[20px] px-1 text-[10px]', erroPerfil?.startsWith('Carimbo') && 'border-red-500')} value={perfil.carimbo} maxLength={40} placeholder="ex.: 7.1, 8.1"
               onChange={e => { setErroPerfil(null); setPerfil({ ...perfil, carimbo: e.target.value }); }} />
             <span className="text-muted-foreground">Idade média</span>
-            <CampoNumeroComConta valor={perfil.idade} onChange={n => setPerfil({ ...perfil, idade: n })} casas={0} sufixoDentro="meses" className="h-[20px] text-[11px]" />
+            <CampoNumeroComConta valor={perfil.idade} onChange={n => setPerfil({ ...perfil, idade: n })} casas={0} sufixoDentro="meses" className="h-[20px] text-[10px]" />
             <span />
             <span className="h-[14px] truncate text-[10px] leading-[14px] text-red-600" data-testid="perfil-erro">{erroPerfil ?? ''}</span>
           </div>
@@ -353,9 +355,9 @@ function AbaResumo({ lote: l, nomes, cadastros, gravando, salvar }: {
         {metas ? (
           <div className={KV}>
             <span className="text-muted-foreground">Peso meta</span>
-            <CampoNumeroComConta valor={metas.peso} onChange={n => setMetas({ ...metas, peso: n })} casas={0} sufixoDentro="kg" className="h-[20px] text-[11px]" />
+            <CampoNumeroComConta valor={metas.peso} onChange={n => setMetas({ ...metas, peso: n })} casas={0} sufixoDentro="kg" className="h-[20px] text-[10px]" />
             <span className="text-muted-foreground">GMD meta</span>
-            <CampoNumeroComConta valor={metas.gmd} onChange={n => setMetas({ ...metas, gmd: n })} casas={3} sufixoDentro="kg/dia" className="h-[20px] text-[11px]" />
+            <CampoNumeroComConta valor={metas.gmd} onChange={n => setMetas({ ...metas, gmd: n })} casas={3} sufixoDentro="kg/dia" className="h-[20px] text-[10px]" />
             <span className="text-muted-foreground">Data alvo</span>
             <DatePicker value={metas.data} onChange={v => setMetas({ ...metas, data: v })} size="compact" />
           </div>
@@ -366,7 +368,7 @@ function AbaResumo({ lote: l, nomes, cadastros, gravando, salvar }: {
               <Par rotulo="GMD meta">{l.metaGmdKg == null ? '—' : `${n3(l.metaGmdKg)} kg/dia`}</Par>
               <Par rotulo="Data alvo">{l.metaData ? dataBr(l.metaData) : '—'}</Par>
             </div>
-            <div className="mt-2 flex h-[16px] items-center gap-1.5 whitespace-nowrap text-[10.5px]" data-testid="projecao">
+            <div className="mt-2 flex h-[16px] items-center gap-1.5 whitespace-nowrap text-[10px]" data-testid="projecao">
               {proj ? (
                 <>
                   <span className={cn('rounded px-1.5 text-[9.5px] font-semibold', proj.chega ? 'bg-[#e8f5ec] text-[#22693f]' : 'bg-[#fdf1e3] text-[#8a5212]')}>
@@ -426,7 +428,7 @@ function AbaHistorico({ eventos, erro, carregando, nomes, gravando, onDesfazer }
             </tr>
           ))}
           {linhas.length === 0 && (
-            <tr><td colSpan={8} className="h-[60px] text-center text-[11px] text-muted-foreground">{erro ?? (carregando ? 'Lendo o histórico…' : 'Nenhuma mudança registrada.')}</td></tr>
+            <tr><td colSpan={8} className="h-[24px] text-center text-[10px] text-muted-foreground">{erro ?? (carregando ? 'Lendo o histórico…' : 'Nenhuma mudança registrada.')}</td></tr>
           )}
         </tbody>
       </table>
