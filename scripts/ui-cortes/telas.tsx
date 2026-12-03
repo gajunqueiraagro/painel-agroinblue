@@ -113,6 +113,8 @@ import * as VG from './dados/visaoGeral';
 import * as DRE from './dados/dre';
 import { AgriDreLavouraTab } from '@/pages/AgriDreLavouraTab';
 import { BarraSecao } from '@/v2/components/BarraSecao';
+import { AvisoDeInatividade } from '@/components/auth/AvisoDeInatividade';
+import { CHAVE_SAIDA } from '@/hooks/useSaidaPorInatividade';
 import AuthPage from '@/pages/AuthPage';
 import DefinirSenhaPage from '@/pages/DefinirSenhaPage';
 import FinanciamentosListaPage from '@/pages/FinanciamentosListaPage';
@@ -1436,7 +1438,16 @@ if (tela === 'mesclar') {
   /* ACESSO-CONVITE-01 PR 1 — a tela de entrada (sem "Criar conta"; "Esqueci minha senha") e a página do link do e-mail
      (`&token_hash=…&type=invite|recovery|email_change`, só verificada no clique). Tela inteira, sem a casca do V2. */
   g.__bancoBancada = { from: () => [], rpc: () => null };
+  /* SEGURANCA-02 S2 — `&saida=inatividade|teto`: a entrada logo depois da saída automática (a faixa âmbar, B do mock) */
+  const saida = q.get('saida');
+  if (saida === 'inatividade' || saida === 'teto') {
+    try { localStorage.setItem(CHAVE_SAIDA, JSON.stringify({ motivo: saida, inatividadeMs: 30 * 60_000 })); } catch { /* sem armazenamento */ }
+  }
   raiz.render(<MemoryRouter>{tela === 'entrada' ? <AuthPage /> : <DefinirSenhaPage />}</MemoryRouter>);
+} else if (tela === 'sessao-aviso') {
+  /* SEGURANCA-02 S2 — o aviso 2 min antes da saída por inatividade (A do mock), aberto com 1:59 */
+  g.__bancoBancada = { from: () => [], rpc: () => null };
+  raiz.render(<AvisoDeInatividade restanteMs={119_000} onContinuar={() => {}} onSairAgora={() => {}} />);
 } else if (tela === 'filtros-padrao') {
   /* PROD-LANC-FILTROS-01 — Produção › Lançamentos: a fita (o "Personalizado…" = o SeletorDePeriodo do DRE) e o filtro de Categorias no padrão
      único de seleção múltipla, com as 9 categorias do cadastro; `&n=grande` = contagens de 4 dígitos (o pior caso de largura). SINTÉTICO. */
