@@ -13,7 +13,7 @@
  *   DOM, `whitespace-nowrap` sem `text-ellipsis` onde não pode cortar, 11 colunas em toda linha, a altura única.
  */
 import { describe, it, expect, vi, beforeEach } from 'vitest';
-import { render, screen, fireEvent, within, waitFor } from '@testing-library/react';
+import { render, screen, fireEvent, within, waitFor, act } from '@testing-library/react';
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
 import type { EspelhadosReais } from './EspelhoConciliacaoTab';
 
@@ -53,12 +53,16 @@ vi.mock('@/integrations/supabase/client', () => {
     },
   };
 });
+/* CONC-IDA-VOLTA-01 · B2 — o modal padrão do lançamento é um dublê que GUARDA as props (abrir/salvar sem a tela dele) */
+interface PropsDoDialogo { open: boolean; onSave: (form: Record<string, unknown>, id?: string) => Promise<boolean> }
+interface Dialogo { props: PropsDoDialogo | null; lancamento: { id: string } | null }
+const DIALOGO = vi.hoisted((): Dialogo => ({ props: null, lancamento: null }));
 const FIN = vi.hoisted(() => {
   const noop = async () => undefined;
   return {
     loadContas: noop, loadClassificacoes: noop, loadFornecedores: noop, loadSafras: noop,
     contasBancarias: [], fornecedores: [], safras: [], classificacoes: [],
-    buscarLancamentoPorId: async () => null, criarFornecedor: noop, editarLancamento: noop, criarLancamento: noop, excluirLancamento: noop,
+    buscarLancamentoPorId: async () => DIALOGO.lancamento, criarFornecedor: noop, editarLancamento: async () => true, criarLancamento: noop, excluirLancamento: noop,
   };
 });
 /* CONC-SEM-F5-01: o Espelho ouve e avisa o canal de lançamentos — o mock leva as duas pontas dele, e elas FUNCIONAM (um
@@ -85,7 +89,7 @@ const INTERNAS = vi.hoisted(() => ({
   saldoInicialConsolidado: null, saldoInformadoConsolidado: null,
 }));
 vi.mock('@/hooks/useEspelhoInternas', () => ({ useEspelhoInternas: () => INTERNAS }));
-vi.mock('@/components/financeiro-v2/LancamentoV2Dialog', () => ({ LancamentoV2Dialog: () => null }));
+vi.mock('@/components/financeiro-v2/LancamentoV2Dialog', () => ({ LancamentoV2Dialog: (p: PropsDoDialogo) => { DIALOGO.props = p; return null; } }));
 vi.mock('@/components/financeiro-v2/DecisaoDerivadosDialog', () => ({ DecisaoDerivadosDialog: () => null }));
 vi.mock('@/components/financeiro-v2/CasarComBancoModal', () => ({
   CasarComBancoModal: () => null, CasarN1Modal: () => null, CasarBlocoModal: () => null,
@@ -145,6 +149,8 @@ beforeEach(() => {
   fixture.tabelas = {};
   fixture.chamadas = [];
   CANAL.avisos = [];
+  DIALOGO.props = null;
+  DIALOGO.lancamento = null;
   Element.prototype.scrollIntoView = () => {};
 });
 
@@ -802,5 +808,28 @@ describe('CONC-IDA-VOLTA-01 · B (Conciliação → Financeiro)', () => {
     try { fireEvent.click(proxima); } finally { Element.prototype.scrollIntoView = original; }
     expect(rolou[0]?.hasAttribute('data-extrato-sem-par')).toBe(true);
     expect(rolou[0]?.hasAttribute('data-destaque')).toBe(true);
+  });
+});
+
+describe('CONC-IDA-VOLTA-01 · B2 (salvar o lançamento aberto pela Conferência)', () => {
+  it('salvar relê o espelho UMA vez e a Conferência NÃO desmonta (a mesma tabela segue na tela: dia e rolagem ficam)', async () => {
+    DIALOGO.lancamento = { id: 'lanc-casado' };
+    const modal = await abrirConferencia();
+    const mesa = tabelaDaMesa(modal);
+    const casada = [...modal.querySelectorAll<HTMLElement>('tr[data-conciliada]')].find((tr) => tr.textContent?.includes(CASADA));
+    if (!casada) throw new Error('linha casada não encontrada');
+    fireEvent.click(within(casada).getByTestId('conf-abrir-lancamento'));
+    await waitFor(() => expect(DIALOGO.props?.open).toBe(true));
+    const antes = fixture.chamadas.filter((c) => c.fn === 'fn_extratos_espelhados').length;
+    const dialogo = DIALOGO.props;
+    if (!dialogo) throw new Error('dialogo não abriu');
+    let ok = false;
+    await act(async () => { ok = await dialogo.onSave({}, 'lanc-casado'); });
+    expect(ok).toBe(true);
+    await waitFor(() => expect(DIALOGO.props?.open).toBe(false));
+    expect(fixture.chamadas.filter((c) => c.fn === 'fn_extratos_espelhados').length).toBe(antes + 1);
+    expect(screen.getByTestId('modal-conferencia')).toBe(modal);
+    expect(mesa.isConnected).toBe(true);
+    expect(tabelaDaMesa(modal)).toBe(mesa);
   });
 });
