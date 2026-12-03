@@ -39,9 +39,11 @@ function fimDaVida(emUso: string, meses: number): string {
 type Modo = 'estimativa' | 'correcao';
 interface Previa { modo: Modo; frase: string; semEfeito: boolean; depois: LadoDaPrevia }
 
-export function AbaDepreciacao({ bemId, clienteId, posicao, form, set, categoria, jaDeprecia, linha }: {
+export function AbaDepreciacao({ bemId, clienteId, posicao, form, set, categoria, jaDeprecia, linha, inicioASalvar }: {
   bemId: string; clienteId: string; posicao: string; form: FormBem; set: <K extends keyof FormBem>(k: K, v: FormBem[K]) => void;
   categoria: CategoriaBem | null; jaDeprecia: boolean; linha: BemDaLista | null;
+  /** PATR-DEPREC-INICIO-01: o "em uso desde" corrigido em Dados e ainda não salvo (o início É o "em uso desde": esta aba só LÊ) */
+  inicioASalvar?: string;
 }) {
   const api = usePatrimonioApi();
   const reler = useRelerPatrimonio();
@@ -127,7 +129,10 @@ export function AbaDepreciacao({ bemId, clienteId, posicao, form, set, categoria
           </div>
           <div>
             <Rotulo texto="Início" />
-            <div className={cn(CAMPO_DO_BEM, 'flex items-center rounded-md border bg-muted/60 px-2')}>{emUso ? mesBR(emUso) : 'no “em uso”'}</div>
+            {/* o início É o "em uso desde" do bem (uma fonte): corrigido em Dados e não salvo, mostra o novo com "a salvar" */}
+            <div className={cn(CAMPO_DO_BEM, 'flex items-center rounded-md border bg-muted/60 px-2', inicioASalvar !== undefined && 'border-[#E08A00] text-[#b45309]')}
+              title={inicioASalvar !== undefined ? 'corrigido na aba Dados — Salvar grava e recalcula a série' : 'o início é o "em uso desde" (aba Dados)'} data-testid="bem-inicio-depreciacao">
+              {inicioASalvar !== undefined ? `${inicioASalvar ? mesBR(inicioASalvar) : '—'} · a salvar` : emUso ? mesBR(emUso) : 'no “em uso”'}</div>
           </div>
           <div>
             <Rotulo texto="Método" />

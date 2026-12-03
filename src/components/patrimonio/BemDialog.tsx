@@ -101,6 +101,9 @@ export function BemDialog({ bemId, clienteId, posicao, linha, aoFechar, aoCriar,
   const [erros, setErros] = useState<Partial<Record<Campo, string>>>({});
   const [rodape, setRodape] = useState<string | null>(null);
   const [salvando, setSalvando] = useState(false);
+  /* PATR-DEPREC-INICIO-01 (Gabriel 15:07): corrigir o "em uso desde" (ou a situação) de um bem que JÁ deprecia = correção de cadastro — a
+     PRÉVIA roda sozinha (o antes × depois aparece ao lado do campo, com o motivo numa linha), e o Salvar grava e recalcula a série toda */
+  const [previaCorrecao, setPreviaCorrecao] = useState<{ antes: number; depois: number } | 'lendo' | null>(null);
 
   /* o cadastro gravado chega uma vez por bem; depois o formulário é do operador */
   useEffect(() => {
@@ -133,6 +136,7 @@ export function BemDialog({ bemId, clienteId, posicao, linha, aoFechar, aoCriar,
     }));
     setErros(e => ({ ...e, categoria: undefined })); setRodape(null);
   };
+
 
   /** depois de uma escrita do próprio modal que sobe a versão sem devolvê-la: `antes` = a versão com que ela foi feita */
   const adotarVersao = async (antes: number | null) => {
@@ -178,7 +182,27 @@ export function BemDialog({ bemId, clienteId, posicao, linha, aoFechar, aoCriar,
   /* Chat 14:08: o bem que deprecia e não tem compra ligada (nenhum lançamento, valor 0, nem "valor sem lançamento") mostra a PENDÊNCIA no próprio bem */
   /* Chat 14:50: veículo (ou máquina emplacada) sem placa/RENAVAM = pendência âmbar (não trava o Salvar) */
   const pendenciaVeiculo = salvo ? pendenciaDoVeiculo({ categoriaCodigo: categoria?.codigo, placa: form.placa, renavam: form.renavam }) : null;
+  const correcaoDoUso = salvo && deprecia && !!cadastro && cadastro.id === form.id
+    && (form.em_uso_desde !== cadastro.em_uso_desde || form.situacao !== cadastro.situacao);
+  /* a sugestão do "em uso desde": a data da 1ª compra ligada (a aquisição) — só sugere, com "confira" */
+  const dataDaCompra = lancamentos.filter(l => l.estado === 'soma' && l.data).map(l => l.data ?? '').sort()[0] ?? null;
+  const sugereEmUso = !!dataDaCompra && form.situacao === 'em_uso' && dataDaCompra.slice(0, 7) !== (form.em_uso_desde || '').slice(0, 7) ? dataDaCompra : null;
   const semValorDeAquisicao = !!linha && form.origem_valor === 'lancamentos' && lancamentos.length === 0 && !(linha.aquisicao > 0);
+  useEffect(() => {
+    if (!correcaoDoUso) { setPreviaCorrecao(null); return; }
+    let vivo = true;
+    setPreviaCorrecao('lendo');
+    const t = setTimeout(() => {
+      void api.salvarBem(form, true, null).then(r => {
+        if (!vivo) return;
+        const c = r.ok ? r.dados.correcao : null;
+        setPreviaCorrecao(c && typeof c === 'object' && !Array.isArray(c)
+          ? { antes: Number(Reflect.get(c, 'acumulada_antes') ?? 0), depois: Number(Reflect.get(c, 'acumulada_depois') ?? 0) } : null);
+      });
+    }, 400);
+    return () => { vivo = false; clearTimeout(t); };
+    // eslint-disable-next-line react-hooks/exhaustive-deps -- a prévia depende só do que muda o início (data e situação)
+  }, [correcaoDoUso, form.em_uso_desde, form.situacao]);
   const titulo = form.id ? [form.codigo, form.descricao || 'Bem'].filter(Boolean).join(' · ') : 'Novo bem';
   const resumo: Array<{ rotulo: string; valor: string; cor?: string }> = [
     { rotulo: 'situação', valor: linha ? ROTULO_SITUACAO[linha.situacao] : ROTULO_SITUACAO[form.situacao] },
@@ -320,23 +344,33 @@ export function BemDialog({ bemId, clienteId, posicao, linha, aoFechar, aoCriar,
                       ]} />
                     </div>
                     <div>
-                      <Rotulo className={ROT} texto="Em uso desde" obrig={form.situacao === 'em_uso'} />
+                      <div className="flex items-center justify-between gap-1">
+                        <Rotulo className={ROT} texto="Em uso desde" obrig={form.situacao === 'em_uso'} />
+                        {sugereEmUso && (
+                          <button type="button" className="shrink-0 text-[9px] leading-[12px] text-primary hover:underline" data-testid="bem-sugere-em-uso"
+                            title={`A compra ligada mais antiga é de ${dataBR(sugereEmUso)} — confira se o bem entrou em uso nesse mês`}
+                            onClick={() => set('em_uso_desde', sugereEmUso)}>{mesBR(sugereEmUso)} (compra) · usar</button>)}
+                      </div>
                       <div className={cn(erros.em_uso_desde && '[&_input]:border-destructive')}>
                         <DatePicker value={form.em_uso_desde} onChange={v => set('em_uso_desde', v ?? '')} disabled={form.situacao !== 'em_uso'} className={CAMPO} />
                       </div>
+                    </div>
+                    {/* PATR-DEPREC-INICIO-01: o MOTIVO fica logo abaixo do "em uso desde" (lugar sempre ocupado); mudou a data/situação de um bem que
+                        já deprecia = CORREÇÃO: o rótulo mostra a prévia (acumulada e contábil antes × depois) e o motivo vira obrigatório */}
+                    <div className="col-span-2" data-testid="bem-correcao-uso">
+                      <Rotulo className={cn(ROT, correcaoDoUso && 'font-semibold text-[#b45309]')} obrig={correcaoDoUso || !!pedeMotivo}
+                        texto={!correcaoDoUso ? (deprecia ? `Motivo da correção — o bem deprecia desde ${mesBR(cadastro?.em_uso_desde ?? linha?.em_uso_desde)}` : 'Motivo da correção')
+                          : previaCorrecao === 'lendo' || previaCorrecao == null ? 'Correção do início — calculando o antes × depois…'
+                          : `Correção: acumulada ${brl(previaCorrecao.antes)} → ${brl(previaCorrecao.depois)} · contábil ${brl((linha?.aquisicao ?? 0) - previaCorrecao.antes)} → ${brl((linha?.aquisicao ?? 0) - previaCorrecao.depois)} · motivo`} />
+                      <Input value={motivo} onChange={e => { setMotivo(e.target.value); setErros(x => ({ ...x, motivo: undefined })); }} disabled={!deprecia}
+                        placeholder={correcaoDoUso ? 'por que o início muda? (fica na trilha)' : deprecia ? 'só se mudar a situação ou o mês do "em uso"' : 'só para bem que já deprecia'}
+                        className={cn(CAMPO, erros.motivo ? 'border-destructive' : correcaoDoUso && !motivo.trim() && 'border-[#E08A00]')} data-testid="bem-motivo" />
                     </div>
                     <div className="col-span-2">
                       <Rotulo className={ROT} texto="Atividade que usa o bem — compartilhado divide pelo rateio administrativo" />
                       <Segmentado altura={24} valor={form.atividade} onEscolher={v => set('atividade', v)} opcoes={[
                         { valor: 'pecuaria', rotulo: 'Pecuária' }, { valor: 'lavoura', rotulo: 'Lavoura' }, { valor: 'compartilhado', rotulo: 'Compartilhado' },
                       ]} />
-                    </div>
-                    {/* O LUGAR DO MOTIVO DA CORREÇÃO — sempre ocupado; liga só quando o bem já deprecia (3.5) */}
-                    <div className="col-span-2">
-                      <Rotulo className={ROT} texto={deprecia ? `Motivo da correção — o bem já deprecia desde ${mesBR(linha?.em_uso_desde)}` : 'Motivo da correção'} obrig={!!pedeMotivo} />
-                      <Input value={motivo} onChange={e => { setMotivo(e.target.value); setErros(x => ({ ...x, motivo: undefined })); }} disabled={!deprecia}
-                        placeholder={deprecia ? 'só se mudar a situação ou o mês do "em uso"' : 'só para bem que já deprecia'}
-                        className={cn(CAMPO, erros.motivo && 'border-destructive')} data-testid="bem-motivo" />
                     </div>
                   </div>
                 </BlocoFormulario>
@@ -375,7 +409,8 @@ export function BemDialog({ bemId, clienteId, posicao, linha, aoFechar, aoCriar,
               aquisicao={linha?.aquisicao ?? 0} contabil={linha?.valor_contabil ?? 0} />
           )}
           {aba === 'depreciacao' && form.id && (
-            <AbaDepreciacao bemId={form.id} clienteId={clienteId} posicao={posicao} form={form} set={set} categoria={categoria} jaDeprecia={deprecia} linha={linha} />
+            <AbaDepreciacao bemId={form.id} clienteId={clienteId} posicao={posicao} form={form} set={set} categoria={categoria} jaDeprecia={deprecia} linha={linha}
+              inicioASalvar={correcaoDoUso ? (form.situacao === 'em_uso' ? form.em_uso_desde : '') : undefined} />
           )}
           {aba === 'mercado' && form.id && (
             <AbaMercado bemId={form.id} avaliacoes={avaliacoes} categoria={categoria} areaDoBem={form.area_ha} contabil={linha?.valor_contabil ?? null} />
