@@ -24,7 +24,7 @@ export interface OpcaoSegmentada<T extends string> {
 }
 
 export function Segmentado<T extends string>({
-  valor, onEscolher, opcoes, altura = 26, fonte, className, sugestao,
+  valor, onEscolher, opcoes, altura = 26, fonte, className, sugestao, sobreNavy,
 }: {
   valor: T;
   /* ⚠ `NoInfer` AQUI TAMBÉM, e pelo mesmo motivo: um `setState` chega como
@@ -51,11 +51,14 @@ export function Segmentado<T extends string>({
   /** FIN-CONTRATO-NC-SALVAR-01 — o valor marcado é SUGESTÃO (inferido), ainda não escolhido: tom âmbar tracejado no lugar do navy. Clicar
       nele (o mesmo valor) chama `onEscolher` e passa a ser escolha. Sem a prop, o componente é o de sempre. */
   sugestao?: boolean;
+  /** PERIODO-POPUP-VISUAL-01 — sobre a FAIXA NAVY (as abas do popup do Período): o escolhido em branco com o texto navy, os outros em branco
+   *  translúcido (o navy sobre navy sumiria). Só a pintura muda; o gesto e as medidas são os mesmos. */
+  sobreNavy?: boolean;
 }) {
   return (
     /* ⚠ `overflow-hidden` + `rounded-md` NO PAI: é ele que recorta o preenchimento do botão
        selecionado nos cantos. Arredondar o botão faria o navy descolar da borda. */
-    <div className={cn('inline-flex shrink-0 overflow-hidden rounded-md border', className)}
+    <div className={cn('inline-flex shrink-0 overflow-hidden rounded-md border', sobreNavy && 'border-white/35', className)}
       style={{ height: altura }}>
       {opcoes.map(o => {
         const ativa = o.valor === valor;
@@ -67,8 +70,8 @@ export function Segmentado<T extends string>({
               ativa && sugestao
                 ? 'bg-amber-50 text-amber-800 outline outline-1 -outline-offset-2 outline-dashed outline-amber-500'
                 : ativa
-                ? 'bg-primary text-primary-foreground'
-                : 'bg-transparent text-muted-foreground hover:bg-muted',
+                ? (sobreNavy ? 'bg-white font-semibold text-navy' : 'bg-primary text-primary-foreground')
+                : (sobreNavy ? 'bg-transparent text-white/80 hover:bg-white/15' : 'bg-transparent text-muted-foreground hover:bg-muted'),
               o.desabilitada && 'cursor-default opacity-50 hover:bg-transparent')}>
             {o.rotulo}
           </button>

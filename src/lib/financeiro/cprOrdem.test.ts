@@ -76,12 +76,13 @@ describe('o saldo em toda linha', () => {
   });
 });
 
-describe('a NF só com o número (ponto 8)', () => {
-  it('"NF 000.009.232" → "9.232"; sem zeros à esquerda fica igual; outro documento fica como o dono escreve', () => {
-    expect(numeroCurtoDoDocCpr('NF 000.009.232')).toBe('9.232');
-    expect(numeroCurtoDoDocCpr('NF 000.123.771')).toBe('123.771');
-    expect(numeroCurtoDoDocCpr('NF 177472')).toBe('177472');
-    expect(numeroCurtoDoDocCpr('NF 000.000.000')).toBe('0');
+describe('a NF só com o número, SEMPRE em 000.000.000 (CPR-REGUA-03 (6), Gabriel 02/12)', () => {
+  it('"NF 13291" → "000.013.291"; já formatada fica; mais de 9 algarismos, inteira; outro documento fica como o dono escreve', () => {
+    expect(numeroCurtoDoDocCpr('NF 000.009.232')).toBe('000.009.232');
+    expect(numeroCurtoDoDocCpr('NF 13.291')).toBe('000.013.291');
+    expect(numeroCurtoDoDocCpr('NF 177472')).toBe('000.177.472');
+    expect(numeroCurtoDoDocCpr('NF 1234567890')).toBe('1234567890');
+    expect(numeroCurtoDoDocCpr('NF 000.000.000')).toBe('000.000.000');
     expect(numeroCurtoDoDocCpr('Rec. 45')).toBe('Rec. 45');
     expect(numeroCurtoDoDocCpr('')).toBe('');
   });

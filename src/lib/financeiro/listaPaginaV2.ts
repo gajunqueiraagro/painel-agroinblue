@@ -169,14 +169,16 @@ export function lerPaginaV2(r: unknown): PaginaDaListaV2 | null {
  * pelos apelidos). Cada um com o uso do servidor no recorte (`usoPorFornecedor`); sem a contagem ainda (página carregando), uso nulo.
  */
 export function fornecedoresDoFiltroV2<F extends { id: string; ativo?: boolean | null; fundido_em_id?: string | null }>(
-  cadastro: readonly F[], uso: ReadonlyMap<string, number> | null, selecionado: string | null = null,
+  cadastro: readonly F[], uso: ReadonlyMap<string, number> | null, selecionado: string | readonly string[] | null = null,
 ): (F & { uso: number | null })[] {
   const lista: (F & { uso: number | null })[] = [];
+  /* FIN-FILTROS-02: os escolhidos (um ou vários) nunca somem do seletor */
+  const escolhidos = new Set(selecionado == null ? [] : typeof selecionado === 'string' ? [selecionado] : selecionado);
   for (const f of cadastro) {
     if (f.fundido_em_id) continue;
     const n = uso ? (uso.get(f.id) ?? 0) : null;
     /* P94 — o INATIVO ESCOLHIDO nunca some do seletor (fora do recorte ele saía da lista e o campo dizia "Todos", filtrando) */
-    if (f.ativo === false && !(n && n > 0) && f.id !== selecionado) continue;
+    if (f.ativo === false && !(n && n > 0) && !escolhidos.has(f.id)) continue;
     lista.push({ ...f, uso: n });
   }
   return lista;

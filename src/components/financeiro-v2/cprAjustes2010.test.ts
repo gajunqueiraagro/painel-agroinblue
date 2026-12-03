@@ -76,7 +76,8 @@ describe('(2) o saldo do dia na ÚLTIMA linha do dia', () => {
     /* BPO-FUNCIONAR-01: numa etapa da aprovação a faixa soma o que se vê e o saldo fica vazio (o saldo corrido é do grupo inteiro) */
     /* CPR-LAYOUT-04: com filtro (Origem · Forma · Pagamento) também — o saldo é do caixa inteiro */
     expect(fecho).toContain('valor={etapaAtiva ? somaDaEtapa(g.linhas) : g.receber - g.pagar} saldo={semSaldo ? undefined : g.saldo}');
-    expect(fecho).toContain('text-[12px] font-bold text-primary');
+    /* CPR-REGUA-03 (3): as faixas 12 → 11 negrito (fontes proporcionais) */
+    expect(fecho).toContain('text-[11px] font-bold text-primary');
     expect(fecho).toContain('FUNDO_DIA');
   });
   it('o "Saldo em" de cada dia é o saldo CORRIDO da série: anterior + a receber − a pagar', () => {

@@ -218,10 +218,13 @@ const RESERVA_DO_VALOR_NA_FAIXA = `R$\u00a0${reservaDeNumero(10)},99`;
 /* CPR-REGUA-01 (UI-FONTES-REGUA-01): o texto da linha a 10,5 (era 11) */
 /* HOTFIX CPR-REGUA (02/12; regra do Gabriel: cabeçalho NUNCA em 2 linhas — abrevia, o inteiro no title "Ordenar por …"): as colunas de 56px */
 const CABECALHO_CURTO_CPR: Partial<Record<ColunaCpr, string>> = { aprovacao: 'Aprov.', lancado: 'Lanç. por' };
-const FONTE_LINHA = 'text-[10.5px]';
-const FONTE_STATUS = 'text-[10px]';
-const FONTE_DATA = 'text-[10px]';
-const FONTE_NF = 'text-[10px]';
+/* CPR-REGUA-03 (Gabriel 02/12 17:55, homologação NJ/Agnaldo): (3) TODAS as fontes da tabela descem PROPORCIONALMENTE — a linha 10,5 → 10, o
+   cabeçalho 10,5 → 9,5, as faixas 12 → 11 negrito; (2) a DATA menor que o texto (9, cinza); (6) Subcentro, Banco e NF a 9 (secundários) */
+const FONTE_LINHA = 'text-[10px]';
+const FONTE_STATUS = 'text-[9.5px]';
+const FONTE_DATA = 'text-[9px]';
+const FONTE_NF = 'text-[9px]';
+const FONTE_SECUNDARIA = 'text-[9px]';
 const FONTE_FINA = FONTE_DATA;
 const FONTE_QUANDO = 'text-[10.5px]';
 /** CPR-LAYOUT-03 (ponto 8) — a Descrição fica com a sobra: o dobro do Fornecedor e do Subcentro, que param no tamanho do mock. */
@@ -1451,7 +1454,7 @@ export function ContasPagarReceberTab({ onIntensiveToggle, onAbrirFinanciamento,
         />
       )}
       {g.frase && (
-        <div data-testid="cpr-frase-do-grupo" className="flex h-[18px] shrink-0 items-center border-b border-l-[3px] border-l-transparent px-3 text-[10px] text-muted-foreground">
+        <div data-testid="cpr-frase-do-grupo" className="flex h-[18px] shrink-0 items-center border-b border-l-[3px] border-l-transparent px-1.5 text-[10px] text-muted-foreground">
           <span className="uma-linha-que-rola min-w-0 flex-1" title={g.frase}>{g.frase}</span>
         </div>
       )}
@@ -1472,7 +1475,7 @@ export function ContasPagarReceberTab({ onIntensiveToggle, onAbrirFinanciamento,
             onClick={() => setVencidosAbertos(true)}
             onKeyDown={(e) => { if (e.key === 'Enter' || e.key === ' ') { e.preventDefault(); setVencidosAbertos(true); } }}
             title="Os vencidos em aberto contam no saldo de hoje. Clique para ver a lista."
-            className={cn('flex h-[22px] w-full shrink-0 cursor-pointer items-center gap-1 border-b border-l-[3px] border-l-[#b91c1c]/60 px-3 hover:bg-muted/50', FONTE_LINHA)}>
+            className={cn('flex h-[22px] w-full shrink-0 cursor-pointer items-center gap-1 border-b border-l-[3px] border-l-[#b91c1c]/60 px-1.5 hover:bg-muted/50', FONTE_LINHA)}>
             <span className={cn('min-w-0 flex-1 truncate', COR_SINAL.neg)} title={textoDosVencidosNoDia(g.vencidosHoje.contas)} data-reticencias-com-title="">
               {textoDosVencidosNoDia(g.vencidosHoje.contas)}
             </span>
@@ -1553,7 +1556,7 @@ export function ContasPagarReceberTab({ onIntensiveToggle, onAbrirFinanciamento,
             onKeyDown={(e) => { if ((e.key === 'Enter' || e.key === ' ') && catalogosProntos && !abrindo) { e.preventDefault(); abrirNaEtapa(l.id); } }}
             title={catalogosProntos ? (paga && l.data_pagamento ? `Abrir o lançamento · pago em ${format(parseISO(l.data_pagamento), 'dd/MM/yyyy')}` : 'Abrir o lançamento') : 'Carregando os catálogos…'}
             className={cn(
-              'flex h-[22px] w-full shrink-0 cursor-pointer items-center gap-1 border-b px-3 text-left', FONTE_LINHA,
+              'flex h-[22px] w-full shrink-0 cursor-pointer items-center gap-1 border-b px-1.5 text-left', FONTE_LINHA,
               'transition-colors hover:bg-muted/50 aria-disabled:cursor-default',
               /* A faixa de 3px do destaque: `border-l-[3px]` em TODAS as linhas, transparente nas comuns (A27). */
               'border-l-[3px]',
@@ -1611,7 +1614,7 @@ export function ContasPagarReceberTab({ onIntensiveToggle, onAbrirFinanciamento,
             <span style={ESTICA_FORNECEDOR} className="truncate text-foreground" title={fornecedor} data-reticencias-com-title="">
               {fornecedor}
             </span>
-            <span style={ESTICA_SUBCENTRO} className="truncate text-foreground" title={l.subcentro || '—'} data-reticencias-com-title="">
+            <span style={ESTICA_SUBCENTRO} className={cn(FONTE_SECUNDARIA, 'truncate text-foreground')} title={l.subcentro || '—'} data-reticencias-com-title="">
               {l.subcentro || '—'}
             </span>
             {regua.safra > 0 && (
@@ -1628,7 +1631,7 @@ export function ContasPagarReceberTab({ onIntensiveToggle, onAbrirFinanciamento,
             {regua.banco > 0 && (() => {
               const b = bancoDaLinha(l);
               return (
-                <span style={larg(regua.banco)} data-celula-banco className="truncate text-muted-foreground" title={b.inteiro} data-reticencias-com-title="">
+                <span style={larg(regua.banco)} data-celula-banco className={cn(FONTE_SECUNDARIA, 'truncate text-muted-foreground')} title={b.inteiro} data-reticencias-com-title="">
                   {b.curto}
                 </span>
               );
@@ -1695,7 +1698,7 @@ export function ContasPagarReceberTab({ onIntensiveToggle, onAbrirFinanciamento,
       {g.tipo === 'dia' && (
         <Faixa
           testId={g.hoje ? 'cpr-saldo-do-dia-hoje' : 'cpr-saldo-do-dia'} regua={regua}
-          className={cn('h-[22px] border-b-[1.5px] border-b-primary/50 text-[12px] font-bold text-primary', FUNDO_DIA)}
+          className={cn('h-[22px] border-b-[1.5px] border-b-primary/50 text-[11px] font-bold text-primary', FUNDO_DIA)}
           titulo={`Saldo em ${format(parseISO(g.chave), 'dd/MM/yyyy')}`}
           dica={g.hoje ? 'hoje: o realizado de hoje (já no caixa), os vencidos (contam no saldo de hoje) e o que vence hoje' : undefined}
           valor={etapaAtiva ? somaDaEtapa(g.linhas) : g.receber - g.pagar} saldo={semSaldo ? undefined : g.saldo}
@@ -2018,8 +2021,8 @@ export function ContasPagarReceberTab({ onIntensiveToggle, onAbrirFinanciamento,
 
               {/* CABEÇALHO DE COLUNA — navy, 22px, a régua do modo. */}
               <div data-testid="cpr-cabecalho" className={cn(
-                'sticky top-0 z-20 flex h-[22px] shrink-0 items-center gap-1 px-3',
-                'text-[10.5px] font-semibold bg-primary text-primary-foreground',
+                'sticky top-0 z-20 flex h-[22px] shrink-0 items-center gap-1 px-1.5',
+                'text-[9.5px] font-semibold bg-primary text-primary-foreground',
                 'border-l-[3px] border-l-transparent',
               )}>
                 {/* CPR-LAYOUT-03 — TODA coluna ordena (clique; de novo inverte); padrão: Venc. crescente. O Saldo corre na ordem desenhada. */}
@@ -2069,7 +2072,7 @@ export function ContasPagarReceberTab({ onIntensiveToggle, onAbrirFinanciamento,
               ) : (
               <Faixa
                 testId="cpr-total" regua={regua}
-                className={cn('sticky bottom-0 z-20 h-[24px] border-t-2 border-t-primary text-[12px] font-bold text-primary', FUNDO_FIM)}
+                className={cn('sticky bottom-0 z-20 h-[24px] border-t-2 border-t-primary text-[11px] font-bold text-primary', FUNDO_FIM)}
                 titulo={`Fim do período · ${format(parseISO(periodo.ate), 'dd/MM/yyyy')} · ${contagemDoRodapeCpr(fimDoPeriodo)}`}
                 dica={rodape.realizado ? 'período encerrado: o que saiu e o que entrou no período (realizado) e o saldo no fim dele'
                   : 'o que vem depois do Caixa inicial: Caixa inicial + a receber − a pagar = saldo no fim'}
@@ -2204,16 +2207,18 @@ function CardResumo({ rotulo, contagem, classeContagem, titulo, valor, classeVal
 const COR_ESTIMADO = 'text-amber-600';
 const AVISO_ESTIMADAS_INCOMPLETO = 'leitura incompleta: há mais ocorrências de recorrência a confirmar do que a tela lê de uma vez — pode haver conta estimada sem o selo';
 
+/* CPR-REGUA-03 (8) — a coluna SALDO com fundo um pouco mais escuro (a altura inteira da linha, pr de 4px): separa o saldo do valor */
+const FUNDO_SALDO = 'self-stretch flex items-center justify-end bg-slate-500/[0.08] pr-1';
 function CelValor({ largura, tipo, valor, motivoSemSaldo }: {
   largura: number; tipo: 'valor' | 'saldo'; valor: number | null | undefined; motivoSemSaldo?: string;
 }) {
-  if (valor === undefined) return <span style={larg(largura)} aria-hidden />;
-  if (valor === null) return <span style={larg(largura)} className="text-right font-normal opacity-70" title={motivoSemSaldo} data-celula-valor={tipo}>—</span>;
+  if (valor === undefined) return <span style={larg(largura)} className={cn(tipo === 'saldo' && FUNDO_SALDO)} aria-hidden />;
+  if (valor === null) return <span style={larg(largura)} className={cn('text-right font-normal opacity-70', tipo === 'saldo' && FUNDO_SALDO)} title={motivoSemSaldo} data-celula-valor={tipo}>—</span>;
   /* CPR-LAYOUT-03 — Valor: "+" verde / "−" vermelho (zero apagado); Saldo: verde ≥ 0, vermelho < 0 (ponto 5) — sem seta e sem "R$" */
   const zero = tipo === 'valor' && valor === 0;
   return (
     <span style={larg(largura)} data-celula-valor={tipo} data-valor={valor}
-      className={cn('whitespace-nowrap text-right tabular-nums', zero ? 'font-normal opacity-70' : tipo === 'saldo' ? corDoSaldo(valor) : valor < 0 ? COR_SINAL.neg : COR_SINAL.pos)}>
+      className={cn('whitespace-nowrap text-right tabular-nums', tipo === 'saldo' && FUNDO_SALDO, zero ? 'font-normal opacity-70' : tipo === 'saldo' ? corDoSaldo(valor) : valor < 0 ? COR_SINAL.neg : COR_SINAL.pos)}>
       {tipo === 'saldo' ? saldoSemMoeda(valor) : valorComSinal(valor)}
     </span>
   );
@@ -2228,7 +2233,7 @@ function FaixaDoDia({ titulo, quando, hoje }: { titulo: string; quando: string; 
   /* CPR-LAYOUT-03 (ponto 7) — o título do dia a 12px negrito, como no mock; o aviso dos vencidos saiu daqui (mora na faixa do topo) */
   return (
     <div data-faixa data-testid={hoje ? 'cpr-faixa-hoje' : 'cpr-faixa-dia'}
-      className={cn('sticky top-[42px] z-10 flex h-[22px] shrink-0 items-end border-b border-l-[3px] border-l-transparent bg-card px-3 pb-[2px] text-[12px] font-bold text-primary',
+      className={cn('sticky top-[42px] z-10 flex h-[22px] shrink-0 items-end border-b border-l-[3px] border-l-transparent bg-card px-1.5 pb-[2px] text-[11px] font-bold text-primary',
         hoje && 'border-l-primary')}>
       <span className="uma-linha-que-rola min-w-0 flex-1" title={[titulo, quando].filter(Boolean).join(' · ')}>
         <span>{titulo}</span>
@@ -2245,7 +2250,7 @@ function Faixa({ regua, className, titulo, quando, dica, valor, saldo, motivoSem
   valor: number | undefined; saldo: number | null | undefined; motivoSemSaldo?: string; testId?: string;
 }): ReactNode {
   return (
-    <div data-testid={testId} data-faixa className={cn('flex shrink-0 items-center gap-1 px-3 text-[12px] border-l-[3px] border-l-transparent', className)}>
+    <div data-testid={testId} data-faixa className={cn('flex shrink-0 items-center gap-1 px-1.5 text-[11px] border-l-[3px] border-l-transparent', className)}>
       <span className="uma-linha-que-rola min-w-0 flex-1" title={dica ? `${titulo}\n${dica}` : titulo}>
         {titulo}
         {quando && <span className={cn(FONTE_QUANDO, 'ml-1 font-normal opacity-80')}>· {quando}</span>}

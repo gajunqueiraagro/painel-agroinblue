@@ -138,3 +138,28 @@ describe('HOTFIX 02/12 — os atalhos do compacto não dependem do cadastro', ()
     expect(rotuloCompacto('proximo-ano', 'Próximo ano')).toBe('Próx. ano');
   });
 });
+
+describe('PERIODO-POPUP-VISUAL-01 (Chat 02/12 14:40) — faixa navy nas abas, atalhos em fundo próprio, "Este mês"/"Este ano" mais escuros', () => {
+  it('a faixa das vistas é navy com o Segmentado claro; a fileira dos atalhos tem fundo; Este mês/Este ano desligados em cinza escuro', () => {
+    render(<SeletorDePeriodo hoje={HOJE} valor={{ de: '2026-09-01', ate: '2026-09-30' }} onChange={vi.fn()} compacto todos={{ ativo: false, aoEscolher: vi.fn() }}
+      atividades={['pecuaria']} />);
+    fireEvent.click(screen.getByTestId('seletor-de-periodo'));
+    const faixa = screen.getByTestId('seletor-de-periodo-faixa-vistas');
+    expect(faixa.className).toContain('bg-navy');
+    const vistaLigada = faixa.querySelector('[data-vista="dias"]')?.parentElement;
+    expect(vistaLigada?.className).toContain('bg-white');
+    expect(vistaLigada?.className).toContain('text-navy');
+    const fila = screen.getByTestId('seletor-de-periodo-atalhos');
+    expect(fila.className).toContain('bg-muted/70');
+    const chip = (id: string) => fila.querySelector(`[data-atalho="${id}"]`)?.className ?? '';
+    expect(chip('este-mes')).toContain('bg-zinc-200');
+    expect(chip('este-ano')).toContain('bg-zinc-200');
+    expect(chip('mes-passado')).not.toContain('bg-zinc-200');
+    /* ligado: o escolhido é navy, nunca o cinza */
+    const esteMes = fila.querySelector('[data-atalho="este-mes"]');
+    expect(esteMes).not.toBeNull();
+    if (esteMes) fireEvent.click(esteMes);
+    expect(chip('este-mes')).toContain('bg-primary');
+    expect(chip('este-mes')).not.toContain('bg-zinc-200');
+  });
+});

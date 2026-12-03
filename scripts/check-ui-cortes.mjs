@@ -221,12 +221,14 @@ const CENARIOS = [
   /* FORN-BUSCA-UNICA-01 — o filtro de fornecedor com um nome longo escolhido: o chip mostra o nome inteiro. FIN-FILTRO-DOC-01 —
      `alturaFixa`: a fileira de filtros tem de ter a MESMA altura antes e depois de escolher o nome longo (nada empurra a tela) */
   { nome: 'financeiro-filtro-fornecedor', url: 'tela=financeiro', regiao: '[data-testid="filtros-da-lista"]', alturaFixa: '[data-testid="filtros-da-lista"]', antes: async (p) => {
-    await p.locator('label:text-is("Fornecedor") + div [role="combobox"]').first().click(); await p.waitForTimeout(300);
-    await p.locator('[data-testid="favorecido-opcao"]').filter({ hasText: 'Cooperativa' }).first().click(); await p.waitForTimeout(500); } },
+    /* FIN-FILTROS-02: o Fornecedor é o SelectMultiplo — marca, e o Esc fecha (a lista de escolha múltipla fica aberta ao marcar) */
+    await p.locator('[data-testid="filtro-fornecedor-gatilho"]').click(); await p.waitForTimeout(300);
+    await p.locator('[data-testid="filtro-fornecedor-lista"] [role="option"]').filter({ hasText: 'Cooperativa' }).first().click(); await p.waitForTimeout(300);
+    await p.keyboard.press('Escape'); await p.waitForTimeout(400); } },
   /* FORN-CAMPO-01 — a lista aberta do Fornecedor do filtro: cada opção em DUAS linhas (o nome, "…" + `title`; embaixo "CNPJ · Cidade/UF"
      ou "—", que nunca cortam), o painel com a largura do campo (315px) */
-  { nome: 'financeiro-filtro-fornecedor-lista', url: 'tela=financeiro', regiao: '[data-testid="favorecido-lista"]', antes: async (p) => {
-    await p.locator('[data-testid="filtro-fornecedor-largo"] [role="combobox"]').first().click(); await p.waitForTimeout(400); } },
+  { nome: 'financeiro-filtro-fornecedor-lista', url: 'tela=financeiro', regiao: '[data-testid="filtro-fornecedor-painel"]', antes: async (p) => {
+    await p.locator('[data-testid="filtro-fornecedor-gatilho"]').click(); await p.waitForTimeout(400); } },
   ...['Dados gerais', 'Endereço e contato', 'Pagamento', 'Padrões', 'Uso'].map((aba) => ({ nome: `fornecedor-cadastro-${aba}`, url: 'tela=fornecedor-cadastro', antes: clicarTexto(aba) })),
   /* FIN-CONTRATO-TELA-FONTE-01 — a tela do contrato nos sete tamanhos: o crédito em cada aba, o título de 120 caracteres, a compra parcelada
      com a conta longa nas parcelas e o consórcio */
@@ -936,6 +938,11 @@ const CENARIOS = [
      linha, o "Todos" saía da caixa) e códigos longos — o rótulo do atalho é fixo, os chips inteiros dentro da fileira */
   ...[['vera', 'pec'], ['safra-longa', 'longo']].map(([n, sf]) => ({ nome: `periodo-fin-dias-${n}`, url: `tela=periodo&abrir=1&modo=datas&ativ=duas&fin=1&safras=${sf}`,
     botoesDentro: '[data-testid="seletor-de-periodo-atalhos"]', antes: async (p) => {
+      await p.locator('[data-testid="seletor-de-periodo-popup"]').waitFor(); await p.waitForTimeout(300); } })),
+  /* PERIODO-POPUP-VISUAL-01 (Chat 02/12 14:40) — a faixa navy das abas, os atalhos em fundo próprio e Este mês/Este ano escuros, NJ (duas safras
+     iguais) e Vera (só pecuária), a 1168 com a barra lateral ABERTA e a barra real do topo, e 1366/1440 */
+  ...[['nj', ''], ['vera', '&safras=pec']].map(([n, sf]) => ({ nome: `periodo-popup-visual-${n}`, url: `tela=periodo&abrir=1&modo=datas&ativ=duas&fin=1&barra=32${sf}`,
+    tamanhos: [[1168, 680], [1366, 768], [1440, 800]], botoesDentro: '[data-testid="seletor-de-periodo-atalhos"]', antes: async (p) => {
       await p.locator('[data-testid="seletor-de-periodo-popup"]').waitFor(); await p.waitForTimeout(300); } })),
   /* CALENDARIO-ANOS-LIVRES (Gabriel 30/11 07:39): 2020 numa página, › para a seguinte (sempre livre), 2035 — o rodapé "2020 a 2035 · 01/01/2020 a 31/12/2035" */
   { nome: 'periodo-anos-2020-a-2035', url: 'tela=periodo&abrir=1&modo=datas&ativ=duas&fin=1', antes: async (p) => {
@@ -3137,8 +3144,9 @@ const CENARIOS = [
   ...(() => {
     const T5 = [[918, 600], [1024, 640], [1126, 579], [1280, 720], [1366, 768]];
     const escolherForn = async (p) => {
-      await p.locator('[data-testid="filtro-fornecedor-largo"] [role="combobox"]').first().click(); await p.waitForTimeout(300);
-      await p.locator('[data-testid="favorecido-opcao"]').filter({ hasText: 'Cooperativa' }).first().click(); await p.waitForTimeout(500);
+      await p.locator('[data-testid="filtro-fornecedor-gatilho"]').click(); await p.waitForTimeout(300);
+      await p.locator('[data-testid="filtro-fornecedor-lista"] [role="option"]').filter({ hasText: 'Cooperativa' }).first().click(); await p.waitForTimeout(300);
+      await p.keyboard.press('Escape'); await p.waitForTimeout(400);
     };
     return [
       { nome: 'financeiro-filtros-02-aberta', url: 'tela=financeiro', regiao: '[data-testid="filtros-da-lista"]', tamanhos: T5,

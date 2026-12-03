@@ -264,7 +264,7 @@ describe('a tela só renderiza o dono (lido da fonte)', () => {
     expect(tela.indexOf('testId="cpr-total"')).toBeGreaterThan(tela.indexOf('overflow-auto rolagem-fina'));
     /* o rodapé é navy, 26px e `sticky bottom-0` DENTRO do scrollport (as colunas de valor alinham com as linhas) */
     /* CPR-LAYOUT-03 (ponto 7): o fim do período a 12px negrito, fundo azul claro e filete navy em cima (a cor do saldo lê nele) */
-    expect(tela).toMatch(/testId="cpr-total" regua=\{regua\}\s+className=\{cn\('sticky bottom-0 z-20 h-\[24px\] border-t-2 border-t-primary text-\[12px\] font-bold text-primary', FUNDO_FIM\)\}/);
+    expect(tela).toMatch(/testId="cpr-total" regua=\{regua\}\s+className=\{cn\('sticky bottom-0 z-20 h-\[24px\] border-t-2 border-t-primary text-\[11px\] font-bold text-primary', FUNDO_FIM\)\}/);
     /* CPR-SEM-CORTE-01: UM scrollport só — a lista rola nos dois eixos (overflow-auto), nenhum outro rola na vertical */
     expect(Array.from(tela.matchAll(/overflow-y-auto/g)).length).toBe(0);
     expect(Array.from(tela.matchAll(/overflow-auto rolagem-fina/g)).length).toBe(1);
