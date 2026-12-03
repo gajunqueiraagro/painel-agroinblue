@@ -1424,7 +1424,10 @@ const CENARIOS = [
     return [
       /* a coluna Fazenda é a ÚNICA flexível: com as fixas largas demais ela some sem corte nenhum (visto no print de 13/11 com o "No ano") —
          a cena recusa se ela ficar abaixo de 70 px */
-      { nome: 'fazendas-lista', url: 'tela=fazendas&f=lista', tamanhos: TAM, regiao: '[data-testid="lista-de-fazendas"]', antes: async (p) => {
+      { nome: 'fazendas-lista', url: 'tela=fazendas&f=lista', tamanhos: TAM, regiao: '[data-testid="lista-de-fazendas"]',
+        /* CAD-FAZENDAS-02 — o valor dos cards da lista a 18 (pedido do Gabriel 07:13: "aumentar as fontes dos principais dos cards") */
+        reguaExcecoes: [{ testid: /^kpi-[a-z-]+-valor$/, tipo: 'valor em destaque', ate: 18, motivo: 'cards da lista de fazendas a 18 (Gabriel 03/12 07:13)' }],
+        antes: async (p) => {
         await pronta('[data-testid="fazenda-linha"]')(p);
         const w = await p.locator('[data-testid="tabela-fazendas"] thead th').nth(1).evaluate((e) => e.getBoundingClientRect().width);
         /* LIMPEZA-TELAS-01 C5: o mínimo subiu de 70 para 105 ("Faz. Sto. Expedito" inteiro) */
@@ -4538,7 +4541,12 @@ try {
     }
     rastro.passo = 'medir';
     /* UI-FONTES-REGUA-01 — a régua: reprova só na tela do diff; a das antigas vai ao relatório. Com `--so-fonte`, só ela. */
-    const daFonte = await p.evaluate(medirFonteRegua, cen.reguaDoToque ? { regiao: cen.regiao ?? null, toque: true } : cen.regiao ?? null);
+    const daFonteBruto = await p.evaluate(medirFonteRegua, cen.reguaDoToque ? { regiao: cen.regiao ?? null, toque: true } : cen.regiao ?? null);
+    /* CAD-FAZENDAS-02 (Gabriel 07:13, Chat 10:15/10:25) — EXCEÇÃO NOMEADA POR CENA, nunca teto geral: `reguaExcecoes: [{ testid, tipo, ate, motivo }]`
+       aceita SÓ o elemento daquele testid (regex), daquele tipo, até `ate` px; o que passar disso segue acusado. Vai ao relatório como exceção. */
+    const testidDe = (el) => (/\[([^\]]+)\]/.exec(String(el ?? '')) ?? [])[1] ?? '';
+    const excecaoDe = (a) => (cen.reguaExcecoes ?? []).find((x) => x.tipo === a.tipo && a.tamanho <= x.ate && x.testid.test(testidDe(a.elemento)));
+    const daFonte = daFonteBruto.filter((a) => !excecaoDe(a));
     /* ajuste 25/11 (Gabriel, opção 2): na tela do diff, reprova só o ELEMENTO do diff (`elementoDoDiff`, pelo testid); o antigo já aprovado vai
        ao relatório como exceção declarada (`sobARegua: false`) */
     const telaSob = REGUA.telas.has(telaDoCenario(cen));

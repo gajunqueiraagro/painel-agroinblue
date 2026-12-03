@@ -53,7 +53,7 @@ function Card({ rotulo, valor, nota, cor, testid, children }: { rotulo: string; 
   return (
     <div className="flex h-[76px] flex-col rounded-md border border-border bg-card px-2 py-1" data-testid={testid}>
       <p className="text-[10px] leading-[13px] text-muted-foreground">{rotulo}</p>
-      <p className={cn('text-[16px] font-semibold tabular-nums leading-[22px] whitespace-nowrap', cor)} data-testid={`${testid}-valor`}>{valor}</p>
+      <p className={cn('text-[18px] font-semibold tabular-nums leading-[22px] whitespace-nowrap', cor)} data-testid={`${testid}-valor`}>{valor}</p>
       {children}
       {nota !== undefined && <p className="mt-auto h-[26px] overflow-hidden text-[9.5px] leading-[13px] text-muted-foreground">{nota}</p>}
     </div>
