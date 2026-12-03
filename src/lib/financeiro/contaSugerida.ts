@@ -42,9 +42,14 @@ export interface NotaParaSugerir {
   favorecidoId: string | null;
   escopo: string | null;               // a atividade da classificação proposta (escopo_negocio)
 }
+/** NF-CARTAO-SUGERE-02 — uma das últimas compras do fornecedor (e dos cadastros irmãos), para o ⓘ dos chips */
+export interface UltimaCompra { id: string; data: string; contaId: string | null; valor: number; status: string; nf: string | null; loja: string | null }
 export interface HistoricoDeContas {
   fornecedor: { contaId: string; n: number; ultimo: string }[];
   atividade: { contaId: string; escopo: string; n: number }[];
+  /** NF-CARTAO-SUGERE-02 (lote 119550) — a janela usada no `fornecedor` (12; vazia → 24) e as 10 últimas compras; o banco antigo não manda */
+  meses?: number;
+  ultimas?: UltimaCompra[];
 }
 export type Confere = 'sim' | 'nao' | 'sem';
 export interface LinhaDaSugestao {

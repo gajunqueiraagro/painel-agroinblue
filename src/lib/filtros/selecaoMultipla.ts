@@ -79,3 +79,18 @@ export function linhaSobOsEscolhidos<F extends { id: string }>(escolhidos: reado
   const f = cadastro.find((x) => x.id === escolhidos[0]);
   return f ? linhaDe(f) : '';
 }
+
+/**
+ * REGRA SOBERANA (Gabriel 03/12 08:23) — a lista ABERTA na ordem da FOTO tirada ao abrir: cada opção na posição que tinha ao abrir; a que não
+ * existia ainda vai para o fim, na ordem em que chegou. Assim, marcar, desmarcar ou a lista de opções ser relida (o "N lanç." muda) não move
+ * nada enquanto ela está aberta. PURA e estável.
+ */
+export function naOrdemDaFoto<T extends { value: string }>(opcoes: readonly T[], posicao: ReadonlyMap<string, number>): T[] {
+  if (posicao.size === 0) return [...opcoes];
+  return opcoes.map((o, i) => ({ o, i, p: posicao.get(o.value) })).sort((a, b) => {
+    if (a.p != null && b.p != null) return a.p - b.p;
+    if (a.p != null) return -1;
+    if (b.p != null) return 1;
+    return a.i - b.i;
+  }).map((x) => x.o);
+}

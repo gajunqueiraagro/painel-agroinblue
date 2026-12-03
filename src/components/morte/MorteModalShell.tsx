@@ -326,7 +326,7 @@ export function MorteModalShell({
                 {/* UI-SELETOR-PADRAO-01 — o seletor da casa COM busca (cursor na busca, ↑↓ + Enter, Esc) */}
                 <SearchableSelect value={categoria || '__nenhuma__'} onValueChange={v => { if (v !== '__nenhuma__') setCategoria(v as Categoria); }}
                   options={categoriasDisponiveis.map(c => ({ value: c.value, label: c.label }))} placeholder="Buscar categoria…"
-                  allLabel="Selecione..." allValue="__nenhuma__" semTodos className="mt-[3px] [&_button]:h-[28px] [&_button]:px-2 [&_button]:text-[11px]" />
+                  allLabel="Selecione..." allValue="__nenhuma__" semTodos className="mt-[3px]" triggerClassName="h-[28px] px-2 text-[11px]" />
               </div>
               <div className="min-w-0">
                 {/* ⚠ OBRIGATORIO, MAS SEM PADRAO — ver `pesoFalta`. O asterisco entrou em
