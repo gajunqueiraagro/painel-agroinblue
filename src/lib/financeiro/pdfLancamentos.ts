@@ -14,12 +14,16 @@
 import { jsPDF } from 'jspdf';
 import autoTable from 'jspdf-autotable';
 import { PALETA } from '@/lib/pdf/pdfChassi';
-
-type RGB = [number, number, number];
+/* FINANC-PRO-02 · Exportar PDF (Chat 03/12 12:18): o chassi (página, cores, regra de cor, números, corte, cabeçalho e rodapé) saiu daqui
+   para `pdfPaisagemFinanceiro.ts` — os Financiamentos usam o mesmo; este PDF sai byte a byte igual */
+import { AZUL, H, M, VERDE, VERMELHO, W, brl, cabecalhoPaisagem, comSinal, corDoValor, cortar, dataCurta, rodapePaisagem, type RGB } from '@/lib/pdf/pdfPaisagemFinanceiro';
+export { brl, comSinal, corDoValor, dataCurta } from '@/lib/pdf/pdfPaisagemFinanceiro';
 export type CorDoPonto = 'verde' | 'ambar' | 'vermelho' | 'cinza' | null;
 
 export interface LinhaDoPdf {
   comp: string | null; venc: string | null; pgto: string | null;   // 'aaaa-mm-dd'
+  /** FIN-EXPORT-PDF-03 — a data FINANCEIRA da tela (pagamento; sem ele, o vencimento: `filtrosBaseV2`), para o "Data por: Financeira" */
+  fin?: string | null;
   descricao: string; fornecedor: string; subcentro: string;
   conta: string; contaNome: string; faz: string;
   /** com sinal: + entrada, − saída */
@@ -31,17 +35,11 @@ export interface LinhaDoPdf {
 }
 export interface CabecalhoDoPdf { cliente: string; periodo: string; dataPor: string; filtros: string; contas: string; emitido: string }
 export interface OpcoesDoPdf {
-  dimensao: 'comp' | 'venc' | 'pgto'; subtotalPorConta?: boolean;
+  dimensao: 'comp' | 'venc' | 'pgto' | 'fin'; subtotalPorConta?: boolean;
   /** v3 — a MEDIÇÃO: cada célula de valor (linha, subtotal, total) diz o valor e a cor com que foi desenhada */
   aoMedir?: (m: { tipo: 'linha' | 'sub' | 'total'; valor: number; cor: RGB }) => void;
 }
 
-const W = 297, H = 210, M = 10;
-const AZUL: RGB = [30, 58, 95];
-const VERMELHO: RGB = [192, 38, 38];
-const VERDE: RGB = [22, 128, 61];
-/** v3 (Chat 03/12 12:00) — a REGRA DE COR: todo valor negativo/saída em VERMELHO, entrada/positivo em VERDE — linhas, subtotais e total. PURA. */
-export const corDoValor = (v: number): RGB => (v < 0 ? VERMELHO : VERDE);
 const COR_PONTO: Record<Exclude<CorDoPonto, null>, RGB> = { verde: [22, 163, 74], ambar: [217, 119, 6], vermelho: [220, 38, 38], cinza: [148, 163, 184] };
 const COR_STATUS: Record<string, RGB> = { previsto: [100, 116, 139], programado: [37, 99, 235], agendado: [124, 58, 237], realizado: [22, 128, 61] };
 const ROTULO_STATUS: Record<string, string> = { previsto: 'Previsto', programado: 'Programado', agendado: 'Agendado', realizado: 'Realizado', conciliado: 'Conciliado' };
@@ -49,10 +47,6 @@ const MESES = ['jan', 'fev', 'mar', 'abr', 'mai', 'jun', 'jul', 'ago', 'set', 'o
 const FALTA: Record<string, [string, string]> = { falta_boleto: ['boleto', 'boletos'], falta_forma: ['forma', 'formas'], falta_holerite: ['holerite', 'holerites'],
   falta_chave: ['chave Pix', 'chaves Pix'], falta_dados_bancarios: ['dado bancário', 'dados bancários'], falta_nota: ['nota', 'notas'], falta_outro: ['outro', 'outros'] };
 
-export const dataCurta = (d: string | null) => (d ? `${d.slice(8, 10)}/${d.slice(5, 7)}/${d.slice(2, 4)}` : '—');
-export const brl = (v: number) => v.toLocaleString('pt-BR', { minimumFractionDigits: 2, maximumFractionDigits: 2 });
-/* o hífen ASCII: o '−' (U+2212) não existe na Helvetica do jsPDF e saía como aspas */
-export const comSinal = (v: number) => `${v < 0 ? '-' : '+'}${brl(Math.abs(v))}`;
 const mesDe = (d: string | null) => (d ? `${MESES[Number(d.slice(5, 7)) - 1]}/${d.slice(0, 4)}` : 'sem data');
 const chaveMes = (d: string | null) => (d ? d.slice(0, 7) : '9999-99');
 
@@ -69,7 +63,7 @@ export function contagemDasFaltas(linhas: readonly LinhaDoPdf[]): string {
 export function porMes(linhas: readonly LinhaDoPdf[], dim: OpcoesDoPdf['dimensao']): { mes: string; ent: number; sai: number }[] {
   const m = new Map<string, { mes: string; ent: number; sai: number }>();
   for (const l of linhas) {
-    const d = l[dim];
+    const d = l[dim] ?? null;
     const k = chaveMes(d);
     const g = m.get(k) ?? { mes: mesDe(d), ent: 0, sai: 0 };
     if (l.valor >= 0) g.ent += l.valor; else g.sai += -l.valor;
@@ -88,25 +82,9 @@ export function saidasPorSubcentro(linhas: readonly LinhaDoPdf[]): { nome: strin
   return resto > 0 ? [...top, { nome: `outros (${ord.length - 8})`, valor: resto }] : top;
 }
 
-function cortar(doc: jsPDF, texto: string, largura: number): string {
-  if (doc.getTextWidth(texto) <= largura) return texto;
-  let t = texto;
-  while (t.length > 1 && doc.getTextWidth(`${t}…`) > largura) t = t.slice(0, -1);
-  return `${t.trimEnd()}…`;
-}
-
 function cabecalho(doc: jsPDF, cab: CabecalhoDoPdf, logo: { data: string; w: number; h: number } | null): number {
-  let x = M;
-  if (logo) { doc.addImage(logo.data, 'PNG', M, 7, logo.w, logo.h); x = M + logo.w + 4; }
-  doc.setFont('helvetica', 'bold'); doc.setFontSize(13); doc.setTextColor(...AZUL);
-  doc.text(`Lançamentos · ${cab.cliente}`, x, 11.5);
-  doc.setFont('helvetica', 'normal'); doc.setFontSize(8); doc.setTextColor(...PALETA.CINZA_TEXTO);
-  doc.text(`${cab.periodo} · Data por: ${cab.dataPor}`, x, 16);
-  doc.setFontSize(7); doc.setTextColor(...PALETA.CINZA_MEDIO);
-  doc.text(cortar(doc, `Filtros: ${cab.filtros} · Contas: ${cab.contas}`, W - M - x - 60), x, 20);
-  doc.text(cab.emitido, W - M, 11.5, { align: 'right' });
-  doc.setDrawColor(176, 138, 58); doc.setLineWidth(0.5); doc.line(M, 23, W - M, 23);
-  return 26;
+  return cabecalhoPaisagem(doc, { titulo: `Lançamentos · ${cab.cliente}`, linha1: `${cab.periodo} · Data por: ${cab.dataPor}`,
+    linha2: `Filtros: ${cab.filtros} · Contas: ${cab.contas}`, emitido: cab.emitido }, logo);
 }
 
 /** v3 — o que falta e o que está pronto, em R$ e quantidade (só as saídas que se pagam: a cor do ponto do banco). PURA. */
@@ -223,24 +201,17 @@ function graficos(doc: jsPDF, linhas: readonly LinhaDoPdf[], dim: OpcoesDoPdf['d
 }
 
 function rodape(doc: jsPDF, faltas: string): void {
-  const n = doc.getNumberOfPages();
-  for (let p = 1; p <= n; p++) {
-    doc.setPage(p);
-    const y = H - 8.5;   // 1ª linha: a legenda; 2ª: o que falta e a página
-    doc.setDrawColor(...PALETA.LINHA_SEPARADORA); doc.setLineWidth(0.1); doc.line(M, y - 4, W - M, y - 4);
+  rodapePaisagem(doc, { nome: 'Lançamentos', esquerda: faltas, legenda: (d, y) => {
     let x = M;
-    doc.setFont('helvetica', 'bold'); doc.setFontSize(6.5); doc.setTextColor(...PALETA.CINZA_TEXTO);
-    doc.text('O ponto da Forma:', x, y); x += 21;
-    doc.setFont('helvetica', 'normal');
+    d.setFont('helvetica', 'bold'); d.setFontSize(6.5); d.setTextColor(...PALETA.CINZA_TEXTO);
+    d.text('O ponto da Forma:', x, y); x += 21;
+    d.setFont('helvetica', 'normal');
     for (const [c, t] of [['verde', 'pronto para pagar'], ['ambar', 'falta algo (boleto, nota/recibo, forma, chave Pix, holerite)'],
       ['vermelho', 'falta e vence em até 2 dias ou já venceu'], ['cinza', 'previsão'], [null, 'sem ponto = pago']] as [CorDoPonto, string][]) {
-      if (c) { doc.setFillColor(...COR_PONTO[c]); doc.circle(x + 0.9, y - 0.9, 0.9, 'F'); x += 2.6; }
-      doc.text(t, x, y); x += doc.getTextWidth(t) + 4;
+      if (c) { d.setFillColor(...COR_PONTO[c]); d.circle(x + 0.9, y - 0.9, 0.9, 'F'); x += 2.6; }
+      d.text(t, x, y); x += d.getTextWidth(t) + 4;
     }
-    doc.setFont('helvetica', 'bold'); doc.text(faltas, M, y + 3.6);
-    doc.setFont('helvetica', 'normal'); doc.setTextColor(...PALETA.CINZA_RODAPE);
-    doc.text(`AGROinBLUE · Lançamentos · pág. ${p}/${n}`, W - M, y + 3.6, { align: 'right' });
-  }
+  } });
 }
 
 /** O PDF dos lançamentos (A4 paisagem). `logo`: o PNG do logo compacto em base64 e a medida em mm. */
@@ -255,8 +226,8 @@ export function pdfDosLancamentos(linhas: readonly LinhaDoPdf[], cab: CabecalhoD
   const grupos = new Map<string, { titulo: string; linhas: LinhaDoPdf[] }>();
   const ord = [...linhas].sort((a, b) => (a[opts.dimensao] ?? '9').localeCompare(b[opts.dimensao] ?? '9'));
   for (const l of ord) {
-    const k = opts.subtotalPorConta ? `${l.conta}|${l.contaNome}` : chaveMes(l[opts.dimensao]);
-    const titulo = opts.subtotalPorConta ? `${l.contaNome || 'sem conta'}` : mesDe(l[opts.dimensao]);
+    const k = opts.subtotalPorConta ? `${l.conta}|${l.contaNome}` : chaveMes(l[opts.dimensao] ?? null);
+    const titulo = opts.subtotalPorConta ? `${l.contaNome || 'sem conta'}` : mesDe(l[opts.dimensao] ?? null);
     const g = grupos.get(k) ?? { titulo, linhas: [] };
     g.linhas.push(l); grupos.set(k, g);
   }

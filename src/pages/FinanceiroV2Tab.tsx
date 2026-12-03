@@ -144,6 +144,7 @@ import { PontoProntoPagar } from '@/components/financeiro-v2/PontoProntoPagar';
 import { FormaPeloExtratoDialog } from '@/components/financeiro-v2/FormaPeloExtratoDialog';
 import { RODAPE_REGUA, TextoReservado, reservaDeNumero } from '@/components/ui/regua-tabela';
 import { apelidoDaConta } from '@/lib/financeiro/apelidoDaConta';
+import type { ContextoDoPdf } from '@/lib/financeiro/linhasDoPdfLancamentos';
 import { FORMAS_PAGAMENTO_V2 } from '@/lib/financeiro/formasPagamentoV2';
 /* a volta do financiamento (ano, meses, contas) — P94: guardada POR CLIENTE (`chaveDoCliente`) */
 const CHAVE_ESTADO_FIN = 'financeiro_v2_state';
@@ -2076,6 +2077,7 @@ export function FinanceiroV2Tab({ onBack, filtroAnoInicial, filtroMesInicial, on
           contas={contasParaExportar}
           safras={hook.safras}
           livroCaixa={comLivro}
+          paraOPdf={() => contextoDoPdf()}
         />
       </div>
       <div className="flex items-center gap-1">
@@ -2173,6 +2175,22 @@ export function FinanceiroV2Tab({ onBack, filtroAnoInicial, filtroMesInicial, on
       titulo: fornecedoresEscolhidos.length > 1 ? tituloDoCampoMultiplo(fornecedoresEscolhidos, fornecedoresEscolhidos.map(id => ({ value: id, label: fornecedoresMap.get(id) ?? '—' }))) : undefined },
   ];
   const chipsDaCaixa = chipsDosFiltros(filtrosDaCaixa);
+  /* FIN-EXPORT-PDF-03 — o PDF do Exportar: o cabeçalho pelos MESMOS chips (o período sempre; os ativos, menos o período, o "Data por" e as
+     contas, que têm campo próprio) e as traduções pelos MESMOS mapas das colunas. Lido só no clique (o menu é montado antes destes chips). */
+  const contextoDoPdf = (): ContextoDoPdf => {
+    const ativos = filtrosDaCaixa.filter(f => f.ativo && f.campo !== 'periodo' && f.campo !== 'dataPor' && f.campo !== 'contaOrigem' && f.campo !== 'contaDestino');
+    const contas = filtrosDaCaixa.filter(f => f.ativo && (f.campo === 'contaOrigem' || f.campo === 'contaDestino')).map(f => `${f.rotulo}: ${f.titulo ?? f.texto}`);
+    return {
+      fornecedor: (id) => fornecedoresMap.get(id || '') ?? '',
+      conta: (id) => (id ? contaDaColuna.get(id) ?? null : null),
+      codigoDaFazenda: (id) => (id ? fazendaCodigoMap.get(id) ?? '' : ''),
+      cliente: clienteAtual?.nome ?? '',
+      filtros: ativos.map(f => `${f.rotulo}: ${f.titulo ?? f.texto}`).join(' · '),
+      periodo: filtrosDaCaixa.find(f => f.campo === 'periodo')?.texto ?? '',
+      contas: contas.length ? contas.join(' · ') : 'todas',
+      quem: '',
+    };
+  };
   /* o ✕ do chip volta AQUELE filtro ao padrão (o mesmo valor do Limpar) */
   const limparFiltroDaCaixa = (campo: string) => {
     switch (campo) {
@@ -2663,6 +2681,7 @@ export function FinanceiroV2Tab({ onBack, filtroAnoInicial, filtroMesInicial, on
                     contas={contasParaExportar}
                     safras={hook.safras}
                     livroCaixa={comLivro}
+                    paraOPdf={() => contextoDoPdf()}
                   />
                   <Button size="sm" variant={modoIntensivo ? 'default' : 'outline'} onClick={() => toggleIntensivo()}
                     className={cn('h-6 w-[76px] gap-0.5 px-1.5 text-[10px] font-normal', modoIntensivo && 'bg-primary text-primary-foreground')}
