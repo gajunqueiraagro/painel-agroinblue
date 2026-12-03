@@ -82,3 +82,23 @@ describe('a ligação em Lançamentos (lida da fonte)', () => {
     expect(tela).toContain("texto: fornecedoresEscolhidos.length > 1 ? String(fornecedoresEscolhidos.length) : (fornecedoresMap.get(fornecedorUnico) ?? '—'),");
   });
 });
+
+/* FIN-FILTROS-03 adendo (Chat 08:12) — "CNPJ · Cidade/UF" na MESMA linha do nome, a 9px apagado, cortando junto com "…" e o inteiro no title */
+describe('SelectMultiplo — o detalhe na mesma linha', () => {
+  it('o detalhe vem logo depois do nome, dentro do MESMO span que corta (o title é o inteiro), a 9px; o item segue com 24px', () => {
+    const OP = [{ value: 'x', label: 'Agropecuária Exemplo Ltda', detalhe: '12.345.678/0001-90 · Dourados/MS', hint: '3 lanç.',
+      titulo: 'Agropecuária Exemplo Ltda · 12.345.678/0001-90 · Dourados/MS' }];
+    render(<SelectMultiplo testid="fd" valores={[]} onValoresChange={() => {}} opcoes={OP} plural="fornecedores" />);
+    fireEvent.click(screen.getByTestId('fd-gatilho'));
+    const item = within(screen.getByTestId('fd-lista')).getByRole('option');
+    const det = screen.getByTestId('fd-detalhe');
+    expect(det.textContent).toBe(' · 12.345.678/0001-90 · Dourados/MS');
+    expect(det.className).toContain('text-[9px]');
+    const corta = det.parentElement;
+    expect(corta?.className).toContain('truncate');
+    expect(corta?.getAttribute('title')).toBe('Agropecuária Exemplo Ltda · 12.345.678/0001-90 · Dourados/MS');
+    /* o texto visível É o title (o gate confere o "…" contra o title): o separador " · " é texto, não espaço de CSS */
+    expect(corta?.textContent).toBe(corta?.getAttribute('title'));
+    expect(item.className).toContain('h-6');
+  });
+});

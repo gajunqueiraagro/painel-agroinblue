@@ -75,6 +75,7 @@ try {
   await medir(p, [
     ['busca da lista', '[data-testid="filtro-fornecedor-busca"]', 'font', '10px'], ['busca da lista', '[data-testid="filtro-fornecedor-busca"]', 'altura', '24px'],
     ['item da lista', '[data-testid="filtro-fornecedor-lista"] [role=option]', 'font', '10px'], ['item da lista', '[data-testid="filtro-fornecedor-lista"] [role=option]', 'altura', '24px'],
+    ['"CNPJ · Cidade/UF" na linha (adendo 08:12)', '[data-testid="filtro-fornecedor-detalhe"]', 'font', '9px'],
     ['contagem "N lanç." (à direita)', '[data-testid="filtro-fornecedor-lista"] [role=option] span.tabular-nums', 'font', '9px'],
     ['"Marcar todos · Limpar"', '[data-testid="filtro-fornecedor-marcar-todos"]', 'font', '10px'],
     ['altura máxima da lista', '[data-testid="filtro-fornecedor-lista"]', 'maxHeight', '296px'],

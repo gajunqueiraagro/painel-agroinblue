@@ -26,6 +26,9 @@ export interface OpcaoDoMultiplo {
   hint?: string;
   /** o `title` do item (ex.: CNPJ · cidade/UF) */
   titulo?: string;
+  /** FIN-FILTROS-03 adendo — o detalhe NA MESMA LINHA, logo depois do nome, a 9px apagado ("CNPJ · Cidade/UF"); corta com "…" junto do nome
+   *  (o inteiro no `title`); NÃO entra na busca (quem busca pelo documento é o `casa` do dono) */
+  detalhe?: string;
   /** texto que ENTRA NA BUSCA e não aparece (os dígitos do CNPJ) */
   busca?: string;
 }
@@ -152,7 +155,8 @@ export function SelectMultiplo({
                       marcado ? 'border-white bg-white text-[#1a2742]' : 'border-zinc-300')}>
                       {marcado && <Check className="h-2.5 w-2.5" strokeWidth={3} />}
                     </span>
-                    <span className="min-w-0 flex-1 truncate" title={o.titulo ?? o.label} data-reticencias-com-title="">{o.label}</span>
+                    <span className="min-w-0 flex-1 truncate" title={o.titulo ?? o.label} data-reticencias-com-title="">{o.label}
+                      {o.detalhe && <span className={cn('text-[9px] tabular-nums', MENU_SECUNDARIO)} data-testid={`${testid}-detalhe`}>{` · ${o.detalhe}`}</span>}</span>
                     {o.hint && <span className={cn('flex-none pl-2 text-[9px] tabular-nums', MENU_SECUNDARIO)}>{o.hint}</span>}
                   </button>
                 </div>

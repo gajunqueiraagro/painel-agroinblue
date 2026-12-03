@@ -130,7 +130,7 @@ import { leitorDeFornecedores } from '@/hooks/useFornecedoresDoCliente';
 import {
   filtrosDaPaginaV2, ordemDaPaginaV2, intervaloDaPaginaV2, paginasDaListaV2, reservasDaPaginaV2,
   lerPorPaginaV2, guardarPorPaginaV2, POR_PAGINA_V2, TOTAIS_VAZIOS, porPaginaV2DoTexto, textoDoPorPaginaV2, type PorPaginaV2, type PorPaginaV2Texto,
-  fornecedoresDoFiltroV2,
+  fornecedoresDoFiltroV2, ordemDoFiltroDeFornecedor,
 } from '@/lib/financeiro/listaPaginaV2';
 import { codigoProntoDaLinha, corProntoDaLinha, faltaDoDocumentoDaLinha, formaEfetivaDaLinha, semNfDaLinha, type FiltroPronto } from '@/lib/financeiro/prontoParaPagar';
 import { temProdutorRural, type FiltroDoLivro } from '@/lib/financeiro/livroCaixa';
@@ -1539,8 +1539,10 @@ export function FinanceiroV2Tab({ onBack, filtroAnoInicial, filtroMesInicial, on
     [hook.fornecedores, paginaDaLista, fornecedoresEscolhidos]);
   /* FIN-FILTROS-02 — as opções do Fornecedor múltiplo: o nome; à direita o uso no recorte ("12 lanç.") ou "inativo"; no title CNPJ ·
      cidade/UF; a busca acha também pelos dígitos do documento */
-  const opcoesDoFiltroDeFornecedor = useMemo(() => fornecedoresDoFiltro.map((f) => ({
-    value: f.id, label: f.nome,
+  /* FIN-FILTROS-03 adendo (Chat 08:12) — UMA linha de 24px: o nome, logo depois "CNPJ · Cidade/UF" (9, apagado), "N lanç." à direita; e
+     quem tem lançamento nos filtros de agora PRIMEIRO (`ordemDoFiltroDeFornecedor`) — os de 0 lanç. vão para o fim */
+  const opcoesDoFiltroDeFornecedor = useMemo(() => ordemDoFiltroDeFornecedor(fornecedoresDoFiltro).map((f) => ({
+    value: f.id, label: f.nome, detalhe: linhaDoDocumentoDoFornecedor(f) || undefined,
     hint: f.ativo === false ? 'inativo' : f.uso != null ? `${f.uso.toLocaleString('pt-BR')} lanç.` : undefined,
     titulo: [f.nome, linhaDoDocumentoDoFornecedor(f)].filter(Boolean).join(' · '),
   })), [fornecedoresDoFiltro]);
