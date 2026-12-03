@@ -51,7 +51,7 @@ export function NovoMenuLancamentos({ boletosPedemAcao, notasDaReceita = null, e
           <ChevronDown className="h-3 w-3" />
         </Button>
       </DropdownMenuTrigger>
-      <DropdownMenuContent align="end" className="w-[300px]" data-testid="menu-novo">
+      <DropdownMenuContent align="end" className="w-[340px]" data-testid="menu-novo">
         <DropdownMenuItem className={item} onSelect={onEmBranco} data-testid="novo-em-branco">
           <span className="font-semibold">Lançamento em branco</span>
           <span className="text-zinc-200">preencher tudo à mão</span>

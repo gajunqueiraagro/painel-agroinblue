@@ -4,7 +4,7 @@ import { Check, ChevronDown, ChevronUp } from "lucide-react";
 
 import { cn } from "@/lib/utils";
 import {
-  MENU_ESCOLHIDO_MARCADO, MENU_ITEM, MENU_PALETA, MENU_REALCE_FOCO, MENU_ROTULO,
+  ALTURA_DA_LISTA, MENU_ESCOLHIDO_MARCADO, MENU_ITEM, MENU_PALETA, MENU_REALCE_FOCO, MENU_ROTULO,
 } from "@/components/ui/menuPadrao";
 
 const Select = SelectPrimitive.Root;
@@ -111,7 +111,7 @@ const SelectContent = React.forwardRef<
           "p-1 rolagem-fina",
           position === "popper" &&
             /* A23 — a lista rola em 224px; o `max-h` do content é o teto da moldura. */
-            "h-[var(--radix-select-trigger-height)] max-h-56 w-full",
+            "h-[var(--radix-select-trigger-height)] w-full", ALTURA_DA_LISTA,
         )}
       >
         {children}

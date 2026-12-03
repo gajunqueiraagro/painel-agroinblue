@@ -35,7 +35,7 @@ import { CLASSE_DO_INEXISTENTE, ValorInexistente } from '@/components/shared/Val
 import type { FornecedorV2 } from '@/hooks/useFinanceiroV2';
 import { COMBOBOX_CONTENT } from '@/components/ui/command';
 import {
-  MENU_BUSCA, MENU_ESCOLHIDO, MENU_ITEM, MENU_REALCE, MENU_REALCE_HOVER, MENU_SECUNDARIO, MENU_VAZIO,
+  ALTURA_DA_LISTA_SO_BUSCA, MENU_BUSCA, MENU_ESCOLHIDO, MENU_ITEM, MENU_REALCE, MENU_REALCE_HOVER, MENU_SECUNDARIO, MENU_VAZIO,
 } from '@/components/ui/menuPadrao';
 import { leitorDeFornecedores, useFornecedoresDoCliente } from '@/hooks/useFornecedoresDoCliente';
 import type { FornecedorLido } from '@/lib/fornecedores/leitorDeFornecedores';
@@ -333,7 +333,8 @@ export function FavorecidoSelect<F extends FavorecidoOpcao = FornecedorV2>({
                 autoFocus
               />
             </div>
-            <div className="max-h-56 overflow-y-auto p-1" data-testid="favorecido-lista">
+            {/* UI-DROPDOWN-PADRAO (Chat 03/12 10:50) — a altura de TODA lista (era max-h-56 = 224px: 6 fornecedores de 2 linhas) */}
+            <div className={cn("overflow-y-auto p-1", ALTURA_DA_LISTA_SO_BUSCA)} data-testid="favorecido-lista">
               {limpavel && (
                 <button
                   type="button"
@@ -385,7 +386,7 @@ export function FavorecidoSelect<F extends FavorecidoOpcao = FornecedorV2>({
                   <span className="min-w-0 truncate text-left" data-reticencias-com-title="" title={[o.f.nome, fantasiaDe(o.f), o.documento, cidadeDe(o.f)].filter(Boolean).join(' · ')}>
                     {o.f.nome}{fantasiaDe(o.f) ? <span data-testid="favorecido-fantasia" className={MENU_SECUNDARIO}> · {fantasiaDe(o.f)}</span> : null}
                   </span>
-                  <span data-testid="favorecido-linha-da-opcao" className={cn("flex min-w-0 gap-1 text-[8.5px] leading-[10px]", MENU_SECUNDARIO)}>
+                  <span data-testid="favorecido-linha-da-opcao" className={cn("flex min-w-0 gap-1 text-[9px] leading-[10px]", MENU_SECUNDARIO)}>
                     <span data-testid="favorecido-doc-da-opcao" className="shrink-0 whitespace-nowrap tabular-nums">{o.documento || '—'}</span>
                     {/* P117 — a cidade DEPOIS do CNPJ, a mesma ordem da linha sob o campo; sem documento, nada (a cidade sozinha não identifica) */}
                     {o.documento && cidadeDe(o.f) && <>

@@ -6,6 +6,7 @@
 import { Agent, request } from 'node:https';
 import { FalhaDoPost, MAX_RESPOSTA } from './regra.ts';
 import { CONTENT_TYPES, type ServicoLambda } from '../../../supabase/functions/_shared/dfe/protocoloLambda.ts';
+import { caDoServico } from './raizesExtras.ts';
 
 /* Lambda v2: o tipo do pedido vem do SERVIÇO que a regra reconheceu no envelope (Distribuição ou Evento 210210) */
 export const CONTENT_TYPE = CONTENT_TYPES.distribuicao;
@@ -20,7 +21,7 @@ export function postarMtls(url: string, par: { cert: string; key: string }, enve
     let feito = false;
     const fim = (f: () => void) => { if (!feito) { feito = true; agente.destroy(); f(); } };
     const req = request(url, {
-      method: 'POST', agent: agente, cert: par.cert, key: par.key, ca: opcoes.ca, minVersion: 'TLSv1.2', rejectUnauthorized: true,
+      method: 'POST', agent: agente, cert: par.cert, key: par.key, ca: opcoes.ca ?? caDoServico(opcoes.servico), minVersion: 'TLSv1.2', rejectUnauthorized: true,
       headers: { 'Content-Type': CONTENT_TYPES[opcoes.servico ?? 'distribuicao'], 'Content-Length': String(corpo.length) }, timeout: opcoes.esperaMs ?? ESPERA_MS,
     }, (res) => {
       const partes: Buffer[] = []; let total = 0;
