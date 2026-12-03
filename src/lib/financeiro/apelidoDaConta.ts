@@ -8,11 +8,18 @@
  */
 export const MAX_APELIDO = 8;
 
+/* CPR-REGUA-03 (9) (Gabriel 02/12 17:55: "CART CAR" para o Cartão Elo do Agnaldo não diz nada) — a sigla automática deixa de ser SIGLA
+   INVENTADA: é o BANCO/BANDEIRA pelo nome curto de todo dia + o que distingue ("Sicredi Lav", "BB CC", "Bradesco Tit") e, no cartão, a
+   bandeira ou o banco + os 4 últimos ("Visa ••3146", "Elo ••1234"; sem número, "Cartão Elo"). Sem banco reconhecido, o próprio nome
+   (a célula corta com "…" e o inteiro no title). O apelido DIGITADO no cadastro segue com até 8 e vence sempre. */
 const BANCOS: readonly [RegExp, string][] = [
-  [/sicredi/i, 'SIC'], [/banco do brasil|ourocard|\bbb\b/i, 'BB'], [/ita[uú]/i, 'ITAÚ'], [/bradesco/i, 'BRAD'], [/santander/i, 'SANT'],
-  [/caixa econ[oô]mica|\bcef\b/i, 'CEF'], [/caixa/i, 'CX'], [/permuta/i, 'PERM'], [/nubank/i, 'NU'], [/inter\b/i, 'INTER'],
+  [/sicredi/i, 'Sicredi'], [/banco do brasil|b\.\s?brasil|ourocard|\bbb\b/i, 'BB'], [/ita[uú]/i, 'Itaú'], [/bradesco/i, 'Bradesco'],
+  [/santander/i, 'Santander'], [/caixa econ[oô]mica|\bcef\b/i, 'CEF'], [/\bbtg\b/i, 'BTG'], [/nubank/i, 'Nubank'], [/\binter\b/i, 'Inter'],
+  [/permuta/i, 'Permuta'], [/caixa/i, 'Caixa'], [/dinheiro/i, 'Dinheiro'],
 ];
-const PALAVRAS_DO_BANCO = /sicredi|banco do brasil|ourocard|\bbb\b|ita[uú]|bradesco|santander|caixa econ[oô]mica|\bcef\b|caixa|permuta|nubank|cart[aã]o|invest-?|\bcc-?\d*\b|[·|\-–]/gi;
+const BANDEIRAS: readonly [RegExp, string][] = [[/\belo\b/i, 'Elo'], [/visa/i, 'Visa'], [/master/i, 'Master'], [/amex|american express/i, 'Amex'], [/hiper/i, 'Hiper']];
+/* o que NÃO distingue: o banco, as palavras de tipo, o código "cc-004 |", o sufixo da atividade do nome técnico e a pontuação */
+const SEM_DISTINCAO = /sicredi|banco do brasil|b\.\s?brasil|ourocard|\bbb\b|ita[uú]|bradesco|santander|caixa econ[oô]mica|\bcef\b|\bbtg\b|nubank|\binter\b|permuta|\bcaixa\b|dinheiro|cart[aã]o|\bbanco\b|\bconta\b|invest\.?-?|\binv\b|\b(cc|inv)-?\d+\b|[·|\-–]/gi;
 
 export interface ContaParaApelido {
   nome: string;
@@ -22,29 +29,30 @@ export interface ContaParaApelido {
   apelido?: string | null;
 }
 
-function bancoCurto(c: ContaParaApelido): string {
-  const texto = `${c.banco ?? ''} ${c.nome}`;
-  const achado = BANCOS.find(([r]) => r.test(texto));
-  if (achado) return achado[1];
-  const primeira = c.nome.trim().split(/\s+/)[0] ?? '';
-  return primeira.slice(0, 4).toUpperCase();
-}
+const achar = (lista: readonly [RegExp, string][], texto: string): string | null => lista.find(([r]) => r.test(texto))?.[1] ?? null;
+/** "lavoura" → "Lav"; siglas já em caixa alta ("PJ", "CDB", "BBA", "LCA") ficam como estão. */
+const pedaco = (p: string): string => (/^[A-Z0-9]{2,4}$/.test(p) ? p : p.charAt(0).toUpperCase() + p.slice(1, 3).toLowerCase());
 
 /** A sigla automática (sem apelido no cadastro). */
 export function siglaDaConta(c: ContaParaApelido): string {
-  const b = bancoCurto(c);
+  const nome = c.nome.trim();
+  const texto = `${c.banco ?? ''} ${nome}`;
+  const banco = achar(BANCOS, texto);
   if (c.tipo === 'cartao') {
-    const doNome = /final\s*(\d{4})/i.exec(c.nome)?.[1] ?? /(\d{4})\s*$/.exec(c.nome)?.[1] ?? null;
+    const marca = achar(BANDEIRAS, texto) ?? banco;
+    const doNome = /final\s*(\d{4})/i.exec(nome)?.[1] ?? /(\d{4})\s*$/.exec(nome)?.[1] ?? null;
     const doNumero = (c.numero ?? '').replace(/\D/g, '');
     const final = doNome ?? (doNumero.length >= 4 ? doNumero.slice(-4) : null);
-    return (final ? `${b} ${final}` : `${b} CART`).slice(0, MAX_APELIDO);
+    if (!marca) return nome;
+    return final ? `${marca} ••${final}` : `Cartão ${marca}`;
   }
-  if (/^\s*banco do brasil\s*$/i.test(c.nome)) return 'BB CC';
-  const resto = c.nome.replace(PALAVRAS_DO_BANCO, ' ').trim().split(/\s+/).filter(Boolean)[0] ?? '';
-  /* investimento: "INV" + o que distingue ("INV PES", "INV AGR"); sem o que distinguir, "INV" + o banco */
-  const prefixo = c.tipo === 'inv' ? 'INV' : b;
-  const sigla = resto ? `${prefixo} ${resto.slice(0, 3).toUpperCase()}` : (c.tipo === 'inv' ? `INV ${b}` : b);
-  return sigla.slice(0, MAX_APELIDO).trim();
+  if (/^\s*banco do brasil\s*$/i.test(nome)) return 'BB CC';
+  const resto = nome.replace(SEM_DISTINCAO, ' ').trim().split(/\s+/).filter(Boolean)
+    .filter((p) => !/^(pecu[aá]ria|agricultura|lavoura)$/i.test(p) || !/\|/.test(nome));
+  const dist = resto[0] ? pedaco(resto[0]) : '';
+  if (c.tipo === 'inv') return `Inv ${dist || banco || nome}`.trim();
+  if (!banco) return nome;
+  return dist && dist.toLowerCase() !== banco.toLowerCase().slice(0, 3) ? `${banco} ${dist}` : banco;
 }
 
 /** O que a coluna mostra: o apelido do cadastro, ou a sigla automática. */
