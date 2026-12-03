@@ -4,7 +4,7 @@
  * "Financiamentos" (só contratos de crédito) fica com o @Code 2. Nada muda no banco.
  */
 import { useEffect, useMemo, useState } from 'react';
-import { Segmentado } from '@/components/ui/segmentado';
+import { Abas } from '@/components/ui/abas';
 import { useCliente } from '@/contexts/ClienteContext';
 import FinanciamentosListaPage from '@/pages/FinanciamentosListaPage';
 import { SegurosTela, lerSeguros } from '@/components/parcelamentos/SegurosTela';
@@ -25,9 +25,10 @@ export default function ParcelamentosPage({ onDetalhe, abaInicial = 'parcelas' }
     return () => { vivo = false; };
   }, [clienteId]);
   const comprasDeSeguro = useMemo(() => new Set(Array.isArray(seguros) ? seguros.map((s) => s.financiamento_id).filter((x): x is string => !!x) : []), [seguros]);
-  /* a barra das 3 abas: dentro da linha do botão Novo nas abas da lista de sempre; na de Seguros, numa linha igual (mesma altura e lugar) */
+  /* a barra das 3 abas: dentro da linha do botão Novo nas abas da lista de sempre; na de Seguros, numa linha igual (mesma altura e lugar).
+     ABAS-PADRAO-01 (opção A, Gabriel 14:34): são NAVEGAÇÃO — as abas da casa (`Abas`), não o alternador. */
   const barra = (
-    <Segmentado className="shrink-0" altura={22} valor={aba} onEscolher={setAba}
+    <Abas valor={aba} onEscolher={setAba} testId="parcelamentos-aba" rotuloDaLista="Abas dos parcelamentos"
       opcoes={[{ valor: 'parcelas', rotulo: 'Compras parceladas' }, { valor: 'consorcios', rotulo: 'Consórcios' }, { valor: 'seguros', rotulo: 'Seguros' }]} />
   );
   return (

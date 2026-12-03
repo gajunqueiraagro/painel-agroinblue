@@ -11,6 +11,7 @@
     "lint": "eslint .",
     "check:tdz": "node scripts/check-tdz-render.mjs",
     "check:ui-nativo": "node scripts/check-ui-nativo.mjs",
+    "check:ui-abas": "node scripts/check-ui-abas.mjs",
     "check:hooks": "node scripts/check-hooks.mjs",
     "check:ui-cortes": "node scripts/check-ui-cortes.mjs",
     "check:ui-desloca": "node scripts/check-ui-desloca.mjs",

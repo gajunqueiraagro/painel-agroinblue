@@ -1,0 +1,356 @@
+{
+ "_legenda": "[role=tablist, <TabsList, Segmentado de navegação, ABAS.map com <button>] — só pode cair",
+ "_excecao": {
+  "src/components/ui/cabecalho-da-tela.tsx": "a faixa navy do topo da tela (CabecalhoDaTela): outra coisa, fica"
+ },
+ "arquivos": {
+  "src/components/abate/AbateDetalhesDialog.tsx": [
+   0,
+   1,
+   0,
+   0
+  ],
+  "src/components/abate/ModalNegociarLote.tsx": [
+   0,
+   0,
+   0,
+   1
+  ],
+  "src/components/agri/CargaMandiocaModal.tsx": [
+   0,
+   0,
+   1,
+   0
+  ],
+  "src/components/agri/CargaModal.tsx": [
+   0,
+   1,
+   0,
+   0
+  ],
+  "src/components/agri/PecGraficoModal.tsx": [
+   0,
+   0,
+   2,
+   0
+  ],
+  "src/components/agri/PecPainelLeitura.tsx": [
+   0,
+   0,
+   1,
+   0
+  ],
+  "src/components/agri/PecPatrimonioModal.tsx": [
+   0,
+   0,
+   0,
+   1
+  ],
+  "src/components/agri/RateioDetalheModal.tsx": [
+   0,
+   0,
+   2,
+   0
+  ],
+  "src/components/agri/VendaGraosModal.tsx": [
+   0,
+   1,
+   0,
+   0
+  ],
+  "src/components/compra/CompraModalShell.tsx": [
+   0,
+   0,
+   0,
+   1
+  ],
+  "src/components/conciliacao/ConciliarMesDialog.tsx": [
+   0,
+   0,
+   1,
+   0
+  ],
+  "src/components/financeiro-v2/CaixaDeBoletosDialog.tsx": [
+   0,
+   0,
+   1,
+   0
+  ],
+  "src/components/financeiro-v2/ContaBancariaModal.tsx": [
+   1,
+   0,
+   0,
+   1
+  ],
+  "src/components/financeiro-v2/ContasPagarReceberTab.tsx": [
+   0,
+   0,
+   1,
+   0
+  ],
+  "src/components/financeiro-v2/EspelhoConciliacaoTab.tsx": [
+   0,
+   0,
+   1,
+   0
+  ],
+  "src/components/financeiro-v2/EtapasDaNota.tsx": [
+   1,
+   0,
+   0,
+   0
+  ],
+  "src/components/financeiro-v2/FormaPeloExtratoDialog.tsx": [
+   0,
+   0,
+   1,
+   0
+  ],
+  "src/components/financeiro-v2/FornecedorFormDialog.tsx": [
+   0,
+   0,
+   1,
+   0
+  ],
+  "src/components/financeiro-v2/ItensDaNota.tsx": [
+   0,
+   0,
+   1,
+   0
+  ],
+  "src/components/financeiro-v2/LancamentoV2Dialog.tsx": [
+   0,
+   1,
+   0,
+   0
+  ],
+  "src/components/financeiro-v2/MesclarFornecedoresDialog.tsx": [
+   0,
+   0,
+   1,
+   0
+  ],
+  "src/components/financeiro-v2/NotaFiscalDialog.tsx": [
+   0,
+   0,
+   1,
+   0
+  ],
+  "src/components/financeiro-v2/aprovar/AprovarPagamentosV3.tsx": [
+   0,
+   0,
+   1,
+   0
+  ],
+  "src/components/financeiro/DrillDownMacro.tsx": [
+   0,
+   1,
+   0,
+   0
+  ],
+  "src/components/financiamentos/CadastroDeContratoDialog.tsx": [
+   0,
+   0,
+   1,
+   0
+  ],
+  "src/components/financiamentos/ConsorcioDialog.tsx": [
+   0,
+   0,
+   1,
+   0
+  ],
+  "src/components/financiamentos/FinanciamentoDoLancamento.tsx": [
+   0,
+   0,
+   1,
+   0
+  ],
+  "src/components/financiamentos/ObrigacaoDialog.tsx": [
+   0,
+   1,
+   0,
+   0
+  ],
+  "src/components/fiscal/NotasDaReceitaDialog.tsx": [
+   0,
+   0,
+   1,
+   0
+  ],
+  "src/components/fiscal/ProdutoresTela.tsx": [
+   0,
+   0,
+   1,
+   0
+  ],
+  "src/components/folha/FichaFuncionario.tsx": [
+   0,
+   0,
+   1,
+   0
+  ],
+  "src/components/folha/FuncionarioDialog.tsx": [
+   0,
+   0,
+   1,
+   0
+  ],
+  "src/components/lotes/FichaDoLote.tsx": [
+   0,
+   0,
+   1,
+   0
+  ],
+  "src/components/mapa-geo/GeoPastosGlobal.tsx": [
+   0,
+   0,
+   2,
+   0
+  ],
+  "src/components/pastos/FichaDoPasto.tsx": [
+   1,
+   0,
+   0,
+   1
+  ],
+  "src/components/patrimonio/BemDialog.tsx": [
+   0,
+   0,
+   1,
+   0
+  ],
+  "src/components/patrimonio/PatrimonioDoLancamento.tsx": [
+   0,
+   0,
+   1,
+   0
+  ],
+  "src/components/patrimonio/PatrimonioTela.tsx": [
+   0,
+   0,
+   1,
+   0
+  ],
+  "src/components/resumoAtividade/ResumoPorAtividade.tsx": [
+   1,
+   0,
+   0,
+   1
+  ],
+  "src/components/ui/cabecalho-da-tela.tsx": [
+   1,
+   0,
+   0,
+   1
+  ],
+  "src/pages/AgriDreLavouraTab.tsx": [
+   0,
+   0,
+   1,
+   0
+  ],
+  "src/pages/AprovarPagamentosPage.tsx": [
+   0,
+   0,
+   1,
+   0
+  ],
+  "src/pages/AuditoriaDuplicidadeTab.tsx": [
+   0,
+   1,
+   0,
+   0
+  ],
+  "src/pages/AuditoriaTecnicaTab.tsx": [
+   0,
+   1,
+   0,
+   0
+  ],
+  "src/pages/CadernoImportTab.tsx": [
+   0,
+   1,
+   0,
+   0
+  ],
+  "src/pages/ConciliacaoBancariaTab.tsx": [
+   0,
+   0,
+   1,
+   1
+  ],
+  "src/pages/EvolucaoRebanhoHubTab.tsx": [
+   0,
+   1,
+   0,
+   0
+  ],
+  "src/pages/FechamentoExecutivoTab.tsx": [
+   0,
+   1,
+   0,
+   0
+  ],
+  "src/pages/FinV2FornecedoresTab.tsx": [
+   0,
+   1,
+   0,
+   0
+  ],
+  "src/pages/FinanciamentoDetalhe.tsx": [
+   0,
+   0,
+   1,
+   0
+  ],
+  "src/pages/FinanciamentosListaPage.tsx": [
+   0,
+   0,
+   1,
+   0
+  ],
+  "src/pages/PecDrePanel.tsx": [
+   0,
+   0,
+   1,
+   0
+  ],
+  "src/v2/bolso/AppDoBolso.tsx": [
+   0,
+   0,
+   0,
+   1
+  ],
+  "src/v2/components/IndicadorHistoricoModal.tsx": [
+   0,
+   1,
+   0,
+   0
+  ],
+  "src/v2/components/edicao/_blocos/ZooMovShell.tsx": [
+   0,
+   1,
+   0,
+   0
+  ],
+  "src/v2/components/mesa/MesaPareamentoModal.tsx": [
+   0,
+   1,
+   0,
+   0
+  ],
+  "src/v2/pages/V2Home.tsx": [
+   0,
+   0,
+   1,
+   0
+  ],
+  "src/v2/pages/V2MesaOperacional.tsx": [
+   0,
+   1,
+   0,
+   0
+  ]
+ }
+}
