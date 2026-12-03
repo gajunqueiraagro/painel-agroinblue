@@ -10,6 +10,7 @@
  * fica na lista (nunca toast). ALTURA FIXA, régua da casa, cabeçalho e rodapé presos, só o corpo rola.
  */
 import { useCallback, useEffect, useMemo, useState } from 'react';
+import { STATUS_FILTRO_COR, STATUS_FILTRO_LABEL } from '@/lib/financeiro/statusFinanceiro';
 import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle } from '@/components/ui/dialog';
 import { Button } from '@/components/ui/button';
 import { Checkbox } from '@/components/ui/checkbox';
@@ -45,7 +46,6 @@ const tituloDaProva = (v: VencidoProposto, recusa: string | undefined) => {
   return extra ? `${visivel} — ${extra}` : visivel;
 };
 const semMoeda = (v: number) => formatMoeda(v).replace(/^R\$\s?/, '');
-const STATUS: Record<string, string> = { previsto: 'Previsto', programado: 'Programado' };
 /** as larguras da régua fixa (soma 1168, o mock): o Produto e o Fornecedor cedem ("…" + title); valor, data, status, selo e ação nunca cortam */
 /* P159c (ALINHAMENTO SOBERANO): a data do par na coluna DELA (dd/mm/aaaa, de `par_data`), nunca na frase da prova — a largura total não muda */
 const COLS: readonly number[] = [22, 68, 50, 132, 120, 92, 76, 74, 100, 68, 170, 196];
@@ -160,7 +160,7 @@ export function ResolverVencidosDialog({ clienteId, aberto, aoFechar, nomeDaCont
     <Dialog open={aberto} onOpenChange={(o) => { if (!o && !gravando) aoFechar(); }}>
       <DialogContent className="flex h-[min(640px,92vh)] max-w-[1200px] flex-col gap-2 p-3 [&>button]:hidden" data-testid="vencidos-dialogo">
         <DialogHeader className="flex-none space-y-0.5">
-          <DialogTitle className="text-[13px]">Resolver vencidos</DialogTitle>
+          <DialogTitle className="text-[14px] font-semibold">Resolver vencidos</DialogTitle>
           <DialogDescription className="text-[11px]">O sistema propõe, com a prova; nada grava sem o seu clique. Cada ação usa o gravador de sempre e se desfaz.</DialogDescription>
         </DialogHeader>
         <div className="flex h-[30px] flex-none items-center gap-2">
@@ -169,7 +169,7 @@ export function ResolverVencidosDialog({ clienteId, aberto, aoFechar, nomeDaCont
           <span className="w-[200px] text-right text-[10px] tabular-nums text-muted-foreground" data-testid="vencidos-selecao">
             {selecionados.length > 0 ? `${selecionados.length} ${selecionados.length === 1 ? 'selecionada' : 'selecionadas'} · ${formatMoeda(somaSel)}` : ''}
           </span>
-          <Button size="sm" className="h-[22px] w-[170px] px-2 text-[10.5px]" disabled={selecionados.length === 0 || gravando}
+          <Button size="sm" className="h-[22px] w-[170px] px-2 text-[9.5px]" disabled={selecionados.length === 0 || gravando}
             onClick={() => setPreviaLote(true)} data-testid="vencidos-resolver-lote">Resolver selecionadas ({selecionados.length})</Button>
         </div>
         <div className="flex min-h-0 flex-1 flex-col overflow-hidden rounded-md border border-border bg-card">
@@ -181,9 +181,9 @@ export function ResolverVencidosDialog({ clienteId, aberto, aoFechar, nomeDaCont
                 <th className="px-1">Conta</th><th className="px-1 text-right">Valor</th><th className="px-1">Status</th><th className="px-1">Proposta</th>
                 <th className="px-1">Data do par</th><th className="px-1">Prova (o par)</th><th className="px-1">Ação</th></tr></thead>
               <tbody className="text-[10px]">
-                {lista === null && !falhou && <tr><td colSpan={12} className="h-[26px] px-2 text-muted-foreground">Lendo os vencidos…</td></tr>}
-                {falhou && <tr><td colSpan={12} className="h-[26px] px-2 text-destructive">Não consegui ler os vencidos. <button type="button" className="underline" onClick={() => void carregar()}>Tentar de novo</button></td></tr>}
-                {lista !== null && visiveis.length === 0 && <tr><td colSpan={12} className="h-[26px] px-2 text-muted-foreground">Nenhum vencido aqui.</td></tr>}
+                {lista === null && !falhou && <tr><td colSpan={12} className="h-[24px] px-2 text-muted-foreground">Lendo os vencidos…</td></tr>}
+                {falhou && <tr><td colSpan={12} className="h-[24px] px-2 text-destructive">Não consegui ler os vencidos. <button type="button" className="underline" onClick={() => void carregar()}>Tentar de novo</button></td></tr>}
+                {lista !== null && visiveis.length === 0 && <tr><td colSpan={12} className="h-[24px] px-2 text-muted-foreground">Nenhum vencido aqui.</td></tr>}
                 {visiveis.map((v) => {
                   const selo = SELO_DO_CASO[v.caso];
                   const sep = v.caso !== grupoAnterior ? (() => {
@@ -203,27 +203,27 @@ export function ResolverVencidosDialog({ clienteId, aberto, aoFechar, nomeDaCont
                   const recusa = recusas.get(v.id);
                   const acao = acaoDoVencido(v, nomeDaConta, frasesCartao.get(v.id));
                   return [sep, (
-                    <tr key={v.id} className="h-[26px] border-b border-border/50" data-testid="vencidos-linha" data-caso={v.caso}>
+                    <tr key={v.id} className="h-[24px] border-b border-border/50" data-testid="vencidos-linha" data-caso={v.caso}>
                       <td className="px-1"><Checkbox checked={marcados.has(v.id)} disabled={!resolveEmLote(v) || gravando} aria-label="Selecionar"
                         title={resolveEmLote(v) ? 'Entra no "Resolver selecionadas"' : 'Este caso se resolve um a um'}
                         onCheckedChange={(c) => setMarcados((m) => { const n = new Set(m); if (c === true) n.add(v.id); else n.delete(v.id); return n; })} /></td>
-                      <td className="whitespace-nowrap px-1 tabular-nums">{dataBR(v.vencimento)}</td>
-                      <td className="whitespace-nowrap px-1 tabular-nums">{mesAno(v.competencia)}</td>
+                      <td className="whitespace-nowrap px-1 text-[9px] tabular-nums text-muted-foreground" data-celula-data>{dataBR(v.vencimento)}</td>
+                      <td className="whitespace-nowrap px-1 text-[9px] tabular-nums text-muted-foreground" data-celula-data>{mesAno(v.competencia)}</td>
                       <td className="truncate px-1" title={v.descricao ?? '—'}>{v.descricao ?? '—'}</td>
                       <td className="truncate px-1" title={v.fornecedor ?? '—'}>{v.fornecedor ?? '—'}</td>
                       <td className="truncate px-1" title={v.conta ?? '—'}>{v.conta ?? '—'}</td>
                       <td className="whitespace-nowrap px-1 text-right tabular-nums">{semMoeda(v.valor)}</td>
-                      <td className="whitespace-nowrap px-1">{STATUS[v.status ?? ''] ?? v.status ?? '—'}</td>
+                      <td className={`whitespace-nowrap px-1 text-[9.5px] ${STATUS_FILTRO_COR[v.status ?? ''] ?? 'text-muted-foreground'}`} data-testid="vencidos-status">● {STATUS_FILTRO_LABEL[v.status ?? ''] ?? v.status ?? '—'}</td>
                       <td className="px-1"><span className={`inline-block h-4 whitespace-nowrap rounded-[3px] px-1 text-[9.5px] font-bold leading-4 ${selo.classe}`}>{selo.rotulo}</span></td>
-                      <td className="whitespace-nowrap px-1 tabular-nums text-muted-foreground" data-testid="vencidos-data-par">{dataBR(v.parData)}</td>
+                      <td className="whitespace-nowrap px-1 text-[9px] tabular-nums text-muted-foreground" data-celula-data data-testid="vencidos-data-par">{dataBR(v.parData)}</td>
                       <td className="truncate px-1 text-muted-foreground" title={tituloDaProva(v, recusa)}>
                         {v.mesVizinhoPago && <><span className="inline-block h-[14px] rounded-[3px] bg-[#fff1d6] px-1 text-[9px] font-semibold leading-[14px] text-[#8a5a00]">mês vizinho pago</span>{' '}</>}
                         {recusa ? <span className="font-medium text-destructive" data-testid="vencidos-recusa">{recusa}</span> : (textoDaProva(v.prova) ?? (v.mesVizinhoPago ? v.vizinho : '—'))}
                         {v.nomeDifere && !recusa && <>{' '}<b className="text-[#8a5a00]" data-testid="vencidos-nome-difere">≠ nome</b></>}
                       </td>
-                      <td className="truncate px-1" title={acao}>
-                        <button type="button" className="text-[#2B6CB0] underline underline-offset-2 disabled:opacity-50" disabled={gravando}
-                          onClick={() => acaoDaLinha(v)} data-testid="vencidos-acao">{acao}</button>
+                      <td className="px-1">
+                        <Button size="sm" variant="outline" className="h-[22px] w-full min-w-0 justify-start px-1.5 text-[9.5px]" disabled={gravando} title={acao}
+                          onClick={() => acaoDaLinha(v)} data-testid="vencidos-acao"><span className="min-w-0 truncate">{acao}</span></Button>
                       </td>
                     </tr>
                   )];
@@ -236,13 +236,13 @@ export function ResolverVencidosDialog({ clienteId, aberto, aoFechar, nomeDaCont
             <span className="flex-1" /><span>Nada grava sem clique · cada ação abre a prévia</span>
           </div>
         </div>
-        <DialogFooter className="flex-none"><Button variant="outline" size="sm" className="h-[26px]" disabled={gravando} onClick={aoFechar}>Fechar</Button></DialogFooter>
+        <DialogFooter className="flex-none"><Button variant="outline" size="sm" className="h-[22px] px-2 text-[9.5px]" disabled={gravando} onClick={aoFechar}>Fechar</Button></DialogFooter>
 
         {/* a prévia do Casar: o vencido × o movimento do banco, lado a lado */}
         {casando && (
           <Dialog open onOpenChange={(o) => { if (!o && !gravando) setCasando(null); }}>
             <DialogContent className="flex h-[min(300px,90vh)] max-w-[640px] flex-col [&>button]:hidden" data-testid="vencidos-casar">
-              <DialogHeader className="flex-none"><DialogTitle className="text-[13px]">Casar o vencido com o movimento do banco</DialogTitle>
+              <DialogHeader className="flex-none"><DialogTitle className="text-[14px] font-semibold">Casar o vencido com o movimento do banco</DialogTitle>
                 <DialogDescription className="text-[11px]">O vínculo dá a baixa: o lançamento fica realizado na data do banco e conciliado.</DialogDescription></DialogHeader>
               <table className="w-full table-fixed border-collapse text-[10px]">
                 <colgroup><col style={{ width: 90 }} /><col /><col /></colgroup>
@@ -258,8 +258,8 @@ export function ResolverVencidosDialog({ clienteId, aberto, aoFechar, nomeDaCont
               </table>
               {recusas.get(casando.id) && <p className="text-[11px] font-medium text-destructive" data-testid="vencidos-casar-recusa">{recusas.get(casando.id)}</p>}
               <DialogFooter className="mt-auto flex-none">
-                <Button variant="outline" size="sm" disabled={gravando} onClick={() => setCasando(null)}>Voltar</Button>
-                <Button size="sm" disabled={gravando} data-testid="vencidos-casar-confirmar" onClick={async () => {
+                <Button variant="outline" size="sm" className="h-[22px] px-2 text-[9.5px]" disabled={gravando} onClick={() => setCasando(null)}>Voltar</Button>
+                <Button size="sm" className="h-[22px] px-2 text-[9.5px]" disabled={gravando} data-testid="vencidos-casar-confirmar" onClick={async () => {
                   setGravando(true);
                   try {
                     const erro = await casar(casando);
@@ -276,7 +276,7 @@ export function ResolverVencidosDialog({ clienteId, aberto, aoFechar, nomeDaCont
         {previaLote && (
           <Dialog open onOpenChange={(o) => { if (!o && !gravando) setPreviaLote(false); }}>
             <DialogContent className="flex h-[min(360px,90vh)] max-w-[640px] flex-col [&>button]:hidden" data-testid="vencidos-lote">
-              <DialogHeader className="flex-none"><DialogTitle className="text-[13px]">Resolver {selecionados.length} {selecionados.length === 1 ? 'vencido' : 'vencidos'}</DialogTitle>
+              <DialogHeader className="flex-none"><DialogTitle className="text-[14px] font-semibold">Resolver {selecionados.length} {selecionados.length === 1 ? 'vencido' : 'vencidos'}</DialogTitle>
                 <DialogDescription className="text-[11px]">Um a um, pelo gravador de sempre; o que o banco recusar fica marcado na lista com a frase dele.</DialogDescription></DialogHeader>
               <div className="min-h-0 flex-1 overflow-auto rounded border border-border">
                 <table className="w-full table-fixed border-collapse text-[10px]">
@@ -289,8 +289,8 @@ export function ResolverVencidosDialog({ clienteId, aberto, aoFechar, nomeDaCont
                 </table>
               </div>
               <DialogFooter className="flex-none">
-                <Button variant="outline" size="sm" disabled={gravando} onClick={() => setPreviaLote(false)}>Voltar</Button>
-                <Button size="sm" disabled={gravando} onClick={() => void resolverLote()} data-testid="vencidos-lote-confirmar">{gravando ? 'Resolvendo…' : `Resolver ${selecionados.length}`}</Button>
+                <Button variant="outline" size="sm" className="h-[22px] px-2 text-[9.5px]" disabled={gravando} onClick={() => setPreviaLote(false)}>Voltar</Button>
+                <Button size="sm" className="h-[22px] px-2 text-[9.5px]" disabled={gravando} onClick={() => void resolverLote()} data-testid="vencidos-lote-confirmar">{gravando ? 'Resolvendo…' : `Resolver ${selecionados.length}`}</Button>
               </DialogFooter>
             </DialogContent>
           </Dialog>
