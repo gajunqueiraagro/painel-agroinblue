@@ -33,6 +33,9 @@ import { useProximos30 } from '@/v2/pages/visaoGeral/leitorProximos30';
 import { cartoesDaFaixa, useLavouraDoCartao } from '@/v2/pages/visaoGeral/cartoesDaFaixa';
 import { simboloDaUnidade } from '@/lib/agri/colheita';
 import { hojeLocal } from '@/lib/datas/hojeLocal';
+import { useQueries } from '@tanstack/react-query';
+import { consultaDoResumoMes } from '@/hooks/useResumoConciliacao';
+import { caixaDaConciliacao } from '@/v2/pages/visaoGeral/caixaDaConciliacao';
 import { diferencaEmReais, indicadoresPecuaria, variacao } from '@/v2/pages/visaoGeral/indicadoresDaAtividade';
 import { useAtividadesDoCliente, blocosDaVisao, type GrupoAtividade } from '@/v2/pages/visaoGeral/atividadesDaVisao';
 import { useConciliacaoSemCasar } from '@/v2/pages/visaoGeral/conciliacaoSemCasar';
@@ -608,13 +611,16 @@ export function V2Home({ ano, mes, viewMode = 'mes', onViewModeChange, onIrPara,
     : `Saldo inicial · ${mesNum > 1 ? MES_ABREV[mesNum - 2] : 'Dez'}`;
   const rotuloSaldoFinal = `Saldo final · ${MES_ABREV[mesNum - 1]}`;
 
-  const serieCaixa = caixaIndicador?.serieAno;
-  /* UI-ATUALIZANDO-01 — o mês sem saldo vem NaN na série (por desenho): só número FINITO é saldo (o `?? null` não pegava NaN e o card
-     mostrava "−null no mês"; o "Saldo final" ficava em branco) */
-  const saldoInicial = serieCaixa
-    ? saldoOuNulo(isPeriodo ? serieCaixa[0] : serieCaixa[mesNum - 1])
-    : null;
-  const saldoFinal = serieCaixa ? saldoOuNulo(serieCaixa[mesNum]) : null;
+  /* HOTFIX VG × CONCILIAÇÃO (Gabriel 16:03, Chat 16:05) — O CAIXA DA VISÃO GERAL É O DA CONCILIAÇÃO, render-only: a MESMA consulta
+     (`fn_conciliacao_resumo_mes`, linha 'total', o mesmo cache da Conciliação). Saldo inicial do 1º mês, saldo do sistema do último, entradas e
+     saídas COM TERCEIROS (o bloco é "sem transferências"; com elas o saldo fecha igual). A diferença é a da Conciliação, nunca uma conta daqui
+     (os "R$ 869" eram o saldo bancário contra a soma paralela dos lançamentos no navegador). Sem a resposta: "—", nunca zero. */
+  const mesesDoCaixa = isPeriodo ? Array.from({ length: mesNum }, (_, i) => i + 1) : [mesNum];
+  const resumosDoCaixa = useQueries({ queries: mesesDoCaixa.map((m) => consultaDoResumoMes(clienteAtual?.id, `${anoNum}-${String(m).padStart(2, '0')}`, null)) });
+  const caixaDono = caixaDaConciliacao(resumosDoCaixa.map((q) => q.data ?? null));
+  const serieCaixa = caixaDono ? true : null;
+  const saldoInicial = caixaDono?.saldoInicial ?? null;
+  const saldoFinal = caixaDono?.saldoFinal ?? null;
 
 
 
@@ -769,7 +775,8 @@ export function V2Home({ ano, mes, viewMode = 'mes', onViewModeChange, onIrPara,
       /* VISAO-GERAL-03 (08/11) — abre o Financeiro › Visão geral (não mais o fluxo de caixa antigo), no mês e na fazenda daqui */
       abrir: 'Abrir Financeiro › Visão geral', onAbrir: () => irPara(DESTINO_DO_CAIXA) },
     /* VISAO-GERAL-04 — a chuva saiu da faixa: fica só na tabela Fazendas (coluna "Chuva") */
-    { id: 'resultado', titulo: 'Resultado do ano · pecuária', valor: fmtRAbreviado(resultadoAno),
+    /* HOTFIX VG (Chat 16:01): o título cabe no card ("· pecuária" passava da borda) — a origem vai ao ⓘ */
+    { id: 'resultado', titulo: 'Resultado do ano', valor: fmtRAbreviado(resultadoAno), porque: 'o resultado da PECUÁRIA (DRE pecuário, realizado no ano)',
       meta: soMeta(variacao(resultadoAno, resultadoMeta)), anoAnt: variacao(resultadoAno, drePecAnt?.lucro_liquido),
       /* VG-RESULTADO-RS-01 (Gabriel 05/11): com resultado ou base ≤ 0, a diferença em R$ ("+R$ 645 mil vs meta", "+R$ 200 mil vs ano ant.")
          no lugar do % */
@@ -845,9 +852,10 @@ export function V2Home({ ano, mes, viewMode = 'mes', onViewModeChange, onIrPara,
   const cartoesNaFaixa = cartoesDaFaixa(
     { area: pegar('area'), rebanho: pegar('rebanho'), uaha: pegar('uaha'), caixa: pegar('caixa'), resultado: pegar('resultado') },
     {
-      lavoura: { id: 'lavoura', titulo: lavouraDoCartao.safra ? `Lavoura · safra ${lavouraDoCartao.safra}` : 'Lavoura', unidade: 'ha',
+      lavoura: { id: 'lavoura', titulo: 'Lavoura', unidade: 'ha',
         valor: lavouraDoCartao.areaPlantada != null ? fmtN(lavouraDoCartao.areaPlantada, 0) : null, detalhe: colhidoTexto,
-        porque: lavouraDoCartao.areaPlantada == null ? 'sem talhão plantado na safra do mês' : null, abrir: 'Abrir DRE agrícola', onAbrir: () => irPara('dre') },
+        porque: lavouraDoCartao.areaPlantada == null ? 'sem talhão plantado na safra do mês'
+          : lavouraDoCartao.safra ? `área plantada na safra ${lavouraDoCartao.safra}` : null, abrir: 'Abrir DRE agrícola', onAbrir: () => irPara('dre') },
       silvicultura: { id: 'silvicultura', titulo: 'Floresta', unidade: 'ha', valor: areaSilvi != null ? fmtN(areaSilvi, 0) : null,
         detalhe: null, porque: 'idade e volume: ainda sem leitor (ponto de ligação)', abrir: 'Abrir mapa', onAbrir: () => irPara('mapa-geo-pastos') },
       proximos30: { id: 'proximos30', titulo: 'A pagar em 30 dias', valor: proximos30.data ? fmtRAbreviado(proximos30.data.aPagar.valor) : null,
@@ -1169,8 +1177,9 @@ export function V2Home({ ano, mes, viewMode = 'mes', onViewModeChange, onIrPara,
      alarme raro e grave, nunca mais dispararia. "Outras" explica o que os
      indicadores não cobrem; o rodapé segue conferindo lançamentos contra o
      extrato, que é outra pergunta. */
-  const outrasSaidas   = Math.round((caixaReal.saidas   - totalSaidasExibidas) * 100) / 100;
-  const outrasEntradas = Math.round((caixaReal.entradas - totalEntradasExibidas) * 100) / 100;
+  /* HOTFIX VG × CONCILIAÇÃO: o "Outras" fecha contra o total da CONCILIAÇÃO (não mais contra a soma paralela `caixaReal`) */
+  const outrasSaidas   = caixaDono ? Math.round((caixaDono.saidas   - totalSaidasExibidas) * 100) / 100 : 0;
+  const outrasEntradas = caixaDono ? Math.round((caixaDono.entradas - totalEntradasExibidas) * 100) / 100 : 0;
 
   /**
    * O QUE COMPÕE "OUTRAS", no hover — a linha tem de se explicar, senão troca um
@@ -1190,15 +1199,13 @@ export function V2Home({ ano, mes, viewMode = 'mes', onViewModeChange, onIrPara,
       : 'O que os indicadores nomeados não cobrem neste período.';
   }, [caixaReal]);
 
-  const totalEntradas = totalEntradasExibidas + Math.max(0, outrasEntradas);
-  const totalSaidas   = totalSaidasExibidas   + Math.max(0, outrasSaidas);
+  const totalEntradas = caixaDono ? caixaDono.entradas : null;
+  const totalSaidas   = caixaDono ? caixaDono.saidas : null;
 
   /* MOSTRAR, NAO FORCAR. Se a conta nao fecha, a diferenca aparece — maquiar seria
      inventar. Tolerancia de R$ 1,00 para nao exibir centavo de arredondamento. */
-  const difCaixa = (saldoInicial != null && saldoFinal != null)
-    ? saldoFinal - (saldoInicial + totalEntradas - totalSaidas)
-    : null;
-  const mostrarDifCaixa = difCaixa != null && Math.abs(difCaixa) > 1;
+  const difCaixa = caixaDono?.diferenca ?? null;
+  const mostrarDifCaixa = difCaixa != null && Math.abs(difCaixa) >= 0.005;
 
 
 
@@ -1618,7 +1625,9 @@ export function V2Home({ ano, mes, viewMode = 'mes', onViewModeChange, onIrPara,
                 {/* O aviso nunca falou de conciliacao BANCARIA: ele diz que
                     saldoInicial + entradas − saidas ≠ saldoFinal. O rotulo antigo
                     mandava o operador procurar defeito no extrato. */}
-                Diferença de {fmtR(difCaixa)} — entradas e saídas não explicam a variação do saldo
+                Diferença de {fmtR(difCaixa)} na Conciliação{' '}
+                <button type="button" className="text-primary hover:underline" onClick={() => irPara('conciliacao')} data-testid="vg-caixa-ver-conciliacao">
+                  ver na Conciliação ›</button>
               </p>
             )}
 

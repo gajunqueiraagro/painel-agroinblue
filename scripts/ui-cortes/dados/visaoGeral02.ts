@@ -346,7 +346,10 @@ function resumoConciliacao(): Reg[] {
     { ...base, tem_extrato: false, nivel: 'conta', conta_id: 'cb4', conta_nome: 'Cartão Exemplo', tipo_conta: 'cartao', saldo_inicial: 0, entradas: 0,
       saidas: 0, saldo_sistema: 0, saldo_extrato: null, saldo_extrato_data: null, diferenca: null,
       extratos_sem_par: zero, lancamentos_sem_par: { qtde: 47, valor: 0 }, status: 'nao_conciliado' },
+    /* HOTFIX VG × CONCILIAÇÃO (03/12): a linha 'total' com o que o dono manda de verdade — entradas/saídas COM TERCEIROS × transferências
+       (saídas negativas, como no banco) */
     { ...base, nivel: 'total', conta_id: null, conta_nome: 'Total', tipo_conta: null, saldo_inicial: 1800000, entradas: 1875000, saidas: 1625000,
+      entradas_terceiros: 1875000, entradas_transferencias: 0, saidas_terceiros: -1625000, saidas_transferencias: 0,
       saldo_sistema: 2050000, saldo_extrato: 2046300, saldo_extrato_data: null, diferenca: 3700,
       extratos_sem_par: { qtde: 4, valor: 4620 }, lancamentos_sem_par: { qtde: 3, valor: 3630 }, status: 'nao_conciliado' },
   ];
