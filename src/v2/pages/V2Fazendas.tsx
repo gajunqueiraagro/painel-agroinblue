@@ -193,7 +193,7 @@ export function V2Fazendas({ fichaDoPastoParaAbrir = null, onFichaDoPastoAberta,
       fazendas: fazendas.filter(f => f.id !== '__global__' && f.id !== administrativa?.id)
         .map(f => ({ id: f.id, nome: f.nome, codigo: f.codigo_importacao ?? f.codigo ?? null, status: f.status_operacional ?? null })),
       cadastros: dadosDaLista.cadastros, pastos, desenhados: dadosDaLista.desenhados, fechamentos: dadosDaLista.fechamentos,
-      comRebanhoInicial: dadosDaLista.comRebanhoInicial, mesRef: mesCorrente,
+      comRebanhoInicial: dadosDaLista.comRebanhoInicial, comKmz: dadosDaLista.comKmz, mesRef: mesCorrente,
     });
     const pec = agrupado.familias.find(f => f.grupo === 'pecuaria')?.somaHa ?? null;
     return { linhas, totais: totaisDaLista(linhas, pec) };

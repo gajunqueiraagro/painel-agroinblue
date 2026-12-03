@@ -3170,6 +3170,9 @@ if (tela === 'mesclar') {
     F('f4', 'Água Limpa', 'ALP', 'inativa'), F('f5', 'Lagoa Seca', 'LGS'), F('f6', 'Administrativo', 'ADM')];
   /* NOVA-FAZENDA-01 (30/11): `&f=so-adm` = o cliente NOVO, só com a ADM automática — a ficha dela com o "+ Fazenda" no cabeçalho */
   const soAdm = modo === 'so-adm';
+  /* CAD-FAZENDAS-02 — `globalThis.__casoFazendas`: o caso REAL injetado SÓ pelo script de foto (arquivo fora do repositório) */
+  const CASOF: any = g.__casoFazendas ?? null;
+  if (CASOF) { CLI.nome = CASOF.cliente.nome; FAZENDAS.splice(0, FAZENDAS.length, ...CASOF.fazendas.map((f: any) => ({ ...f, cliente_id: 'cli' }))); }
   const ADM = { ...FAZENDAS[5], tem_pecuaria: false, eh_administrativa: true };
   const atual = soAdm ? ADM : modo === 'cadastro' ? FAZENDAS[0] : { id: '__global__', nome: 'Global', owner_id: '' };
   g.__fazendaBancada = { fazendas: soAdm ? [ADM] : FAZENDAS, fazendaAtual: atual, isGlobal: modo === 'lista', fazendaId: atual.id,
@@ -3193,8 +3196,8 @@ if (tela === 'mesclar') {
   const CADASTROS = [
     C('f1', { municipio: 'Rio Verde de Mato Grosso', estado: 'MS', car: null, nirf: '1.234.567-8', ie: '28.867.397-2', roteiro: null, area_total_ha: 576.6,
       matricula_conferida_em: '2026-08-22T12:00:00Z' }),
-    C('f2', { municipio: 'Coxim', estado: 'MS', car: 'MS-5003-ABC', nirf: '2', ie: '3', roteiro: 'BR-163, km 720', area_total_ha: 843.5 }),
-    C('f3', { municipio: 'Bataguassu', estado: 'MS', car: 'MS-1', nirf: '4', ie: '5', roteiro: 'MS-395', area_total_ha: 2890.32 }),
+    C('f2', { municipio: 'Coxim', estado: 'MS', car: 'MS-5003207-1A2B3C4D5E6F7A8B9C0D1E2F3A4B5C6D', nirf: '2', ccir: '950.123.456.789-0', ie: '28.123.456-7', roteiro: 'BR-163, km 720', area_total_ha: 843.5 }),
+    C('f3', { municipio: 'Bataguassu', estado: 'MS', car: 'MS-5002704-FFEEDDCCBBAA99887766554433221100', nirf: '4', ie: '5', roteiro: 'MS-395', area_total_ha: 2890.32 }),
     C('f4', { municipio: 'Camapuã', estado: 'Mato Grosso do Sul', area_total_ha: 515.5 }),
   ];
   const cache = (fazenda_id: string, ano_mes: string, cab: number[], fonte = 'fechamento') => cab.map((saldo_final, i) => ({ fazenda_id, cliente_id: 'cli',
@@ -3217,9 +3220,14 @@ if (tela === 'mesclar') {
     { created_at: '2026-02-10T10:00:00Z', usuario_id: null, via: 'sistema:notas-fazenda', acao: 'editou', resumo: 'IE vazia → 28.867.397-2 · pela nota do destinatário',
       dados_anteriores: null, dados_novos: null },
   ];
+  if (CASOF) {
+    PASTOS.splice(0, PASTOS.length, ...CASOF.pastos); GRUPOS.splice(0, GRUPOS.length, ...CASOF.grupos); CADASTROS.splice(0, CADASTROS.length, ...CASOF.cadastros);
+    GEOS.splice(0, GEOS.length, ...CASOF.geos); CACHE.splice(0, CACHE.length);
+  }
   g.__bancoBancada = {
     from: (t: string, e: any) => {
       const daFaz = (ls: any[]) => (e.eq.fazenda_id ? ls.filter((l) => l.fazenda_id === e.eq.fazenda_id) : ls);
+      if (CASOF && t === 'saldos_iniciais') return CASOF.saldos.map((fazenda_id: string) => ({ fazenda_id, quantidade: 1 }));
       if (t === 'pastos') return daFaz(PASTOS);
       if (t === 'pasto_grupos') return GRUPOS;
       if (t === 'fazenda_cadastros') return daFaz(CADASTROS);
