@@ -3,7 +3,7 @@
  * cadastro público também foi desligado no painel do Supabase). Entrou o "Esqueci minha senha": o e-mail recebe um link para a
  * página `/definir-senha`. Todo erro fica NA TELA, sob o campo (UX-TOAST-01); a resposta do "esqueci" é sempre a mesma.
  */
-import { useState } from 'react';
+import { useEffect, useState } from 'react';
 import { useAuth } from '@/contexts/AuthContext';
 import { supabase } from '@/integrations/supabase/client';
 import { Button } from '@/components/ui/button';
@@ -11,6 +11,8 @@ import { Input } from '@/components/ui/input';
 import { Label } from '@/components/ui/label';
 import { LogoAgroinblue } from '@/components/marca/LogoAgroinblue';
 import { FRASE_ESQUECI_ENVIADO, enderecoDeVolta, fraseDoErroDoLogin } from '@/lib/auth/senhaEConvite';
+import { esquecerSaida, lerSaidaRecente } from '@/hooks/useSaidaPorInatividade';
+import { fraseDaSaida } from '@/lib/auth/regraDaSessao';
 
 export default function AuthPage() {
   const { signIn } = useAuth();
@@ -20,6 +22,9 @@ export default function AuthPage() {
   const [loading, setLoading] = useState(false);
   const [erro, setErro] = useState<string | null>(null);
   const [aviso, setAviso] = useState<string | null>(null);
+  /* SEGURANCA-02 S2 (B do mock): a sessão caiu por inatividade ou pelo teto — a faixa diz por quê, uma vez */
+  const [saida] = useState(() => lerSaidaRecente());
+  useEffect(() => { if (saida) esquecerSaida(); }, [saida]);
 
   const trocarModo = (m: 'entrar' | 'esqueci') => { setModo(m); setErro(null); setAviso(null); };
 
@@ -63,6 +68,11 @@ export default function AuthPage() {
           <p className="text-muted-foreground text-sm mt-1">{modo === 'entrar' ? 'Entre na sua conta' : 'Esqueci minha senha'}</p>
         </div>
 
+        {saida && (
+          <p data-testid="faixa-sessao-encerrada" className="rounded bg-amber-100 px-2 py-1 text-[11px] font-semibold text-amber-800">
+            {fraseDaSaida(saida.motivo, saida.inatividadeMs)}
+          </p>
+        )}
         <form onSubmit={modo === 'entrar' ? entrar : pedirLink} className="space-y-4" noValidate>
           <div>
             <Label htmlFor="entrada-email" className="font-bold text-foreground">E-mail</Label>

@@ -1,6 +1,8 @@
 import { createContext, useContext, useEffect, useState, ReactNode } from 'react';
 import { User, Session } from '@supabase/supabase-js';
 import { supabase } from '@/integrations/supabase/client';
+import { marcarAtividadeAgora, useSaidaPorInatividade } from '@/hooks/useSaidaPorInatividade';
+import { AvisoDeInatividade } from '@/components/auth/AvisoDeInatividade';
 
 interface AuthContextType {
   user: User | null;
@@ -8,6 +10,8 @@ interface AuthContextType {
   loading: boolean;
   signIn: (email: string, password: string) => Promise<{ error: any }>;
   signOut: () => Promise<void>;
+  /** SEGURANCA-02 S2 (D4): encerra a sessão em TODOS os aparelhos (`scope: 'global'`). */
+  signOutTodos: () => Promise<void>;
 }
 
 const AuthContext = createContext<AuthContextType | undefined>(undefined);
@@ -37,6 +41,8 @@ export function AuthProvider({ children }: { children: ReactNode }) {
 
   const signIn = async (email: string, password: string) => {
     const { error } = await supabase.auth.signInWithPassword({ email, password });
+    /* SEGURANCA-02 S2: o login renova a atividade (a guardada pode ser de uma sessão parada há horas) */
+    if (!error) marcarAtividadeAgora();
     return { error };
   };
 
@@ -44,9 +50,17 @@ export function AuthProvider({ children }: { children: ReactNode }) {
     await supabase.auth.signOut();
   };
 
+  const signOutTodos = async () => {
+    await supabase.auth.signOut({ scope: 'global' });
+  };
+
+  /* SEGURANCA-02 S2 — a saída por inatividade e o teto de 12 h: ligados UMA vez, aqui (nenhuma tela decide sozinha) */
+  const inatividade = useSaidaPorInatividade(session);
+
   return (
-    <AuthContext.Provider value={{ user, session, loading, signIn, signOut }}>
+    <AuthContext.Provider value={{ user, session, loading, signIn, signOut, signOutTodos }}>
       {children}
+      <AvisoDeInatividade restanteMs={inatividade.avisoRestanteMs} onContinuar={inatividade.continuar} onSairAgora={inatividade.sairAgora} />
     </AuthContext.Provider>
   );
 }
