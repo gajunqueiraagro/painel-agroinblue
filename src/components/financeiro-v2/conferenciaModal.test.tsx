@@ -788,3 +788,19 @@ describe('CONC-CONFERENCIA-MES-01 — navegar por mês', () => {
     expect(within(modal).queryByTestId('conf-navegar-mes')).toBeNull();
   });
 });
+
+describe('CONC-IDA-VOLTA-01 · B (Conciliação → Financeiro)', () => {
+  it('B1: o nome do lançamento casado é um LINK (o mesmo "Abrir" do ⋯); B3: "Próxima sem par ▶" existe e rola até um sem par', async () => {
+    const modal = await abrirConferencia();
+    const casada = [...modal.querySelectorAll<HTMLElement>('tr[data-conciliada]')].find((tr) => tr.textContent?.includes(CASADA));
+    expect(casada).toBeTruthy();
+    expect(within(casada!).getByTestId('conf-abrir-lancamento')).toBeTruthy();
+    const proxima = screen.getByTestId('proxima-sem-par');
+    const rolou: Element[] = [];
+    const original = Element.prototype.scrollIntoView;
+    Element.prototype.scrollIntoView = function (this: Element) { rolou.push(this); };
+    try { fireEvent.click(proxima); } finally { Element.prototype.scrollIntoView = original; }
+    expect(rolou[0]?.hasAttribute('data-extrato-sem-par')).toBe(true);
+    expect(rolou[0]?.hasAttribute('data-destaque')).toBe(true);
+  });
+});

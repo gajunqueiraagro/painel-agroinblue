@@ -33,3 +33,13 @@ describe('pendentes e vizinhos', () => {
     expect(vizinhoPendente(['1', '5'], '2', -1, ordem)).toBe('1');
   });
 });
+
+describe('indiceDaProximaSemPar (B3)', () => {
+  it('a primeira abaixo da referência; passou da última, volta à primeira; sem linhas, nulo', async () => {
+    const { indiceDaProximaSemPar } = await import('./idaEVolta');
+    expect(indiceDaProximaSemPar([100, 300, 500], 120)).toBe(1);
+    expect(indiceDaProximaSemPar([100, 300, 500], 300)).toBe(2);
+    expect(indiceDaProximaSemPar([100, 300, 500], 600)).toBe(0);
+    expect(indiceDaProximaSemPar([], 0)).toBeNull();
+  });
+});

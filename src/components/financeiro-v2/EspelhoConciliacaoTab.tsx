@@ -86,6 +86,7 @@ import { ListaDasExatas } from '@/components/conciliacao/ListaDasExatas';
 import { linhasDasExatas, type LinhaDaExata } from '@/lib/conciliacao/listaDasExatas';
 import { etapasDasExatas } from '@/lib/marca/etapas';
 import { rotuloDoMes } from '@/lib/financeiro/fluxoPrevisto';
+import { indiceDaProximaSemPar } from '@/lib/conciliacao/idaEVolta';
 import { fraseDoRetido, saldosDaLinha, TIPO_TRANSFERENCIA_INTERNA, type LinhaResumo, type LinhaSistemaDono } from '@/lib/conciliacao/resumoDoDono';
 export {
   montarMesa, totaisDoEspelho, sinalDoAplicado,
@@ -713,8 +714,10 @@ function CelNf({ sis }: { sis?: EspSis | null }) {
 }
 
 /** As três colunas de texto do sistema: Descrição ([marcação] pedaços… [chips]) · Favorecido · Subcentro (+ o selo do não conciliado). */
-function CelulasDoSistema({ marcar, pedacos, detalhe, fornecedor, subcentro, selo, chips, apagado, sis }: {
+function CelulasDoSistema({ marcar, pedacos, detalhe, fornecedor, subcentro, selo, chips, apagado, sis, aoAbrir }: {
   marcar?: ReactNode; pedacos: readonly Pedaco[];
+  /** CONC-IDA-VOLTA-01 · B1 — o nome do lançamento casado vira LINK: abre o modal padrão por cima (o mesmo do ⋯ › Abrir) */
+  aoAbrir?: () => void;
   /** o que mais vai no `title` da Descrição (a frase inteira dos avisos, o documento…) */
   detalhe?: string | null;
   fornecedor: string | null | undefined; subcentro: string | null | undefined;
@@ -728,7 +731,12 @@ function CelulasDoSistema({ marcar, pedacos, detalhe, fornecedor, subcentro, sel
     <td className={cn(TDC, apagado && 'text-muted-foreground')} title={[texto, detalhe].filter(Boolean).join('\n') || undefined} data-testid="conf-descricao">
       <span className="flex min-w-0 items-center gap-[3px]">
         {marcar}
-        <span className="min-w-0 flex-1 truncate"><Pedacos ps={pedacos} /></span>
+        <span className="min-w-0 flex-1 truncate">
+          {aoAbrir ? (
+            <button type="button" className="max-w-full truncate text-left hover:text-primary hover:underline underline-offset-2"
+              onClick={(ev) => { ev.stopPropagation(); aoAbrir(); }} data-testid="conf-abrir-lancamento"><Pedacos ps={pedacos} /></button>
+          ) : <Pedacos ps={pedacos} />}
+        </span>
         {chips}
       </span>
     </td>
@@ -766,7 +774,7 @@ function LinhaExtratoSemPar({ e, marcado, onMarcar, onCriar, onIgnorar, nSugesto
     /* P159a: o sem par em destaque e os dois botões na própria linha — os mesmos "Ver sugestões" e "Criar" do "⋯".
        P159d (Gabriel 29/10, SÓ COR): sem o fundo amarelo — a linha é BRANCA e o destaque é um traço âmbar à esquerda (sombra interna:
        nenhuma medida muda) e o "sem lançamento" em âmbar. */
-    <tr ref={setNodeRef} data-extrato-sem-par="" className={cn('border-b border-border/50 bg-background [&>td:first-child]:shadow-[inset_3px_0_0_#d97706]',
+    <tr ref={setNodeRef} data-extrato-sem-par="" className={cn('border-b border-border/50 bg-background [&>td:first-child]:shadow-[inset_3px_0_0_#d97706] data-[destaque]:bg-amber-100',
       marcado && 'bg-amber-500/15',
       isOver && 'bg-emerald-500/10 outline-dashed outline-2 outline-emerald-500')}>
       <CelHistorico historico={e.historico} data={e.data}
@@ -1590,6 +1598,7 @@ function AbaConferencia({ data, dias, anoMes, nomeConta, clienteId, contaId, onA
             {fmtBRL(somaAssinada)}
           </td>
           <CelulasDoSistema pedacos={pedacos} detalhe={detalhe}
+            aoAbrir={!agrupado && unica && onAbrir ? () => onAbrir(unica.lancamento_id) : undefined}
             sis={agrupado ? null : unica?.sis} fornecedor={agrupado ? null : unica?.sis?.fornecedor} subcentro={agrupado ? null : unica?.sis?.subcentro}
             selo={falta != null ? <SeloStatus status="parcial" /> : null} />
           <CelAcoes itens={[
@@ -1657,7 +1666,7 @@ function AbaConferencia({ data, dias, anoMes, nomeConta, clienteId, contaId, onA
           </td>
           <td className={cn(TDC_MEIO, 'font-bold', SINAL_CASADO.cor)} title={SINAL_CASADO.titulo}>{SINAL_CASADO.simbolo}</td>
           <td className={cn(TDC_NUM, SEP, 'font-medium', corVal(g.sis.valor_assinado))}>{fmtBRL(g.sis.valor_assinado)}</td>
-          <CelulasDoSistema sis={g.sis}
+          <CelulasDoSistema sis={g.sis} aoAbrir={onAbrir ? () => onAbrir(g.sis.lancamento_id) : undefined}
             pedacos={[...pedacosDosAvisos(av), ...pedacosDoLancamento(g.sis, mesDoRecorte),
               { t: ` · ${g.extratos.length} extratos`, cls: 'text-muted-foreground' }, ...pedacoDaOrigem('agrupamento_manual')]}
             detalhe={[...tituloAvisos(av), tituloLancamento(g.sis)].filter(Boolean).join(' · ')}
@@ -2398,6 +2407,20 @@ export function EspelhoConciliacaoTab({ clienteId, contaId, ano, mes, mostrarCan
     [diasDaMesa, mostrarCandidatos]);
   const motorDaMesa = useMotorAmpliadoDaMesa(clienteId, idsSemPar, mostrarCandidatos);
   const nExatas = [...motorDaMesa.porLinha].filter(([id, r]) => !descartadas.has(id) && r.ok && r.candidatos.some((c) => c.exata && !c.indisponivel && c.origem !== 'nota')).length;
+  /* CONC-IDA-VOLTA-01 · B3 — a próxima linha sem par abaixo do que está à vista (no fim volta à 1ª); rola até ela e a destaca 1,5 s */
+  const ultimaSemParRef = React.useRef<Element | null>(null);
+  const irParaProximaSemPar = () => {
+    const linhas = Array.from(document.querySelectorAll('[data-extrato-sem-par]'));
+    const ref = ultimaSemParRef.current && linhas.includes(ultimaSemParRef.current)
+      ? ultimaSemParRef.current.getBoundingClientRect().top : 120;
+    const i = indiceDaProximaSemPar(linhas.map((l) => l.getBoundingClientRect().top), ref);
+    if (i === null) return;
+    const alvo = linhas[i];
+    ultimaSemParRef.current = alvo;
+    alvo.scrollIntoView({ block: 'center' });
+    alvo.setAttribute('data-destaque', '');
+    window.setTimeout(() => alvo.removeAttribute('data-destaque'), 1500);
+  };
   const chipExatas = textoDoChipExatas({ buscou: motorDaMesa.buscou, buscando: motorDaMesa.buscando, feitos: motorDaMesa.porLinha.size,
     total: motorDaMesa.total, exatas: nExatas });
   const ehParcialDaMesa = (p: Pareado) => faltaDoExtrato(p.diferenca) != null;
@@ -2585,6 +2608,14 @@ export function EspelhoConciliacaoTab({ clienteId, contaId, ano, mes, mostrarCan
                       : nExatas > 0 ? 'Clique para ver só as exatas e aprovar uma a uma ou em massa.'
                       : 'Movimentos sem par com sugestão exata (valor + CNPJ). Casar é sempre o seu clique.'}>
                     ✓ Exatas {chipExatas.texto}{chipExatas.podeBuscar ? ' · buscar' : ''}{soExatas ? ' ✕' : ''}
+                  </button>
+                )}
+                {/* CONC-IDA-VOLTA-01 · B3 — "Próxima sem par ▶": rola até o próximo movimento do banco SEM PAR abaixo do que está à vista (no fim, volta ao 1º) e o destaca */}
+                {(aba === 'conferencia') && (
+                  <button type="button" onClick={irParaProximaSemPar} data-testid="proxima-sem-par"
+                    title="Rola até o próximo movimento do banco sem par (abaixo do que está à vista) e o destaca"
+                    className="h-[17px] whitespace-nowrap rounded-full border border-primary-foreground/40 px-2 text-[10px] font-medium leading-[15px] text-primary-foreground hover:bg-primary-foreground/10">
+                    Próxima sem par ▶
                   </button>
                 )}
                 {mostrarCandidatos && (

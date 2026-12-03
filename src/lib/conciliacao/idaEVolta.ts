@@ -59,3 +59,14 @@ export function vizinhoPendente(pendentes: readonly string[], atual: string, dir
   const antes = pendentes.filter((id) => ordemDaLista.indexOf(id) < pos);
   return direcao === 1 ? depois[0] ?? null : antes[antes.length - 1] ?? null;
 }
+
+/**
+ * CONC-IDA-VOLTA-01 · B3 — qual linha sem par é a "próxima": a primeira cujo topo está ABAIXO da faixa de referência (o que está à vista
+ * e um pouco mais, para não repetir a linha que acabou de ser destacada); passou da última, volta à primeira. Recebe os topos na ordem da
+ * tela (px, relativos à janela). Sem linhas, nulo.
+ */
+export function indiceDaProximaSemPar(topos: readonly number[], referencia: number): number | null {
+  if (!topos.length) return null;
+  const i = topos.findIndex((t) => t > referencia + 4);
+  return i >= 0 ? i : 0;
+}
