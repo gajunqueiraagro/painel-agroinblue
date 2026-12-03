@@ -1,6 +1,6 @@
 /**
  * AUDITORIA-CENTRAL-01 (mock v1 aprovado, Gabriel 17:35) — a CENTRAL DE AUDITORIA: quem fez o quê, quando (nada se apaga). Tabela compacta
- * (linha 26 px; cabeçalho e rodapé presos; só o corpo rola; o quadro tem altura até o fim da janela) com Data · Hora · Usuário · Ação · Tela ·
+ * (RÉGUA DO CPR, hotfix Gabriel 14:43: título 14 · filtros 24/10 · cabeçalho 9,5 · texto 10 · data 9 · linha 24; cabeçalho e rodapé presos; só o corpo rola; o quadro tem altura até o fim da janela) com Data · Hora · Usuário · Ação · Tela ·
  * O quê · O que mudou, em português (`src/lib/auditoria/central.ts`, o MESMO dicionário da aba Auditoria do lançamento). Filtros: período ·
  * usuário · ação · tela (no banco) e a busca pelo registro (na página carregada). Clique na linha = o detalhe (Campo · Antes · Depois; o técnico
  * recolhido; "Abrir o lançamento"). Substitui a lista antiga de cards ("EDITOU · financeiro · —").
@@ -142,54 +142,54 @@ export function AuditoriaTab() {
   };
 
   return (
-    <div className="flex min-h-0 flex-col gap-2 p-2 text-[11px]" data-testid="central-auditoria">
+    <div className="flex min-h-0 flex-col gap-2 p-2 text-[10px]" data-testid="central-auditoria">
       <div className="flex h-[26px] flex-none items-baseline gap-2">
         <h2 className="text-[14px] font-semibold">Central de Auditoria</h2>
-        <span className="text-[11px] text-muted-foreground">quem fez o quê, quando — nada se apaga</span>
+        <span className="text-[10px] text-muted-foreground">quem fez o quê, quando — nada se apaga</span>
       </div>
       {/* os filtros: período · usuário · ação · tela · busca (lugares fixos; nada se desloca) */}
-      <div className="flex h-[28px] flex-none items-center gap-2" data-testid="central-filtros">
+      <div className="flex h-[24px] flex-none items-center gap-2" data-testid="central-filtros">
         <span className="flex-none text-muted-foreground">Período</span>
-        <DatePicker value={de} onChange={(v) => { if (v) setDe(v); }} size="compact" className="w-[104px] flex-none" data-testid="central-de" />
+        <DatePicker value={de} onChange={(v) => { if (v) setDe(v); }} size="compact" className="h-[24px] w-[104px] flex-none text-[10px]" data-testid="central-de" />
         <span className="flex-none text-muted-foreground">a</span>
-        <DatePicker value={ate} onChange={(v) => { if (v) setAte(v); }} size="compact" className="w-[104px] flex-none" data-testid="central-ate" />
+        <DatePicker value={ate} onChange={(v) => { if (v) setAte(v); }} size="compact" className="h-[24px] w-[104px] flex-none text-[10px]" data-testid="central-ate" />
         <div className="w-[150px] flex-none" data-testid="central-usuario">
-          <SearchableSelect value={usuario} onValueChange={setUsuario} options={usuarios} allLabel="Usuário: todos" allValue={TODOS} dense triggerClassName="h-[24px] min-h-0 py-0 text-[10.5px]" placeholder="Buscar usuário…" />
+          <SearchableSelect value={usuario} onValueChange={setUsuario} options={usuarios} allLabel="Usuário: todos" allValue={TODOS} dense triggerClassName="h-[24px] min-h-0 py-0 text-[10px]" placeholder="Buscar usuário…" />
         </div>
         <div className="w-[130px] flex-none" data-testid="central-acao">
-          <SearchableSelect value={acao} onValueChange={setAcao} options={ACOES_DO_FILTRO} allLabel="Ação: todas" allValue={TODOS} dense triggerClassName="h-[24px] min-h-0 py-0 text-[10.5px]" placeholder="Buscar ação…" />
+          <SearchableSelect value={acao} onValueChange={setAcao} options={ACOES_DO_FILTRO} allLabel="Ação: todas" allValue={TODOS} dense triggerClassName="h-[24px] min-h-0 py-0 text-[10px]" placeholder="Buscar ação…" />
         </div>
         <div className="w-[150px] flex-none" data-testid="central-tela">
-          <SearchableSelect value={tela} onValueChange={setTela} options={TELAS_DO_FILTRO.map((t) => ({ value: t, label: t }))} allLabel="Tela: todas" allValue={TODOS} dense triggerClassName="h-[24px] min-h-0 py-0 text-[10.5px]" placeholder="Buscar tela…" />
+          <SearchableSelect value={tela} onValueChange={setTela} options={TELAS_DO_FILTRO.map((t) => ({ value: t, label: t }))} allLabel="Tela: todas" allValue={TODOS} dense triggerClassName="h-[24px] min-h-0 py-0 text-[10px]" placeholder="Buscar tela…" />
         </div>
         <Input value={busca} onChange={(e) => setBusca(e.target.value)} placeholder="Buscar no registro: lançamento, fornecedor, NF, valor…"
-          className="h-[24px] min-w-0 flex-1 text-[11px]" data-testid="central-busca" />
+          className="h-[24px] min-w-0 flex-1 text-[10px]" data-testid="central-busca" />
       </div>
 
       <div ref={quadro.ref} style={{ height: quadro.altura }} className="flex min-h-0 flex-col overflow-hidden rounded-md border border-border bg-card" data-testid="central-quadro">
         <div className="min-h-0 flex-1 overflow-auto">
           <table className="w-full table-fixed border-collapse">
             <colgroup>{COLS.map((w, i) => <col key={i} style={{ width: w }} />)}<col /><col style={{ width: COL_MUDOU }} /></colgroup>
-            <thead className="sticky top-0 z-10 bg-primary"><tr className="h-[22px] bg-primary text-left text-[10px] font-medium text-primary-foreground">
+            <thead className="sticky top-0 z-10 bg-primary"><tr className="h-[22px] bg-primary text-left text-[9.5px] font-medium text-primary-foreground">
               <th className="px-1.5">Data</th><th className="px-1.5">Hora</th><th className="px-1.5">Usuário</th><th className="px-1.5">Ação</th>
               <th className="px-1.5">Tela</th><th className="px-1.5">O quê</th><th className="px-1.5">O que mudou</th></tr></thead>
             <tbody>
-              {linhas === null && <tr><td colSpan={7} className="h-[26px] px-2 text-muted-foreground">Lendo a trilha…</td></tr>}
-              {falhou && <tr><td colSpan={7} className="h-[26px] px-2 text-[#b42318]" data-testid="central-falhou">Não consegui ler a trilha. <button type="button" className="underline" onClick={() => void carregar()}>Tentar de novo</button></td></tr>}
-              {linhas !== null && !falhou && linhas.length === 0 && <tr><td colSpan={7} className="h-[26px] px-2 text-muted-foreground" data-testid="central-vazio">Nenhum evento no período com estes filtros.</td></tr>}
+              {linhas === null && <tr><td colSpan={7} className="h-[24px] px-2 text-muted-foreground">Lendo a trilha…</td></tr>}
+              {falhou && <tr><td colSpan={7} className="h-[24px] px-2 text-[#b42318]" data-testid="central-falhou">Não consegui ler a trilha. <button type="button" className="underline" onClick={() => void carregar()}>Tentar de novo</button></td></tr>}
+              {linhas !== null && !falhou && linhas.length === 0 && <tr><td colSpan={7} className="h-[24px] px-2 text-muted-foreground" data-testid="central-vazio">Nenhum evento no período com estes filtros.</td></tr>}
               {linhas?.map((l) => {
                 const selo = SELO_DA_ACAO[l.acao];
                 return (
-                  <tr key={l.chave} className="h-[26px] cursor-pointer border-t border-border/70 hover:bg-muted/50" onClick={() => setAberta(l)} data-testid="central-linha" data-acao={l.acao}>
-                    <td className="whitespace-nowrap px-1.5 text-[10px] tabular-nums text-muted-foreground">{dataDaLinha(l.quando)}</td>
-                    <td className="whitespace-nowrap px-1.5 text-[10px] tabular-nums text-muted-foreground">{horaDaLinha(l.quando)}</td>
+                  <tr key={l.chave} className="h-[24px] cursor-pointer hover:bg-muted/50 [&>td]:shadow-[inset_0_-1px_0_hsl(var(--border))]" onClick={() => setAberta(l)} data-testid="central-linha" data-acao={l.acao}>
+                    <td className="whitespace-nowrap px-1.5 text-[9px] tabular-nums text-muted-foreground" data-celula-data="">{dataDaLinha(l.quando)}</td>
+                    <td className="whitespace-nowrap px-1.5 text-[9px] tabular-nums text-muted-foreground">{horaDaLinha(l.quando)}</td>
                     <td className="truncate px-1.5" title={l.autor}>{l.autor}</td>
                     <td className="px-1.5"><span className={`inline-block h-4 whitespace-nowrap rounded-[3px] px-1.5 text-[9.5px] font-bold leading-4 ${selo.classe}`}>{selo.rotulo}</span></td>
                     <td className="truncate px-1.5 text-muted-foreground" title={l.tela}>{l.tela}</td>
                     <td className="truncate px-1.5" title={l.oQue} data-testid="central-oque">{l.oQue}</td>
                     <td className="px-1.5" data-testid="central-mudou">
                       <span className="flex min-w-0 items-center gap-1">
-                        {l.eventos > 1 && <span className="flex-none text-[10px] tabular-nums text-muted-foreground" title={`${l.eventos} eventos do mesmo registro no mesmo minuto`}>{l.eventos}</span>}
+                        {l.eventos > 1 && <span className="flex-none text-[9px] tabular-nums text-muted-foreground" title={`${l.eventos} eventos do mesmo registro no mesmo minuto`}>{l.eventos}</span>}
                         <span className="min-w-0 truncate" title={l.mudou}>{l.mudou}</span>
                       </span>
                     </td>
@@ -218,20 +218,20 @@ export function DetalheDaCentral({ linha, onFechar, onAbrirLancamento }: { linha
   const meta = linha ? `${dataDaLinha(linha.quando)} ${horaDaLinha(linha.quando)} · ${linha.autor} · ${linha.tela} — ${linha.oQue}` : '';
   return (
     <Dialog open={linha !== null} onOpenChange={(v) => { if (!v) onFechar(); }}>
-      <DialogContent className="flex h-[440px] max-w-[640px] flex-col gap-2 text-[11px]" data-testid="central-detalhe">
+      <DialogContent className="flex h-[440px] max-w-[640px] flex-col gap-2 text-[10px]" data-testid="central-detalhe">
         <DialogHeader>
           <DialogTitle className={`${TITULO_MODAL} break-words`}>{linha?.mudou ?? ''}</DialogTitle>
-          <DialogDescription className="break-words text-[11px]">{meta}</DialogDescription>
+          <DialogDescription className="break-words text-[10px]">{meta}</DialogDescription>
         </DialogHeader>
         <div className="min-h-0 flex-1 overflow-auto rounded-md border">
           <table className="w-full table-fixed border-collapse">
             <colgroup><col style={{ width: 150 }} /><col /><col /></colgroup>
-            <thead className="sticky top-0 bg-primary"><tr className="h-[22px] bg-primary text-left text-[10px] font-medium text-primary-foreground">
+            <thead className="sticky top-0 bg-primary"><tr className="h-[22px] bg-primary text-left text-[9.5px] font-medium text-primary-foreground">
               <th className="px-1.5">Campo</th><th className="px-1.5">Antes</th><th className="px-1.5">Depois</th></tr></thead>
             <tbody>
-              {linha && linha.campos.length === 0 && <tr><td colSpan={3} className="h-[22px] px-1.5 text-muted-foreground">Sem campo de gente mudado (o resto está no detalhe técnico).</td></tr>}
+              {linha && linha.campos.length === 0 && <tr><td colSpan={3} className="h-[24px] px-1.5 text-muted-foreground">Sem campo de gente mudado (o resto está no detalhe técnico).</td></tr>}
               {linha?.campos.map((c, i) => (
-                <tr key={`${c.campo}-${i}`} className="h-[22px] border-t border-border/70" data-testid="central-detalhe-campo">
+                <tr key={`${c.campo}-${i}`} className="h-[24px] [&>td]:shadow-[inset_0_-1px_0_hsl(var(--border))]" data-testid="central-detalhe-campo">
                   <td className="truncate px-1.5 text-muted-foreground" title={c.campo}>{c.campo}</td>
                   <td className="truncate px-1.5 text-muted-foreground" title={c.antes}>{c.antes}</td>
                   <td className="truncate px-1.5 font-semibold text-[#1e7a4e]" title={c.depois}>{c.depois}</td>
@@ -246,12 +246,12 @@ export function DetalheDaCentral({ linha, onFechar, onAbrirLancamento }: { linha
           )}
         </div>
         <div className="flex h-[26px] flex-none items-center gap-2">
-          <button type="button" className="text-[10.5px] text-muted-foreground underline-offset-2 hover:underline" onClick={() => setTecnico((v) => !v)} data-testid="central-ver-tecnico">
+          <button type="button" className="text-[10px] text-muted-foreground underline-offset-2 hover:underline" onClick={() => setTecnico((v) => !v)} data-testid="central-ver-tecnico">
             {tecnico ? '▾ Detalhe técnico' : `▸ Detalhe técnico (${linha?.eventos ?? 0} ${linha?.eventos === 1 ? 'evento' : 'eventos'}) — recolhido`}
           </button>
           <span className="flex-1" />
-          <Button size="sm" variant="ghost" className="h-[24px] text-[11px]" onClick={onFechar}>Fechar</Button>
-          <Button size="sm" className="h-[24px] w-[140px] text-[11px]" disabled={!linha?.lancamentoId}
+          <Button size="sm" variant="ghost" className="h-[22px] text-[9.5px]" onClick={onFechar}>Fechar</Button>
+          <Button size="sm" className="h-[22px] w-[140px] text-[9.5px]" disabled={!linha?.lancamentoId}
             title={linha?.lancamentoId ? '' : 'Este evento não é de um lançamento.'}
             onClick={() => { if (linha?.lancamentoId) onAbrirLancamento(linha.lancamentoId); }} data-testid="central-abrir-lancamento">Abrir o lançamento</Button>
         </div>

@@ -56,7 +56,7 @@ export function DocumentosDaFicha({ clienteId, funcionarioId, documentos }: { cl
         <label className="flex min-w-0 flex-col justify-end">
           <span className="mb-0.5 truncate text-[9.5px] text-muted-foreground">tipo do próximo arquivo</span>
           <SearchableSelect value={especie} onValueChange={v => { if (ehEspecie(v)) setEspecie(v); }} semTodos allLabel="tipo" allValue=""
-            options={ESPECIES_DE_DOCUMENTO.map(e => ({ value: e.valor, label: e.rotulo }))} triggerClassName="h-[24px] text-[10.5px]" />
+            options={ESPECIES_DE_DOCUMENTO.map(e => ({ value: e.valor, label: e.rotulo }))} triggerClassName="h-[24px] text-[10px]" />
         </label>
         <label className="flex min-w-0 flex-col justify-end">
           <span className="mb-0.5 truncate text-[9.5px] text-muted-foreground">data</span>
