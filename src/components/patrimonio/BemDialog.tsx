@@ -355,10 +355,10 @@ export function BemDialog({ bemId, clienteId, posicao, linha, aoFechar, aoCriar,
                         <DatePicker value={form.em_uso_desde} onChange={v => set('em_uso_desde', v ?? '')} disabled={form.situacao !== 'em_uso'} className={CAMPO} />
                       </div>
                     </div>
-                    {/* PATR-DEPREC-INICIO-01: o MOTIVO fica logo abaixo do "em uso desde" (lugar sempre ocupado); mudou a data/situação de um bem que
+                    {/* PATR-DEPREC-INICIO-01: o MOTIVO fica logo abaixo do "em uso desde" (lugar sempre ocupado; o rótulo tem DUAS linhas reservadas — o antes × depois nunca corta e nada se desloca); mudou a data/situação de um bem que
                         já deprecia = CORREÇÃO: o rótulo mostra a prévia (acumulada e contábil antes × depois) e o motivo vira obrigatório */}
                     <div className="col-span-2" data-testid="bem-correcao-uso">
-                      <Rotulo className={cn(ROT, correcaoDoUso && 'font-semibold text-[#b45309]')} obrig={correcaoDoUso || !!pedeMotivo}
+                      <Rotulo className={cn(ROT, 'h-[24px] !whitespace-normal [overflow-wrap:anywhere] [text-overflow:clip]', correcaoDoUso && 'font-semibold text-[#b45309]')} obrig={correcaoDoUso || !!pedeMotivo}
                         texto={!correcaoDoUso ? (deprecia ? `Motivo da correção — o bem deprecia desde ${mesBR(cadastro?.em_uso_desde ?? linha?.em_uso_desde)}` : 'Motivo da correção')
                           : previaCorrecao === 'lendo' || previaCorrecao == null ? 'Correção do início — calculando o antes × depois…'
                           : `Correção: acumulada ${brl(previaCorrecao.antes)} → ${brl(previaCorrecao.depois)} · contábil ${brl((linha?.aquisicao ?? 0) - previaCorrecao.antes)} → ${brl((linha?.aquisicao ?? 0) - previaCorrecao.depois)} · motivo`} />

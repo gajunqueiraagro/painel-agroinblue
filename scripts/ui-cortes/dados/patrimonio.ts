@@ -38,7 +38,7 @@ const B = (id: string, descricao: string, c: string, faz: 'PUR' | 'RET', sit: 'e
 /* B2 — os códigos (o pior caso "EQP-1000": o contador passa de 999) e a identificação separada (a Hilux com placa, chassi e Renavam; o
    trator com chassi e série; a grade só com a identificação ANTIGA — a separação não casou) */
 const CODIGO: Record<string, string> = { mq: 'MAQ-001', gr: 'IMP-001', hi: 'VEI-001', cu: 'INS-001', ce: 'CER-001', ba: 'BEN-001', past: 'PAS-001', fp: 'PAS-002',
-  terra: 'TER-001', be: 'AGU-001', lg: 'EQP-1000' };
+  terra: 'TER-001', be: 'AGU-001', lg: 'EQP-1000', fx: 'VEI-014' };
 type Ident = Pick<BemDaLista, 'identificacao' | 'numero_proprio' | 'placa' | 'chassi' | 'numero_serie' | 'renavam'>;
 const SEM_IDENT: Ident = { identificacao: null, numero_proprio: null, placa: null, chassi: null, numero_serie: null, renavam: null };
 const IDENT: Record<string, Partial<Ident>> = {
@@ -57,6 +57,8 @@ const BENS: BemDaLista[] = [
   B('fp', 'Formação de pasto — Retiro novo', 'pastagens', 'RET', 'em_formacao', '2026-04-03', 94600, null, 28),
   B('terra', 'Terra nua 850 ha', 'terra', 'PUR', 'em_uso', '2019-06-01', 6800000, 24650000, 0, 'sem_lancamento'),
   B('be', 'Bebedouros e rede hidráulica', 'rede_agua', 'RET', 'em_uso', '2025-07-22', 38700, null, 6),
+  /* PATR-DEPREC-INICIO-01 — o caso F-150 em dado SINTÉTICO: compra em 3 parcelas (a 1ª em 12/2024), em uso desde 01/2025 */
+  B('fx', 'Caminhonete 4x4 sintética (caso F-150)', 'veiculos', 'PUR', 'em_uso', '2025-01-01', 415000, null, 3),
   /* o pior caso do corte: a descrição mais longa (corta com "…" e o `title`) e os valores no teto */
   B('lg', 'Pivô central de irrigação com adutora, casa de bombas, quadro elétrico e 1.200 m de linha enterrada — área do Retiro', 'equipamentos_informatica', 'RET', 'em_uso', '2023-02-01', 99999999.99, null, 999),
 ];
@@ -64,6 +66,9 @@ const L = (id: string, comp: string, pg: string, desc: string, forn: string, sub
   partes_total: 1, estado: 'soma', motivo: null, selo: null, valor: v, data: comp, data_pagamento: pg, numero_documento: nf, status_transacao: 'realizado', descricao: desc,
   fornecedor: forn, subcentro: sub, fazenda_id: faz, repetida: false, de_contrato: false });
 const LANC: Record<string, LancamentoDoBem[]> = {
+  fx: [L('x1', '2024-12-20', '2024-12-20', 'Aquisição caminhonete 1/3', 'Vendedor Sintético', 'Investimento em Veículos Administrativo', 'fPUR', '', 215000),
+       L('x2', '2024-12-20', '2025-01-09', 'Aquisição caminhonete 2/3', 'Vendedor Sintético', 'Investimento em Veículos Administrativo', 'fPUR', '', 100000),
+       L('x3', '2024-12-20', '2025-02-09', 'Aquisição caminhonete 3/3', 'Vendedor Sintético', 'Investimento em Veículos Administrativo', 'fPUR', '', 100000)],
   mq: [L('l1', '2022-03-10', '2022-03-10', 'Trator Valtra A950 — entrada', 'Valtra Revenda MS', 'Investimento Máquinas e Equip. Pecuária', 'fPUR', '000.012.334', 120000),
        L('l2', '2022-03-15', '2022-04-15', 'Trator Valtra A950 — FINAME parcela única', 'Banco do Brasil', 'Investimento Máquinas e Equip. Pecuária', 'fPUR', '000.012.334', 250000),
        L('l3', '2022-03-20', '2022-03-25', 'Frete e entrega técnica', 'Transportes Rio Verde', 'Investimento Máquinas e Equip. Pecuária', 'fPUR', '000.000.981', 18400)],
@@ -120,7 +125,10 @@ export const API_PATRIMONIO: PatrimonioApi = {
   documentos: async id => id === 'mq' || id === 'past' ? [{ id: 'd1', especie: 'nota_fiscal', nome: 'NF trator Valtra A950.pdf', storage_path: 'x', tamanho_bytes: 184320, criado_em: '2022-03-15T10:00:00' },
     { id: 'd2', especie: 'seguro', nome: 'Apólice Porto Seguro 7712004.pdf', storage_path: 'x', tamanho_bytes: 412000, criado_em: '2026-03-14T10:00:00' }] : [],
   cadastroDoBem: async id => form(BENS.find(b => b.bem_id === id)!),
-  salvarBem: async () => ok({ ok: true }),
+  /* a prévia da CORREÇÃO do início (PATR-DEPREC-INICIO-01): o caso F-150 sintético — 415.000 · 60 meses · residual 30 = 4.841,67/mês;
+     o 'antes' é a acumulada que a bancada mostra no card; desde 12/2024 = 1 mês a mais (+4.841,67) */
+  salvarBem: async (f, simular) => ok(simular && f.id === 'fx' && f.em_uso_desde !== '2025-01-01'
+    ? { ok: true, correcao: { acumulada_antes: 106516.67, acumulada_depois: 111358.34 } } : { ok: true }),
   /* a mudança de estimativa com vida de 30 anos ou mais: a bancada a dá como SEM EFEITO (o caso do caminhão já todo depreciado) */
   mudarParametros: async (id, versao, _desde, vida, res, _motivo, simular) => {
     const b = bemDe(id); const semEfeito = vida >= 360;
