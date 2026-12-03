@@ -83,7 +83,9 @@ export async function cienciaDfe(p: PedidoCiencia, pecas: PecasCiencia): Promise
   try {
     http = await pecas.postarEvento(ambiente, resultado.par, envelope);
   } catch (e) {
-    await pecas.registrarEvento({ ...base, falha: 'conexao', certificadoId: cred.certificadoId });
+    /* CIENCIA-CONSERTO-01 (b) (Gabriel 03/12 11:25) — o erro curto da conexão FICA no evento (`x_motivo`): de 02/12 15:05 em diante ele só ia
+       na resposta da borda e se perdia, e ninguém sabia se era a Receita ou o nosso caminho */
+    await pecas.registrarEvento({ ...base, falha: 'conexao', xMotivo: erroCurto(e), certificadoId: cred.certificadoId });
     return nao(502, 'conexao', 'A Receita não respondeu (conexão). A ciência não foi registrada; tente de novo.', { erro: erroCurto(e) });
   }
   const bruto = http.corpo.slice(0, 20_000);

@@ -490,7 +490,63 @@ describe('tela B — o Novo lançamento preenchido pela nota', () => {
     fireEvent.click(within(marca).getByTestId('conta-sugerida-porque'));
     const tabela = await screen.findByTestId('conta-sugerida-tabela');
     expect(within(tabela).getAllByRole('row').slice(1).map((r) => r.textContent)).toEqual([
-      'Cartão X - Ouro Visa✓ Visa (pelo nome)––30 de 331º', 'Cartão X - Visa Premium✓ Visa (pelo nome)––3 de 332º', 'Cartão Coop Lavoura–––0 de 333º']);
+      'Cartão X - Ouro Visa✓ Visa (pelo nome)––30/331º', 'Cartão X - Visa Premium✓ Visa (pelo nome)––3/332º', 'Cartão Coop Lavoura–––0/333º']);
+    /* Gabriel 02/12 11:13: o cabeçalho em UMA linha — rótulos curtos, o inteiro no title; a última coluna se chama "Ordem" */
+    expect(within(tabela).getAllByRole('columnheader').map((h) => h.textContent)).toEqual(['Conta', 'Bandeira', 'Forn. 12m', 'Titular', 'Ativid.', 'Ordem']);
+    expect(within(tabela).getAllByRole('columnheader').every((h) => h.className.includes('whitespace-nowrap'))).toBe(true);
+    /* HOTFIX 18:50 — o título alinhado como o dado (números à direita), régua do CPR (texto 10 · cabeçalho 9,5 · linha 24) e o popover
+       com largura fixa que cabe no modal a 1168 */
+    const alinhaDe = (e: Element) => (e.className.match(/text-(left|center|right)\b/) ?? [])[1] ?? 'left';
+    const ths = within(tabela).getAllByRole('columnheader');
+    const tds = [...within(tabela).getAllByRole('row')[1].querySelectorAll('td')];
+    expect(ths.map(alinhaDe)).toEqual(['left', 'left', 'right', 'center', 'right', 'right']);
+    expect(tds.map(alinhaDe)).toEqual(ths.map(alinhaDe));
+    expect(ths.every((h) => h.className.includes('text-[9.5px]'))).toBe(true);
+    expect(within(tabela).getAllByRole('row')[1].className).toContain('h-[24px]');
+    expect(tabela.className).toContain('w-[520px]');
+    banco.rpc.mockImplementation(async () => ({ data: null, error: null }));
+  });
+
+  /* ── NF-CARTAO-SUGERE-02 (Gabriel 13:41 regra · 13:56 print no modal real) ──────────────────────────────────────────── */
+  it('NF-CARTAO-SUGERE-02: o cadastro SEM CNPJ (a nota não o acha) — o histórico lê o fornecedor DO FORMULÁRIO, a conta vem "sugerido · histórico", os chips sob "Conta origem" trocam a conta e o ⓘ lista as últimas', async () => {
+    const cartao = (id: string, nome: string): ContaBancariaV2 => ({ ...CONTAS[0], id, nome_conta: nome, nome_exibicao: nome, tipo_conta: 'cartao' });
+    const contas = [...CONTAS, cartao('ouro', 'Cartão X - Ouro Visa'), cartao('lav', 'Cartão Coop Lavoura')];
+    banco.rpc.mockImplementation(async (nome: unknown, args: unknown) => (nome === 'fn_conta_sugerida_historico'
+      ? { data: (args as { p_favorecido_id: string | null }).p_favorecido_id === 'agro'
+          ? { meses: 12, fornecedor: [{ conta_id: 'ouro', n: 22, ultimo: '2026-11-24' }, { conta_id: CONTAS[0].id, n: 3, ultimo: '2026-06-08' }, { conta_id: 'lav', n: 1, ultimo: '2026-01-10' }],
+              atividade: [], ultimas: [{ id: 'u1', data: '2026-11-24', conta_id: 'ouro', valor: 471.8, status: 'programado', nf: '000.090.485', loja: '307' },
+                { id: 'u2', data: '2026-11-17', conta_id: 'ouro', valor: 4158.67, status: 'realizado', nf: null, loja: '80' }] }
+          : { fornecedor: [], atividade: [] }, error: null }
+      : { data: null, error: null }));
+    const bytes = utf8(montarNFe().replace(/<tPag>15<\/tPag>/, '<tPag>03</tPag>'));
+    const lido = lerNFe(bytes); if (lido.ok === false) throw new Error(lido.motivo);
+    /* a nota NÃO acha o cadastro (sem CNPJ): a proposta sai sem fornecedor */
+    const resolucao = resolverEmitente(lido.nota.emitente, [], null);
+    const p = proporLancamento({ nota: lido.nota, avisosDoLeitor: lido.avisos, fazendas: FAZ_IE, emitente: resolucao, favorecidoId: null, ultima: ULTIMA });
+    if (p.ok === false) throw new Error(p.frase);
+    expect(p.proposta.favorecidoId).toBeNull();
+    const doXml: DoXml = { proposta: p.proposta, emitenteNome: lido.nota.emitente.nome, emitenteDocumento: lido.nota.emitente.documento, emitente: lido.nota.emitente,
+      resolucao, ocorrencias: [], arquivo: arquivoXmlDaNota(bytes, 'NFe-sem-cnpj.XML') };
+    /* o operador escolheu o fornecedor (achado pelo nome entre os sem documento) → está no FORMULÁRIO */
+    montarModal({ prefill: { ...prefillDaNota(doXml), favorecido_id: 'agro' }, contas });
+    const marca = await screen.findByTestId('conta-sugerida');
+    expect(banco.rpc.mock.calls.some((c) => c[0] === 'fn_conta_sugerida_historico' && (c[1] as { p_favorecido_id: string }).p_favorecido_id === 'agro')).toBe(true);
+    expect(within(marca).getByText('sugerido · histórico')).toBeTruthy();
+    expect(screen.getAllByText('Cartão X - Ouro Visa').length).toBeGreaterThan(0);
+    /* os chips: na ordem do banco, nome · vezes · data (cada um no seu segmento) */
+    const linha = screen.getByTestId('ultimas-compras');
+    const chips = within(linha).getAllByRole('button').filter((b) => b.dataset.testid?.startsWith('ultimas-compras-chip-'));
+    expect(chips.map((c) => [...c.children].map((x) => x.textContent))).toEqual([
+      ['💳 Cartão X - Ouro Visa', '22×', '24/11/2026'], [`🏦 ${CONTAS[0].nome_exibicao || CONTAS[0].nome_conta}`, '3×', '08/06/2026'], ['💳 Cartão Coop Lavoura', '1×', '10/01/2026']]);
+    expect(chips[0].getAttribute('aria-pressed')).toBe('true');
+    /* um clique = a conta */
+    fireEvent.click(chips[2]);
+    await waitFor(() => expect(screen.getByTestId('ultimas-compras-chip-lav').getAttribute('aria-pressed')).toBe('true'));
+    /* o ⓘ: as últimas compras */
+    fireEvent.click(within(linha).getByTestId('ultimas-compras-info'));
+    const tab = await screen.findByTestId('ultimas-compras-tabela');
+    expect(within(tab).getAllByRole('row').slice(1).map((r) => [...r.children].map((x) => x.textContent))).toEqual([
+      ['24/11/2026', '307', '000.090.485', 'Cartão X - Ouro Visa', '471,80', 'Programado'], ['17/11/2026', '80', '—', 'Cartão X - Ouro Visa', '4.158,67', 'Realizado']]);
     banco.rpc.mockImplementation(async () => ({ data: null, error: null }));
   });
 
@@ -1195,6 +1251,19 @@ describe('NOTA-NOVA-MODAL-REAL D2 — o cartão em N× no Novo lançamento (o ca
     const payload = (banco.rpc.mock.calls.find((c) => c[0] === 'fn_parcelamento_cadastrar')?.[1] as { p_payload: Record<string, unknown> }).p_payload;
     expect(payload).toMatchObject({ valor_total: 16238, total_parcelas: 10, data_primeira_parcela: '2026-10-10', conta_bancaria_id: 'elo', descricao: DESCRICAO_DO_OPERADOR });
     await waitFor(() => expect(m.onLancamentoCriado).toHaveBeenCalledTimes(1));
+  });
+  it('VENC-ESTIMADO-FATURA-01 (caso Sendas, D1): nota sem duplicata à vista no cartão — o vencimento da fatura entra sozinho com "pela fatura · estimado" e o Criar grava vencimento_origem "estimado", programado', async () => {
+    Element.prototype.hasPointerCapture = () => false;
+    banco.rpc.mockImplementation(async (nome: unknown) => (nome === 'fin_documento_registrar' ? { data: { documento_id: 'doc-1' }, error: null } : { data: null, error: null }));
+    const m = montarModal({ contas: [...CONTAS, ELO], prefill: { ...prefillDaNota(doXmlDe({ duplicatas: null }, [AGRO])), conta_bancaria_id: 'elo', descricao: DESCRICAO_DO_OPERADOR } });
+    await screen.findByDisplayValue('16.238,00');
+    const rot = await screen.findByTestId('vencimento-da-fatura');
+    expect(rot.textContent).toBe('Venc. * · estimado ⓘ');
+    fireEvent.click(botaoSalvar());
+    await waitFor(() => expect(m.onSave).toHaveBeenCalledTimes(1));
+    expect(m.onSave.mock.calls[0][0]).toMatchObject({ conta_bancaria_id: 'elo', data_vencimento: '2026-10-10', status_transacao: 'programado', vencimento_origem: 'estimado' });
+    /* a conta veio do formulário (não da sugestão): a origem da conta não vai — o gatilho decide */
+    expect('conta_origem' in m.onSave.mock.calls[0][0]).toBe(false);
   });
   it('conta que NÃO é cartão: nada é sugerido (o 1º vencimento é do operador)', async () => {
     Element.prototype.hasPointerCapture = () => false;

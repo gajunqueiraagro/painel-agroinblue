@@ -2572,6 +2572,15 @@ const CENARIOS = [
   /* o menu ABERTO se mede no PAINEL (o padrão das cenas de seletor aberto: `fechamento-grupo-*`) — o painel fica por cima dos campos de propósito */
   { nome: 'morte-modal-motivo-aberto', url: 'tela=morte&v=', tamanhos: [[1126, 579], [1440, 800]], regiao: '[data-testid="searchable-select-painel"]',
     antes: async (p) => { await p.locator('button', { hasText: 'Selecione o motivo' }).click(); await p.locator('[data-testid="searchable-select-painel"]').waitFor({ timeout: 8000 }); await p.waitForTimeout(300); } },
+  /* UI-DROPDOWN-PADRAO-02 (Chat 02/12 18:20/18:49) — as 4 listas do pedido ABERTAS a 1168 com a barra lateral aberta e a barra real do topo (+1366/1440):
+     item 24px a 10, ≥ 12 itens antes de rolar; o painel se mede inteiro (botões dentro) */
+  ...[
+    ['morte-categoria', 'tela=morte&v=&barra=32', async (p) => { await p.locator('label', { hasText: /^Categoria/ }).first().locator('xpath=..').locator('button').first().click(); }, '[data-testid="searchable-select-painel"]'],
+    ['fin-fornecedor', 'tela=financeiro&barra=32', async (p) => { await p.locator('[data-testid="filtro-fornecedor-gatilho"]').click(); }, '[data-testid="filtro-fornecedor-painel"]'],
+    ['lanc-plano', 'tela=lancamento&m=novo&barra=32', async (p) => { await p.getByRole('combobox').filter({ hasText: /subcentro/i }).first().click(); }, '[data-radix-popper-content-wrapper]'],
+    ['lanc-fazenda', 'tela=lancamento&m=novo&barra=32', async (p) => { await p.locator('label', { hasText: /^Fazenda/ }).first().locator('xpath=..').locator('button').first().click(); }, '[data-testid="searchable-select-painel"], [role="listbox"]'],
+  ].map(([n, url, abrir, regiao]) => ({ nome: `dropdown-padrao-${n}`, url, tamanhos: [[1168, 680], [1366, 768], [1440, 800]], regiao,
+    antes: async (p) => { await abrir(p); await p.locator(regiao).first().waitFor({ timeout: 8000 }); await p.waitForTimeout(300); } })),
   /* NOTA-FORNECEDOR-COMPARAR-01 — o comparar antes de atualizar o cadastro, normal e "nao parece o certo"; e o "Confirmar"; FORN-NOTA-ATUALIZAR-01: `provavel` */
   ...['', 'mesmo', 'errado', 'provavel'].map((x) => ({ nome: `comparar-cadastro${x ? `-${x}` : ''}`, url: `tela=comparar-cadastro&v=${x}`, tamanhos: TAMANHOS_DO_CONSORCIO,
     semRolagem: { dentro: '[role="dialog"]', exceto: '[data-testid="comparar-corpo"]' } })),

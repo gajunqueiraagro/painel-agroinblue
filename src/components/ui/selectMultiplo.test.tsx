@@ -59,14 +59,14 @@ describe('SelectMultiplo', () => {
     expect(screen.getByTestId('forn-rotulo').textContent).toBe('Todos');
     expect(screen.getByTestId('forn-limpar-campo').className).toContain('invisible');
   });
-  it('a medida do padrão novo: item 11px em 24px (a régua: até 11), busca 11px de 28px, lista de ~12 itens (288px)', () => {
-    expect(MENU_ITEM_LISTA).toBe('h-6 min-h-[24px] px-2 text-[11px] leading-[16px]');
-    expect(MENU_BUSCA_LISTA).toContain('text-[11px]');
+  it('a medida do padrão novo: item 10px em 24px (a régua do CPR, 18:49), busca 10px de 24px (FIN-FILTROS-03), lista de ~12 itens (ALTURA_DA_LISTA)', () => {
+    expect(MENU_ITEM_LISTA).toBe('h-6 min-h-[24px] px-2 text-[10px] leading-[16px]');
+    expect(MENU_BUSCA_LISTA).toContain('text-[10px]');
     render(<Host />);
     fireEvent.click(screen.getByTestId('forn-gatilho'));
-    expect(within(screen.getByTestId('forn-lista')).getAllByRole('option')[0].className).toContain('text-[11px]');
-    expect(screen.getByTestId('forn-lista').className).toContain('max-h-[288px]');
-    expect(screen.getByTestId('forn-busca').className).toContain('h-7');
+    expect(within(screen.getByTestId('forn-lista')).getAllByRole('option')[0].className).toContain('text-[10px]');
+    expect(screen.getByTestId('forn-lista').className).toContain('max-h-[min(320px,calc(var(--radix-popover-content-available-height)_-_64px))]');
+    expect(screen.getByTestId('forn-busca').className).toContain('h-6');
   });
 });
 
@@ -80,5 +80,55 @@ describe('a ligação em Lançamentos (lida da fonte)', () => {
     expect(tela).toContain('const fornecedoresEscolhidos = useMemo(() => listaDoFiltro(fornecedorFiltro), [fornecedorFiltro]);');
     expect(tela).toContain("const fornecedorUnico = fornecedoresEscolhidos.length === 1 ? fornecedoresEscolhidos[0] : '__all__';");
     expect(tela).toContain("texto: fornecedoresEscolhidos.length > 1 ? String(fornecedoresEscolhidos.length) : (fornecedoresMap.get(fornecedorUnico) ?? '—'),");
+  });
+});
+
+/* FIN-FILTROS-03 adendo (Chat 08:12) — "CNPJ · Cidade/UF" na MESMA linha do nome, a 9px apagado, cortando junto com "…" e o inteiro no title */
+describe('SelectMultiplo — o detalhe na mesma linha', () => {
+  it('o detalhe vem logo depois do nome, dentro do MESMO span que corta (o title é o inteiro), a 9px; o item segue com 24px', () => {
+    const OP = [{ value: 'x', label: 'Agropecuária Exemplo Ltda', detalhe: '12.345.678/0001-90 · Dourados/MS', hint: '3 lanç.',
+      titulo: 'Agropecuária Exemplo Ltda · 12.345.678/0001-90 · Dourados/MS' }];
+    render(<SelectMultiplo testid="fd" valores={[]} onValoresChange={() => {}} opcoes={OP} plural="fornecedores" />);
+    fireEvent.click(screen.getByTestId('fd-gatilho'));
+    const item = within(screen.getByTestId('fd-lista')).getByRole('option');
+    const det = screen.getByTestId('fd-detalhe');
+    expect(det.textContent).toBe(' · 12.345.678/0001-90 · Dourados/MS');
+    expect(det.className).toContain('text-[9px]');
+    const corta = det.parentElement;
+    expect(corta?.className).toContain('truncate');
+    expect(corta?.getAttribute('title')).toBe('Agropecuária Exemplo Ltda · 12.345.678/0001-90 · Dourados/MS');
+    /* o texto visível É o title (o gate confere o "…" contra o title): o separador " · " é texto, não espaço de CSS */
+    expect(corta?.textContent).toBe(corta?.getAttribute('title'));
+    expect(item.className).toContain('h-6');
+  });
+});
+
+/* REGRA SOBERANA (Gabriel 03/12 08:23, Chat 09:00) — LISTA ABERTA NÃO SE DESLOCA: marcar o 5º não move nada; os marcados sobem SÓ ao reabrir */
+describe('SelectMultiplo — nada se desloca com a lista aberta', () => {
+  const MUITAS = Array.from({ length: 12 }, (_, i) => ({ value: `v${i + 1}`, label: `Opção ${String(i + 1).padStart(2, '0')}` }));
+  function Varias() {
+    const [v, setV] = useState<string[]>([]);
+    return <SelectMultiplo testid="nd" valores={v} onValoresChange={setV} opcoes={MUITAS} plural="opções" />;
+  }
+  const rotulos = () => within(screen.getByTestId('nd-lista')).getAllByRole('option').map((o) => o.textContent);
+  it('abrir, marcar o 5º: o 5º continua na posição 5, a ordem e a rolagem iguais; fechar e abrir: o marcado no topo', () => {
+    render(<Varias />);
+    fireEvent.click(screen.getByTestId('nd-gatilho'));
+    const antes = rotulos();
+    const lista = screen.getByTestId('nd-lista');
+    lista.scrollTop = 40;
+    fireEvent.click(within(lista).getAllByRole('option')[4]);
+    expect(rotulos()).toEqual(antes);
+    expect(within(screen.getByTestId('nd-lista')).getAllByRole('option')[4].getAttribute('aria-selected')).toBe('true');
+    expect(screen.getByTestId('nd-lista').scrollTop).toBe(40);
+    expect(screen.queryByTestId('nd-separador')).toBeNull();   // nenhum separador aparece com a lista aberta
+    fireEvent.click(within(screen.getByTestId('nd-lista')).getAllByRole('option')[8]);   // desmarcar/marcar outro: idem
+    expect(rotulos()).toEqual(antes);
+    fireEvent.keyDown(screen.getByTestId('nd-busca'), { key: 'Escape' });   // fecha
+    expect(screen.queryByTestId('nd-lista')).toBeNull();
+    fireEvent.click(screen.getByTestId('nd-gatilho'));                       // reabre: a foto nova
+    const depois = rotulos();
+    expect(depois.slice(0, 2)).toEqual(['Opção 05', 'Opção 09']);
+    expect(screen.getByTestId('nd-separador')).toBeTruthy();
   });
 });

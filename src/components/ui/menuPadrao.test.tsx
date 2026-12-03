@@ -33,10 +33,11 @@ const classes = (el: Element | null) => (el?.getAttribute('class') ?? '').split(
 /** O item tem a medida do padrão e NÃO tem a de antes. */
 function temMedidaDoPadrao(el: Element | null) {
   const c = classes(el);
-  expect(c).toContain('text-[9.5px]');
-  expect(c).toContain('min-h-[20px]');
+  /* UI-DROPDOWN-PADRAO-02 (02/12, régua do CPR): o item 24px a 10 (era 20 / 9,5) */
+  expect(c).toContain('text-[10px]');
+  expect(c).toContain('min-h-[24px]');
   expect(c).not.toContain('text-[12px]');
-  expect(c).not.toContain('text-[10px]');
+  expect(c).not.toContain('text-[9.5px]');
   expect(c).not.toContain('min-h-[26px]');
   expect(c).not.toContain('min-h-[22px]');
 }
@@ -50,23 +51,23 @@ function temPaletaOpaca(el: Element | null) {
 }
 
 describe('as constantes — um dono só', () => {
-  it('a paleta é opaca (zinc-600, texto branco — fix1), o item é 20px / 9,5px, o rótulo é 9,5px', () => {
+  it('a paleta é opaca (zinc-600, texto branco — fix1), o item é 24px / 10px (UI-DROPDOWN-PADRAO-02), o rótulo é 9,5px', () => {
     expect(MENU_PALETA).toBe('border-zinc-500/40 bg-zinc-600 text-white');
     /* o FUNDO não tem alpha (a borda tem, de propósito) e não há desfoque */
     expect(MENU_PALETA).not.toMatch(/\bbg-\S+\/\d|backdrop/);
-    expect(MENU_ITEM).toBe('min-h-[20px] px-2 py-[3px] text-[9.5px] leading-[14px]');
+    expect(MENU_ITEM).toBe('min-h-[24px] px-2 py-[4px] text-[10px] leading-[16px]');
     expect(MENU_ROTULO).toBe('text-[9.5px] font-medium text-zinc-200');
     /* o realce num dono só: destacado zinc-700, escolhido zinc-700/60 */
     expect(MENU_REALCE).toBe('bg-zinc-700');
     expect(MENU_ESCOLHIDO).toBe('bg-zinc-700/60');
-    expect(MENU_BUSCA).toBe('bg-zinc-700 text-[9.5px] text-white placeholder:text-zinc-300');
+    expect(MENU_BUSCA).toBe('bg-zinc-700 text-[10px] text-white placeholder:text-zinc-300');
     /* o nome antigo continua, valendo o dono novo — os importadores não quebram */
     expect(COMBOBOX_PALETA).toBe(MENU_PALETA);
   });
 });
 
 describe('os quatro componentes aplicam o padrão', () => {
-  it('Select: o painel opaco, o item 20/9,5 (com o recuo do check) e o rótulo', () => {
+  it('Select: o painel opaco, o item 24/10 (com o recuo do check) e o rótulo', () => {
     render(
       <Select open value="a">
         <SelectTrigger><SelectValue /></SelectTrigger>
@@ -85,7 +86,7 @@ describe('os quatro componentes aplicam o padrão', () => {
     expect(classes(screen.getByText('Grupo'))).toContain('text-zinc-200');
   });
 
-  it('DropdownMenu: o painel opaco, o item e o item de checkbox 20/9,5, o rótulo', () => {
+  it('DropdownMenu: o painel opaco, o item e o item de checkbox 24/10, o rótulo', () => {
     render(
       <DropdownMenu open>
         <DropdownMenuTrigger>abrir</DropdownMenuTrigger>
@@ -102,7 +103,7 @@ describe('os quatro componentes aplicam o padrão', () => {
     expect(classes(screen.getByText('Ações'))).toContain('text-zinc-200');
   });
 
-  it('Command: a caixa opaca e o item 20/9,5', () => {
+  it('Command: a caixa opaca e o item 24/10', () => {
     render(
       <Command data-testid="painel-command">
         <CommandList><CommandGroup><CommandItem>Fornecedor X</CommandItem></CommandGroup></CommandList>
@@ -112,7 +113,7 @@ describe('os quatro componentes aplicam o padrão', () => {
     temMedidaDoPadrao(screen.getByRole('option', { name: 'Fornecedor X' }));
   });
 
-  it('SearchableSelect: o painel opaco (pela constante do command.tsx) e o item 20/9,5', async () => {
+  it('SearchableSelect: o painel opaco (pela constante do command.tsx) e o item 24/10', async () => {
     render(<SearchableSelect value="__all__" onValueChange={() => {}} placeholder="Buscar..."
       options={[{ value: 'a', label: 'Amanda Montes Camargo' }]} />);
     fireEvent.click(screen.getByRole('button', { name: /Todos|Buscar|Selecione/ }));
@@ -125,7 +126,7 @@ describe('os quatro componentes aplicam o padrão', () => {
 describe('campos com busca — o item no padrão e o texto do gatilho à esquerda', () => {
   const FORN = [{ id: 'f1', nome: 'Luis Paulo Carvalho da Silva — fornecedor de nome bem longo', ativo: true }];
 
-  it('FavorecidoSelect: o gatilho tem o span min-w-0 flex-1 truncate text-left; o item é 20/9,5', () => {
+  it('FavorecidoSelect: o gatilho tem o span min-w-0 flex-1 truncate text-left; o item é 24/10', () => {
     render(<FavorecidoSelect value="f1" onChange={() => {}} fornecedores={FORN} search="" onSearchChange={() => {}} />);
     const gatilho = screen.getByRole('combobox');
     const span = gatilho.querySelector('span');
@@ -173,5 +174,38 @@ describe('nenhum componente de menu escreve o realce ou o fundo escuro em litera
     expect(cmd).toContain('MENU_REALCE_SELECIONADO,');
     const ss = readFileSync(resolve(__dirname, 'searchable-select.tsx'), 'utf8');
     expect(ss).toContain("dense && 'sticky top-0 z-10 bg-zinc-600'");
+  });
+});
+
+import { ALTURA_DA_LISTA } from '@/components/ui/menuPadrao';
+describe('UI-DROPDOWN-PADRAO-02 — ≥ 12 itens visíveis em TODA lista (a Morte › Categoria mostrava 5)', () => {
+  it('a altura da lista é uma só (320px = 12 × 24 + um rótulo de grupo + folga; Chat 03/12 10:50: 296 mostrava 11 com o rótulo) e os 3 componentes a usam; nenhum ficou no 120/224 antigo', () => {
+    expect(ALTURA_DA_LISTA).toBe('max-h-[320px]');
+    for (const arq of ['searchable-select.tsx', 'command.tsx', 'select.tsx', '../shared/PlanoSubcentroSelect.tsx']) {
+      const f = readFileSync(resolve(__dirname, arq), 'utf8');
+      expect(f, arq).toContain('ALTURA_DA_LISTA');
+      /* nenhuma CLASSE (entre aspas) com a altura antiga; os comentários podem citá-la */
+      expect(f, arq).not.toMatch(/["'][^"'\n]*\b(max-h-\[120px\]|max-h-56)[^"'\n]*["']/);
+    }
+  });
+});
+
+import { ALTURA_DA_LISTA_NO_POPOVER, ALTURA_DA_LISTA_SO_BUSCA } from '@/components/ui/menuPadrao';
+describe('FIN-FILTROS-03 — a lista num Popover nunca sai da tela (a 1126×579 o painel do Fornecedor abria a y = −79)', () => {
+  it('os mesmos 320px, mas no máximo o espaço que o Radix diz haver menos a cabeça (busca + "Marcar todos"); o SelectMultiplo e o SearchableSelect a usam', () => {
+    expect(ALTURA_DA_LISTA_NO_POPOVER).toBe('max-h-[min(320px,calc(var(--radix-popover-content-available-height)_-_64px))]');
+    expect(readFileSync(resolve(__dirname, 'select-multiplo.tsx'), 'utf8')).toMatch(/className=\{cn\('overflow-y-auto[^)]*ALTURA_DA_LISTA_NO_POPOVER/);
+    /* com SÓ a busca em cima, a folga é menor (Chat 03/12 10:50: Morte › Motivo mostrava 11 dos 12) */
+    expect(ALTURA_DA_LISTA_SO_BUSCA).toBe('max-h-[min(320px,calc(var(--radix-popover-content-available-height)_-_36px))]');
+    expect(readFileSync(resolve(__dirname, 'searchable-select.tsx'), 'utf8')).toMatch(/className=\{cn\('overflow-y-auto', ALTURA_DA_LISTA_SO_BUSCA/);
+  });
+});
+
+describe('UI-DROPDOWN-PADRAO (Chat 03/12 10:50) — o Fornecedor do lançamento (FavorecidoSelect) na altura de toda lista', () => {
+  it('a lista usa ALTURA_DA_LISTA_NO_POPOVER (era max-h-56 = 224px) e a linha "CNPJ · Cidade/UF" vai a 9px', () => {
+    const f = readFileSync(resolve(__dirname, '../shared/FavorecidoSelect.tsx'), 'utf8');
+    expect(f).toContain('<div className={cn("overflow-y-auto p-1", ALTURA_DA_LISTA_SO_BUSCA)} data-testid="favorecido-lista">');
+    expect(f).not.toMatch(/["'][^"'\n]*\bmax-h-56\b[^"'\n]*["']/);
+    expect(f).toContain('data-testid="favorecido-linha-da-opcao" className={cn("flex min-w-0 gap-1 text-[9px] leading-[10px]", MENU_SECUNDARIO)}');
   });
 });

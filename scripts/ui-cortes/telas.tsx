@@ -2858,7 +2858,7 @@ if (tela === 'mesclar') {
         <div className="mb-4 flex h-[40px] w-[95vw] items-center gap-2 border-t bg-card px-3" data-testid="rodape-da-bancada">
           <button type="button" className="h-[22px] shrink-0 rounded border px-[9px] text-[10px]">Documentos (1)</button>
           <PatrimonioDoLancamento lancamentoId="L1" clienteId="cli" descricao="Inversor 2000W Curral Pasto 23" valor={caso === 'contrato' ? 42000 : 3480}
-            fornecedor="Fornecedor X Comércio de Materiais Elétricos" fazendaRotulo="FAZ-A" api={apiDaBancada(caso)} onAbrirBem={() => {}}
+            fornecedor="Fornecedor X Comércio de Materiais Elétricos" fazendaRotulo="FAZ-A" nota="000.013.262" api={apiDaBancada(caso)} onAbrirBem={() => {}}
             abertoEm={aba === 'ligar' || aba === 'criar' ? aba : undefined} />
           <div className="flex-1" />
           <button type="button" className="h-[26px] shrink-0 rounded border px-3 text-[11px]">Cancelar</button>
@@ -4202,6 +4202,12 @@ if (tela === 'mesclar') {
     lancamento: { tipo_operacao: '2-Saídas', data: '2026-10-10', valor: 1345.5, descricao: DESC_LONGA },
     atual: { tipo: 'parcela', financiamento_id: 'fin-sint', numero_contrato: null, descricao: DESC_LONGA, parcela: 3, papel: 'principal', vinculo_id: null },
     parcelas: [], liberacoes: [] }
+    /* NF-CARTAO-SUGERE-02 — o histórico do fornecedor da nota no cartão (SINTÉTICO): o selo "sugerido · histórico", o "Por que esta conta?"
+       e os chips "Últimas compras" (2 contas, as 10 últimas com a loja) aparecem no modal real */
+    : (v === 'notacartao' || v === 'notasugere') && fn === 'fn_conta_sugerida_historico' ? { desde: '2025-12-02', meses: 12, irmaos: 2,
+        fornecedor: [{ conta_id: 'elo', n: 22, ultimo: '2026-11-24' }, { conta_id: 'sic', n: 3, ultimo: '2026-06-08' }], atividade: [],
+        ultimas: Array.from({ length: 10 }, (_, i) => ({ id: `u${i}`, data: `2026-${String(11 - i).padStart(2, '0')}-2${i % 9}`, conta_id: i === 9 ? 'sic' : 'elo',
+          valor: 471.8 + i * 113.37, status: i < 5 ? 'programado' : 'realizado', nf: i === 7 ? null : `000.0${90 - i}.48${i}`, loja: i % 2 ? '80' : '307' })) }
     /* P74 — os dias de vencimento do cartão SINTÉTICO (o mais frequente: 10) */
     : fn === 'fn_cartao_dias_de_vencimento' ? [{ dia: 10, lancamentos: 409, ultimo: '2026-10-10' }, { dia: 13, lancamentos: 1, ultimo: '2026-10-13' }]
     /* P74b — a volta para à vista da compra em 4 (pronta; `salparcelapaga`: a parcela 2 paga, a recusa do banco). SINTÉTICO. */
@@ -4535,7 +4541,7 @@ if (v === 'ref') props.referenciaOperacionalInfo = { fornecedor_texto: 'AGROPECU
       props.documentosAntesDeSalvar = true;
       renderizar();
     })();
-  } else if (v === 'notapdf' || v === 'notachave' || v === 'notacartao' || v === 'notacoluna') {
+  } else if (v === 'notapdf' || v === 'notachave' || v === 'notacartao' || v === 'notasugere' || v === 'notacoluna') {
     void (async () => {
       const { jsPDF } = await import('jspdf');
       const { PAGINAS_DANFE_SINTETICO, danfeSinteticoSemDuplicata, danfeSinteticoFaturaEmColuna } = await import('@/lib/financeiro/nfe/__fixtures__/danfeSintetico');
@@ -4547,7 +4553,7 @@ if (v === 'ref') props.referenciaOperacionalInfo = { fornecedor_texto: 'AGROPECU
       const doc = emPe ? new jsPDF({ orientation: 'portrait', unit: 'pt', format: [595.28, 841.89] }) : new jsPDF({ orientation: 'landscape', unit: 'pt', format: [841.89, 595.28] });
       if (emPe) for (const it of danfeSinteticoFaturaEmColuna()[0]) { doc.setFontSize(Math.max(4, it.h)); doc.text(it.str, it.x, 841.89 - it.y); }
       else if (v === 'notachave') { doc.setFillColor(214, 211, 204); doc.rect(40, 40, 760, 515, 'F'); }
-      else for (const it of (v === 'notacartao' ? danfeSinteticoSemDuplicata() : PAGINAS_DANFE_SINTETICO)[0]) { doc.setFontSize(Math.max(4, it.h * 1.15)); doc.text(it.str, it.x, 595.28 - it.y); }
+      else for (const it of (v === 'notacartao' || v === 'notasugere' ? danfeSinteticoSemDuplicata() : PAGINAS_DANFE_SINTETICO)[0]) { doc.setFontSize(Math.max(4, it.h * 1.15)); doc.text(it.str, it.x, 595.28 - it.y); }
       const bytes: ArrayBuffer = doc.output('arraybuffer');
       let lido: any;
       if (v === 'notachave') {
@@ -4562,6 +4568,9 @@ if (v === 'ref') props.referenciaOperacionalInfo = { fornecedor_texto: 'AGROPECU
       const resolucao = resolverEmitente(lido.nota.emitente, [FORN_S], null);
       const p: any = proporLancamento({ nota: lido.nota, avisosDoLeitor: lido.avisos, fazendas: [{ id: 'f-pur', nome: 'Faz. Exemplo', ie: '280000002' }], emitente: resolucao,
         favorecidoId: resolucao.propostoId, ultima: { plano_conta_id: 'pl-nut', subcentro: 'Nutrição Engorda', macro_custo: 'Custeio Produtivo', grupo_custo: 'Nutrição', centro_custo: 'Suplementação', escopo_negocio: 'pecuaria', data: '2026-08-14' } });
+      /* NF-CARTAO-SUGERE-02 — `notasugere`: a nota paga no cartão de crédito Elo (tPag 03, tBand 06, SINTÉTICO) e a conta VAZIA: a sugestão
+         nasce, preenche a conta e o selo/"Por que esta conta?" aparecem como no app */
+      if (v === 'notasugere') { p.proposta.formaPagamento = 'Cartão de crédito'; p.proposta.pagamentoDaNota = { bandeiras: ['06'], destinatarioDocumento: null }; }
       props.prefill = { ...prefillDaNota({ proposta: p.proposta, emitenteNome: lido.nota.emitente.nome, emitenteDocumento: lido.nota.emitente.documento, emitente: lido.nota.emitente,
         resolucao, ocorrencias: [], arquivo: arquivoPdfDaNota(bytes, emPe ? '000.004.321.pdf' : '000.000.937.pdf') } as any), ...(v === 'notacartao' ? { conta_bancaria_id: 'elo' } : {}) };
       props.documentosAntesDeSalvar = true;
