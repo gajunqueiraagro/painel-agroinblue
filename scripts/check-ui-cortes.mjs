@@ -2572,6 +2572,8 @@ const CENARIOS = [
   ...['', 'vazio', 'falha'].map((x) => ({ nome: `resolver-vencidos${x ? `-${x}` : ''}`, url: `tela=resolver-vencidos&v=${x}`, tamanhos: TAMANHOS_DO_CONSORCIO })),
   /* LANC-DUPLICATA-01 — o Juntar (fica UM): a prévia, com vínculos do extrato e a recusa do banco; o diálogo tem altura fixa e só o par rola */
   ...['', 'vinculos', 'recusa'].map((x) => ({ nome: `juntar-lancamentos${x ? `-${x}` : ''}`, url: `tela=juntar-lancamentos&v=${x}`, tamanhos: TAMANHOS_DO_CONSORCIO })),
+  /* AUDITORIA-ABA-01 — a tabela única de auditoria (a aba do lançamento): sublinhas por campo, o agrupado do minuto, textos longos e o vazio */
+  ...['', 'vazio'].map((x) => ({ nome: `tabela-auditoria${x ? `-${x}` : ''}`, url: `tela=tabela-auditoria&v=${x}`, tamanhos: TAMANHOS_DO_CONSORCIO })),
   /* FORN-ACHAR-CNPJ-01 — o confirmar é o do cadastro que É o da nota (o de nome à mão não oferece o CNPJ: nada vem marcado) */
   { nome: 'comparar-cadastro-confirmar', url: 'tela=comparar-cadastro&v=mesmo', tamanhos: TAMANHOS_DO_CONSORCIO, semRolagem: { dentro: '[role="dialog"]', exceto: '[data-testid="comparar-corpo"]' },
     antes: clicar('[data-testid="comparar-atualizar"]') },
