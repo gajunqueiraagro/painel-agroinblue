@@ -149,6 +149,10 @@ interface SearchableSelectProps {
   /** P102 — o nome escolhido inteiro no gatilho, rolando no lugar (`uma-linha-que-rola`), nunca com "…" (fora de tabela, a regra da casa).
    *  Ausente = como sempre (truncate). */
   nomeInteiro?: boolean;
+  /** CONTA-INATIVA-NO-LANCAMENTO-01 (Gabriel 15:13) — o valor GRAVADO que não está nas opções (inativo: conta, fornecedor, subcentro…): o
+   *  gatilho mostra o NOME dele + o selo cinza (ex.: 'inativa'), e ele continua valendo (o passado não se reescreve). Sem a prop, um valor
+   *  fora das opções nunca aparece cru (id): mostra '—'. */
+  gravadoForaDasOpcoes?: { rotulo: string; selo: string } | null;
   /** LISTAS-DIGITAVEIS-01 — a linha '+ Criar "texto"' quando o digitado não é uma opção; Enter sem resultado também cria.
    *  Ausente = nada muda. */
   criarComTexto?: CriarComTexto;
@@ -179,6 +183,7 @@ export function SearchableSelect({
   tabIndex,
   valorInexistente = false,
   nomeInteiro = false,
+  gravadoForaDasOpcoes = null,
   criarComTexto,
   buscaPorPalavras = false,
   semCorte = false,
@@ -225,9 +230,12 @@ export function SearchableSelect({
   const itemRefs = useRef<(HTMLButtonElement | null)[]>([]);
 
   const inexistente = valorInexistente && value !== allValue;
+  const naOpcao = value === allValue ? null : options.find(o => o.value === value);
+  /* CONTA-INATIVA-NO-LANCAMENTO-01 — fora das opções: o nome do gravado (com selo) ou '—'; o id cru NUNCA vai ao gatilho */
+  const foraDasOpcoes = value !== allValue && !naOpcao && !!value;
   const selectedLabel = value === allValue
     ? allLabel
-    : options.find(o => o.value === value)?.label || value;
+    : naOpcao?.label || (foraDasOpcoes ? (gravadoForaDasOpcoes?.rotulo ?? '—') : value);
 
   /* P134: a busca ignora acento, cedilha e maiúscula nos dois lados (`normalizarParaBusca`, a regra única). O texto de cada opção é
      normalizado UMA vez por lista, não por tecla. */
@@ -416,6 +424,10 @@ export function SearchableSelect({
           : (
             <span className={nomeInteiro ? 'uma-linha-que-rola min-w-0 text-left flex-1' : 'truncate text-left flex-1'}>
               {open ? '' : selectedLabel}
+              {!open && foraDasOpcoes && gravadoForaDasOpcoes && (
+                <span className="ml-1 inline-block rounded-[3px] bg-muted px-1 align-middle text-[9px] leading-[14px] text-muted-foreground" data-testid="selo-fora-das-opcoes">
+                  {gravadoForaDasOpcoes.selo}</span>
+              )}
             </span>
           )}
         <span className="flex items-center gap-0">

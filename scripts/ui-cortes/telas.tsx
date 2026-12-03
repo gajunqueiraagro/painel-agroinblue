@@ -4356,6 +4356,11 @@ if (tela === 'mesclar') {
     })() : null };
 
 const FAZENDAS = [{ id: 'f-pur', nome: 'Faz. Exemplo' }, { id: 'f-exp', nome: 'Faz. Exemplo Dois' }] as any;
+/* CONTA-INATIVA-NO-LANCAMENTO-01 — `&inativa=1`: o Editar de um lançamento cuja conta foi INATIVADA (o caso do Gabriel 15:13, NJ: 'Troca Interruptor
+   e Limpeza Motobomba' · Basmotors · 05/09/2025 · R$ 118,00 · Realizado · 'Sicredi Pecuária') — o gatilho com o nome + 'inativa', o Resumo '… · inativa' */
+const INATIVA = q.get('inativa') === '1';
+const CONTAS_INATIVAS = [{ id: 'b86a4669-5b50-4d33-9a0f-c54b63d37f37', nome_conta: 'Sicredi Pecuária', banco: 'Sicredi', fazenda_id: 'f-pur', tipo_conta: null, codigo_conta: null,
+  nome_exibicao: 'Sicredi Pecuária', agencia: null, numero_conta: null, conta_digito: null, ativa: false }];
 const CONTAS = [{ id: 'bb', nome_conta: 'Banco Alfa', banco: 'BB', fazenda_id: 'f-pur', tipo_conta: null, codigo_conta: null, nome_exibicao: 'Banco Alfa', agencia: null, numero_conta: null, conta_digito: null },
   { id: 'sic', nome_conta: 'Banco Beta Lavoura', banco: 'Beta', fazenda_id: 'f-pur', tipo_conta: null, codigo_conta: null, nome_exibicao: 'Banco Beta Lavoura', agencia: null, numero_conta: null, conta_digito: null },
   /* P74 — um cartão SINTÉTICO (o "Parcelar este lançamento" sugere o 1º vencimento pelo dia dele) */
@@ -4379,7 +4384,9 @@ const MILHO = { ...base, id: 'lanc-milho', conta_bancaria_id: null, conta_destin
 const SAL = { ...base, id: 'lanc-1', conta_bancaria_id: 'bb', conta_destino_id: null, data_competencia: '2026-09-10', data_pagamento: null,
   data_vencimento: '2026-10-10', valor: 1345.5, sinal: -1, tipo_operacao: '2-Saídas', status_transacao: 'programado', descricao: 'Sal mineral',
   macro_custo: 'Custeio Produtivo', grupo_custo: 'Nutrição', centro_custo: 'Suplementação', subcentro: 'Nutrição Engorda', escopo_negocio: 'pecuaria',
-  numero_documento: '000123', tipo_documento: 'Nota Fiscal', favorecido_id: 'agro', forma_pagamento: 'Boleto', plano_conta_id: 'pl-nut', safra_id: 's-pec', fase: '' } as any;
+  numero_documento: '000123', tipo_documento: 'Nota Fiscal', favorecido_id: 'agro', forma_pagamento: 'Boleto', plano_conta_id: 'pl-nut', safra_id: 's-pec', fase: '',
+  ...(INATIVA ? { conta_bancaria_id: CONTAS_INATIVAS[0].id, data_competencia: '2025-09-05', data_vencimento: '2025-09-05', data_pagamento: '2025-09-05', valor: 118,
+    status_transacao: 'realizado', descricao: 'Troca Interruptor e Limpeza Motobomba', numero_documento: null, forma_pagamento: 'PIX' } : {}) } as any;
 
 const props: any = {};
 if (m === 'editar') props.lancamento = (v === 'sal') ? SAL : MILHO;
@@ -4612,7 +4619,7 @@ if (v === 'ref') props.referenciaOperacionalInfo = { fornecedor_texto: 'AGROPECU
       { ...AGRO, municipio: semCidade ? null : 'Presidente Prudente', uf: semCidade ? null : 'SP' }];
   }
   const renderizar = () => raiz.render(<QueryClientProvider client={qc}><MemoryRouter><Casca />
-    <LancamentoV2Dialog open onClose={() => {}} onSave={async () => 'x'} fazendas={FAZENDAS} contas={CONTAS} classificacoes={CLASSIF}
+    <LancamentoV2Dialog open onClose={() => {}} onSave={async () => 'x'} fazendas={FAZENDAS} contas={CONTAS} contasInativas={INATIVA ? CONTAS_INATIVAS : undefined} classificacoes={CLASSIF}
       fornecedores={[AGRO]} safras={SAFRAS} onCriarFornecedor={async () => null}
       /* P128a (porta 2) — o "Ler a NF" do Documentos do Editar (na bancada, a prévia não abre) */
       onLerNotaFiscal={async () => null} {...props} />
