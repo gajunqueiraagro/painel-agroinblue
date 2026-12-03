@@ -23,6 +23,8 @@ export interface DoXml {
   resolucao: ResolucaoEmitente;
   ocorrencias: OcorrenciaDaNota[];
   arquivo: File;
+  /** XML-PRIMEIRO-LOCAL — o PDF que o operador trouxe quando a nota veio do XML que já tínhamos: é ESTE o DANFE anexado (nada se gera) */
+  pdfOriginal?: File | null;
 }
 
 /**
@@ -61,7 +63,7 @@ export async function danfeDaNota(d: DoXml, favorecidoId: string | null,
   gerar: (xml: File) => Promise<{ ok: true; pdf: File } | { ok: false; frase: string }> = danfePdfDoXml,
 ): Promise<{ pendente: DocumentoPendente | null; aviso: string | null }> {
   if (!/\.xml$/i.test(d.arquivo.name) && !/xml/i.test(d.arquivo.type)) return { pendente: null, aviso: null };
-  const r = await gerar(d.arquivo);
+  const r = d.pdfOriginal ? { ok: true as const, pdf: d.pdfOriginal } : await gerar(d.arquivo);
   if (r.ok === false) return { pendente: null, aviso: `O DANFE em PDF não foi gerado (${r.frase}); a nota segue com o XML.` };
   const x = pendenteDaNota(d, favorecidoId);
   return { pendente: novoPendente({ ...x.payload, nome: `${x.payload.nome ?? 'nf'} (DANFE)` }, r.pdf, null), aviso: null };

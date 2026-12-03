@@ -15,7 +15,7 @@ import type { BoletoNormalizado } from '@/lib/financeiro/linhaDigitavel';
 import type { ParteDoBoleto } from './lerBoleto';
 import type { ResumoDaNota } from './caixaPorEmail';
 
-export const LEITOR_VERSAO = 'caixa-9';
+export const LEITOR_VERSAO = 'caixa-11';
 /** O teto do que se guarda por arquivo (o banco confere o mesmo). Um PDF com dezenas de boletos cabe com folga. */
 export const LEITURA_MAX_BYTES = 32768;
 
