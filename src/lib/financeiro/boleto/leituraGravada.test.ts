@@ -116,7 +116,10 @@ const ASSINATURA: Record<string, string> = { 'caixa-1': '8591035d6c3d97bd2416cca
   'caixa-10': '47cc623e8d02f7b91eae69537102004c',
   /* caixa-11 (Code 1, 02/12, XML-PRIMEIRO na CAIXA, Chat 19:32): a DANFE com chave de nota que já temos no cliente vira a nota PELO XML
      guardado (no lerNota do PDF e na chave do texto/nome do arquivo); a Lambda segue sem a busca. As leituras caixa-10 se releem. */
-  'caixa-11': '48f9b197b644c7982e2eb6ba9ad92713' };
+  'caixa-11': '48f9b197b644c7982e2eb6ba9ad92713',
+  /* caixa-12 (Code 6, 03/12, FOLHA peça 4): o pedido do recibo do contador leva o anexo a tirar e o documento do mês (folhaNaCaixa, na cadeia do
+     lerDaCaixa); a LEITURA não muda — sobe a versão pela regra (mudou um arquivo da cadeia) */
+  'caixa-12': 'c271d684b3345c630c9efe518d2d86a8' };
 
 describe('a versão do leitor', () => {
   it('o leitor de hoje tem a assinatura desta versão (mudou um arquivo do leitor = suba LEITOR_VERSAO)', () => {
