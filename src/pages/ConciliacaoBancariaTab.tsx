@@ -163,10 +163,10 @@ const valorDaRegua = (v: number): string => formatNum(v, 2);
 /*  P166 (CONC-TELA-02, 28/10): fonte e altura de linha = a RÉGUA DA CASA (`regua-tabela.tsx`): cabeçalho 22px 9,5/500, linhas de 19px a
  *  10px; os números das CONTAS uma fonte abaixo (9,5px) dos do Total e dos grupos (10px negrito). A Diferença volta à fonte da linha (a
  *  exceção de 8px do P141 saiu); Data 38px (9,5px cinza), selos OFX/PDF em lugares de 20px, valores 86px sem "R$" (o pior valor em negrito). */
-/*  CONC-SALDOS-LAYOUT-01 (Gabriel 03/12 06:48): a data ao lado do nome confundia (parecia do sistema) — virou a coluna "Fech. extr."
- *  (o fechamento do extrato) LOGO À DIREITA do Extrato; os números vêm logo depois do nome e os selos OFX/PDF depois da Diferença.
- *  Ordem: Conta · Sistema · Extrato · Fech. extr. · Diferença · Arquivos · ações. "Fech. extr." a 9,5px pede 60px; a data a 9px. */
-const REGUA_SALDOS = [86, 86, 60, 86, 44, 38];
+/*  CONC-SALDOS-LAYOUT-01 (Gabriel 03/12 06:48 e 08:26): a data ao lado do nome confundia (parecia do sistema) — virou a coluna "Fech. extr."
+ *  (o fechamento do extrato). Ordem (ajuste 08:26): os NÚMEROS juntos — Conta · Sistema · Extrato · Diferença — e depois o grupo do EXTRATO:
+ *  Fech. extr. (data a 9px; o rótulo a 9,5 pede 60px) · OFX/PDF · ✎ · ↗ (as ações no fim, botões de 22px: 22 + 2 + 22 + 6 = 52). */
+const REGUA_SALDOS = [86, 86, 86, 60, 44, 52];
 /** O selo do arquivo (OFX/PDF): 7px negrito com borda fina, num lugar FIXO de 20px (sem arquivo, o lugar fica vazio). */
 const SELO_ARQUIVO = 'inline-block rounded-[2px] border px-px text-[7px] font-bold leading-[9px]';
 const LUGAR_SELO = 'inline-flex h-[11px] w-[20px] shrink-0 items-center justify-center align-middle';
@@ -1360,9 +1360,9 @@ export function ConciliacaoBancariaTab({ onNavigateToLancamentos, onBack, initia
                       <ThOrdenavel coluna="conta" rotulo="Conta" ordem={ordemSaldos} onOrdenar={ordenarSaldos} className={`${TH_SALDOS} pl-2 pr-2`} />
                       <ThOrdenavel coluna="sistema" rotulo="Sistema" ordem={ordemSaldos} onOrdenar={ordenarSaldos} className={`${TH_SALDOS} px-1`} alinhaDireita />
                       <ThOrdenavel coluna="extrato" rotulo="Extrato" ordem={ordemSaldos} onOrdenar={ordenarSaldos} className={`${TH_SALDOS} px-1`} alinhaDireita />
-                      {/* CONC-SALDOS-LAYOUT-01 — a data do saldo do extrato numa coluna com nome, logo à direita do Extrato */}
-                      <th className={`${TH_SALDOS} px-1 text-right whitespace-nowrap`} title="Fechamento do extrato" data-testid="th-fech-extr">Fech. extr.</th>
                       <ThOrdenavel coluna="diferenca" rotulo="Diferença" ordem={ordemSaldos} onOrdenar={ordenarSaldos} className={`${TH_SALDOS_DIF} px-1`} alinhaDireita />
+                      {/* CONC-SALDOS-LAYOUT-01 — o grupo do EXTRATO depois dos números: a data do saldo do extrato numa coluna com nome */}
+                      <th className={`${TH_SALDOS} px-1 text-right whitespace-nowrap`} title="Fechamento do extrato" data-testid="th-fech-extr">Fech. extr.</th>
                       {/* os selos OFX/PDF se explicam sozinhos (P141): sem rótulo */}
                       <th className={TH_SALDOS} aria-label="Arquivos do extrato" />
                       <th className={TH_SALDOS} />
@@ -1377,19 +1377,18 @@ export function ConciliacaoBancariaTab({ onNavigateToLancamentos, onBack, initia
                       <td className={`${TD_TOTAL} pl-2 pr-1 text-left truncate`} title="Total · todas as contas">Total</td>
                       {/* O Total é a linha 'total' do dono. */}
                       <td className={`${TD_TOTAL} px-1 text-right tabular-nums whitespace-nowrap ${corNoNavy(linhaTotal?.saldo_sistema)}`} data-testid="total-sistema">{linhaTotal?.saldo_sistema != null ? valorDaRegua(linhaTotal.saldo_sistema) : '—'}</td>
-                      {/* CONC-SALDOS-LAYOUT-01 — "falta saldo" ocupa Extrato + Fech. extr. + Diferença juntas */}
+                      {/* "falta saldo" ocupa Extrato + Diferença juntas (os números lado a lado) */}
                       {faltaSaldoTotal ? (
-                        <td colSpan={3} className={`${TD_TOTAL} px-1 text-right whitespace-nowrap`} data-testid="total-diferenca">
+                        <td colSpan={2} className={`${TD_TOTAL} px-1 text-right whitespace-nowrap`} data-testid="total-diferenca">
                           <FaltaSaldo frase={faltaSaldoTotal} testId="total-falta-saldo" tom="navy" />
                         </td>
                       ) : (<>
                         <td className={`${TD_TOTAL} px-1 text-right tabular-nums whitespace-nowrap ${corNoNavy(linhaTotal?.saldo_extrato)}`} data-testid="total-extrato">{linhaTotal?.saldo_extrato != null ? valorDaRegua(linhaTotal.saldo_extrato) : '—'}</td>
-                        <td className={TD_TOTAL} />
                         <td className={`${TD_TOTAL_DIF} px-1 text-right tabular-nums whitespace-nowrap ${linhaTotal?.diferenca == null ? 'text-white/60' : saldoConfere(linhaTotal.diferenca) || linhaTotal.diferenca > 0 ? TOM_NO_NAVY.ok : TOM_NO_NAVY.neg}`} data-testid="total-diferenca">
                           {linhaTotal?.diferenca == null ? '—' : saldoConfere(linhaTotal.diferenca) ? 'confere' : valorDaRegua(linhaTotal.diferenca)}
                         </td>
                       </>)}
-                      <td className={TD_TOTAL} /><td className={TD_TOTAL} />
+                      <td className={TD_TOTAL} /><td className={TD_TOTAL} /><td className={TD_TOTAL} />
                     </tr>
                   </thead>
                   {/* ⚠ UM <tbody> POR GRUPO, e a FAIXA DE GRUPO GRUDA ABAIXO DO TOTAL — PR-CONCILIA-GRUPOS-STICKY-02: sticky nas
@@ -1407,17 +1406,16 @@ export function ConciliacaoBancariaTab({ onNavigateToLancamentos, onBack, initia
                         <td style={topo} className={`${TD_GRUPO} pl-2 pr-1 text-left font-bold text-primary truncate`} title={g.rotulo} data-testid="faixa-grupo">{g.rotulo}</td>
                         <td style={topo} className={`${TD_GRUPO} px-1 text-right font-bold tabular-nums whitespace-nowrap ${corDoValor(g.subtotal?.saldo_sistema) || 'text-primary'}`}>{g.subtotal?.saldo_sistema != null ? valorDaRegua(g.subtotal.saldo_sistema) : '—'}</td>
                         {falta ? (
-                          <td style={topo} colSpan={3} className={`${TD_GRUPO} px-1 text-right whitespace-nowrap`}>
+                          <td style={topo} colSpan={2} className={`${TD_GRUPO} px-1 text-right whitespace-nowrap`}>
                             <FaltaSaldo frase={falta} testId={`subtotal-falta-saldo-${g.chave}`} tom="grupo" />
                           </td>
                         ) : (<>
                           <td style={topo} className={`${TD_GRUPO} px-1 text-right font-bold tabular-nums whitespace-nowrap ${corDoValor(g.subtotal?.saldo_extrato) || 'text-primary'}`} data-testid="subtotal-extrato">{g.subtotal?.saldo_extrato == null ? '—' : valorDaRegua(g.subtotal.saldo_extrato)}</td>
-                          <td style={topo} className={TD_GRUPO} />
                           <td style={topo} className={`${TD_GRUPO_DIF} px-1 text-right font-bold tabular-nums whitespace-nowrap ${g.subtotal?.diferenca == null?'text-muted-foreground':saldoConfere(g.subtotal.diferenca)||g.subtotal.diferenca>0?'text-success':'text-destructive'}`}>
                             {g.subtotal?.diferenca == null ? '—' : saldoConfere(g.subtotal.diferenca) ? 'confere' : valorDaRegua(g.subtotal.diferenca)}
                           </td>
                         </>)}
-                        <td style={topo} className={TD_GRUPO} /><td style={topo} className={TD_GRUPO} />
+                        <td style={topo} className={TD_GRUPO} /><td style={topo} className={TD_GRUPO} /><td style={topo} className={TD_GRUPO} />
                       </tr>
                         );
                       })()}
@@ -1816,7 +1814,8 @@ function SaldoContaRow({data, isActive, isDimmed, onClick, onEdit, canEdit, show
       /* ⚠ A ESCOLHIDA TEM CONTORNO NAVY E FUNDO BRANCO, NUNCA PREENCHIMENTO — CONC-SALDOS-LAYOUT-02: o `bg-primary/10` de antes
          era a mesma cor da faixa de grupo. O contorno e' sombra interna em toda celula (borda colapsada nao desenha). As outras
          ficam a 0,38. Sem selecao: todas a 1, sem contorno. */
-      className={`cursor-pointer transition-all ${isActive ? 'bg-card' : 'hover:bg-muted/20 last:[&>td]:shadow-none'}`}
+      /* CONC-SALDOS-LAYOUT-01 — a linha da conta tem 22px (os botões ✎/↗ de 22; a régua compacta aceita até 24); Total e grupo seguem 19 */
+      className={`cursor-pointer transition-all [&>td]:h-[22px] ${isActive ? 'bg-card' : 'hover:bg-muted/20 last:[&>td]:shadow-none'}`}
       style={{opacity:isDimmed?OPACIDADE_DAS_OUTRAS:1}}
       data-ativa={isActive ? 'sim' : undefined}
       onClick={onClick}
@@ -1858,14 +1857,14 @@ function SaldoContaRow({data, isActive, isDimmed, onClick, onEdit, canEdit, show
       {/* ⚠ NEGATIVO VERMELHO NAS DUAS COLUNAS: `corDoValor` é a mesma regra nos três níveis (Total, grupo, conta). */}
       <td className={`${TD_CONTA_NUM} px-1 text-right tabular-nums whitespace-nowrap ${isActive ? `font-semibold ${CONTORNO_MEIO}` : LINHA_DA_CONTA} ${corDoValor(sis)}`}>{sis===null?'—':valorDaRegua(sis)}</td>
       <td className={`${TD_CONTA_NUM} px-1 text-right tabular-nums whitespace-nowrap ${isActive ? `font-semibold ${CONTORNO_MEIO}` : LINHA_DA_CONTA} ${corDoValor(ext)}`} data-testid="conta-extrato">{ext===null?'—':valorDaRegua(ext)}</td>
-      {/* "Fech. extr." (CONC-SALDOS-LAYOUT-01): ATÉ QUANDO ESTA CONTA FOI CONFERIDA — a data do saldo do extrato do DONO, logo à direita do
-          Extrato e a 9px (a data menor que o texto da linha). Sem saldo de extrato o lugar fica vazio. */}
-      <td className={`${TD_CONTA_DATA} px-1 text-right text-muted-foreground tabular-nums whitespace-nowrap ${isActive ? CONTORNO_MEIO : LINHA_DA_CONTA}`} data-testid="slot-data">
-        {ext !== null && linha.saldo_extrato_data ? `${linha.saldo_extrato_data.slice(8, 10)}/${linha.saldo_extrato_data.slice(5, 7)}` : ''}
-      </td>
       {/* Sem extrato é "—" (dado ausente); com extrato, "confere" só com diferença ZERO. Sobre a faixa cinza da coluna. */}
       <td className={`${TD_CONTA_DIF} px-1 text-right tabular-nums whitespace-nowrap ${isActive ? CONTORNO_MEIO : LINHA_DA_CONTA} ${dif===null?'font-medium text-muted-foreground':saldoConfere(dif)?'font-medium text-success':dif>0?'font-semibold text-success':'font-semibold text-destructive'}`}>
         {dif===null ? '—' : saldoConfere(dif) ? 'confere' : valorDaRegua(dif)}
+      </td>
+      {/* "Fech. extr." (CONC-SALDOS-LAYOUT-01): ATÉ QUANDO ESTA CONTA FOI CONFERIDA — a data do saldo do extrato do DONO, depois da Diferença
+          (o grupo do extrato: data · arquivos · ações) e a 9px (a data menor que o texto da linha). Sem saldo de extrato o lugar fica vazio. */}
+      <td className={`${TD_CONTA_DATA} px-1 text-right text-muted-foreground tabular-nums whitespace-nowrap ${isActive ? CONTORNO_MEIO : LINHA_DA_CONTA}`} data-testid="slot-data">
+        {ext !== null && linha.saldo_extrato_data ? `${linha.saldo_extrato_data.slice(8, 10)}/${linha.saldo_extrato_data.slice(5, 7)}` : ''}
       </td>
       {/* P141 — os ARQUIVOS em dois lugares FIXOS de 24px: "OFX" (azul) e "PDF" (roxo), 7px com borda fina, no lugar dos ícones.
           O OFX tem os dois estados de UI-SEM-CORTE-02 no MESMO selo (D1): cheio (o banco informou o saldo) e vazado — cinza com
@@ -1882,22 +1881,24 @@ function SaldoContaRow({data, isActive, isDimmed, onClick, onEdit, canEdit, show
           {temPdf && <span className={`${SELO_ARQUIVO} border-purple-300 bg-purple-50 text-purple-700`}>PDF</span>}
         </span>
       </td>
-      {/* AS AÇÕES: célula de 38px, ✎ e ↗ de 14 x 14 (D5). O lugar do ✎ existe sempre (sem `canEdit` fica vazio) — o ↗ não anda.
-          O ↗ (P141) abre o "Extrato do sistema" desta conta neste mês: só leitura, a lista do dono. */}
-      <td className={`h-[19px] p-0 leading-none ${isActive ? CONTORNO_ULTIMA : LINHA_DA_CONTA}`} data-testid="slot-lapis">
+      {/* AS AÇÕES no fim (CONC-SALDOS-LAYOUT-01, Gabriel 08:26): ✎ e ↗ MAIORES — botão 22 × 22 (a área de clique), ícone 14 —, numa célula de 52px.
+          O lugar do ✎ existe sempre (sem `canEdit` fica vazio: a regra de quem edita não mudou) — o ↗ não anda. O ✎ abre o painel da conta no mês;
+          o ↗ (P141) abre o "Extrato do sistema" desta conta neste mês: só leitura, a lista do dono. */}
+      <td className={`h-[22px] p-0 leading-none ${isActive ? CONTORNO_ULTIMA : LINHA_DA_CONTA}`} data-testid="slot-lapis">
         <div className="flex items-center justify-end gap-[2px] pr-[4px]">
-          <span className="inline-flex h-[14px] w-[14px] shrink-0">
+          <span className="inline-flex h-[22px] w-[22px] shrink-0">
             {canEdit && (
-              <button className="inline-flex h-[14px] w-[14px] items-center justify-center border border-border rounded-[3px] p-0 hover:bg-muted cursor-pointer"
+              <button type="button" title="Abrir o painel da conta no mês" aria-label="Abrir o painel da conta no mês"
+                className="inline-flex h-[22px] w-[22px] items-center justify-center border border-border rounded-[4px] p-0 hover:bg-muted cursor-pointer"
                 onClick={e=>{e.stopPropagation();onEdit();}} data-testid="botao-lapis">
-                <Pencil className="h-[8px] w-[8px]" />
+                <Pencil className="h-[14px] w-[14px]" />
               </button>
             )}
           </span>
           <button type="button" title="Extrato do sistema desta conta neste mês" aria-label="Extrato do sistema desta conta neste mês"
-            className="inline-flex h-[14px] w-[14px] shrink-0 items-center justify-center rounded-[3px] border border-blue-600 bg-card p-0 text-blue-700 hover:bg-blue-50 cursor-pointer"
+            className="inline-flex h-[22px] w-[22px] shrink-0 items-center justify-center rounded-[4px] border border-blue-600 bg-card p-0 text-blue-700 hover:bg-blue-50 cursor-pointer"
             onClick={e=>{e.stopPropagation();onExtratoSistema();}} data-testid="abrir-extrato-sistema">
-            <ArrowUpRight className="h-[8px] w-[8px]" />
+            <ArrowUpRight className="h-[14px] w-[14px]" />
           </button>
         </div>
       </td>
