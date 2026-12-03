@@ -1614,7 +1614,7 @@ if (tela === 'mesclar') {
       ['debito_conta', 'Débito em conta', 'Déb.', 5], ['transferencia', 'Transferência', 'TED', 6], ['dinheiro', 'Dinheiro', 'Din.', 7], ['cheque', 'Cheque', 'Chq.', 8], ['outro', 'Outro', 'Outro', 9]]
       .map(([codigo, nome, sigla, ordem]) => ({ codigo, nome, sigla, ordem, ativo: true }));
     g.__bancoBancada = {
-      from: (t: string, e: any) => t === 'financeiro_formas_pagamento' ? FORMAS
+      from: (t: string, e: any) => t === 'financeiro_formas_pagamento' ? FORMAS.map((f) => ({ ...f, cor: '#64748b', tpag_nfe: [], grafias: [] }))
         : t === 'financeiro_lancamentos_v2' && e?.eq?.recorrencia_id ? [{ data_competencia: '2027-01-01', status_transacao: 'realizado' }, { data_competencia: '2027-02-01', status_transacao: 'realizado' },
           { data_competencia: '2027-03-01', status_transacao: 'programado' }]
         : t === 'financeiro_safras' ? [{ data_fim: '2027-06-30' }] : [],

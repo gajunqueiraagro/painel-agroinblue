@@ -33,7 +33,8 @@ import { cn } from '@/lib/utils';
 import { CampoMoeda } from '@/components/ui/campo-moeda';
 import { SearchableSelect } from '@/components/ui/searchable-select';
 import { Ajuda } from '@/components/ui/ajuda';
-import { useFormasDePagamento } from '@/hooks/useFormasDePagamento';
+import { useFormasPagamento } from '@/hooks/useFormasPagamento';
+import { SeletorDeForma } from '@/components/financeiro-v2/SeletorDeForma';
 import { MesDaVigencia } from './MesDaVigencia';
 import { hojeLocal } from '@/lib/datas/hojeLocal';
 import { lerRegraDaConta, ROTULO_DO_LADO, type LadoDoLivro } from '@/lib/financeiro/livroCaixa';
@@ -74,7 +75,7 @@ interface Props {
   aoSalvar: () => void | Promise<void>;
 }
 
-/* RECORRENCIA-MODAL-02 (lote 114650) — os tipos de documento que a recorrência aceita (o CHECK da coluna). A FORMA vem do catálogo único (useFormasDePagamento). */
+/* RECORRENCIA-MODAL-02 (lote 114650) — os tipos de documento que a recorrência aceita (o CHECK da coluna). A FORMA vem do catálogo único (useFormasPagamento + SeletorDeForma, Code 2). */
 export const TIPOS_DE_DOCUMENTO_DA_RECORRENCIA = ['Nota Fiscal', 'Fatura', 'Recibo', 'Contrato', 'Folha de Pagamento', 'Outros'] as const;
 
 export function RecorrenciaDialog({ recorrencia, clienteId, aoFechar, aoSalvar }: Props) {
@@ -152,7 +153,8 @@ export function RecorrenciaDialog({ recorrencia, clienteId, aoFechar, aoSalvar }
   /* RECORRENCIA-MODAL-02 — o tipo de documento (lote 114650) e o "sem fim" (lote 114660: a data_fim vira o horizonte que anda) */
   const [tipoDocumento, setTipoDocumento] = useState(ed?.tipoDocumento ?? '');
   const [semFim, setSemFim] = useState(ed?.semFim ?? false);
-  const formas = useFormasDePagamento();
+  /* FORMA-PAGAMENTO-PADRAO-01 (Code 2, fa43410a) — o leitor único do catálogo; o seletor é o SeletorDeForma */
+  const { formas } = useFormasPagamento();
   const hoje = hojeLocal();
   /* o fim da safra escolhida (o atalho "Até o fim da safra") */
   const [fimDaSafra, setFimDaSafra] = useState<string | null>(null);
@@ -260,7 +262,7 @@ export function RecorrenciaDialog({ recorrencia, clienteId, aoFechar, aoSalvar }
   const dreDoPlano = classificacoes.find((c) => (c.subcentro || '').trim().toLowerCase() === (subcentro || '').trim().toLowerCase())?.compoe_dre;
   const contaNome = contasBancarias.find((c) => c.id === contaId);
   const fazendaNome = fazendas.find((f) => f.id === fazendaId)?.nome ?? '';
-  const formaEscolhida = formas?.find((f) => f.nome === formaPgto);
+  const formaEscolhida = formas.find((f) => f.nome === formaPgto);
 
   /* ⚠ UMA FRASE, TRÊS USOS: `disabled`, `title` e a dica do rodapé. */
   const impedimento: string | null =
@@ -511,8 +513,7 @@ export function RecorrenciaDialog({ recorrencia, clienteId, aoFechar, aoSalvar }
               <div className={TITULO_BLOCO}>Pagamento e fiscal</div>
               <div className="grid grid-cols-[150px_150px_minmax(0,1fr)_minmax(0,0.8fr)_auto] items-end gap-2">
                 <div><Label className={LBL}>Forma de pagamento</Label>
-                  <SearchableSelect value={formaPgto || '__none__'} onValueChange={(v) => setFormaPgto(v === '__none__' ? '' : v)} allValue="__none__" allLabel="—" dense placeholder="Buscar forma"
-                    options={(formas ?? []).map((f) => ({ value: f.nome, label: f.nome }))} triggerClassName="h-6 min-h-0 py-0 text-[10px]" /></div>
+                  <SeletorDeForma valor={formaPgto} aoMudar={(f) => setFormaPgto(f ?? '')} className="h-6 text-[10px]" testid="rec-forma" /></div>
                 <div><Label className={LBL}>Tipo de documento</Label>
                   <SearchableSelect value={tipoDocumento || '__none__'} onValueChange={(v) => setTipoDocumento(v === '__none__' ? '' : v)} allValue="__none__" allLabel="—" dense placeholder="Buscar tipo"
                     options={TIPOS_DE_DOCUMENTO_DA_RECORRENCIA.map((t) => ({ value: t, label: t }))} triggerClassName="h-6 min-h-0 py-0 text-[10px]" /></div>
