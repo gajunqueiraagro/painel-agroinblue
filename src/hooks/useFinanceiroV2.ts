@@ -116,6 +116,9 @@ export interface LancamentoV2 {
    */
   valor_do_mes_em?: string | null;
   valor_do_mes_origem?: string | null;
+  /** VENC-ESTIMADO-FATURA-01 — de onde veio o vencimento ('estimado' = o sistema estimou pela fatura; 'fatura' = a fatura confirmou).
+   *  OPCIONAL como as de cima: o `select('*')` a traz; quem monta em memória não. */
+  vencimento_origem?: string | null;
   safra_id?: string | null;
   /**
    * Cultura e fase do rateio — AGRI-04A. Nulo é "compartilhado", e é o estado normal: a
@@ -169,6 +172,9 @@ export interface LancamentoV2Form {
   // PR-FIN-DATAS-01 — eixo de vencimento (aditivo, OPCIONAL). Nenhum writer/onSave escreve
   // este campo nesta etapa; existe só para o contrato futuro sem forçar alteração de consumidores.
   data_vencimento?: string | null;
+  /** VENC-ESTIMADO-FATURA-01 — só o NOVO, só quando o sistema preencheu (`origensDoNovo`); ausente = o gatilho decide, como sempre */
+  vencimento_origem?: 'estimado';
+  conta_origem?: 'estimado';
   valor: number;
   tipo_operacao: string;
   status_transacao?: string;
@@ -811,6 +817,9 @@ export function useFinanceiroV2(pageSize: number = DEFAULT_PAGE_SIZE) {
       cultura: form.cultura || null,
       fase: form.fase || null,
       hash_importacao: hashImportacao ?? null,
+      /* VENC-ESTIMADO-FATURA-01 — a marca do que o SISTEMA preencheu; ausente = a chave não vai (o gatilho de sempre decide) */
+      ...(form.vencimento_origem ? { vencimento_origem: form.vencimento_origem } : {}),
+      ...(form.conta_origem ? { conta_origem: form.conta_origem } : {}),
     };
   };
 

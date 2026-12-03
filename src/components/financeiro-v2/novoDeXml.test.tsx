@@ -1252,6 +1252,19 @@ describe('NOTA-NOVA-MODAL-REAL D2 — o cartão em N× no Novo lançamento (o ca
     expect(payload).toMatchObject({ valor_total: 16238, total_parcelas: 10, data_primeira_parcela: '2026-10-10', conta_bancaria_id: 'elo', descricao: DESCRICAO_DO_OPERADOR });
     await waitFor(() => expect(m.onLancamentoCriado).toHaveBeenCalledTimes(1));
   });
+  it('VENC-ESTIMADO-FATURA-01 (caso Sendas, D1): nota sem duplicata à vista no cartão — o vencimento da fatura entra sozinho com "pela fatura · estimado" e o Criar grava vencimento_origem "estimado", programado', async () => {
+    Element.prototype.hasPointerCapture = () => false;
+    banco.rpc.mockImplementation(async (nome: unknown) => (nome === 'fin_documento_registrar' ? { data: { documento_id: 'doc-1' }, error: null } : { data: null, error: null }));
+    const m = montarModal({ contas: [...CONTAS, ELO], prefill: { ...prefillDaNota(doXmlDe({ duplicatas: null }, [AGRO])), conta_bancaria_id: 'elo', descricao: DESCRICAO_DO_OPERADOR } });
+    await screen.findByDisplayValue('16.238,00');
+    const rot = await screen.findByTestId('vencimento-da-fatura');
+    expect(rot.textContent).toBe('Venc. * · estimado ⓘ');
+    fireEvent.click(botaoSalvar());
+    await waitFor(() => expect(m.onSave).toHaveBeenCalledTimes(1));
+    expect(m.onSave.mock.calls[0][0]).toMatchObject({ conta_bancaria_id: 'elo', data_vencimento: '2026-10-10', status_transacao: 'programado', vencimento_origem: 'estimado' });
+    /* a conta veio do formulário (não da sugestão): a origem da conta não vai — o gatilho decide */
+    expect('conta_origem' in m.onSave.mock.calls[0][0]).toBe(false);
+  });
   it('conta que NÃO é cartão: nada é sugerido (o 1º vencimento é do operador)', async () => {
     Element.prototype.hasPointerCapture = () => false;
     cartaoNoBanco.diasDoCartao.mockClear();

@@ -48,6 +48,7 @@ vi.mock('@/components/financeiro-v2/AbaAuditoriaLancamento', () => ({ AbaAuditor
 vi.mock('sonner', () => ({ toast: { success: vi.fn(), error: vi.fn(), info: vi.fn(), warning: vi.fn() } }));
 
 import { LancamentoV2Dialog } from './LancamentoV2Dialog';
+import { TITULO_VENC_ESTIMADO } from '@/lib/financeiro/origensDoLancamento';
 import { esquecerAtividade } from '@/lib/financeiro/ultimaAtividade';
 
 const FAZENDAS: Fazenda[] = [{ id: 'sm', nome: 'Faz Santa Maria', owner_id: 'u1', cliente_id: 'teste' }];
@@ -101,8 +102,8 @@ describe('CARTAO-LANCAMENTO-01 — o Novo lançamento numa conta de cartão', ()
     await abrir({ prefill: PREFILL });
     await waitFor(() => expect(pagamentoNoResumo()['Venc.']).toBe('10/11/2026'));
     expect(cartaoNoBanco.diasCadastradosDoCartao).toHaveBeenCalledWith('elo');
-    expect(screen.getByTestId('vencimento-da-fatura').textContent).toBe('Venc. * · pela fatura ⓘ');
-    expect(screen.getByTestId('vencimento-da-fatura').getAttribute('title')).toBe('Por que 10/11? A compra é de 30/10, depois do fechamento de 03/10 → entra na fatura que fecha em 03/11 e vence em 10/11.');
+    expect(screen.getByTestId('vencimento-da-fatura').textContent).toBe('Venc. * · estimado ⓘ');
+    expect(screen.getByTestId('vencimento-da-fatura').getAttribute('title')).toBe(TITULO_VENC_ESTIMADO + 'Por que 10/11? A compra é de 30/10, depois do fechamento de 03/10 → entra na fatura que fecha em 03/11 e vence em 10/11.');
     expect(screen.queryByTestId('frase-da-fatura')).toBeNull();   // o ciclo mora no ⓘ, nunca bloco na tela (mock 23/11)
     expect(pagamentoNoResumo()).toMatchObject({ Forma: 'Cartão de crédito', 'Pgto.': '—' });
     irParaPagamento();
@@ -115,7 +116,7 @@ describe('CARTAO-LANCAMENTO-01 — o Novo lançamento numa conta de cartão', ()
     cartaoNoBanco.diasCadastradosDoCartao.mockResolvedValue({ fechamento: 28, vencimento: 5 });
     await abrir({ prefill: PREFILL });
     await waitFor(() => expect(pagamentoNoResumo()['Venc.']).toBe('05/12/2026'));
-    expect(screen.getByTestId('vencimento-da-fatura').getAttribute('title')).toBe('Por que 05/12? A compra é de 30/10, depois do fechamento de 28/10 → entra na fatura que fecha em 28/11 e vence em 05/12.');
+    expect(screen.getByTestId('vencimento-da-fatura').getAttribute('title')).toBe(TITULO_VENC_ESTIMADO + 'Por que 05/12? A compra é de 30/10, depois do fechamento de 28/10 → entra na fatura que fecha em 28/11 e vence em 05/12.');
   });
 
   it('C2 sem dia digitado: o dia das faturas (sem fechamento, o mês seguinte), e a frase diz de onde veio', async () => {
@@ -123,7 +124,7 @@ describe('CARTAO-LANCAMENTO-01 — o Novo lançamento numa conta de cartão', ()
     await abrir({ prefill: { ...PREFILL, data_competencia: '2026-11-03' } });
     await waitFor(() => expect(pagamentoNoResumo()['Venc.']).toBe('10/12/2026'));
     expect(screen.getByTestId('vencimento-da-fatura').getAttribute('title'))
-      .toBe('Por que 10/12? Sem dia de fechamento no cadastro: vence no dia 10 (sugerido pelas faturas) do mês seguinte à compra de 03/11.');
+      .toBe(TITULO_VENC_ESTIMADO + 'Por que 10/12? Sem dia de fechamento no cadastro: vence no dia 10 (sugerido pelas faturas) do mês seguinte à compra de 03/11.');
   });
 
   it('C3 a nota traz PIX e um vencimento numa conta de cartão: a forma é a do cartão (D1) e o vencimento é o da FATURA (CARTAO-VENC-FATURA-01)', async () => {
@@ -227,7 +228,7 @@ describe('CARTAO-VENC-FATURA-01 — o lançamento no cartão nasce na fatura, Pr
     await waitFor(() => expect(pagamentoNoResumo()['Venc.']).toBe('16/12/2026'));
     expect(pagamentoNoResumo()['Pgto.']).toBe('—');
     expect(screen.getByTestId('resumo-pagamento').textContent).toContain('Programado');
-    expect(screen.getByTestId('vencimento-da-fatura').getAttribute('title')).toBe('Por que 16/12? A compra é de 17/11, depois do fechamento de 05/11 → entra na fatura que fecha em 05/12 e vence em 16/12.');
+    expect(screen.getByTestId('vencimento-da-fatura').getAttribute('title')).toBe(TITULO_VENC_ESTIMADO + 'Por que 16/12? A compra é de 17/11, depois do fechamento de 05/11 → entra na fatura que fecha em 05/12 e vence em 16/12.');
     expect(screen.queryByTestId('aviso-cadastro-do-cartao')).toBeNull();
   });
 

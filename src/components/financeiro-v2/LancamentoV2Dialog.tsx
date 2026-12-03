@@ -1,5 +1,6 @@
 import { useState, useEffect, useMemo, useRef, useCallback } from 'react';
 import { MarcaContaSugerida } from './MarcaContaSugerida';
+import { origensDoNovo, ROTULO_VENC_ESTIMADO, TITULO_VENC_ESTIMADO } from '@/lib/financeiro/origensDoLancamento';
 import { VerItensDaNota, type ItemParaVer } from './VerItensDaNota';
 import { useDadosDosCartoes, useHistoricoDeContas } from '@/hooks/useHistoricoDeContas';
 import { UltimasComprasDoFornecedor } from './UltimasComprasDoFornecedor';
@@ -1741,6 +1742,8 @@ export function LancamentoV2Dialog({
   }, [open, faturaSugerida]);
   const digitarVencimento = (v: string) => { vencimentoDigitadoRef.current = true; setDataVencimento(v); };
   const naFatura = !!(cartaoDaCompra && diaDoCartao && faturaSugerida && dataVencimento === faturaSugerida);
+  /* VENC-ESTIMADO-FATURA-01 — no Editar, o vencimento que o sistema estimou e a fatura ainda não confirmou ('estimado' gravado) */
+  const vencimentoEstimadoGravado = isEdit && lancamento?.vencimento_origem === 'estimado' && dataVencimento === (lancamento?.data_vencimento ?? '');
   const sugestaoDoCartao = naFatura && cartaoDaCompra && diaDoCartao && formaPagamentoParc === 'parcelada'
     ? rotuloDaSugestao(cartaoDaCompra.nome, diaDoCartao) : null;
   /* CARTAO-VENC-FATURA-01 (mock aprovado 23/11) — o porquê do vencimento mora no ⓘ "pela fatura do cartão": nunca um bloco na tela */
@@ -2514,6 +2517,9 @@ export function LancamentoV2Dialog({
       conta_destino_id: contaDestinoFinal,
       data_competencia: dataCompetencia,
       data_vencimento: voltar ? voltar.vencimento : (dataVencimento || null),   // PR-FIN-MODAL-VENCIMENTO-02B
+      /* VENC-ESTIMADO-FATURA-01 — o que o SISTEMA preencheu nasce marcado 'estimado' (só o novo; o digitado não) */
+      ...origensDoNovo({ isEdit: currentIsEdit, vencimentoPelaFatura: naFatura && !vencimentoDigitadoRef.current,
+        contaSugeridaId: sugestaoConta?.contaId ?? null, contaId: contaBancariaId ?? null }),
       /* ⚠ DEFESA NO PAYLOAD — PR-FIN-V2-STATUS-PGTO-01: fora de realizado/conciliado o pagamento vai
          NULO mesmo que o estado tenha valor (hidratação de registro antigo, prefill). A exceção é o
          pagamento travado pelo extrato, que é o do banco. */
@@ -3445,7 +3451,8 @@ export function LancamentoV2Dialog({
                   data-testid={modoOC ? 'rotulo-vencimento-oc' : 'rotulo-vencimento'}>
                   {modoOC ? (tentouOC && faltaVencimentoOC ? `Vencimento * · ${MOTIVO_VENCIMENTO_OBRIGATORIO}` : 'Vencimento *')
                     : sugestaoDoCartao ? <span data-testid="sugestao-fatura">{sugestaoDoCartao}</span>
-                    : naFatura ? <span data-testid="vencimento-da-fatura" title={fraseDaFatura}>Venc. * · pela fatura ⓘ</span>
+                    : naFatura ? <span data-testid="vencimento-da-fatura" className="whitespace-nowrap" title={isEdit ? fraseDaFatura : TITULO_VENC_ESTIMADO + fraseDaFatura}>{isEdit ? 'Venc. * · pela fatura ⓘ' : ROTULO_VENC_ESTIMADO}</span>
+                    : vencimentoEstimadoGravado ? <span data-testid="vencimento-estimado" className="whitespace-nowrap" title="O vencimento foi estimado pela fatura do cartão; vira certo quando a fatura for lida.">Venc. * · estimado ⓘ</span>
                     : xmlAmbar('vencimento') ? xmlRot('Vencimento *', 'vencimento') : 'Data vencimento *'}</Label>
                 {/* parcela paga: em leitura; o motivo está escrito no rodapé (`parcela-do-contrato`) — sem invólucro aqui, o HTML do lançamento comum não muda */}
                 <DatePicker value={dataVencimento} onChange={digitarVencimento} disabled={(isOCTitulo && !ocAjustavel) || parcelaPaga} className={cn(dateFieldCls, xmlCls('vencimento'), ((modoOC && tentouOC && faltaVencimentoOC) || vencimentoEmErro || campoInvalido?.campo === 'vencimento') && 'border-destructive')} />
