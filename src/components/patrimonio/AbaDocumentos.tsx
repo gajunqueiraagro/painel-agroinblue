@@ -59,7 +59,7 @@ export function AbaDocumentos({ bemId, documentos, doLancamento = [] }: { bemId:
         <div className="flex w-[170px] shrink-0 flex-col justify-center">
           <span className="mb-0.5 text-[10px] text-muted-foreground">tipo do próximo arquivo</span>
           <SearchableSelect value={especie} onValueChange={setEspecie} semTodos allLabel="tipo" allValue=""
-            options={ESPECIES_DE_DOCUMENTO.map(e => ({ value: e.valor, label: e.rotulo }))} triggerClassName="h-[24px] text-[11px]" />
+            options={ESPECIES_DE_DOCUMENTO.map(e => ({ value: e.valor, label: e.rotulo }))} triggerClassName="h-[24px] text-[10px]" />
         </div>
         <AreaDeArquivo regra={REGRA} modo="lote" onArquivos={(a, v) => void receber(a, v)} desabilitado={enviando}
           motivoDesabilitado="enviando…" motivoExterno={erro}

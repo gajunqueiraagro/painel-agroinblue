@@ -190,10 +190,10 @@ export function BemDialog({ bemId, clienteId, posicao, linha, aoFechar, aoCriar,
 
   return (
     <Dialog open onOpenChange={v => { if (!v) aoFechar(); }}>
-      <DialogContent className="flex h-[min(540px,calc(100vh-16px))] w-[min(1000px,calc(100vw-16px))] max-w-none flex-col gap-0 overflow-hidden p-0 [&>button]:text-primary-foreground [&>button]:top-2.5"
+      <DialogContent className="flex h-[min(540px,calc(100vh-16px))] w-[min(1000px,calc(100vw-16px))] max-w-none flex-col gap-0 overflow-hidden p-0 [&>button]:text-primary-foreground [&>button]:top-2.5 [&_[data-titulo-do-bloco]_h3]:text-[10px] [&_[data-testid=bem-area-documentos]]:text-[10px]"
         data-testid="bem-dialog">
         <div className="flex h-[34px] shrink-0 items-center bg-primary px-3 pr-10 text-primary-foreground">
-          <DialogTitle className="min-w-0 truncate text-[11px] font-semibold" title={titulo}>{titulo}</DialogTitle>
+          <DialogTitle className="min-w-0 truncate text-[14px] font-semibold" title={titulo}>{titulo}</DialogTitle>
           <DialogDescription className="sr-only">Cadastro do bem do patrimônio</DialogDescription>
         </div>
 
@@ -204,7 +204,7 @@ export function BemDialog({ bemId, clienteId, posicao, linha, aoFechar, aoCriar,
               onClick={r.rotulo === 'valor de aquisição' && semValorDeAquisicao ? () => setAba('lancamentos') : undefined} data-testid={`bem-resumo-${r.rotulo}`}
               title={r.rotulo === 'valor de aquisição' && semValorDeAquisicao ? 'Este bem não tem a compra ligada: ligue o lançamento da compra (aba Lançamentos) ou informe o valor sem lançamento.' : undefined}>
               <div className="text-[9px] leading-none text-muted-foreground">{r.rotulo}</div>
-              <div className={cn('mt-1 whitespace-nowrap text-[11px] font-semibold leading-none tabular-nums', r.cor)}>{r.valor}</div>
+              <div className={cn('mt-1 whitespace-nowrap text-[10px] font-semibold leading-none tabular-nums', r.cor)}>{r.valor}</div>
             </div>
           ))}
         </div>
