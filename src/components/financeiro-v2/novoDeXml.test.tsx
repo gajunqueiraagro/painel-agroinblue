@@ -490,7 +490,20 @@ describe('tela B — o Novo lançamento preenchido pela nota', () => {
     fireEvent.click(within(marca).getByTestId('conta-sugerida-porque'));
     const tabela = await screen.findByTestId('conta-sugerida-tabela');
     expect(within(tabela).getAllByRole('row').slice(1).map((r) => r.textContent)).toEqual([
-      'Cartão X - Ouro Visa✓ Visa (pelo nome)––30 de 331º', 'Cartão X - Visa Premium✓ Visa (pelo nome)––3 de 332º', 'Cartão Coop Lavoura–––0 de 333º']);
+      'Cartão X - Ouro Visa✓ Visa (pelo nome)––30/331º', 'Cartão X - Visa Premium✓ Visa (pelo nome)––3/332º', 'Cartão Coop Lavoura–––0/333º']);
+    /* Gabriel 02/12 11:13: o cabeçalho em UMA linha — rótulos curtos, o inteiro no title; a última coluna se chama "Ordem" */
+    expect(within(tabela).getAllByRole('columnheader').map((h) => h.textContent)).toEqual(['Conta', 'Bandeira', 'Forn. 12m', 'Titular', 'Ativid.', 'Ordem']);
+    expect(within(tabela).getAllByRole('columnheader').every((h) => h.className.includes('whitespace-nowrap'))).toBe(true);
+    /* HOTFIX 18:50 — o título alinhado como o dado (números à direita), régua do CPR (texto 10 · cabeçalho 9,5 · linha 24) e o popover
+       com largura fixa que cabe no modal a 1168 */
+    const alinhaDe = (e: Element) => (e.className.match(/text-(left|center|right)\b/) ?? [])[1] ?? 'left';
+    const ths = within(tabela).getAllByRole('columnheader');
+    const tds = [...within(tabela).getAllByRole('row')[1].querySelectorAll('td')];
+    expect(ths.map(alinhaDe)).toEqual(['left', 'left', 'right', 'center', 'right', 'right']);
+    expect(tds.map(alinhaDe)).toEqual(ths.map(alinhaDe));
+    expect(ths.every((h) => h.className.includes('text-[9.5px]'))).toBe(true);
+    expect(within(tabela).getAllByRole('row')[1].className).toContain('h-[24px]');
+    expect(tabela.className).toContain('w-[520px]');
     banco.rpc.mockImplementation(async () => ({ data: null, error: null }));
   });
 
