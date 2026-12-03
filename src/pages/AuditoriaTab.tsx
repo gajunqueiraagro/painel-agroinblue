@@ -154,13 +154,13 @@ export function AuditoriaTab() {
         <span className="flex-none text-muted-foreground">a</span>
         <DatePicker value={ate} onChange={(v) => { if (v) setAte(v); }} size="compact" className="w-[104px] flex-none" data-testid="central-ate" />
         <div className="w-[150px] flex-none" data-testid="central-usuario">
-          <SearchableSelect value={usuario} onValueChange={setUsuario} options={usuarios} allLabel="Usuário: todos" allValue={TODOS} dense placeholder="Buscar usuário…" />
+          <SearchableSelect value={usuario} onValueChange={setUsuario} options={usuarios} allLabel="Usuário: todos" allValue={TODOS} dense triggerClassName="h-[24px] min-h-0 py-0 text-[10.5px]" placeholder="Buscar usuário…" />
         </div>
         <div className="w-[130px] flex-none" data-testid="central-acao">
-          <SearchableSelect value={acao} onValueChange={setAcao} options={ACOES_DO_FILTRO} allLabel="Ação: todas" allValue={TODOS} dense placeholder="Buscar ação…" />
+          <SearchableSelect value={acao} onValueChange={setAcao} options={ACOES_DO_FILTRO} allLabel="Ação: todas" allValue={TODOS} dense triggerClassName="h-[24px] min-h-0 py-0 text-[10.5px]" placeholder="Buscar ação…" />
         </div>
         <div className="w-[150px] flex-none" data-testid="central-tela">
-          <SearchableSelect value={tela} onValueChange={setTela} options={TELAS_DO_FILTRO.map((t) => ({ value: t, label: t }))} allLabel="Tela: todas" allValue={TODOS} dense placeholder="Buscar tela…" />
+          <SearchableSelect value={tela} onValueChange={setTela} options={TELAS_DO_FILTRO.map((t) => ({ value: t, label: t }))} allLabel="Tela: todas" allValue={TODOS} dense triggerClassName="h-[24px] min-h-0 py-0 text-[10.5px]" placeholder="Buscar tela…" />
         </div>
         <Input value={busca} onChange={(e) => setBusca(e.target.value)} placeholder="Buscar no registro: lançamento, fornecedor, NF, valor…"
           className="h-[24px] min-w-0 flex-1 text-[11px]" data-testid="central-busca" />
@@ -170,7 +170,7 @@ export function AuditoriaTab() {
         <div className="min-h-0 flex-1 overflow-auto">
           <table className="w-full table-fixed border-collapse">
             <colgroup>{COLS.map((w, i) => <col key={i} style={{ width: w }} />)}<col /><col style={{ width: COL_MUDOU }} /></colgroup>
-            <thead className="sticky top-0 z-10"><tr className="h-[22px] bg-primary text-left text-[10px] font-medium text-primary-foreground">
+            <thead className="sticky top-0 z-10 bg-primary"><tr className="h-[22px] bg-primary text-left text-[10px] font-medium text-primary-foreground">
               <th className="px-1.5">Data</th><th className="px-1.5">Hora</th><th className="px-1.5">Usuário</th><th className="px-1.5">Ação</th>
               <th className="px-1.5">Tela</th><th className="px-1.5">O quê</th><th className="px-1.5">O que mudou</th></tr></thead>
             <tbody>
@@ -220,13 +220,13 @@ export function DetalheDaCentral({ linha, onFechar, onAbrirLancamento }: { linha
     <Dialog open={linha !== null} onOpenChange={(v) => { if (!v) onFechar(); }}>
       <DialogContent className="flex h-[440px] max-w-[640px] flex-col gap-2 text-[11px]" data-testid="central-detalhe">
         <DialogHeader>
-          <DialogTitle className={`${TITULO_MODAL} truncate`} title={linha?.mudou}>{linha?.mudou ?? ''}</DialogTitle>
-          <DialogDescription className="truncate text-[11px]" title={meta}>{meta}</DialogDescription>
+          <DialogTitle className={`${TITULO_MODAL} break-words`}>{linha?.mudou ?? ''}</DialogTitle>
+          <DialogDescription className="break-words text-[11px]">{meta}</DialogDescription>
         </DialogHeader>
         <div className="min-h-0 flex-1 overflow-auto rounded-md border">
           <table className="w-full table-fixed border-collapse">
             <colgroup><col style={{ width: 150 }} /><col /><col /></colgroup>
-            <thead className="sticky top-0"><tr className="h-[22px] bg-primary text-left text-[10px] font-medium text-primary-foreground">
+            <thead className="sticky top-0 bg-primary"><tr className="h-[22px] bg-primary text-left text-[10px] font-medium text-primary-foreground">
               <th className="px-1.5">Campo</th><th className="px-1.5">Antes</th><th className="px-1.5">Depois</th></tr></thead>
             <tbody>
               {linha && linha.campos.length === 0 && <tr><td colSpan={3} className="h-[22px] px-1.5 text-muted-foreground">Sem campo de gente mudado (o resto está no detalhe técnico).</td></tr>}
