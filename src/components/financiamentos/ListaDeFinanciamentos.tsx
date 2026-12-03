@@ -208,7 +208,7 @@ export function ListaDeFinanciamentos({ contratos, encerradosAbertos, aoAlternar
     <div className="regua-fin-lista flex h-full min-h-0 flex-col" data-testid="lista-de-financiamentos">
       <div className={`mb-2 grid shrink-0 gap-2 ${cards.length === 5 ? 'grid-cols-5' : 'grid-cols-4'}`} data-testid="lista-fin-cards">
         {cards.map((c) => (
-          <div key={c.rotulo} className="h-[40px] rounded-md border border-l-[3px] border-l-primary px-3 py-1">
+          <div key={c.rotulo} className="h-[40px] rounded-md border border-l-[3px] border-l-primary bg-card px-3 py-1 shadow-[0_1px_2px_0_rgb(0_0_0/0.05)]">
             {/* o "+ ?" mora na linha do RÓTULO, num lugar sempre presente à direita: o valor nunca divide a linha com ele e o
                 cartão não muda de tamanho quando ele aparece (o rótulo é o que corta, inteiro no `title`) */}
             <div className="flex items-center gap-1 text-[10px] leading-none">

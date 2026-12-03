@@ -41,7 +41,7 @@ describe('SegurosTela', () => {
     const linhas = await screen.findAllByTestId('seguro-linha');
     expect(linhas).toHaveLength(3);
     const tds = [...linhas[1].querySelectorAll('td')].map((td) => td.textContent);
-    expect(tds).toEqual(['Seguradora Exemplo S.A.', '0500000127030 · end. 1', 'Rural / benfeitorias', '—', '02/10/2026', '02/10/2027', '11.811,24', '—', '—', '']);
+    expect(tds).toEqual(['Seguradora Exemplo S.A.', '0500000127030 · end. 1', 'Rural', '—', '02/10/2026', '02/10/2027', '11.811,24', '—', '—', '']);
     const c = linhas[0].querySelectorAll('td');
     expect(c[6].className).toContain('text-[#b91c1c]');
     expect(c[4].className).toContain('text-[9px]');

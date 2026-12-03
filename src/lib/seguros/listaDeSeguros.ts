@@ -27,10 +27,15 @@ export interface SeguroDaLista {
 }
 
 export const ROTULO_DO_RAMO: Readonly<Record<string, string>> = {
-  maquinas_equipamentos: 'Máquinas e equip.', rural_benfeitorias: 'Rural / benfeitorias', veiculo: 'Veículo', vida: 'Vida',
-  vida_grupo: 'Vida em grupo', empresarial: 'Empresarial', residencial: 'Residencial', embarcacao: 'Embarcação', outro: 'Outro',
+  maquinas_equipamentos: 'Máquinas', rural_benfeitorias: 'Rural', veiculo: 'Veículo', vida: 'Vida',
+  vida_grupo: 'Vida grupo', empresarial: 'Empresarial', residencial: 'Residencial', embarcacao: 'Embarcação', outro: 'Outro',
 };
 export const ramoCurto = (r: string | null): string => (r ? ROTULO_DO_RAMO[r] ?? r : '—');
+/** o nome inteiro do ramo (o title da célula) */
+export const ROTULO_LONGO_DO_RAMO: Readonly<Record<string, string>> = {
+  maquinas_equipamentos: 'Máquinas e equipamentos', rural_benfeitorias: 'Rural / benfeitorias', veiculo: 'Veículo', vida: 'Vida', vida_grupo: 'Vida em grupo',
+  empresarial: 'Empresarial', residencial: 'Residencial', embarcacao: 'Embarcação', outro: 'Outro',
+};
 
 /** as pendências que o banco calcula, na frase da tela (a ordem é a do mock: o que trava primeiro) */
 export const FRASE_DA_PENDENCIA: Readonly<Record<string, string>> = {

@@ -8,7 +8,7 @@ import { useEffect, useState } from 'react';
 import { supabase } from '@/integrations/supabase/client';
 import { cn } from '@/lib/utils';
 import {
-  apoliceComEndosso, bemSegurado, cabecalhoDosSeguros, pagasDoTotal, pendenciaCurta, ramoCurto, type SeguroDaLista,
+  apoliceComEndosso, bemSegurado, cabecalhoDosSeguros, pagasDoTotal, pendenciaCurta, ramoCurto, ROTULO_LONGO_DO_RAMO, type SeguroDaLista,
 } from '@/lib/seguros/listaDeSeguros';
 
 const fmt = (v: number) => v.toLocaleString('pt-BR', { minimumFractionDigits: 2, maximumFractionDigits: 2 });
@@ -18,9 +18,10 @@ const TD = 'h-[24px] px-1 text-[10px] leading-none';
 const TD_TEXTO = cn(TD, 'truncate');
 const TD_NUM = cn(TD, 'text-right tabular-nums whitespace-nowrap');
 const TD_DATA = cn(TD, 'text-center tabular-nums whitespace-nowrap text-[9px] text-muted-foreground');
-/** a régua (px) medida com o maior texto da coluna no proto (NJ, 14 apólices; tela real a 1124): a APÓLICE é identificador e nunca corta —
- *  "0531 20 4510560 · end. item 19" 168 · "Rural / benfeitorias" 98 · "IMP-041 Vagão…" cede (title) · "11.811,24" 56 · "apólice não anexada" 104 */
-export const REGUA_SEGUROS = { apolice: 176, ramo: 104, bem: 128, inicio: 70, fim: 70, premio: 72, pagas: 44, prox: 70, pendencia: 112 } as const;
+/** a régua (px) medida no proto (NJ, 14 apólices; tela real a 1124). v2 (Gabriel 12:04): a SEGURADORA não corta — fica com a sobra; a APÓLICE
+ *  (identificador) também não: "0531 20 4510560 · end. item 19" 168. Datas a 9 px "25/08/2026" 50 → 56 · a Seguradora mais longa ("Porto Seguro Companhia de Seguros Gerais") pede ~235 a 10 px · Ramo no nome curto ("Máquinas", "Rural")
+ *  76 · o Bem cede (inteiro no title) · "11.811,24" 56 · "apólice não anexada" 104 */
+export const REGUA_SEGUROS = { apolice: 172, ramo: 76, bem: 80, inicio: 56, fim: 56, premio: 68, pagas: 36, prox: 56, pendencia: 106 } as const;
 
 export function SegurosTela({ clienteId, ler = lerSeguros }: { clienteId: string | null; ler?: (cliente: string) => Promise<SeguroDaLista[] | null> }) {
   const [lista, setLista] = useState<SeguroDaLista[] | null | 'erro'>(null);
@@ -44,7 +45,7 @@ export function SegurosTela({ clienteId, ler = lerSeguros }: { clienteId: string
     <div className="flex min-h-0 flex-1 flex-col gap-2" data-testid="seguros-tela">
       <div className="grid grid-cols-4 gap-2" data-testid="cards-seguros">
         {cards.map((k) => (
-          <div key={k.rotulo} title={k.titulo} data-testid={`card-${k.rotulo}`} className={cn('h-[40px] rounded-md border border-l-[3px] px-3 py-1', k.borda)}>
+          <div key={k.rotulo} title={k.titulo} data-testid={`card-${k.rotulo}`} className={cn('h-[40px] rounded-md border border-l-[3px] bg-card px-3 py-1 shadow-[0_1px_2px_0_rgb(0_0_0/0.05)]', k.borda)}>
             <div className="truncate text-[10px] leading-none text-muted-foreground">{k.rotulo}</div>
             <div className={cn('mt-0.5 truncate text-[14px] font-semibold leading-tight tabular-nums', k.tom)}>{k.valor}</div>
           </div>
@@ -67,7 +68,7 @@ export function SegurosTela({ clienteId, ler = lerSeguros }: { clienteId: string
               <tr key={s.id} className="border-b border-[#edf0f4]" data-testid="seguro-linha">
                 <td className={TD_TEXTO} title={`${s.seguradora ?? '—'}${s.pessoal ? ' · seguro pessoal' : ''}`}>{s.seguradora ?? '—'}</td>
                 <td className={cn(TD, 'whitespace-nowrap tabular-nums')} data-testid="seguro-apolice">{apoliceComEndosso(s)}</td>
-                <td className={TD_TEXTO} title={s.pessoal ? `${ramoCurto(s.ramo)} · pessoal` : ramoCurto(s.ramo)}>{ramoCurto(s.ramo)}</td>
+                <td className={TD_TEXTO} title={`${s.ramo ? ROTULO_LONGO_DO_RAMO[s.ramo] ?? s.ramo : '—'}${s.pessoal ? ' · pessoal' : ''}`}>{ramoCurto(s.ramo)}</td>
                 <td className={TD_TEXTO} title={b.title}>{b.texto}</td>
                 <td className={TD_DATA}>{dataBr(s.vigencia_inicio)}</td>
                 <td className={TD_DATA}>{dataBr(s.vigencia_fim)}</td>

@@ -22,7 +22,7 @@ export default function ParcelamentosPage({ onDetalhe, abaInicial = 'parcelas' }
   return (
     <div className="flex h-full min-h-0 flex-col" data-testid="parcelamentos-page">
       {aba === 'seguros' ? (
-        <div className="flex min-h-0 flex-1 flex-col gap-2 px-4 pb-1 pt-3">
+        <div className="flex min-h-0 flex-1 flex-col gap-2 px-4 pb-1 pt-1">
           <div className="flex h-7 flex-none items-center" data-testid="parcelamentos-abas">{barra}</div>
           <SegurosTela clienteId={clienteAtual?.id ?? null} />
         </div>

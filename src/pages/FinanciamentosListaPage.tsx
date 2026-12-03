@@ -715,7 +715,8 @@ export default function FinanciamentosListaPage({ onNovo, onDetalhe, onVoltar, a
           de largura total virava uma segunda linha horizontal a 8px da borda do
           card — duas molduras para uma separação só. Quem separa o topo da lista
           agora é a borda do card. */}
-      <div className="shrink-0 bg-background px-4 pt-3 pb-2 space-y-2">
+      {/* PARCELAMENTOS-01 v2 (Gabriel 12:04): com a aba fixa as abas COLAM no topo, como no Financeiro */}
+      <div className={`shrink-0 bg-background px-4 ${abaFixa ? 'pt-1' : 'pt-3'} pb-2 space-y-2`}>
         <div className="flex items-center justify-between gap-3">
           <div className="flex min-w-0 items-center gap-2">
             {onVoltar && (
@@ -797,7 +798,8 @@ export default function FinanciamentosListaPage({ onNovo, onDetalhe, onVoltar, a
           ].map(c => (
             <div key={c.rotulo} title={c.titulo} data-testid={`card-${c.rotulo}`}
               /* FIN-LISTA-COMPACTA-01 — 40px com `py-1`: 8 + 13 (rotulo) + 18 (valor) = 39, o numero nao encosta. */
-              className={`h-[40px] rounded-md border border-l-[3px] px-3 py-1 ${c.borda}`}>
+              /* PARCELAMENTOS-01 v2: o card com FUNDO próprio (branco sobre o fundo da tela) */
+              className={`h-[40px] rounded-md border border-l-[3px] bg-card px-3 py-1 shadow-[0_1px_2px_0_rgb(0_0_0/0.05)] ${c.borda}`}>
               <div className="flex items-center gap-1 text-[10px] leading-none text-muted-foreground">
                 <span className="truncate">{c.rotulo}</span>
               </div>
@@ -855,7 +857,8 @@ export default function FinanciamentosListaPage({ onNovo, onDetalhe, onVoltar, a
           ⚠ `overflow-x-hidden` porque `table-fixed` + colgroup somando 100% não
           pode estourar na horizontal: se estourar é bug de largura para reportar,
           não barra para rolar. */}
-      <div className="min-h-0 flex-1">
+      {/* PARCELAMENTOS-01 v2 (UI-ESPACO-01): a tabela ENCOSTA na margem do card (os filtros ficam com o recuo deles) */}
+      <div className={`min-h-0 flex-1 ${abaFixa ? '-mx-3' : ''}`}>
         {isLoading ? (
           <p className="text-sm text-muted-foreground p-4">Carregando…</p>
         ) : dadosOrdenados.length === 0 ? (
