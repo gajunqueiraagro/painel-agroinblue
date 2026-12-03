@@ -52,6 +52,7 @@ import { usePodeVerMeta } from '@/v2/hooks/usePodeAbrir';
 /* VISAO-GERAL-03 — a régua da Geo pastos › Global: o card, a miniatura das fazendas e o seletor de duas opções de lá */
 import { Card, LegendaDasSituacoes, MiniaturaDaFazenda } from '@/components/mapa-geo/GeoPastosGlobal';
 import { Segmentado } from '@/components/ui/segmentado';
+import { Abas } from '@/components/ui/abas';
 import { useMapaDasFazendas } from '@/v2/pages/visaoGeral/mapaDasFazendas';
 
 /* MULTIATIVIDADE (03/12) — o rótulo das abas do bloco do meio-baixo */
@@ -843,8 +844,9 @@ export function V2Home({ ano, mes, viewMode = 'mes', onViewModeChange, onIrPara,
   const abaDoMeio: GrupoAtividade = abaEscolhida && gruposVG.includes(abaEscolhida) ? abaEscolhida : (gruposVG[0] ?? 'pecuaria');
   /* as abas pequenas no CABEÇALHO do bloco (o lugar da ação): só com 2+ atividades */
   const abasDoMeio = gruposVG.length > 1 ? (
-    <span data-testid="vg-meio-abas"><Segmentado altura={20} valor={abaDoMeio} onEscolher={setAbaDoMeio}
-      opcoes={gruposVG.map(g => ({ valor: g, rotulo: ROTULO_DO_GRUPO[g] }))} /></span>
+    /* ABAS-PADRAO-01: trocar de atividade troca o BLOCO — é navegação, o componente Abas da casa */
+    <Abas<GrupoAtividade> testId="vg-meio-abas" rotuloDaLista="Atividade do bloco do meio" valor={abaDoMeio} onEscolher={setAbaDoMeio}
+      opcoes={gruposVG.map(g => ({ valor: g, rotulo: ROTULO_DO_GRUPO[g] }))} />
   ) : undefined;
   const porId = new Map(cartoesVG.map(c => [c.id, c]));
   const pegar = (id: string): CartaoVG => porId.get(id) ?? { id, titulo: id, valor: null, abrir: '' };
