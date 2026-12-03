@@ -15,7 +15,7 @@ const pasto = (id: string, fazenda: string, tipo: string, ha: number, mais: Part
     lote_padrao: null, qualidade: null, entra_conciliacao: false, observacoes: null, ordem_exibicao: 0, created_at: '2024-01-01',
     updated_at: '2024-01-01', ...mais });
 const CAD = (fazenda_id: string, mais: Partial<CadastroDaFazenda> = {}): CadastroDaFazenda => ({
-  fazenda_id, municipio: 'Coxim', estado: 'MS', car: 'MS-1', nirf: '1', ie: '28', roteiro: 'BR-163', area_total_ha: 100, ...mais,
+  fazenda_id, municipio: 'Coxim', estado: 'MS', car: 'MS-1', nirf: '1', ie: '28', roteiro: 'BR-163', area_total_ha: 100, ccir: '9', ...mais,
 });
 
 describe('FAZENDA-CADASTRO-01 · lista de fazendas', () => {
@@ -26,7 +26,7 @@ describe('FAZENDA-CADASTRO-01 · lista de fazendas', () => {
     /* o agrupamento cru (o de hoje) somaria 200 */
     expect(agruparPastosPorFamilia(ps.filter(p => p.ativo), MES).familias.reduce((s, f) => s + f.somaHa, 0)).toBe(200);
     const [l] = linhasDaLista({ fazendas: [{ id: 'f', nome: 'F', codigo: 'F', status: 'ativa' }], cadastros: new Map([['f', CAD('f')]]),
-      pastos: ps, desenhados: new Set(['pai', 'q1']), fechamentos: new Map(), comRebanhoInicial: new Set(['f']), mesRef: MES });
+      pastos: ps, desenhados: new Set(['pai', 'q1']), fechamentos: new Map(), comRebanhoInicial: new Set(['f']), comKmz: new Set(['f']), mesRef: MES });
     expect([l.pastosHa, l.diferencaHa, l.nPastos, l.noMapa, l.pendencias]).toEqual([100, 0, 1, 1, []]);
   });
 
@@ -78,12 +78,38 @@ describe('FAZENDA-CADASTRO-01 · lista de fazendas', () => {
     expect(lotacaoPropria([{ pasto_id: 'a', area_ha: 100, ua: 60 }, { pasto_id: 'b', area_ha: 50, ua: 15 }, { pasto_id: 'c', area_ha: 80, ua: 200 },
       { pasto_id: 'd', area_ha: 30, ua: null }], new Set(['c']))).toEqual({ lotacao: 0.5, area: 150 });
     const base = { id: 'x', codigo: 'X', nome: 'X', local: null, situacao: 'Ativa', ativa: true, atividades: [], matriculaHa: 10, pastosHa: 10,
-      diferencaHa: 0, nPastos: 1, noMapa: 1, rebanho: 10, rebanhoInicioDoAno: 8, mesDoFechamento: '2026-10', pendencias: [] };
+      diferencaHa: 0, nPastos: 1, noMapa: 1, rebanho: 10, rebanhoInicioDoAno: 8, mesDoFechamento: '2026-10', pendencias: [], car: null, ie: null, kmz: false,
+      documentos: [], areas: { pecuaria: 0, agricultura: 0, silvicultura: 0, app: 0, reserva: 0, benfeitorias: 0 } };
     const t = totaisDaLista([{ ...base, lotacao: 1, areaDaLotacao: 100 }, { ...base, id: 'y', lotacao: 0.4, areaDaLotacao: 300, diferencaHa: -2,
       mesDoFechamento: '2026-09', pendencias: ['CAR'] }, { ...base, id: 'z', rebanho: 50, rebanhoInicioDoAno: null, lotacao: null, areaDaLotacao: null }], 300);
     /* a variação do total compara o MESMO conjunto: só quem tem rebanho e início (20 contra 16; a de 50 sem início fica fora) */
     expect([t.rebanhoComInicio, t.rebanhoInicioDoAno]).toEqual([20, 16]);
     expect([t.lotacao, t.diferencaHa, t.fazendasComDiferenca, t.ultimoFechamento, t.comPendencia, t.rebanho]).toEqual([0.55, -2, 1, '2026-10', 1, 70]);
     expect(mesCurtoDe('2026-10')).toBe('out/26');
+  });
+});
+
+describe('CAD-FAZENDAS-02 · a lista como tela de CADASTRO (nomes e números INVENTADOS)', () => {
+  const fz = (id: string, status = 'ativa') => ({ id, nome: id, codigo: id, status });
+  it('os 6 documentos (CAR · CCIR · ITR/NIRF · IE · matrícula · KMZ) por fazenda; a Pendências cobra o CCIR e o KMZ', () => {
+    const ls = linhasDaLista({ fazendas: [fz('a'), fz('b')], cadastros: new Map([['a', CAD('a')], ['b', CAD('b', { car: null, ccir: null, ie: ' ' })]]),
+      pastos: [pasto('p', 'a', 'cria', 10), pasto('q', 'b', 'cria', 10)], desenhados: new Set(), fechamentos: new Map(),
+      comRebanhoInicial: new Set(['a', 'b']), comKmz: new Set(['a']), mesRef: MES });
+    expect(ls[0].documentos.every(d => d.ok)).toBe(true);
+    expect(ls[0].pendencias).toEqual([]);
+    expect(ls[1].documentos.filter(d => !d.ok).map(d => d.item)).toEqual(['CAR', 'CCIR', 'IE', 'KMZ']);
+    expect(ls[1].pendencias).toEqual(['CAR', 'inscrição estadual', 'CCIR', 'KMZ']);
+    expect([ls[0].car, ls[0].ie, ls[0].kmz, ls[1].car, ls[1].ie, ls[1].kmz]).toEqual(['MS-1', '28', true, null, null, false]);
+    const t = totaisDaLista(ls, null);
+    expect([t.docEmDia, t.ativas, t.itensPendentes, t.comCar, t.comIe, t.comKmz]).toEqual([1, 2, 4, 1, 1, 1]);
+    expect(t.docQueMaisFalta).toEqual({ item: 'CAR', faltam: 1 });
+  });
+
+  it('a área por destino: a SILVICULTURA entra na produtiva; APP, reserva e benfeitorias na não produtiva; piquete não soma', () => {
+    const [l] = linhasDaLista({ fazendas: [fz('a')], cadastros: new Map([['a', CAD('a')]]), pastos: [pasto('c', 'a', 'cria', 100),
+      pasto('q', 'a', 'cria', 40, { pai_id: 'c' }), pasto('l', 'a', 'agricultura', 20), pasto('e', 'a', 'eucalipto', 1055.38), pasto('r', 'a', 'reserva', 30),
+      pasto('ap', 'a', 'app', 5), pasto('bf', 'a', 'benfeitorias', 7)], desenhados: new Set(), fechamentos: new Map(), comRebanhoInicial: new Set(), mesRef: MES });
+    expect(l.areas).toEqual({ pecuaria: 100, agricultura: 20, silvicultura: 1055.38, app: 5, reserva: 30, benfeitorias: 7 });
+    expect(totaisDaLista([l], null).areas.silvicultura).toBe(1055.38);
   });
 });
