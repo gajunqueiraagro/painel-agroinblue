@@ -3174,7 +3174,10 @@ if (tela === 'mesclar') {
   const CASOF: any = g.__casoFazendas ?? null;
   if (CASOF) { CLI.nome = CASOF.cliente.nome; FAZENDAS.splice(0, FAZENDAS.length, ...CASOF.fazendas.map((f: any) => ({ ...f, cliente_id: 'cli' }))); }
   const ADM = { ...FAZENDAS[5], tem_pecuaria: false, eh_administrativa: true };
-  const atual = soAdm ? ADM : modo === 'cadastro' ? FAZENDAS[0] : { id: '__global__', nome: 'Global', owner_id: '' };
+  /* VALOR-TERRA-01 — com o caso real, `&abrir=<código>` abre a ficha daquela fazenda */
+  const abrir = new URLSearchParams(location.search).get('abrir');
+  const atual = soAdm ? ADM : modo === 'cadastro' ? (FAZENDAS.find((f) => abrir && (f.codigo === abrir || f.codigo_importacao === abrir)) ?? FAZENDAS[0])
+    : { id: '__global__', nome: 'Global', owner_id: '' };
   g.__fazendaBancada = { fazendas: soAdm ? [ADM] : FAZENDAS, fazendaAtual: atual, isGlobal: modo === 'lista', fazendaId: atual.id,
     setFazendaAtual: () => {}, reloadFazendas: async () => {}, criarFazenda: async () => null };
   const P = (id: string, fazenda: string, nome: string, ha: number, tipo: string, mais: Record<string, unknown> = {}) => ({ id, fazenda_id: fazenda, cliente_id: 'cli',
@@ -3243,6 +3246,18 @@ if (tela === 'mesclar') {
     },
     rpc: (fn: string, a: any) => {
       if (fn === 'fn_lotacao_do_mes') return LOT[a.p_fazenda_id] ?? [];
+      /* VALOR-TERRA-01 — 3 avaliações INVENTADAS (laudo 2022 · pesquisa 2024 · consultor 2026) + 6% a.a.; a resposta tem a forma da RPC do lote */
+      if (fn === 'fn_terra_da_fazenda') {
+        const mat = Number(CADASTROS.find((c: any) => c.fazenda_id === a.p_fazenda_id)?.area_total_ha ?? 1000);
+        const AV = [{ id: 't1', data: '2022-06-15', valor_ha: 18000, area_ha: Math.round((mat - 56.2) * 100) / 100, base: 'terra_formada', fonte_tipo: 'laudo', fonte: 'Laudo Eng. Exemplo', observacao: 'laudo para o banco (custeio)' },
+          { id: 't2', data: '2024-03-10', valor_ha: 21500, area_ha: mat, base: 'terra_formada', fonte_tipo: 'pesquisa_regional', fonte: 'Pesquisa de corretores da região', observacao: null },
+          { id: 't3', data: '2026-02-20', valor_ha: 24000, area_ha: mat, base: 'terra_formada', fonte_tipo: 'estimativa_consultor', fonte: null, observacao: 'oferta de vizinho a 25 mil/ha, pasto formado' }]
+          .map((x) => ({ ...x, valor_total: Math.round(x.valor_ha * x.area_ha * 100) / 100 }));
+        const vig = (ano: number) => AV.filter((x) => Number(x.data.slice(0, 4)) <= ano).slice(-1)[0] ?? null;
+        const anos = [2022, 2023, 2024, 2025, 2026].map((ano) => { const v = vig(ano); return { ano, tipo: 'historico', valor_ha: v?.valor_ha ?? null, valor_total: v?.valor_total ?? null }; })
+          .concat([1, 2, 3, 4, 5].map((n) => { const vh = Math.round(24000 * 1.06 ** n * 100) / 100; return { ano: 2026 + n, tipo: 'projecao', valor_ha: vh, valor_total: Math.round(vh * mat * 100) / 100 }; }));
+        return { ok: true, matricula_ha: mat, valorizacao_anual_pct: 6, valorizacao_definida_em: '2026-02-20', ano_atual: 2026, avaliacoes: AV, anos };
+      }
       if (fn === 'fn_pastos_area_comparar') return PASTOS.filter((p) => p.fazenda_id === a.p_fazenda)
         .map((p) => ({ pasto_id: p.id, nome: p.nome, area_mapa_ha: MAPA[p.id] ?? null, n_poligonos: MAPA[p.id] ? 1 : 0 }));
       return null;

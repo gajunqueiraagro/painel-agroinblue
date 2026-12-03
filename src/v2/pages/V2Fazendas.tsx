@@ -26,6 +26,8 @@ import { useLancamentos } from '@/hooks/useLancamentos';
 import { useStatusPilares } from '@/hooks/useStatusPilares';
 import { ListaDeFazendas } from '@/components/fazendas/ListaDeFazendas';
 import { useListaDeFazendas } from '@/hooks/useListaDeFazendas';
+import { useTerraDaFazenda } from '@/hooks/useTerraDaFazenda';
+import { AbaValorDaTerra } from '@/components/fazendas/AbaValorDaTerra';
 import { linhasDaLista, pastosDaArea, pendenciasDoCadastro, rotuloDaSituacao, totaisDaLista } from '@/lib/fazendas/listaDeFazendas';
 import { fazendaAdministrativa } from '@/lib/financeiro/escopoDoSubcentro';
 
@@ -38,7 +40,7 @@ import { fazendaAdministrativa } from '@/lib/financeiro/escopoDoSubcentro';
    o que esta fazenda tem. Nenhum formulário novo foi escrito. */
 /* UI-PADRAO-01 piloto (Gabriel 29/11, mock aprovado 10:38) — a ficha em ABAS, sem rolagem: Resumo · Identificação · Áreas e uso · Pastos ·
    Rebanho inicial · Localização. Documentos/Posse/Anexos (e a Infraestrutura) entram com o lote das matrículas (D2: aba só com dado). */
-type TabKey = 'resumo' | 'identificacao' | 'areas' | 'pastos' | 'rebanho' | 'localizacao';
+type TabKey = 'resumo' | 'identificacao' | 'areas' | 'pastos' | 'rebanho' | 'localizacao' | 'terra';
 /** as abas que EDITAM o cadastro (o Salvar/Cancelar aparece nelas) */
 const ABAS_QUE_EDITAM: readonly TabKey[] = ['identificacao', 'localizacao'];
 
@@ -183,6 +185,8 @@ export function V2Fazendas({ fichaDoPastoParaAbrir = null, onFichaDoPastoAberta,
 
   /* FAZENDA-CADASTRO-01 · F1a — a lista de fazendas (só no Global). Hook aqui em cima: nunca depois de um early return. */
   const dadosDaLista = useListaDeFazendas(clienteAtual?.id, pastos, isGlobal);
+  /* VALOR-TERRA-01 — a série do valor da terra da fazenda aberta (antes de qualquer return: hook incondicional) */
+  const terraDaFazenda = useTerraDaFazenda(!isGlobal ? fazendaAtual?.id : null);
   const administrativa = useMemo(() => {
     const adm = fazendaAdministrativa(fazendas.filter(f => f.id !== '__global__'));
     return adm && !pastos.some(p => p.fazenda_id === adm.id && p.ativo !== false)
@@ -637,6 +641,8 @@ export function V2Fazendas({ fichaDoPastoParaAbrir = null, onFichaDoPastoAberta,
       dica: `${pastosVigentes} = pastos VIGENTES em ${mesAnoBR(mesCorrente)} (em uso desde ≤ o mês e sem encerramento), sem piquete e sem a linha "Divergência" (ajuste do fechamento, não é pasto). Os inativos aparecem com "Inativos".` },
     { key: 'rebanho', label: 'Rebanho inicial', conta: resumo.partida ? `${formatNum(resumo.partida.cabecas, 0)} cab` : undefined },
     { key: 'localizacao', label: 'Localização' },
+    { key: 'terra', label: 'Valor da terra', conta: terraDaFazenda.terra?.avaliacoes.length ? String(terraDaFazenda.terra.avaliacoes.length) : undefined,
+      dica: 'avaliações do valor da terra (R$/ha) e a projeção de valorização' },
   ];
   /* a área ARRENDADA (pastos de terceiro): explica a diferença soma dos pastos × matrícula no Resumo e na aba Áreas */
   const arrendadoHa = pastosDaArea(pastos).filter(p => p.fazenda_id === fazendaAtual.id && isPastoAtivoNoMes(p, mesCorrente) && p.posse === 'arrendada')
@@ -907,6 +913,8 @@ export function V2Fazendas({ fichaDoPastoParaAbrir = null, onFichaDoPastoAberta,
           </div>
         </div>
       )}
+
+      {activeTab === 'terra' && <AbaValorDaTerra terra={terraDaFazenda.terra} carregando={terraDaFazenda.carregando} erro={terraDaFazenda.erro} />}
 
       {activeTab === 'localizacao' && (
         <div className="grid grid-cols-2 gap-3 items-start" data-testid="cadastro-localizacao" data-aba-miolo="">

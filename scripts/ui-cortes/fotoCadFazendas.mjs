@@ -1,4 +1,4 @@
-/* CAD-FAZENDAS-02 — o MOCK na TELA REAL: Cadastros › Fazendas e pastos (Global) na bancada, com um caso REAL injetado SÓ na
+/* VALOR-TERRA-01 — o MOCK na TELA REAL: a aba Valor da terra da ficha da fazenda (`&abrir=<código>`, padrão PUR); antes CAD-FAZENDAS-02: Cadastros › Fazendas e pastos (Global) na bancada, com um caso REAL injetado SÓ na
  * hora da foto (arquivo fora do repositório), a 1168 com a barra lateral aberta; mede getComputedStyle dos elementos e o mesmo no CPR.
  * Uso: `node scripts/ui-cortes/fotoCadFazendas.mjs <pasta> <caso1.json> [caso2.json …]` — grava <rotulo>-1168.png e medicao.json. */
 import { createServer } from 'vite';
@@ -32,6 +32,13 @@ const MEDIR = (pares) => {
   const ths = [...document.querySelectorAll('[data-testid="tabela-fazendas"] thead th')].map((t) => `${t.textContent.trim()} ${Math.round(t.getBoundingClientRect().width)}`);
   return { medidas: out, cortes, colunas: ths };
 };
+const ABRIR = process.env.ABRIR ?? 'PUR';
+const TERRA = [
+  ['número · rótulo', '[data-testid="terra-hoje"] p:nth-child(1)'], ['número · valor', '[data-testid="terra-hoje-valor"]'], ['número · nota', '[data-testid="terra-hoje"] p:last-child'],
+  ['tabela · cabeçalho', '[data-testid="terra-tabela"] thead th'], ['tabela · linha', '[data-testid="terra-linha"]'], ['tabela · data', '[data-testid="terra-linha"] td:nth-child(1)'],
+  ['tabela · valor', '[data-testid="terra-linha"] td:nth-child(2)'], ['rodapé', '[data-testid="terra-rodape"] td'], ['botão Nova avaliação', '[data-testid="terra-nova"]'],
+  ['gráfico · título', '[data-testid="terra-moldura"] p:nth-child(1)'], ['gráfico · legenda', '[data-testid="terra-legenda"]'], ['aba ativa', '[data-testid="cadastro-aba-terra"]'],
+];
 const FAZ = [
   ['card · rótulo', '[data-testid="kpi-matricula"] p:nth-child(1)'], ['card · valor', '[data-testid="kpi-matricula-valor"]'],
   ['card · nota', '[data-testid="kpi-matricula"] p:last-child'], ['card · caixa', '[data-testid="kpi-matricula"]'],
@@ -62,6 +69,20 @@ try {
     await p.screenshot({ path: path.join(PASTA, `${rotulo}-${W}.png`) });
     medicao[rotulo] = await p.evaluate(MEDIR, FAZ);
     await p.close();
+    if (!caso) continue;
+    /* a ficha da fazenda, aba Valor da terra */
+    const f = await navegador.newPage({ viewport: { width: W, height: H } });
+    await f.addInitScript((c) => { globalThis.__casoFazendas = c; }, caso);
+    await f.goto(`${base}/index.html?tela=fazendas&f=cadastro&abrir=${ABRIR}&lateral=1&barra=32`); await f.evaluate(() => document.fonts.ready);
+    await f.waitForSelector('[data-testid="cadastro-aba-terra"]', { timeout: 20000 }); await f.click('[data-testid="cadastro-aba-terra"]');
+    await f.waitForSelector('[data-testid="terra-linha"]', { timeout: 20000 }); await f.waitForTimeout(800);
+    await f.screenshot({ path: path.join(PASTA, `terra-${rotulo}-${ABRIR}-${W}.png`) });
+    medicao[`terra-${rotulo}`] = await f.evaluate(MEDIR, TERRA);
+    medicao[`terra-${rotulo}`].cortesFicha = await f.evaluate(() => [...document.querySelectorAll('[data-testid="cadastro-valor-da-terra"] *')].filter((e) => {
+      const s = getComputedStyle(e); if (!e.getClientRects().length || s.overflowX === 'visible' || /(auto|scroll)/.test(s.overflowX)) return false;
+      const ok = s.textOverflow === 'ellipsis' && !!e.closest('[title]') && !!e.closest('td');
+      return !ok && e.clientWidth > 1 && e.scrollWidth > e.clientWidth + 1; }).map((e) => `${e.tagName} "${e.textContent.trim().slice(0, 40)}" ${e.scrollWidth}>${e.clientWidth}`));
+    await f.close();
   }
   const p = await navegador.newPage({ viewport: { width: W, height: H } });
   await p.goto(`${base}/index.html?tela=cpr&lateral=1&barra=32`); await p.evaluate(() => document.fonts.ready); await p.waitForTimeout(2500);
