@@ -43,7 +43,9 @@ describe('a linha da comparação', () => {
   it('o cartão mostra a diferença no lugar do %', () => {
     render(<CartoesDoTopo cartoes={[{ id: 'resultado', titulo: 'Resultado do ano · pecuária', valor: 'R$ −300,5K', meta: 68.2, metaEmReais: 644_500,
       anoAnt: 39.9, anoAntEmReais: 199_500, abrir: 'Abrir DRE' }]} />);
-    expect(screen.getByTestId('vg-comparacao').textContent).toBe('+R$ 645 mil vs meta · +R$ 200 mil vs ano ant.');
+    /* HOTFIX VG (Chat 16:01: nada sai do card) — na linha, SÓ a 1ª comparação; a outra no ⓘ (o texto inteiro no title) */
+    expect(screen.getByTestId('vg-comparacao').textContent).toBe('+R$ 645 mil vs meta');
+    expect(screen.getByTestId('vg-cartao-resultado-porque').getAttribute('title')).toBe('+R$ 200 mil vs ano ant.');
   });
   it('a Visão Geral passa a diferença só no Resultado, e só para quem vê a meta', () => {
     const home = readFileSync(resolve(__dirname, '../V2Home.tsx'), 'utf8');
