@@ -443,6 +443,10 @@ export const bancoVG02 = {
         return { p1_mapa_pastos: { status: s.p1 }, p2_valor_rebanho: { status: s.p2 } };
       }
       case 'fn_dre_pecuaria': return drePecuaria(a);
+      /* VISAO-GERAL-3-BLOCOS-01 P1 — o "Próximos 30 dias" pela RPC da lista (sintético): saídas com o pronto para pagar, entradas */
+      case 'fn_fin_v2_lista_pagina': return String((a.p_filtros ?? {}).tipo_operacao) === '2-Saídas'
+        ? { total_linhas: 23, totais: { entradas: 0, saidas: 184320.55 }, pronto_pagar: { prontos: 15, prontos_valor: 120400, faltando: 8, faltando_valor: 63920.55 } }
+        : { total_linhas: 4, totais: { entradas: 96000, saidas: 0 }, pronto_pagar: null };
       case 'fn_cliente_atividades_liberadas': return { cadastrado: true, atividades: [
         { id: 'a1', nome: 'Pecuária de corte', familia: 'pecuaria', grupo_menu: 'pecuaria', ordem: 1, ativo: true },
         { id: 'a2', nome: 'Lavoura', familia: 'lavoura_anual', grupo_menu: 'agricultura', ordem: 2, ativo: true },

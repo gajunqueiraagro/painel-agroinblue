@@ -1336,7 +1336,15 @@ if (tela === 'mesclar') {
     isGlobal: !uma, fazendaId: uma ? uma.id : '__global__', setFazendaAtual: () => {}, loading: false };
   g.__clienteBancada = { clienteAtual: { id: 'cli', nome: 'Cliente Exemplo', perfil: 'admin_agroinblue' }, clientes: [{ id: 'cli', nome: 'Cliente Exemplo' }],
     isAdmin: true, perfil: 'admin_agroinblue', loading: false };
-  g.__bancoBancada = !semGado && !semCaixa ? bancoVG02 : {
+  /* MULTIATIVIDADE (Chat 03/12 11:20) — `&ativ=pec` (só pecuária, como a Vera) e `&ativ=agri` (só lavoura): as atividades LIGADAS do cliente */
+  const ativ = q.get('ativ');
+  const ATIV_DE: Record<string, unknown[]> = {
+    pec: [{ id: 'a1', nome: 'Pecuária de corte', familia: 'pecuaria', grupo_menu: 'pecuaria', ordem: 1, ativo: true }],
+    agri: [{ id: 'a2', nome: 'Lavoura', familia: 'lavoura_anual', grupo_menu: 'agricultura', ordem: 1, ativo: true }],
+  };
+  const bancoBase = ativ && ATIV_DE[ativ] ? { ...bancoVG02, rpc: (fn: string, a: any) => (fn === 'fn_cliente_atividades_liberadas'
+    ? { cadastrado: true, atividades: ATIV_DE[ativ] } : bancoVG02.rpc(fn, a)) } : bancoVG02;
+  g.__bancoBancada = !semGado && !semCaixa ? bancoBase : {
     ...bancoVG02,
     from: (t: string, e: any) => {
       const r = bancoVG02.from(t, e);

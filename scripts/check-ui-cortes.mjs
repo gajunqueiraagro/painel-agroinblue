@@ -88,6 +88,8 @@ const TAMANHOS_DO_P104 = [[750, 483], [750, 530], [814, 530], [1000, 600], [1126
 const TAMANHOS_DA_VG = [[1000, 600], [1126, 579], [1130, 580], [1440, 800], [1440, 860]];
 /* VISAO-GERAL-PENDENCIAS-01 — as larguras que o Gabriel pediu (17/11 06:53) */
 const TAMANHOS_DAS_PENDENCIAS = [[1000, 600], [1280, 720], [1440, 800], [1920, 1080]];
+/* VISAO-GERAL-3-BLOCOS-01 — os tamanhos do pedido (28/11): a linha de 3 blocos de largura igual não corta em nenhum */
+const TAMANHOS_DOS_3_BLOCOS = [[1168, 640], [1280, 720], [1440, 900], [1920, 1080]];
 /* LOTES-03 F1 — os três oficiais + 1240×800 e 1024×600 + o zoom de 135% de 1280×800 (948×593) e de 1440×900 (1067×667) */
 const TAMANHOS_DO_LOTES = [[1000, 600], [1126, 579], [1440, 800], [1240, 800], [1024, 600], [948, 593], [1067, 667]];
 /* P141 (Gabriel 28/10, decisão a) — a Conciliação (3 cards lado a lado) só de 1000px para cima: abaixo disso ela nunca coube, nem no código
@@ -1970,6 +1972,13 @@ const CENARIOS = [
       if (/\bnull\b/.test(tudo ?? '')) throw new Error('a Visão geral mostra o texto "null"');
       if (!/\d/.test(reb ?? '')) throw new Error(`o card Rebanho sem número com a fazenda sem gado: "${reb}"`);
     } },
+  /* VISAO-GERAL-3-BLOCOS-01 (mock aprovado 28/11) — o perfil dono: Caixa no mês · Rebanho no mês · Próximos 30 dias (sem leitor: "—"), Global
+     e uma fazenda; os 3 da mesma largura e nada corta */
+  { nome: 'visao-geral-3-blocos', url: 'tela=visao-geral-02', tamanhos: TAMANHOS_DOS_3_BLOCOS, antes: (p) => p.waitForTimeout(2500) },
+  { nome: 'visao-geral-3-blocos-fazenda', url: 'tela=visao-geral-02&fz=fA', tamanhos: TAMANHOS_DOS_3_BLOCOS, antes: (p) => p.waitForTimeout(2500) },
+  /* MULTIATIVIDADE (Chat 03/12 11:20) — os cartões pelas atividades: só pecuária (como a Vera) e só lavoura; o misto (NJ) é a cena de cima */
+  { nome: 'visao-geral-multi-pec', url: 'tela=visao-geral-02&ativ=pec', tamanhos: TAMANHOS_DOS_3_BLOCOS, antes: (p) => p.waitForTimeout(2500) },
+  { nome: 'visao-geral-multi-agri', url: 'tela=visao-geral-02&ativ=agri', tamanhos: TAMANHOS_DOS_3_BLOCOS, antes: (p) => p.waitForTimeout(2500) },
   /* VISAO-GERAL-PENDENCIAS-01 (Gabriel 17/11 06:53: "medir certinho para não quebrar") — Pendências do mês + Área na coluna da direita, Caixa |
      Rebanho lado a lado: nenhum texto quebrando, número cortado ou card vazando em 1000, 1280, 1440 e 1920; cheio (a conta de nome longo, o
      cartão fora, Receita, Boletos, fechamento faltando + o aviso do rebanho), o cliente EM DIA e uma fazenda */
