@@ -72,6 +72,18 @@ Arquivos: `template.yaml` (a pilha) · `src/` (o código da Lambda) · `npm run 
 - **Cofre:** a MANAGEMENT de PRODUÇÃO no formato B (passo 10), com `"pagadores":{}` até a 1ª operational.
 - **Prova:** a sonda de conectividade tem de dar 400/401 (sem credencial); depois, com o OK do Gabriel, `GET /api/v1/payer` (só lê).
 
+## A CHAVE DE CADA CLIENTE PELA TELA (OF-TECNOSPEED-F5, D1–D3 aprovados 03/12) — sem abrir a AWS a cada cliente
+O que muda na pilha (uma vez): o `template.yaml` novo cria o segredo `agro-of-saida/chave-de-envio` (o par RSA que a própria função gera na
+1ª chamada; a privada nunca sai da AWS) e dá à função ler/criar/trocar `agro-of-saida/pagador/*` — tudo SÓ pelo endpoint privado.
+1. **CloudFormation** → `agro-of-saida` → **Atualizar** → **Substituir o modelo atual** → upload do `template.yaml` novo → Próximo (os
+   parâmetros vêm preenchidos) → Próximo → na revisão, o conjunto de alterações tem de ser **Adicionar** (o segredo de envio e a trava
+   dele) + **Modificar** (a função, o papel, o endpoint) — **nunca Substituir** na NAT, no IP ou na função → marcar o IAM → **Enviar**.
+2. **Lambda** → `agro-of-saida` → Código → **Carregar de .zip** → o `of-saida.zip` novo (o da F5).
+3. Daí em diante, a chave OPERATIONAL de cada cliente entra pela tela: **Contas bancárias › Open Finance › Bancos conectados › TecnoSpeed ›
+   2 · Chave da TecnoSpeed › Cadastrar/Trocar**. O par é cifrado no navegador; a função testa no `/oauth/token` e só então grava. A
+   tela mostra só "Chave cadastrada em DD/MM/AAAA HH:MM · ambiente". O formato B dentro de `agro-of-saida/provedor` segue lido (para quem já colou).
+4. A MANAGEMENT continua sendo colada à mão, UMA vez, no `agro-of-saida/provedor` (passo 10).
+
 ## Ligar o lado Supabase (PROTO) e testar de ponta a ponta — sem o token da TecnoSpeed
 Você copia e cola os segredos. Nenhum Code vê os valores: eles não vão à FILA, ao chat nem a print.
 1. **Copiar o HMAC:** console da AWS (sa-east-1) → **Secrets Manager** → **Segredos** → `agro-of-saida/hmac` → **Recuperar valor do

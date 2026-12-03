@@ -55,6 +55,7 @@ import { ConciliacaoBancariaTab } from '@/pages/ConciliacaoBancariaTab';
 import { PalcoDoMes } from '@/components/conciliacao/PalcoDoMes';
 import { ImportarBancoInline } from '@/components/conciliacao/ImportarBancoInline';
 import { TrazerDoBanco } from '@/components/conciliacao/TrazerDoBanco';
+import { TrazerDaTecnoSpeed } from '@/components/conciliacao/TrazerDaTecnoSpeed';
 import { EscolherContasDoBanco } from '@/components/financeiro-v2/EscolherContasDoBanco';
 import { ExtratoDoSistemaDialog } from '@/components/conciliacao/ExtratoDoSistemaDialog';
 import * as FAT from './dados/fatura';
@@ -2453,6 +2454,37 @@ if (tela === 'mesclar') {
       previa={previa} gravando={false} erroDaGravacao={null} aoFonte={async () => null} aoGravar={async () => false} aoCancelar={() => {}}
       aoFrase={() => {}} aoReconectar={() => {}} />
   </div>);
+} else if (tela === 'trazer-tecnospeed') {
+  /* OF-TECNOSPEED-F5c — o "Trazer do banco" da conta TecnoSpeed no PIOR CASO, já no passo 3 (a bancada clica "Trazer do banco" e "Buscar
+     agora"; a borda falsa devolve o protocolo pronto): 40 linhas com nomes compridos, valores no teto, as três situações. `&v=limite`: a busca
+     recusada pelo limite (a frase da próxima hora). SINTÉTICO. */
+  const NOME = (i: number) => `PIX RECEBIDO DE FAVORECIDO SINTÉTICO COM O NOME BEM COMPRIDO PARA O PIOR CASO NÚMERO ${i}`;
+  const hoje = new Intl.DateTimeFormat('en-CA', { timeZone: 'America/Sao_Paulo' }).format(new Date());
+  const MOVS = Array.from({ length: 40 }, (_, i) => ({
+    data: hoje, valor: i === 0 ? -99999999.99 : i === 1 ? 99999999.99 : (i % 2 ? 1 : -1) * (1000 + i * 37.11), descricao: NOME(i),
+    existeNoDB: i % 5 === 2, dupClassificacao: i % 5 === 3 ? 'GEMEA' : null, dupImportar: i % 5 === 3 ? false : true,
+    dupExistenteDescricao: i % 5 === 3 ? `PIX ENVIADO COM O NOME DE LÁ TAMBÉM BEM COMPRIDO NÚMERO ${i}` : null, dupOutraData: null,
+  }));
+  g.__bancoBancada = {
+    from: (t: string) => t === 'extrato_bancario_v2' ? [{ data_movimento: hoje }]
+      : t === 'openfinance_protocolos' ? [{ unique_id: 'uq-sint-velho', criado_em: new Date(Date.now() - 7 * 3600e3).toISOString(), sucesso: true }] : [],
+    funcao: (nome: string, op: any) => {
+      if (nome !== 'openfinance-tecnospeed') return { data: null, error: { message: 'sem função na bancada' } };
+      const acao = op?.body?.acao;
+      if (acao === 'buscar') return v === 'limite'
+        ? { data: { ok: false, frase: 'O banco só permite uma busca a cada 6 horas por conta. Próxima busca possível: 04/12/2026, 18:00.' }, error: null }
+        : { data: { ok: true, unique_id: 'uq-sint-1', tipo: 'BANK' }, error: null };
+      return { data: { ok: true, pronto: true, status: 'SUCCESS', resposta: { statement: { status: 'SUCCESS', transaction: {
+        credit: [{ transactionId: 'tx-1', date: hoje, amount: '99999999.99', description: NOME(1) }], debit: [] } } } }, error: null };
+    },
+  };
+  montar(<div className="flex justify-end p-3" data-testid="trazer-tecnospeed-cena">
+    <TrazerDaTecnoSpeed contaId="itau" contaNome="Itaú Personalite Conta Corrente com Nome Comprido 7225" permitidaId="perm-sint" desabilitado={false}
+      previa={v === 'limite' ? null : { movimentos: MOVS, novosParaSalvar: MOVS.filter((m) => !m.existeNoDB && m.dupImportar !== false).length }}
+      gravando={false} erroDaGravacao={null} aoFonte={async () => null} aoGravar={async () => false} aoCancelar={() => {}} />
+  </div>);
+  setTimeout(() => (document.querySelector('[data-testid="trazer-tecnospeed"]') as HTMLElement | null)?.click(), 400);
+  setTimeout(() => (document.querySelector('[data-testid="trazer-tecnospeed-buscar"]') as HTMLElement | null)?.click(), 900);
 } else if (tela === 'palco-do-mes') {
   /* P124 (CONC-LOTE-SUGESTOES-01) — a Conciliação do mês com o lote: 30 movimentos SINTÉTICOS no pior caso (descrições longas, valores
      no teto), as sugestões do motor simulado (exata, a conferir com e sem empate, sem sugestão) e 4 já conciliados. O gate clica

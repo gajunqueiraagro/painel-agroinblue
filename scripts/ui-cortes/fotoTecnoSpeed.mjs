@@ -36,10 +36,24 @@ const MEDIR_FORM = [
 ];
 const linhas = ['| Cena | Item | Fonte (px) | Régua | Altura (px) | Régua | OK |', '|---|---|---|---|---|---|---|'];
 let falhas = 0;
-for (const [rotulo, extra, medir] of [['aba', '', MEDIR], ['form-chave', '&form=chave', MEDIR_FORM]]) {
+const MEDIR_TRAZER = [
+  ['título do modal', '[data-testid="trazer-tecnospeed-modal"] h2', 14, null],
+  ['faixa do passo', '[data-testid="trazer-tecnospeed-passo"]', 10, 40],
+  ['frase do passo', '[data-testid="trazer-tecnospeed-frase"]', 10, null],
+  ['contagem', '[data-testid="trazer-tecnospeed-contagem"]', 10, 34],
+  ['cabeçalho da tabela', '[data-testid="trazer-tecnospeed-modal"] thead tr', 9.5, 22],
+  ['linha da prévia', '[data-testid="trazer-tecnospeed-linha"]', null, 24],
+  ['célula Data', '[data-testid="trazer-tecnospeed-linha"] td:nth-child(1)', 9, null],
+  ['célula Nome', '[data-testid="trazer-tecnospeed-linha"] td:nth-child(2)', 10, null],
+  ['célula Valor', '[data-testid="trazer-tecnospeed-linha"] td:nth-child(3)', 10, null],
+  ['botão Gravar', '[data-testid="trazer-tecnospeed-gravar"]', 10, 22],
+];
+const CENAS = [['aba', '?tela=contas&of=tecnospeed', MEDIR, '[data-testid="tecnospeed-do-cliente"]'], ['form-chave', '?tela=contas&of=tecnospeed&form=chave', MEDIR_FORM, '[data-testid="tecnospeed-do-cliente"]'],
+  ['trazer', '?tela=trazer-tecnospeed', MEDIR_TRAZER, '[data-testid="trazer-tecnospeed-linha"]'], ['trazer-limite', '?tela=trazer-tecnospeed&v=limite', [], '[data-testid="trazer-tecnospeed-modal"]']];
+for (const [rotulo, url, medir, espera] of CENAS) {
   const p = await b.newPage({ viewport: { width: 1168, height: 700 } });
-  await p.goto(`${base}/?tela=contas&of=tecnospeed${extra}${LAT}`); await p.waitForSelector('[data-testid="tecnospeed-do-cliente"]', { timeout: 20000 });
-  await p.waitForTimeout(rotulo === 'form-chave' ? 900 : 500);
+  await p.goto(`${base}/${url}${LAT}`); await p.waitForSelector(espera, { timeout: 20000 });
+  await p.waitForTimeout(rotulo === 'aba' ? 500 : 1200);
   for (const [item, sel, fMax, h] of medir) {
     const m = await p.evaluate((sel) => { const e = document.querySelector(sel); if (!e) return null; const cs = getComputedStyle(e); return { f: parseFloat(cs.fontSize), h: e.getBoundingClientRect().height }; }, sel);
     if (!m) { linhas.push(`| ${rotulo} | ${item} | — | ${fMax ?? '—'} | — | ${h ?? '—'} | NÃO ACHADO |`); falhas++; continue; }
