@@ -116,9 +116,9 @@ export function LancamentosDoMesDialog({
         <div className="flex h-[23px] shrink-0 items-center gap-3 bg-primary px-3 text-[10px] text-primary-foreground tabular-nums" data-testid="lancamentos-do-mes-total">
           <span className="font-semibold">Total ({linhas.length}) · R$ {brl(total)}</span>
           <span className="ml-auto text-primary-foreground/85">entradas {brl(soma.ent)}</span>
-          <span className="text-primary-foreground/85">saídas {brl(-soma.sai)}</span>
+          <span className="text-primary-foreground/85">saídas {brl(soma.sai ? -soma.sai : 0)}</span>
           {(soma.trE > 0 || soma.trS > 0) && (
-            <span className="text-primary-foreground/85">transf. {brl(soma.trE)} / {brl(-soma.trS)}</span>
+            <span className="text-primary-foreground/85">transf. {brl(soma.trE)} / {brl(soma.trS ? -soma.trS : 0)}</span>
           )}
         </div>
       </DialogContent>
