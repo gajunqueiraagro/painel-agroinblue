@@ -190,3 +190,178 @@ export async function estadoDaConta(pedido: { token: string | null; permitidaId:
   }
   return fim(200, true, lida.status ? `Estado no Open Finance: ${lida.status}.` : 'A TecnoSpeed não informou o estado ainda.', { status_of: lida.status });
 }
+
+/* ─── OF-TECNOSPEED-F4 — o EXTRATO: protocolo (gasta crédito; o limite é do banco: 4/dia de Brasília + 6 h, BANK e CREDIT_CARD separados) →
+ * resultado (não gasta) → a TELA converte (`transacoesDaTecnoSpeed`, do Code 2) e segue a MESMA prévia do OFX. Saldo e cartões. ──────── */
+export interface ContaDoExtrato { id: string; cliente_id: string; account_id: string; tipo: string; final4: string | null; pagador_id: string | null; provedor: string; item_id: string }
+export interface PecasExtrato extends PecasTecnoSpeed {
+  contaDoExtrato: (id: string) => Promise<ContaDoExtrato | null | 'erro'>;
+  protocolo: (uniqueId: string) => Promise<{ conta_permitida_id: string; sucesso: boolean | null; tipo: string } | null | 'erro'>;
+}
+/** a FOLGA da busca: a data da transação pode vir antes da do lançamento (boleto; Itaú, Bradesco, Santander) → sempre 2 dias a mais */
+export const FOLGA_DIAS = 2;
+const DATA = /^\d{4}-\d{2}-\d{2}$/;
+export function comFolga(de: string, dias = FOLGA_DIAS): string {
+  const d = new Date(`${de}T12:00:00Z`); d.setUTCDate(d.getUTCDate() - dias); return d.toISOString().slice(0, 10);
+}
+/** o accountHash da conta (o cartão guarda '<hash>#cc<final4>') */
+export const hashDaConta = (accountId: string): string => accountId.split('#cc')[0];
+const horaBr = (iso: unknown) => {
+  if (typeof iso !== 'string') return '';
+  const d = new Date(iso); if (Number.isNaN(d.getTime())) return '';
+  return d.toLocaleString('pt-BR', { timeZone: 'America/Sao_Paulo', day: '2-digit', month: '2-digit', year: 'numeric', hour: '2-digit', minute: '2-digit' });
+};
+
+async function contaEPagador(id: unknown, ambiente: Ambiente, p: PecasExtrato): Promise<{ c: ContaDoExtrato; g: PagadorDoBanco } | RespostaDaBorda> {
+  const pid = typeof id === 'string' && UUID.test(id) ? id : null;
+  if (!pid) return fim(400, false, 'Escolha a conta.');
+  const c = await p.contaDoExtrato(pid);
+  if (c === 'erro') return fim(500, false, 'Não consegui ler a conta agora.');
+  if (!c || c.provedor !== 'tecnospeed') return fim(404, false, 'Esta conta não é da TecnoSpeed.');
+  const g = await p.pagadorVivo(c.cliente_id, ambiente);
+  if (g === 'erro' || !g || g.id !== c.pagador_id) return fim(409, false, 'O pagador desta conta não está vivo neste ambiente.');
+  return { c, g };
+}
+
+/** 4.1 BUSCAR = criar o protocolo (o único passo que gasta crédito): reserva no banco ANTES de sair; o uniqueId é gravado na hora */
+export async function buscarExtrato(pedido: { token: string | null; permitidaId: unknown; de: unknown; ate: unknown; hoje?: unknown }, p: PecasExtrato): Promise<RespostaDaBorda> {
+  const q = await quem(pedido.token, p);
+  if (!('autor' in q)) return q;
+  const { autor, ambiente } = q;
+  const ce = await contaEPagador(pedido.permitidaId, ambiente, p);
+  if (!('c' in ce)) return ce;
+  const { c, g } = ce;
+  const hoje = pedido.hoje === true;
+  const de = typeof pedido.de === 'string' && DATA.test(pedido.de) ? pedido.de : null;
+  const ate = typeof pedido.ate === 'string' && DATA.test(pedido.ate) ? pedido.ate : null;
+  if (!hoje && (!de || !ate || de > ate)) return fim(400, false, 'Escolha o período (de ≤ até).');
+  const tipo = c.tipo === 'CREDIT' ? 'CREDIT_CARD' : 'BANK';
+  if (tipo === 'CREDIT_CARD' && !(c.final4 && /^\d{4}$/.test(c.final4))) return fim(409, false, 'O cartão está sem os 4 últimos dígitos.');
+  const res = await p.rpc('_fn_openfinance_protocolo_reservar', { p_conta: c.id, p_tipo: tipo });
+  if (res.error || !res.data || typeof res.data !== 'object') return fim(500, false, 'Não consegui conferir o limite de buscas agora. Nada foi pedido ao banco.');
+  if (Reflect.get(res.data, 'ok') !== true) {
+    const motivo = String(Reflect.get(res.data, 'motivo') ?? '');
+    const prox = horaBr(Reflect.get(res.data, 'proxima_em'));
+    const frase = motivo === 'em_andamento' ? 'Já há uma busca em andamento nesta conta: acompanhe o resultado.'
+      : motivo === 'limite_do_dia' ? `As 4 buscas de hoje desta conta já foram usadas. Próxima busca possível: ${prox}.`
+      : `O banco só permite uma busca a cada 6 horas por conta. Próxima busca possível: ${prox}.`;
+    return fim(429, false, frase, { motivo, proxima_em: Reflect.get(res.data, 'proxima_em') ?? null });
+  }
+  const inicio = de ? comFolga(de) : null;
+  const corpo = JSON.stringify({ accountHash: hashDaConta(c.account_id), statementType: tipo, ...(tipo === 'CREDIT_CARD' ? { cardNumber: c.final4 } : {}),
+    ...(hoje ? { today: true } : { dateStart: inicio, dateEnd: ate }) });
+  let r: RespostaDoProvedor;
+  try { r = await p.saida({ metodo: 'POST', caminho: '/api/v1/statement/openfinance', corpo, pagador: g.chave_interna }); } catch (x) { return fim(502, false, fraseDaFalha(falhaDe(x))); }
+  if (r.status < 200 || r.status > 299) return fim(502, false, `O banco não aceitou a busca (HTTP ${r.status}). Nada foi gasto do limite.`, { http: r.status });
+  const uid = campo(json(r.corpo), 'uniqueId', 'uniqueid', 'protocol');
+  if (typeof uid !== 'string' || !/^[A-Za-z0-9_-]{1,128}$/.test(uid)) return fim(502, false, 'A TecnoSpeed aceitou a busca mas não devolveu o protocolo (uniqueId). Me mande este texto.');
+  const reg = await p.rpc('_fn_openfinance_protocolo_registrar', { p_conta: c.id, p_tipo: tipo, p_final4: tipo === 'CREDIT_CARD' ? c.final4 : null, p_unique_id: uid,
+    p_inicio: hoje ? null : inicio, p_fim: hoje ? null : ate, p_hoje: hoje, p_autor: autor });
+  if (reg.error) return fim(500, false, `A busca foi pedida (protocolo ${uid}), mas não consegui gravá-la aqui. Me mande este texto.`, { unique_id: uid });
+  return fim(200, true, 'Busca pedida ao banco. O resultado pode levar alguns minutos.', { unique_id: uid, tipo, de: inicio, ate: hoje ? null : ate });
+}
+
+/** o estado do protocolo como a TecnoSpeed devolve (statement.status) */
+export function estadoDoProtocolo(corpo: unknown): { status: string | null; pronto: boolean; sucesso: boolean | null } {
+  const st = campo(corpo, 'statement');
+  const s = (st && typeof st === 'object' ? Reflect.get(st, 'status') : null) ?? campo(corpo, 'status');
+  const status = typeof s === 'string' ? s.toUpperCase().slice(0, 40) : null;
+  if (status === 'SUCCESS' || status === 'SUCESSO' || status === 'COMPLETED') return { status, pronto: true, sucesso: true };
+  if (status === 'ERROR' || status === 'FAILED' || status === 'ERRO' || status === 'REJECTED') return { status, pronto: true, sucesso: false };
+  return { status, pronto: false, sucesso: null };
+}
+
+/** 4.2 RESULTADO (não gasta crédito; o provedor deixa 3/min): pronto → o corpo vai à TELA (que converte e abre a prévia de sempre) */
+export async function resultadoDoExtrato(pedido: { token: string | null; uniqueId: unknown }, p: PecasExtrato): Promise<RespostaDaBorda> {
+  const q = await quem(pedido.token, p);
+  if (!('autor' in q)) return q;
+  const { ambiente } = q;
+  const uid = typeof pedido.uniqueId === 'string' && /^[A-Za-z0-9_-]{1,128}$/.test(pedido.uniqueId) ? pedido.uniqueId : null;
+  if (!uid) return fim(400, false, 'Protocolo inválido.');
+  const pr = await p.protocolo(uid);
+  if (pr === 'erro') return fim(500, false, 'Não consegui ler o protocolo agora.');
+  if (!pr) return fim(404, false, 'Protocolo desconhecido.');
+  const ce = await contaEPagador(pr.conta_permitida_id, ambiente, p);
+  if (!('c' in ce)) return ce;
+  let r: RespostaDoProvedor;
+  try { r = await p.saida({ metodo: 'GET', caminho: `/api/v1/statement/openfinance/${uid}`, pagador: ce.g.chave_interna }); } catch (x) { return fim(502, false, fraseDaFalha(falhaDe(x))); }
+  if (r.status < 200 || r.status > 299) return fim(502, false, `A TecnoSpeed não devolveu o protocolo (HTTP ${r.status}).`, { http: r.status });
+  const corpo = json(r.corpo);
+  if (!corpo || typeof corpo !== 'object') return fim(502, false, 'Não consegui ler a resposta do protocolo.');
+  const e = estadoDoProtocolo(corpo);
+  if (!e.pronto) return fim(200, true, 'O banco ainda está preparando o extrato. Tente de novo em 1 minuto.', { pronto: false, status: e.status });
+  const tr = campo(corpo, 'transaction', 'transactions');
+  const dup = campo(corpo, 'transactionDuplicated');
+  const conta = (v: unknown) => (Array.isArray(v) ? v.length : v && typeof v === 'object'
+    ? ['credit', 'debit'].reduce((s, k) => s + (Array.isArray(Reflect.get(v, k)) ? Reflect.get(v, k).length : 0), 0) : 0);
+  await p.rpc('_fn_openfinance_protocolo_atualizar', { p_unique_id: uid, p_status: e.status ?? 'FIM', p_sucesso: e.sucesso, p_motivo: null,
+    p_n_transacoes: conta(tr), p_n_repetidas: conta(dup) });
+  if (!e.sucesso) return fim(200, false, `O banco não conseguiu gerar o extrato (${e.status}). A busca que falha não gasta o limite.`, { pronto: true, status: e.status });
+  return fim(200, true, 'Extrato pronto: confira na prévia.', { pronto: true, status: e.status, resposta: corpo, permitida_id: ce.c.id, tipo: pr.tipo, cartao_final4: ce.c.final4 });
+}
+
+/** [conferir na doc] o caminho das rotas de SALDO e de LISTAGEM DE CARTÕES (o kickoff confirmou que existem; o caminho exato não está no
+ *  resumo). Um lugar só: trocar aqui quando a doc for lida. Ambas ficam sob /api/v1/account (já nos CaminhosPermitidos). */
+export const CAMINHO_DO_SALDO = (hash: string) => `/api/v1/account/${hash}/balance`;
+export const CAMINHO_DOS_CARTOES = (hash: string) => `/api/v1/account/${hash}/cards`;
+
+/** 4.3 SALDO atual (6 em 6 h no provedor) → `openfinance_saldos` pela MESMA função da Pluggy (item = chave do pagador, account = hash) */
+export async function saldoDaConta(pedido: { token: string | null; permitidaId: unknown }, p: PecasExtrato): Promise<RespostaDaBorda> {
+  const q = await quem(pedido.token, p);
+  if (!('autor' in q)) return q;
+  const { autor, ambiente } = q;
+  const ce = await contaEPagador(pedido.permitidaId, ambiente, p);
+  if (!('c' in ce)) return ce;
+  if (ce.c.tipo !== 'BANK') return fim(400, false, 'Saldo só da conta corrente.');
+  let r: RespostaDoProvedor;
+  try { r = await p.saida({ metodo: 'GET', caminho: CAMINHO_DO_SALDO(ce.c.account_id), pagador: ce.g.chave_interna }); } catch (x) { return fim(502, false, fraseDaFalha(falhaDe(x))); }
+  if (r.status === 404) return fim(502, false, 'A rota de saldo da TecnoSpeed ainda não confere com a documentação (HTTP 404): me chame.');
+  if (r.status === 429) return fim(429, false, 'O banco só deixa ler o saldo a cada 6 horas.');
+  if (r.status < 200 || r.status > 299) return fim(502, false, `A TecnoSpeed não devolveu o saldo (HTTP ${r.status}).`, { http: r.status });
+  const j = json(r.corpo);
+  const bruto = campo(j, 'balance', 'saldo', 'amount', 'availableAmount');
+  const saldo = typeof bruto === 'number' ? bruto : typeof bruto === 'string' && /^-?\d+(\.\d+)?$/.test(bruto.trim()) ? Number(bruto) : null;
+  if (saldo === null) return fim(502, false, 'Não consegui ler o saldo na resposta da TecnoSpeed.');
+  const em = campo(j, 'balanceDate', 'updatedAt', 'lastUpdate', 'date');
+  const quando = typeof em === 'string' && !Number.isNaN(new Date(em).getTime()) ? em : null;
+  const g = await p.rpc('_fn_openfinance_saldo_registrar', { p_item: ce.c.item_id, p_account: ce.c.account_id, p_saldo: saldo, p_saldo_em: quando, p_autor: autor });
+  if (g.error) return fim(g.error.code === '22023' ? 409 : 500, false, g.error.code === '22023' ? 'Ligue esta conta do banco a uma conta do sistema antes de gravar o saldo.' : 'Não consegui gravar o saldo.', { saldo });
+  return fim(200, true, 'Saldo do banco gravado.', { saldo, saldo_em: quando });
+}
+
+/** 4.4 CARTÕES: a autorização da conta já libera os cartões do mesmo banco; listar → ligar cada um (linha CREDIT '<hash>#cc<final4>') */
+export async function cartoesDaConta(pedido: { token: string | null; permitidaId: unknown }, p: PecasExtrato): Promise<RespostaDaBorda> {
+  const q = await quem(pedido.token, p);
+  if (!('autor' in q)) return q;
+  const ce = await contaEPagador(pedido.permitidaId, q.ambiente, p);
+  if (!('c' in ce)) return ce;
+  if (ce.c.tipo !== 'BANK') return fim(400, false, 'Os cartões se listam pela conta corrente.');
+  let r: RespostaDoProvedor;
+  try { r = await p.saida({ metodo: 'GET', caminho: CAMINHO_DOS_CARTOES(ce.c.account_id), pagador: ce.g.chave_interna }); } catch (x) { return fim(502, false, fraseDaFalha(falhaDe(x))); }
+  if (r.status === 404) return fim(502, false, 'A rota de cartões da TecnoSpeed ainda não confere com a documentação (HTTP 404): me chame.');
+  if (r.status < 200 || r.status > 299) return fim(502, false, `A TecnoSpeed não devolveu os cartões (HTTP ${r.status}).`, { http: r.status });
+  const j = json(r.corpo);
+  const lista = Array.isArray(j) ? j : campo(j, 'cards', 'creditCards', 'data');
+  const finais = (Array.isArray(lista) ? lista : []).map((x) => {
+    const n = x && typeof x === 'object' ? campo(x, 'cardNumber', 'lastDigits', 'number', 'finalNumber') : null;
+    const d = typeof n === 'string' || typeof n === 'number' ? String(n).replace(/\D/g, '').slice(-4) : '';
+    return d.length === 4 ? d : null;
+  }).filter((d): d is string => d !== null);
+  return fim(200, true, finais.length ? `${finais.length} cartão(ões) neste banco.` : 'Nenhum cartão liberado ainda (os cartões demoram um pouco mais que o extrato).', { cartoes: [...new Set(finais)] });
+}
+
+export async function ligarCartao(pedido: { token: string | null; permitidaId: unknown; final4: unknown; contaBancariaId: unknown; rotulo: unknown }, p: PecasExtrato): Promise<RespostaDaBorda> {
+  const q = await quem(pedido.token, p);
+  if (!('autor' in q)) return q;
+  const ce = await contaEPagador(pedido.permitidaId, q.ambiente, p);
+  if (!('c' in ce)) return ce;
+  const final4 = typeof pedido.final4 === 'string' && /^\d{4}$/.test(pedido.final4) ? pedido.final4 : null;
+  const contaSistema = typeof pedido.contaBancariaId === 'string' && UUID.test(pedido.contaBancariaId) ? pedido.contaBancariaId : null;
+  const rotulo = txt(pedido.rotulo, 80);
+  if (ce.c.tipo !== 'BANK' || !final4 || !contaSistema || !rotulo) return fim(400, false, 'Escolha o cartão (4 dígitos) e o cartão do sistema que recebe a fatura.');
+  const w = await p.rpc('_fn_openfinance_tecnospeed_conta_gravar', { p_pagador: ce.g.id, p_account_hash: ce.c.account_id, p_tipo: 'CREDIT', p_final4: final4, p_rotulo: rotulo,
+    p_conta_bancaria: contaSistema, p_status: null, p_link: false, p_autor: q.autor, p_simular: false });
+  if (w.error) return fim(w.error.code === '42501' || w.error.code === '23505' ? 409 : 500, false,
+    w.error.code === '42501' ? 'O cartão do sistema não é deste cliente.' : w.error.code === '23505' ? 'Este cartão (ou o do sistema) já está ligado.' : 'Não consegui ligar o cartão.');
+  return fim(200, true, `Cartão final ${final4} ligado.`, { permitida_id: w.data && typeof w.data === 'object' ? Reflect.get(w.data, 'id') : null });
+}
