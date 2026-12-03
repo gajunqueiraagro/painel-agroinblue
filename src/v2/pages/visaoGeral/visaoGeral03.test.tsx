@@ -45,7 +45,9 @@ describe('VISAO-GERAL-03 — a escala da Geo pastos', () => {
     /* VISAO-GERAL-03 (08/11): a comparação MENOR (9,5, o piso) e os cinco numa grade de 5 colunas iguais */
     expect(comparacao.className).toContain('text-[9.5px]');
     expect(comparacao.textContent).toBe('▲ 2,5% meta · ▼ 1,2% ano ant.');
-    expect(screen.getByTestId('vg-cartoes').className).toMatch(/\bgrid\b.*\bgrid-cols-5\b/);
+    /* MULTIATIVIDADE (03/12): 5 lugares (6 com três atividades), do mesmo tamanho — pelo style (repeat(N, minmax(0,1fr))) */
+    expect(screen.getByTestId('vg-cartoes').className).toMatch(/\bgrid\b/);
+    expect(screen.getByTestId('vg-cartoes').getAttribute('style')).toMatch(/repeat\(5, minmax\(0(px)?, 1fr\)\)/);
     fireEvent.click(cartao);
     expect(abrir).toHaveBeenCalled();
     expect(screen.getByTestId('vg-cartao-caixa').textContent).toContain('—');
@@ -112,7 +114,7 @@ describe('VISAO-GERAL-04 — sem espaço sobrando', () => {
     const ids = [...V2HOME.slice(V2HOME.indexOf('const cartoesVG: CartaoVG[] = ['), V2HOME.indexOf('  ];', V2HOME.indexOf('const cartoesVG')))
       .matchAll(/\{ id: '([a-z]+)'/g)].map((m) => m[1]);
     expect(ids).toEqual(['area', 'rebanho', 'uaha', 'caixa', 'resultado']);
-    expect(V2HOME).toContain('<CartoesDoTopo cartoes={cartoesVG} carregando={loadingPainel} />');
+    expect(V2HOME).toContain('<CartoesDoTopo cartoes={cartoesNaFaixa} carregando={loadingPainel} />');   // MULTIATIVIDADE: pelas atividades (cartoesDaFaixa)
   });
 
   it('os Atalhos saíram da Visão Geral', () => {
@@ -122,13 +124,20 @@ describe('VISAO-GERAL-04 — sem espaço sobrando', () => {
 
   /* VISAO-GERAL-PENDENCIAS-01 (mock v2 aprovado 17/11, D7/D8) — a Área subiu para baixo das Pendências; o Caixa ficou com METADE da largura e o
      "Rebanho no mês" ao lado, os dois na MESMA altura (filhos diretos do grid `items-stretch`, os dois `h-full`) */
-  it('Caixa e Rebanho lado a lado (1 : 1), na mesma altura; a Área na coluna da direita, com o resto da altura', () => {
-    expect(V2HOME).toContain('<div className="grid grid-cols-1 items-stretch gap-1.5 min-[1000px]:grid-cols-[minmax(0,1fr)_minmax(0,1fr)]" data-testid="vg-linha-caixa">');
+  /* VISAO-GERAL-3-BLOCOS-01 (mock aprovado 28/11) — a linha passou a ter TRÊS blocos de largura igual, os do perfil (a ordem é a da matriz:
+     `matrizDosPerfis.test.ts`); Caixa e Rebanho continuam `h-full` (mesma altura) */
+  it('a linha de baixo: 3 blocos de largura igual (os do perfil), na mesma altura; a Área na coluna da direita, com o resto da altura', () => {
+    expect(V2HOME).toContain('<div className="grid grid-cols-1 items-stretch gap-1.5 min-[1000px]:grid-cols-[repeat(3,minmax(0,1fr))]" data-testid="vg-linha-caixa">');
     expect(V2HOME).toMatch(/subtitle="regime de caixa · sem transferências"\s*className="h-full"/);
     expect(V2HOME).toMatch(/subtitle="cabeças · Evolução do rebanho"\s*className="h-full" testid="vg-rebanho"/);
+    expect(V2HOME).toMatch(/subtitle="a pagar e a receber · vencimento" className="h-full" testid="vg-proximos-30"/);
     expect(V2HOME).toMatch(/title=\{isPeriodo \? 'Área média no período' : 'Área no mês'\}\s*className="h-full"/);
-    const linhaCaixa = V2HOME.slice(V2HOME.indexOf('data-testid="vg-linha-caixa"'));
+    const linhaCaixa = V2HOME.slice(V2HOME.indexOf('data-testid="vg-linha-caixa"'), V2HOME.indexOf('<TabelaFazendasVG'));
     expect(linhaCaixa.indexOf("'Caixa no mês'")).toBeLessThan(linhaCaixa.indexOf("'Rebanho no mês'"));
+    expect(linhaCaixa.indexOf("'Rebanho no mês'")).toBeLessThan(linhaCaixa.indexOf('title="Próximos 30 dias"'));
+    /* cada bloco só aparece se o perfil o tem (a matriz manda; o filho do grid é o `div` do bloco) */
+    for (const b of ['caixa', 'rebanho', 'proximos-30']) expect(linhaCaixa).toContain(`{blocosVG.includes('${b}') && <div className="min-w-0" data-bloco="${b}">`);
+    expect(V2HOME).toContain('const blocosVG = blocosDoPerfil(perfil);');
     expect(linhaCaixa).not.toContain("'Área no mês'");
   });
 

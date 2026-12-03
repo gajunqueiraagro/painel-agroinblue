@@ -34,7 +34,9 @@ export function CartoesDoTopo({ cartoes, carregando }: { cartoes: readonly Carta
   return (
     /* VISAO-GERAL-03 (Gabriel 08/11 09:04): os cinco na MESMA régua, numa linha só e do mesmo tamanho (o "Resultado do ano" não ocupa mais
        a linha inteira); o cartão compacto (`Kpi compacto`) */
-    <section aria-label="Resumo" className="grid flex-none grid-cols-5 gap-1.5" data-testid="vg-cartoes">
+    /* MULTIATIVIDADE (03/12): os cartões na mesma régua e do mesmo tamanho; 5 lugares (6 com três atividades — o NJ) */
+    <section aria-label="Resumo" className="grid flex-none gap-1.5" style={{ gridTemplateColumns: `repeat(${Math.max(5, cartoes.length)}, minmax(0, 1fr))` }}
+      data-testid="vg-cartoes">
       {cartoes.map((c) => (
         <button key={c.id} type="button" onClick={c.onAbrir} disabled={!c.onAbrir} title={`${c.abrir} ›`} data-testid={`vg-cartao-${c.id}`}
           className="flex min-w-0 text-left disabled:cursor-default [&>div]:hover:border-[#2B6CB0]">
