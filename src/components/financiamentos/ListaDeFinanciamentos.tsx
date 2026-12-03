@@ -5,7 +5,7 @@
  *   `title`); Banco e Pendência cortam com `title`; número, data, situação e Nº do contrato nunca cortam. Ordenar ou abrir os
  *   encerrados não mexe em largura nem em card.
  */
-import { useMemo, useState, type ReactNode } from 'react';
+import { createContext, useContext, useMemo, useState, type ReactNode } from 'react';
 import { REGUA_FIN, ThOrdenavel, emDaRegua, larguraDoMaior } from '@/components/financiamentos/reguaDoFinanciamento';
 import { proximaOrdem } from '@/lib/financiamentos/ordemDaTabela';
 import { cn } from '@/lib/utils';
@@ -50,7 +50,8 @@ export const LINHA_LANC = 'h-[19px]';
 /* a célula da lista na régua única */
 const TD_LISTA = `${REGUA_FIN.linha} px-[3px] py-0 align-middle ${REGUA_FIN.td} whitespace-nowrap`;
 const NUM = `${TD_LISTA} text-right font-semibold tabular-nums`;
-const DATA = `${TD_LISTA} tabular-nums`;
+/* `fin-data-parc`: só a régua do Parcelamentos (`.regua-fin-parcelamentos`) a usa — a data 8, menor que o texto; fora de lá não faz nada */
+const DATA = `${TD_LISTA} tabular-nums fin-data-parc`;
 /** a Descrição: a única célula da lista que quebra a linha (texto livre; Chat 18:00). Abaixo de 1.350px vai a 2 linhas (Chat 18:35); só a maior
  *  descrição real (43 letras) a 1.126 precisa de uma 3ª — nunca "…" (dado não se corta) */
 const TD_DESCRICAO = `${REGUA_FIN.linha} px-[3px] py-[2px] align-middle ${REGUA_FIN.td} whitespace-normal break-words leading-[1.25]`;
@@ -110,7 +111,13 @@ const pedacosDoGrupo = (g: GrupoDaLista): string[] => [
 ];
 const textoDoGrupo = (g: GrupoDaLista) => pedacosDoGrupo(g).join(' · ');
 
+/** PARCELAMENTOS-01 — a coluna "Anexo" (o clipe do Financeiro, depois do Saldo devedor), SÓ quando quem hospeda a dá (a aba Consórcios da tela
+ *  Parcelamentos). Sem o provedor, a tabela é a de sempre (a tela Financiamentos do @Code 2 não muda). */
+export const AnexoDoContratoNaLista = createContext<((contratoId: string) => ReactNode) | null>(null);
+const LARGURA_DO_ANEXO = 36;
+
 function LinhaDoContrato({ c, encerrado, aoAbrir }: { c: ContratoDaLista; encerrado?: boolean; aoAbrir: (id: string) => void }) {
+  const anexo = useContext(AnexoDoContratoNaLista);
   const s = c.saldo;
   const codigos = s?.pendencias ?? [];
   const sucessor = (c.status === 'rolado' || c.juntado) && c.sucessorNumero ? `→ ${c.sucessorNumero}` : '';
@@ -142,6 +149,7 @@ function LinhaDoContrato({ c, encerrado, aoAbrir }: { c: ContratoDaLista; encerr
       <td className={`${NUM}`} data-testid="cel-liberado"><Valor v={s ? s.liberado : null} /></td>
       <td className={`${NUM}`}><Valor v={s?.amortizado} /></td>
       <td className={`${NUM} font-semibold`} data-testid="cel-saldo"><Valor v={s ? s.saldo : null} /></td>
+      {anexo && <td className="px-1 text-center" data-testid="cel-anexo">{anexo(c.id)}</td>}
       <td className={`${DATA} text-right`}>{dataCurta(c.proxVencimento)}</td>
       {/* o sucessor do rolado: a seta pode ficar numa linha e o NÚMERO inteiro na outra (Chat 22:00: nunca encostar/cortar na borda) */}
       <td className={`${sucessor ? TD_DESCRICAO : TD_LISTA} ${textoPend ? AMBAR : 'text-[#94a3b8]'}`} data-testid="cel-pendencia" title={tituloPend || undefined}>
@@ -180,6 +188,8 @@ export function ListaDeFinanciamentos({ contratos, encerradosAbertos, aoAlternar
   const th = { ordem, aoOrdenar, className: TH_LISTA };
   const lista = useMemo(() => montarListaDeFinanciamentos(contratos, ordem.col, ordem.dir), [contratos, ordem]);
   const R = REGUA_LISTA_FINANCIAMENTOS;
+  const comAnexo = !!useContext(AnexoDoContratoNaLista);
+  const extra = comAnexo ? 1 : 0;
   /* Pendência: o maior texto inteiro ("amort. s/ lanç." + o selo "+N", "→ <sucessor>"); a Descrição fica com a sobra e quebra (Chat 18:00).
      Sem largura mínima na tabela: de 1.126px para cima NUNCA rola na horizontal. */
   const larguraDaPendencia = larguraDoMaior(contratos.map(textoDaPendencia), { piso: R.pendencia, folga: 10 });
@@ -205,10 +215,10 @@ export function ListaDeFinanciamentos({ contratos, encerradosAbertos, aoAlternar
 
   return (
     /* FIN-FINANC-LAYOUT-03 (Chat 18:35): abaixo de 1.310px a lista desce para 10/9 (`regua-fin-lista`, reguaDoFinanciamento.css) */
-    <div className="regua-fin-lista flex h-full min-h-0 flex-col" data-testid="lista-de-financiamentos">
+    <div className={`regua-fin-lista ${comAnexo ? 'regua-fin-parcelamentos' : ''} flex h-full min-h-0 flex-col`} data-testid="lista-de-financiamentos">
       <div className={`mb-2 grid shrink-0 gap-2 ${cards.length === 5 ? 'grid-cols-5' : 'grid-cols-4'}`} data-testid="lista-fin-cards">
         {cards.map((c) => (
-          <div key={c.rotulo} className="h-[40px] rounded-md border border-l-[3px] border-l-primary px-3 py-1">
+          <div key={c.rotulo} className="h-[40px] rounded-md border border-l-[3px] border-l-primary bg-card px-3 py-1 shadow-[0_1px_2px_0_rgb(0_0_0/0.05)]">
             {/* o "+ ?" mora na linha do RÓTULO, num lugar sempre presente à direita: o valor nunca divide a linha com ele e o
                 cartão não muda de tamanho quando ele aparece (o rótulo é o que corta, inteiro no `title`) */}
             <div className="flex items-center gap-1 text-[10px] leading-none">
@@ -233,7 +243,7 @@ export function ListaDeFinanciamentos({ contratos, encerradosAbertos, aoAlternar
           <colgroup>
             <col style={{ width: emDaRegua(R.data) }} /><col style={{ width: emDaRegua(R.numero) }} /><col />
             <col style={{ width: emDaRegua(R.situacao) }} /><col style={{ width: emDaRegua(R.contratado) }} /><col style={{ width: emDaRegua(R.liberado) }} />
-            <col style={{ width: emDaRegua(R.amortizado) }} /><col style={{ width: emDaRegua(R.saldo) }} /><col style={{ width: emDaRegua(R.prox) }} />
+            <col style={{ width: emDaRegua(R.amortizado) }} /><col style={{ width: emDaRegua(R.saldo) }} />{comAnexo && <col style={{ width: LARGURA_DO_ANEXO }} />}<col style={{ width: emDaRegua(R.prox) }} />
             <col style={{ width: emDaRegua(larguraDaPendencia) }} />
           </colgroup>
           <thead className="sticky top-0 z-10 bg-primary text-primary-foreground">
@@ -246,6 +256,7 @@ export function ListaDeFinanciamentos({ contratos, encerradosAbertos, aoAlternar
               <ThOrdenavel col="liberado" direita {...th}>Liberado</ThOrdenavel>
               <ThOrdenavel col="amortizado" direita {...th}>Amortizado</ThOrdenavel>
               <ThOrdenavel col="saldo" direita {...th}>Saldo devedor</ThOrdenavel>
+              {comAnexo && <th className={`${TH_LISTA} text-center`}>Anexo</th>}
               {/* FIN-FINANC-LAYOUT-03 (Chat 22:00): toda coluna ordena (Próx. venc. e Pendência também); o rótulo "Próx. / venc." em 2 linhas
                   (o Chat permitiu encurtar SÓ rótulo de cabeçalho) — a coluna fica com a largura da data e a sobra vai para a Descrição */}
               <ThOrdenavel col="proxVencimento" direita {...th} title="Próximo vencimento">
@@ -267,7 +278,7 @@ export function ListaDeFinanciamentos({ contratos, encerradosAbertos, aoAlternar
               aria-expanded={encerradosAbertos}
               className="cursor-pointer border-b border-[#eef0f3] bg-[#f3f5f8] text-[#64748b]"
             >
-              <td colSpan={10} className={TD_LISTA}>
+              <td colSpan={10 + extra} className={TD_LISTA}>
                 {encerradosAbertos ? '▾' : '▸'} Encerrados · {lista.encerrados.length} contrato{lista.encerrados.length === 1 ? '' : 's'}
                 <span className="ml-1">(quitados, rolados e cancelados — fora das somas)</span>
               </td>
@@ -281,7 +292,7 @@ export function ListaDeFinanciamentos({ contratos, encerradosAbertos, aoAlternar
               <td className={`${NUM} font-bold`}><ValorDaSoma s={lista.total.liberado} /></td>
               <td className={`${NUM} font-bold`}><ValorDaSoma s={lista.total.amortizado} /></td>
               <td className={`${NUM} font-bold`}><ValorDaSoma s={lista.total.saldo} /></td>
-              <td colSpan={2} className={TD_LISTA} />
+              <td colSpan={2 + extra} className={TD_LISTA} />
             </tr>
           </tfoot>
         </table>
@@ -301,6 +312,7 @@ const TOM_DA_FAIXA: Record<ItemDaFaixa['tom'], string> = { verde: 'text-[#15803d
 function GrupoDaTabela({ g, aoAbrir, faixa, aoAbrirLinha }: {
   g: GrupoDaLista; aoAbrir: (id: string) => void; faixa?: ItemDaFaixa[]; aoAbrirLinha?: () => void;
 }) {
+  const extra = useContext(AnexoDoContratoNaLista) ? 1 : 0;
   return (
     <>
       <tr className="border-b border-[#eef0f3] bg-[#e8eef5] font-semibold text-[#1d3a5d]" data-testid="lista-fin-grupo">
@@ -314,7 +326,7 @@ function GrupoDaTabela({ g, aoAbrir, faixa, aoAbrirLinha }: {
         <td className={`${NUM} font-bold`}><ValorDaSoma s={g.amortizado} /></td>
         <td className={`${NUM} font-bold`}><ValorDaSoma s={g.saldo} /></td>
         {/* FIN-GUARDA-CHUVA G2: o ✎ da linha mora no lugar vazio das 2 últimas colunas (nada se desloca) */}
-        <td colSpan={2} className={`${TD_LISTA} text-right`}>
+        <td colSpan={2 + extra} className={`${TD_LISTA} text-right`}>
           {aoAbrirLinha && (
             <button type="button" className="rounded px-1 text-[10px] font-semibold text-primary hover:bg-white/70"
               onClick={aoAbrirLinha} title="Abrir a linha de crédito: limite, contratos e edição" data-testid="abrir-linha">✎ linha</button>
@@ -323,7 +335,7 @@ function GrupoDaTabela({ g, aoAbrir, faixa, aoAbrirLinha }: {
       </tr>
       {faixa && (
         <tr className="h-[20px] border-b border-[#eef0f3] bg-[#f4f7fb]" data-testid="faixa-da-linha-no-grupo">
-          <td colSpan={10} className="px-1">
+          <td colSpan={10 + extra} className="px-1">
             <div className="flex items-center gap-x-4 text-[10px]">
               {faixa.map((i) => (
                 <span key={i.rotulo} className="whitespace-nowrap"><span className="text-muted-foreground">{i.rotulo} </span>

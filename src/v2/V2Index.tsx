@@ -93,6 +93,7 @@ import { AgriBarterTab } from '@/pages/AgriBarterTab';
 import { AgriEstoqueGraosTab } from '@/pages/AgriEstoqueGraosTab';
 import { ContratosTab } from '@/pages/ContratosTab';
 import FinanciamentosListaPage from '@/pages/FinanciamentosListaPage';
+import ParcelamentosPage from '@/pages/ParcelamentosPage';
 import FinanciamentoDetalhe from '@/pages/FinanciamentoDetalhe';
 import FinanciamentosPainelTab from '@/pages/FinanciamentosPainelTab';
 import { ConciliacaoBancariaTab } from '@/pages/ConciliacaoBancariaTab';
@@ -1197,6 +1198,10 @@ export default function V2Index() {
     if (section === 'painel-financiamentos') return (
       <FinanciamentosPainelTab />
     );
+    /* PARCELAMENTOS-01 — a tela nova (compras · consórcios · seguros); o detalhe da compra abre na tela dos Financiamentos de sempre */
+    if (section === 'parcelamentos') return (
+      <ParcelamentosPage onDetalhe={(id) => { setFinanciamentoIdAlvo(id); setSection('financiamentos'); }} />
+    );
     if (section === 'financiamentos') return (
       <FinanciamentosViewV2
         initialFinanciamentoId={financiamentoIdAlvo ?? undefined}
@@ -1865,7 +1870,7 @@ export default function V2Index() {
      "fixo" de qualquer lista interna sobe junto. Foi o caso da colheita
      (`lancamentos-agricultura`), que nasceu escrita para app-shell e estava fora da lista. */
   /* MAPA-02a: 'mapa-geo-pastos' — o mapa vai até a base da janela (a altura vem do pai flex, nunca de altura fixa) */
-  const SECOES_APP_SHELL = new Set(['conciliacao', 'mapa-pastos', 'mapa-geo-pastos', 'conferencia-lancamentos', 'financiamentos', 'recorrencias', 'lancamentos-agricultura', 'barter-contratos', 'contas-a-pagar-receber', 'config-acessos',
+  const SECOES_APP_SHELL = new Set(['conciliacao', 'mapa-pastos', 'mapa-geo-pastos', 'conferencia-lancamentos', 'financiamentos', 'parcelamentos', 'recorrencias', 'lancamentos-agricultura', 'barter-contratos', 'contas-a-pagar-receber', 'config-acessos',
     /* FIN-VISAO-GERAL-01 PR 3 — a Visão Geral tem blocos de altura fixa e nada rola na página: a altura vem do pai */
     'fin-visao-geral',
     /* FORN-01b — a lista de Fornecedores vai até o fim da tela: a altura vem do pai, não de `calc(100dvh-120px)` */
