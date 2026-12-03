@@ -5,13 +5,18 @@
  *      as parcelas em 12 meses ficam "—" com o porquê · S3 falha de leitura = a frase, nunca lista vazia · S4 régua: 24 px e o th alinhado
  */
 import { describe, it, expect } from 'vitest';
-import { render, screen, within, waitFor } from '@testing-library/react';
+import { render as renderCru, screen, within, waitFor } from '@testing-library/react';
+import type { ReactElement } from 'react';
+import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
 import { SegurosTela } from './SegurosTela';
 import { apoliceComEndosso, bemSegurado, cabecalhoDosSeguros, pagasDoTotal, pendenciaCurta, type SeguroDaLista } from '@/lib/seguros/listaDeSeguros';
 
+/* a coluna Anexo lê pelo react-query (sem cliente de verdade: a leitura não dispara sem documentos a contar — fica "—") */
+const render = (ui: ReactElement) => renderCru(<QueryClientProvider client={new QueryClient({ defaultOptions: { queries: { retry: false } } })}>{ui}</QueryClientProvider>);
+
 const seg = (o: Partial<SeguroDaLista>): SeguroDaLista => ({
   id: 's', seguradora: 'Seguradora Exemplo S.A.', apolice: '000111', endosso: null, ramo: 'maquinas_equipamentos', pessoal: false, segurado: 'Produtor Exemplo',
-  vigencia_inicio: '2026-10-02', vigencia_fim: '2027-10-02', premio: 958.41, importancia_segurada: 150000, forma_pagamento: 'compra_parcelada',
+  vigencia_inicio: '2026-10-02', vigencia_fim: '2027-10-02', premio: 958.41, importancia_segurada: 150000, forma_pagamento: 'compra_parcelada', financiamento_id: 'fin-1', situacao: 'vigente',
   parcelas: 2, pagas: 1, pago: 479.2, a_pagar: 479.21, vencido: 479.21, proximo_vencimento: null, pendencias: ['parcela_vencida_prevista'],
   bens: [{ bem_id: 'b1', codigo: 'IMP-041', descricao: 'Vagão misturador' }], ...o,
 });
@@ -25,10 +30,16 @@ const LISTA = [
 describe('a regra da aba Seguros (pura)', () => {
   it('apólice com endosso, bem +N, pagas/total e pendência em frase', () => {
     expect(apoliceComEndosso(LISTA[1])).toBe('0500000127030 · end. 1');
-    expect(bemSegurado(LISTA[2])).toEqual({ texto: 'MAQ-010 +1', title: 'MAQ-010 Trator A\nMAQ-004 Trator B' });
-    expect(bemSegurado(LISTA[1])).toEqual({ texto: '—', title: '' });
+    expect(bemSegurado(LISTA[2])).toEqual({ texto: 'MAQ-010', mais: 1, title: 'MAQ-010 Trator A\nMAQ-004 Trator B' });
+    expect(bemSegurado(LISTA[1])).toEqual({ texto: '—', mais: 0, title: '' });
     expect([pagasDoTotal(LISTA[0]), pagasDoTotal(LISTA[1])]).toEqual(['1/2', '—']);
     expect(pendenciaCurta(LISTA[2].pendencias)).toBe('apólice não anexada · vence em 30 dias');
+  });
+  it('P4 "Bem / pessoas": sem bem, as pessoas do vida (a 1ª + "+N", todas com o parentesco no title); bem manda sobre pessoa', () => {
+    const vida = seg({ bens: [], pessoas: [{ id: 'p1', origem: 'titular', nome: 'Produtor Exemplo', parentesco: null }, { id: 'p2', origem: 'familia', nome: 'Esposa Exemplo', parentesco: 'esposa' }] });
+    expect(bemSegurado(vida)).toEqual({ texto: 'Produtor Exemplo', mais: 1, title: 'Produtor Exemplo\nEsposa Exemplo (esposa)' });
+    expect(bemSegurado({ ...vida, pessoas: vida.pessoas?.slice(0, 1) })).toEqual({ texto: 'Produtor Exemplo', mais: 0, title: 'Produtor Exemplo' });
+    expect(bemSegurado({ ...LISTA[0], pessoas: vida.pessoas }).texto).toBe('IMP-041 Vagão misturador');
   });
   it('S2 o cabeçalho soma só o que o banco deu', () => {
     expect(cabecalhoDosSeguros(LISTA)).toEqual({ premio: 958.41 + 11811.24 + 100, aPagar: 479.21 * 2, comParcelas: 2, foraDoSistema: 1, pendencias: 2 });
@@ -41,7 +52,7 @@ describe('SegurosTela', () => {
     const linhas = await screen.findAllByTestId('seguro-linha');
     expect(linhas).toHaveLength(3);
     const tds = [...linhas[1].querySelectorAll('td')].map((td) => td.textContent);
-    expect(tds).toEqual(['Seguradora Exemplo S.A.', '0500000127030 · end. 1', 'Rural', '—', '02/10/2026', '02/10/2027', '11.811,24', '—', '—', '']);
+    expect(tds).toEqual(['Seguradora Exemplo S.A.', '0500000127030 · end. 1', 'Rural', '—', '02/10/2026', '02/10/2027', '11.811,24', '—', '—', '—', '']);
     const c = linhas[0].querySelectorAll('td');
     expect(c[6].className).toContain('text-[#b91c1c]');
     expect(c[4].className).toContain('text-[9px]');

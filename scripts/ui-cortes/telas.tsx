@@ -750,7 +750,7 @@ if (tela === 'mesclar') {
         faltaLiberar: 12312000, saldo: 43563000, jurosPagos: 12345678.9 }, 68000000)]]) : undefined}
       aoAbrirLinha={q.get('linha') === '1' ? () => {} : undefined} /></div>; };
   montar(<Lista />);
-} else if (tela === 'compras-parceladas') {
+} else if (tela === 'compras-parceladas' || tela === 'parcelamentos') {
   /* COMPRAS-PARC-NF-01 — a aba "Compras parceladas" (a página real) no pior caso SINTÉTICO: 25 compras, descrição e credor de 60 letras,
      valores de 9 dígitos; a NF pela nota já vinculada às parcelas: uma compra com 6 notas (chip "NF 288 +5"), notas de 9 dígitos, e sem nota ("—").
      O `antes` abre a aba (a página nasce em Financiamentos). */
@@ -768,11 +768,33 @@ if (tela === 'mesclar') {
     /* COMPRAS-PARC-LAYOUT-02 — o pior chip: 3 notas de 9 dígitos ("NF 999999997 +2") */
     ...[999999997, 999999998, 999999999].map((n) => nf('l-cp0-1', n)),
     ...fins.slice(2).flatMap((f, i) => (i % 4 === 3 ? [] : [nf(`l-${f.id}-1`, 123456700 + i * 37)]))];
+  /* PARCELAMENTOS-01 — a tela nova com os MESMOS dados (a aba pela URL: `aba=parcelas|consorcios|seguros`); os seguros SINTÉTICOS no pior caso:
+     seguradora de 40 letras, apólice com endosso longo, 7 bens, vida com pessoas, prêmio sem valor; a cp3 é a compra de um seguro (sai de Compras) */
+  const SEGURADORA = 'Porto Seguro Companhia de Seguros Gerais';
+  const seguros = [
+    { id: 's1', seguradora: SEGURADORA, apolice: '0531 20 4510560', endosso: 'item 19', ramo: 'veiculo', pessoal: false, segurado: 'Produtor Exemplo', vigencia_inicio: '2026-07-16',
+      vigencia_fim: '2027-07-16', premio: 10545.05, importancia_segurada: null, forma_pagamento: 'compra_parcelada', financiamento_id: 'cp3', situacao: 'vigente', parcelas: 10, pagas: 3,
+      pago: 3163.5, a_pagar: 7381.55, vencido: 1054.5, proximo_vencimento: '2026-12-20', pendencias: ['parcela_vencida_prevista'], bens: [], pessoas: [] },
+    { id: 's2', seguradora: 'Bradesco Auto/Re Companhia de Seguros', apolice: '001779', endosso: null, ramo: 'maquinas_equipamentos', pessoal: false, segurado: 'Produtor Exemplo',
+      vigencia_inicio: '2026-10-09', vigencia_fim: '2027-10-09', premio: 11130.45, importancia_segurada: 1260000, forma_pagamento: 'fora_do_sistema', financiamento_id: null, situacao: 'vigente',
+      parcelas: 0, pagas: 0, pago: null, a_pagar: null, vencido: null, proximo_vencimento: null, pendencias: ['sem_apolice'],
+      bens: Array.from({ length: 7 }, (_x, i) => ({ bem_id: `b${i}`, codigo: `MAQ-0${10 + i}`, descricao: `Trator Exemplo ${i} com nome comprido de máquina` })), pessoas: [] },
+    { id: 's3', seguradora: 'Allianz Seguros S/A', apolice: '5177202526910028957', endosso: '1', ramo: 'vida', pessoal: true, segurado: 'Produtor Exemplo', vigencia_inicio: '2026-09-23',
+      vigencia_fim: '2027-09-23', premio: 6898.68, importancia_segurada: null, forma_pagamento: 'fora_do_sistema', financiamento_id: null, situacao: 'vigente', parcelas: 0, pagas: 0,
+      pago: null, a_pagar: null, vencido: null, proximo_vencimento: null, pendencias: [], bens: [],
+      pessoas: [{ id: 'p1', origem: 'titular', nome: 'Produtor Exemplo da Silva', parentesco: null }, { id: 'p2', origem: 'familia', nome: 'Esposa Exemplo', parentesco: 'esposa' }] },
+    { id: 's4', seguradora: SEGURADORA, apolice: '237.210-0', endosso: null, ramo: 'vida_grupo', pessoal: false, segurado: 'Produtor Exemplo', vigencia_inicio: '2026-10-02',
+      vigencia_fim: '2027-10-02', premio: null, importancia_segurada: 440899.32, forma_pagamento: 'fora_do_sistema', financiamento_id: null, situacao: 'vigente', parcelas: 0, pagas: 0,
+      pago: null, a_pagar: null, vencido: null, proximo_vencimento: null, pendencias: [], bens: [], pessoas: [] },
+  ];
   g.__bancoBancada = {
     from: (t: string) => t === 'financiamentos' ? fins : t === 'financiamento_parcelas' ? parcelas : t === 'vw_lancamento_documentos' ? docs : [],
-    rpc: (fn: string) => (fn === 'fn_financiamentos_situacao_lote' ? {} : null),
+    rpc: (fn: string) => (fn === 'fn_financiamentos_situacao_lote' ? {} : fn === 'fn_seguros_lista' ? seguros : null),
   };
-  montar(<FinanciamentosListaPage />);
+  if (tela === 'parcelamentos') {
+    const aba = new URLSearchParams(location.search).get('aba');
+    void import('@/pages/ParcelamentosPage').then((m) => montar(<m.default abaInicial={aba === 'consorcios' || aba === 'seguros' ? aba : 'parcelas'} />));
+  } else montar(<FinanciamentosListaPage />);
 } else if (tela === 'linha-credito') {
   /* FIN-GUARDA-CHUVA G2 — o modal da LINHA DE CRÉDITO (820×560), SINTÉTICO: a linha com limite e 4 contratos-filhos (descrição longa, um de
      outro banco, um sem liberação), o aviso de outro credor; `&v=nova` = linha nova (sem contratos); `&v=previa` abre com a revisão feita

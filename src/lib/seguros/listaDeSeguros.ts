@@ -16,6 +16,8 @@ export interface SeguroDaLista {
   premio: number | null;
   importancia_segurada: number | null;
   forma_pagamento: 'compra_parcelada' | 'fora_do_sistema' | string;
+  financiamento_id: string | null;
+  situacao: 'vigente' | 'encerrado' | string;
   parcelas: number;
   pagas: number;
   pago: number | null;
@@ -24,7 +26,11 @@ export interface SeguroDaLista {
   proximo_vencimento: string | null;
   pendencias: string[];
   bens: { bem_id: string; codigo: string; descricao: string }[];
+  /** P4 (119590): as pessoas do seguro de vida — funcionário da Folha, titular ou o nome + parentesco (família); ausente antes do lote */
+  pessoas?: { id: string; origem: 'funcionario' | 'titular' | 'familia' | string; nome: string; parentesco: string | null }[];
 }
+
+const pessoaNoTexto = (p: { nome: string; parentesco: string | null }): string => (p.parentesco ? `${p.nome} (${p.parentesco})` : p.nome);
 
 export const ROTULO_DO_RAMO: Readonly<Record<string, string>> = {
   maquinas_equipamentos: 'Máquinas', rural_benfeitorias: 'Rural', veiculo: 'Veículo', vida: 'Vida',
@@ -47,11 +53,16 @@ export const pendenciaCurta = (p: readonly string[]): string => (p.length ? p.ma
 export const apoliceComEndosso = (s: Pick<SeguroDaLista, 'apolice' | 'endosso'>): string =>
   [s.apolice ?? '—', s.endosso ? `end. ${s.endosso}` : null].filter(Boolean).join(' · ');
 
-/** o bem segurado: o 1º código + "+N" (os outros no title); sem bem = "—" */
-export function bemSegurado(s: Pick<SeguroDaLista, 'bens'>): { texto: string; title: string } {
-  if (!s.bens.length) return { texto: '—', title: '' };
+/** "Bem / pessoas": o bem segurado (o 1º; os outros contados em `mais`, o selo "+N" que não corta; todos no title) ou, sem bem, as PESSOAS
+ *  do seguro de vida (a 1ª + `mais`; todas no title, com o parentesco); nem bem nem pessoa = "—" */
+export function bemSegurado(s: Pick<SeguroDaLista, 'bens' | 'pessoas'>): { texto: string; mais: number; title: string } {
+  const pessoas = s.pessoas ?? [];
+  if (!s.bens.length && pessoas.length) {
+    return { texto: pessoas[0].nome, mais: pessoas.length - 1, title: pessoas.map(pessoaNoTexto).join('\n') };
+  }
+  if (!s.bens.length) return { texto: '—', mais: 0, title: '' };
   const [a, ...resto] = s.bens;
-  return { texto: resto.length ? `${a.codigo} +${resto.length}` : `${a.codigo} ${a.descricao}`, title: s.bens.map((b) => `${b.codigo} ${b.descricao}`).join('\n') };
+  return { texto: resto.length ? a.codigo : `${a.codigo} ${a.descricao}`, mais: resto.length, title: s.bens.map((b) => `${b.codigo} ${b.descricao}`).join('\n') };
 }
 
 /** "1/2" ou "—" quando o seguro é "fora do sistema" (as parcelas não estão numa compra parcelada) */

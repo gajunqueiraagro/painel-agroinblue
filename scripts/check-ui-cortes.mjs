@@ -259,6 +259,12 @@ const CENARIOS = [
      (1150 × 720): as 4 abas, o Resumo com "O que falta" e o motivo ao lado do Salvar. Os botões das outras abas abrem o cadastro travado. */
   { nome: 'compras-parceladas-layout', url: 'tela=compras-parceladas', tamanhos: [[918, 768], [1126, 579], [1280, 720], [1366, 768], [1920, 1080]],
     antes: async (p) => { await clicarRotulo(/^Compras parceladas$/)(p); await p.locator('[data-testid="chip-nf"]').first().waitFor(); } },
+  /* PARCELAMENTOS-01 v3 — a tela nova, as 3 abas (a aba pela URL), com a coluna Anexo; 1168 = a janela do Gabriel com a barra aberta */
+  { nome: 'parcelamentos-compras', url: 'tela=parcelamentos&aba=parcelas', tamanhos: [[1168, 720], [1126, 579], [1366, 768], [1920, 1080]],
+    antes: async (p) => { await p.locator('[data-testid="chip-nf"]').first().waitFor(); } },
+  { nome: 'parcelamentos-consorcios', url: 'tela=parcelamentos&aba=consorcios', tamanhos: [[1168, 720], [1126, 579], [1366, 768], [1920, 1080]] },
+  { nome: 'parcelamentos-seguros', url: 'tela=parcelamentos&aba=seguros', tamanhos: [[1168, 720], [1126, 579], [1366, 768], [1920, 1080]],
+    antes: async (p) => { await p.locator('[data-testid="seguro-linha"]').first().waitFor(); } },
   ...['Compra', 'Parcelas', 'Classificação', 'Documentos'].map((aba, i) => ({ nome: `compra-parcelada-nova-${['compra', 'parcelas', 'classificacao', 'documentos'][i]}`,
     url: 'tela=compras-parceladas', tamanhos: [...TAMANHOS_DO_CONSORCIO, [1280, 720], [1920, 1080]], regiao: '[role="dialog"]',
     semRolagem: { dentro: '[role="dialog"]', exceto: '[data-testid="corpo-da-obrigacao"] > div, [data-testid="lista-de-parcelas"], [data-testid="corpo-das-parcelas"], [data-testid="recado-da-compra"]' },
