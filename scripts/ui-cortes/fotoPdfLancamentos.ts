@@ -3,7 +3,7 @@
  * 3-nj-por-conta.pdf (e o PNG de cada página com o pdftoppm, fora daqui). */
 import fs from 'node:fs';
 import path from 'node:path';
-import { pdfDosLancamentos, type LinhaDoPdf, type CorDoPonto } from '@/lib/financeiro/pdfLancamentos';
+import { pdfDosLancamentos, type LinhaDoPdf, type CorDoPonto, type OpcoesDoPdf } from '@/lib/financeiro/pdfLancamentos';
 import { apelidoDaConta } from '@/lib/financeiro/apelidoDaConta';
 import { rotuloDoDocumento } from '@/lib/financeiro/documentoHelper';
 import { siglaDaForma } from '@/lib/financeiro/prontoParaPagar';
@@ -29,11 +29,27 @@ const emitido = 'Emitido em 03/12/2026 11:40 · por Gabriel (bancada)';
 const nj = crus.filter((r) => r.k === 'NJ').map(linha);
 const ag = crus.filter((r) => r.k === 'AG').map(linha);
 const salvar = (nome: string, d: ReturnType<typeof pdfDosLancamentos>) => fs.writeFileSync(path.join(PASTA, nome), Buffer.from(d.output('arraybuffer')));
+/* v3 — a MEDIÇÃO da cor de cada célula de valor: negativo tem de sair vermelho, positivo verde (linhas, subtotais, total) */
+const medicao: string[] = ['| PDF | tipo | células | negativas em vermelho | positivas em verde | erradas |', '|---|---|---|---|---|---|'];
+const medidas: [string, Map<string, { n: number; negV: number; posV: number; err: number }>][] = [];
+const medir = (nome: string): OpcoesDoPdf['aoMedir'] => {
+  const c = new Map<string, { n: number; negV: number; posV: number; err: number }>();
+  medidas.push([nome, c]);
+  return ({ tipo, valor, cor }) => {
+    const x = c.get(tipo) ?? { n: 0, negV: 0, posV: 0, err: 0 }; x.n += 1;
+    const verm = cor[0] > 150 && cor[1] < 80, verde = cor[1] > 100 && cor[0] < 60;
+    if (valor < 0 && verm) x.negV += 1; else if (valor >= 0 && verde) x.posV += 1; else x.err += 1;
+    c.set(tipo, x);
+  };
+};
+
 salvar('1-nj-um-mes.pdf', pdfDosLancamentos(nj, { cliente: 'NJ Pecuária', periodo: '20/11/2026 a 27/11/2026', dataPor: 'Vencimento',
-  filtros: 'Status: todos · Ano 2026', contas: 'todas', emitido }, { dimensao: 'venc' }, logo));
+  filtros: 'Status: todos · Ano 2026', contas: 'todas', emitido }, { dimensao: 'venc', aoMedir: medir('1-nj') }, logo));
 salvar('2-agnaldo-dois-meses.pdf', pdfDosLancamentos(ag, { cliente: 'Agnaldo Cedenho', periodo: '01/09/2026 a 31/12/2026', dataPor: 'Vencimento',
-  filtros: 'Status: Programado, Agendado', contas: 'todas', emitido }, { dimensao: 'venc' }, logo));
+  filtros: 'Status: Programado, Agendado', contas: 'todas', emitido }, { dimensao: 'venc', aoMedir: medir('2-agnaldo') }, logo));
 const duas = nj.filter((l) => l.contaNome === 'Banco do Brasil' || l.contaNome === 'Sicredi Lavoura');
 salvar('3-nj-por-conta.pdf', pdfDosLancamentos(duas, { cliente: 'NJ Pecuária', periodo: '20/11/2026 a 27/11/2026', dataPor: 'Vencimento',
-  filtros: 'Status: todos · Subtotal por conta', contas: 'Banco do Brasil, Sicredi Lavoura (2 de 5)', emitido }, { dimensao: 'venc', subtotalPorConta: true }, logo));
+  filtros: 'Status: todos · Subtotal por conta', contas: 'Banco do Brasil, Sicredi Lavoura (2 de 5)', emitido }, { dimensao: 'venc', subtotalPorConta: true, aoMedir: medir('3-nj-conta') }, logo));
 console.log('NJ', nj.length, '· AG', ag.length, '· NJ 2 contas', duas.length);
+for (const [nome, c] of medidas) for (const [t, x] of c) medicao.push(`| ${nome} | ${t} | ${x.n} | ${x.negV} | ${x.posV} | ${x.err} |`);
+fs.writeFileSync(path.join(PASTA, 'medicao-cores.md'), medicao.join('\n') + '\n');

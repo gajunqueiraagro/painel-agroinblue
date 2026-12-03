@@ -27,3 +27,17 @@ describe('FIN-EXPORT-PDF-02 v2 — o PDF dos lançamentos', () => {
     expect(s[8]).toEqual({ nome: 'outros (2)', valor: 3 });
   });
 });
+
+import { corDoValor, prontoEFaltando } from '@/lib/financeiro/pdfLancamentos';
+describe('FIN-EXPORT-PDF-02 v3 (Chat 03/12 12:00)', () => {
+  it('a REGRA DE COR: negativo vermelho, positivo/zero verde (linhas, subtotais e total usam a mesma)', () => {
+    expect(corDoValor(-0.01)).toEqual([192, 38, 38]);
+    expect(corDoValor(10)).toEqual([22, 128, 61]);
+  });
+  it('Pronto × Faltando em R$ e quantidade (só saídas): pronto = ponto verde sem falta; faltando = com falta, por tipo', () => {
+    const r = prontoEFaltando([l({ valor: -100, cor: 'verde' }), l({ valor: -50, cor: 'vermelho', falta: 'falta_boleto' }),
+      l({ valor: -30, cor: 'ambar', falta: 'falta_boleto' }), l({ valor: -20, cor: 'vermelho', falta: 'falta_forma' }), l({ valor: 40, cor: 'verde' })]);
+    expect(r.pronto).toEqual({ valor: 100, n: 1 });
+    expect(r.faltando).toEqual({ valor: 100, n: 3, porTipo: 'boleto 2 · forma 1' });
+  });
+});

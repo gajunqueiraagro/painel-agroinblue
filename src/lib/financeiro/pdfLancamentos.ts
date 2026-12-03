@@ -30,12 +30,18 @@ export interface LinhaDoPdf {
   status: string;
 }
 export interface CabecalhoDoPdf { cliente: string; periodo: string; dataPor: string; filtros: string; contas: string; emitido: string }
-export interface OpcoesDoPdf { dimensao: 'comp' | 'venc' | 'pgto'; subtotalPorConta?: boolean }
+export interface OpcoesDoPdf {
+  dimensao: 'comp' | 'venc' | 'pgto'; subtotalPorConta?: boolean;
+  /** v3 — a MEDIÇÃO: cada célula de valor (linha, subtotal, total) diz o valor e a cor com que foi desenhada */
+  aoMedir?: (m: { tipo: 'linha' | 'sub' | 'total'; valor: number; cor: RGB }) => void;
+}
 
 const W = 297, H = 210, M = 10;
 const AZUL: RGB = [30, 58, 95];
 const VERMELHO: RGB = [192, 38, 38];
 const VERDE: RGB = [22, 128, 61];
+/** v3 (Chat 03/12 12:00) — a REGRA DE COR: todo valor negativo/saída em VERMELHO, entrada/positivo em VERDE — linhas, subtotais e total. PURA. */
+export const corDoValor = (v: number): RGB => (v < 0 ? VERMELHO : VERDE);
 const COR_PONTO: Record<Exclude<CorDoPonto, null>, RGB> = { verde: [22, 163, 74], ambar: [217, 119, 6], vermelho: [220, 38, 38], cinza: [148, 163, 184] };
 const COR_STATUS: Record<string, RGB> = { previsto: [100, 116, 139], programado: [37, 99, 235], agendado: [124, 58, 237], realizado: [22, 128, 61] };
 const ROTULO_STATUS: Record<string, string> = { previsto: 'Previsto', programado: 'Programado', agendado: 'Agendado', realizado: 'Realizado', conciliado: 'Conciliado' };
@@ -103,31 +109,61 @@ function cabecalho(doc: jsPDF, cab: CabecalhoDoPdf, logo: { data: string; w: num
   return 26;
 }
 
+/** v3 — o que falta e o que está pronto, em R$ e quantidade (só as saídas que se pagam: a cor do ponto do banco). PURA. */
+export function prontoEFaltando(linhas: readonly LinhaDoPdf[]): { pronto: { valor: number; n: number }; faltando: { valor: number; n: number; porTipo: string } } {
+  const pr = linhas.filter((l) => l.valor < 0 && l.cor === 'verde' && !l.falta);
+  const fa = linhas.filter((l) => l.valor < 0 && !!l.falta);
+  const tipos = new Map<string, number>();
+  for (const l of fa) if (l.falta) tipos.set(l.falta, (tipos.get(l.falta) ?? 0) + 1);
+  return {
+    pronto: { valor: pr.reduce((t, l) => t - l.valor, 0), n: pr.length },
+    faltando: { valor: fa.reduce((t, l) => t - l.valor, 0), n: fa.length,
+      porTipo: [...tipos.entries()].sort((a, b) => b[1] - a[1]).map(([k, q]) => `${(FALTA[k] ?? [k.replace('falta_', '')])[0]} ${q}`).join(' · ') },
+  };
+}
+
+/** v3 (Chat 03/12 12:00) — os CARDS em R$: Entradas · Saídas · Resultado; por status (entradas verde, saídas vermelho, N lanç.); Pronto × Faltando. */
 function resumo(doc: jsPDF, linhas: readonly LinhaDoPdf[], y: number): number {
-  const ent = linhas.filter((l) => l.valor >= 0).reduce((s, l) => s + l.valor, 0);
-  const sai = linhas.filter((l) => l.valor < 0).reduce((s, l) => s - l.valor, 0);
-  const porSt = new Map<string, number>();
-  for (const l of linhas) porSt.set(l.status, (porSt.get(l.status) ?? 0) + 1);
-  doc.setFillColor(...PALETA.CARD_KPI_BG); doc.setDrawColor(...PALETA.LINHA_SEPARADORA); doc.setLineWidth(0.1);
-  doc.rect(M, y, W - 2 * M, 11, 'FD');
-  const itens: [string, string, RGB][] = [
-    ['Entradas', `+${brl(ent)}`, VERDE], ['Saídas', `-${brl(sai)}`, VERMELHO], ['Resultado', comSinal(ent - sai), ent - sai >= 0 ? VERDE : VERMELHO],
-    ['Lançamentos', String(linhas.length), AZUL],
+  const soma = (ls: readonly LinhaDoPdf[], sinal: 1 | -1) => ls.filter((l) => (sinal > 0 ? l.valor >= 0 : l.valor < 0)).reduce((t, l) => t + Math.abs(l.valor), 0);
+  const ent = soma(linhas, 1), sai = soma(linhas, -1);
+  const pf = prontoEFaltando(linhas);
+  const altura = 17, gap = 1.8;
+  type Card = { rotulo: string; linhas: [string, RGB][]; rodape: string; detalhe?: string };
+  /* zero é valor sem direção: "0,00" cinza, sem sinal (nunca "-0,00" vermelho) */
+  const ZERO: RGB = [120, 120, 120];
+  const vEnt = (v: number): [string, RGB] => (v === 0 ? ['0,00', ZERO] : [`+${brl(v)}`, VERDE]);
+  const vSai = (v: number): [string, RGB] => (v === 0 ? ['0,00', ZERO] : [`-${brl(v)}`, VERMELHO]);
+  const cards: Card[] = [
+    { rotulo: 'Entradas', linhas: [vEnt(ent)], rodape: `${linhas.filter((l) => l.valor >= 0).length} lanç.` },
+    { rotulo: 'Saídas', linhas: [vSai(sai)], rodape: `${linhas.filter((l) => l.valor < 0).length} lanç.` },
+    { rotulo: 'Resultado', linhas: [[comSinal(ent - sai), corDoValor(ent - sai)]], rodape: `${linhas.length} lanç.` },
   ];
-  let x = M + 4;
-  for (const [r, v, c] of itens) {
-    doc.setFont('helvetica', 'normal'); doc.setFontSize(6.8); doc.setTextColor(...PALETA.CINZA_MEDIO); doc.text(r, x, y + 4);
-    doc.setFont('helvetica', 'bold'); doc.setFontSize(10); doc.setTextColor(...c); doc.text(v, x, y + 9);
-    x += 44;
-  }
   for (const st of ['previsto', 'programado', 'agendado', 'realizado']) {
-    const q = porSt.get(st); if (!q) continue;
-    doc.setFillColor(...(COR_STATUS[st] ?? AZUL)); doc.circle(x + 1, y + 6.5, 1, 'F');
-    doc.setFont('helvetica', 'normal'); doc.setFontSize(7.5); doc.setTextColor(...PALETA.CINZA_TEXTO);
-    doc.text(`${ROTULO_STATUS[st]} ${q}`, x + 3.5, y + 7.5);
-    x += 26;
+    const ls = linhas.filter((l) => l.status === st);
+    cards.push({ rotulo: ROTULO_STATUS[st], linhas: [vEnt(soma(ls, 1)), vSai(soma(ls, -1))], rodape: `${ls.length} lanç.` });
   }
-  return y + 13;
+  cards.push({ rotulo: 'Pronto para pagar', linhas: [vSai(pf.pronto.valor)], rodape: `${pf.pronto.n} lanç.` });
+  cards.push({ rotulo: 'Faltando', linhas: [vSai(pf.faltando.valor)], rodape: `${pf.faltando.n} lanç.`, detalhe: pf.faltando.porTipo });
+  const largura = (W - 2 * M - gap * (cards.length - 1)) / cards.length;
+  cards.forEach((c, i) => {
+    const x = M + i * (largura + gap);
+    const destaque = i < 3 || i >= 7;
+    doc.setFillColor(...(destaque ? PALETA.CARD_KPI_BG : [250, 251, 253] as RGB)); doc.setDrawColor(...PALETA.LINHA_SEPARADORA); doc.setLineWidth(0.1);
+    doc.rect(x, y, largura, altura, 'FD');
+    if (i >= 3 && i < 7) { doc.setFillColor(...(COR_STATUS[['previsto', 'programado', 'agendado', 'realizado'][i - 3]] ?? AZUL)); doc.circle(x + 2.6, y + 3.1, 0.9, 'F'); }
+    doc.setFont('helvetica', 'normal'); doc.setFontSize(6.6); doc.setTextColor(...PALETA.CINZA_MEDIO);
+    doc.text(c.rotulo, x + (i >= 3 && i < 7 ? 4.3 : 2), y + 3.8);
+    doc.setFont('helvetica', 'bold');
+    if (c.linhas.length === 1) {
+      doc.setFontSize(c.detalhe ? 9.5 : 10.5); doc.setTextColor(...c.linhas[0][1]); doc.text(cortar(doc, c.linhas[0][0], largura - 3), x + 2, y + (c.detalhe ? 8.6 : 10));
+      if (c.detalhe) { doc.setFont('helvetica', 'normal'); doc.setFontSize(5.6); doc.setTextColor(...PALETA.CINZA_TEXTO); doc.text(cortar(doc, c.detalhe, largura - 3), x + 2, y + 12); }
+    } else {
+      doc.setFontSize(8); c.linhas.forEach(([t, cor], k) => { doc.setTextColor(...cor); doc.text(cortar(doc, t, largura - 3), x + 2, y + 8 + k * 3.8); });
+    }
+    doc.setFont('helvetica', 'normal'); doc.setFontSize(6); doc.setTextColor(...PALETA.CINZA_MEDIO);
+    doc.text(cortar(doc, c.rodape, largura - 3), x + 2, y + altura - 1.6);
+  });
+  return y + altura + 3;
 }
 
 function graficos(doc: jsPDF, linhas: readonly LinhaDoPdf[], dim: OpcoesDoPdf['dimensao'], y: number): number {
@@ -143,23 +179,31 @@ function graficos(doc: jsPDF, linhas: readonly LinhaDoPdf[], dim: OpcoesDoPdf['d
     doc.rect(M, y, larg1, altura);
     doc.setFont('helvetica', 'bold'); doc.setFontSize(7.5); doc.setTextColor(...AZUL); doc.text('Entradas × Saídas por mês', M + 2, y + 4);
     const maior = Math.max(1, ...meses.flatMap((m) => [m.ent, m.sai]));
-    const base = y + altura - 6, alto = altura - 14;
-    const passo = (larg1 - 8) / meses.length;
+    const x0 = M + 16, base = y + altura - 6, alto = altura - 16, largUtil = larg1 - 20;
+    /* o eixo com referência: 0, metade e o máximo (linhas finas) */
+    doc.setFont('helvetica', 'normal'); doc.setFontSize(5.6); doc.setTextColor(...PALETA.CINZA_MEDIO); doc.setLineWidth(0.08);
+    for (const f of [0, 0.5, 1]) {
+      const yy = base - f * alto;
+      doc.setDrawColor(...(f === 0 ? PALETA.CINZA_MEDIO : PALETA.LINHA_SEPARADORA));
+      doc.line(x0, yy, x0 + largUtil, yy);
+      doc.text(brl(maior * f).replace(/,\d\d$/, ''), x0 - 1, yy + 0.8, { align: 'right' });
+    }
+    const passo = largUtil / meses.length;
     meses.forEach((m, i) => {
-      const cx = M + 4 + i * passo;
-      const bw = Math.min(9, passo / 3);
+      const cx = x0 + i * passo + passo / 2;
+      const bw = Math.min(10, passo / 3);
       const he = (m.ent / maior) * alto, hs = (m.sai / maior) * alto;
-      doc.setFillColor(37, 99, 235); if (he > 0) doc.rect(cx + passo / 2 - bw - 0.5, base - he, bw, he, 'F');
-      doc.setFillColor(...VERMELHO); if (hs > 0) doc.rect(cx + passo / 2 + 0.5, base - hs, bw, hs, 'F');
+      /* entrada VERDE · saída VERMELHA (GRAFICOS-PADRAO-01: custo sempre vermelho); a série nunca some: zero = traço + rótulo "0" */
+      doc.setFillColor(...VERDE); doc.rect(cx - bw - 0.5, base - Math.max(he, 0.3), bw, Math.max(he, 0.3), 'F');
+      doc.setFillColor(...VERMELHO); doc.rect(cx + 0.5, base - Math.max(hs, 0.3), bw, Math.max(hs, 0.3), 'F');
+      doc.setFont('helvetica', 'bold'); doc.setFontSize(5.8);
+      doc.setTextColor(...VERDE); doc.text(m.ent > 0 ? brl(m.ent).replace(/,\d\d$/, '') : '0', cx - bw / 2 - 0.5, base - Math.max(he, 0.3) - 0.8, { align: 'center' });
+      doc.setTextColor(...VERMELHO); doc.text(m.sai > 0 ? brl(m.sai).replace(/,\d\d$/, '') : '0', cx + bw / 2 + 0.5, base - Math.max(hs, 0.3) - 0.8, { align: 'center' });
       doc.setFont('helvetica', 'normal'); doc.setFontSize(6.5); doc.setTextColor(...PALETA.CINZA_TEXTO);
-      doc.text(m.mes, cx + passo / 2, base + 3.5, { align: 'center' });
-      doc.setFontSize(5.8);
-      if (m.sai > 0) doc.text(brl(m.sai).replace(/,\d\d$/, ''), cx + passo / 2 + 0.5 + bw / 2, base - hs - 1, { align: 'center' });
-      if (m.ent > 0) doc.text(brl(m.ent).replace(/,\d\d$/, ''), cx + passo / 2 - 0.5 - bw / 2, base - he - 1, { align: 'center' });
+      doc.text(m.mes, cx, base + 3.5, { align: 'center' });
     });
-    doc.setDrawColor(...PALETA.CINZA_MEDIO); doc.line(M + 3, base, M + larg1 - 3, base);
-    doc.setFillColor(37, 99, 235); doc.rect(M + larg1 - 42, y + 2, 2.5, 2.5, 'F');
-    doc.setFontSize(6.5); doc.text('entradas', M + larg1 - 38.5, y + 4.2);
+    doc.setFillColor(...VERDE); doc.rect(M + larg1 - 42, y + 2, 2.5, 2.5, 'F');
+    doc.setFontSize(6.5); doc.setTextColor(...PALETA.CINZA_TEXTO); doc.text('entradas', M + larg1 - 38.5, y + 4.2);
     doc.setFillColor(...VERMELHO); doc.rect(M + larg1 - 22, y + 2, 2.5, 2.5, 'F'); doc.text('saídas', M + larg1 - 18.5, y + 4.2);
   }
   doc.setDrawColor(...PALETA.LINHA_SEPARADORA); doc.rect(x2, y, larg2, altura);
@@ -218,7 +262,7 @@ export function pdfDosLancamentos(linhas: readonly LinhaDoPdf[], cab: CabecalhoD
   }
   const chaves = [...grupos.keys()].sort();
   const body: (string | { content: string; colSpan?: number; styles?: Record<string, unknown> })[][] = [];
-  const meta: ({ tipo: 'linha'; l: LinhaDoPdf } | { tipo: 'sub' } | { tipo: 'total' })[] = [];
+  const meta: ({ tipo: 'linha'; l: LinhaDoPdf } | { tipo: 'sub'; valor: number } | { tipo: 'total'; valor: number })[] = [];
   for (const k of chaves) {
     const g = grupos.get(k);
     if (!g) continue;
@@ -230,12 +274,12 @@ export function pdfDosLancamentos(linhas: readonly LinhaDoPdf[], cab: CabecalhoD
     if (chaves.length > 1) {
       const s = g.linhas.reduce((t, l) => t + l.valor, 0);
       body.push([{ content: `Subtotal · ${g.titulo} · ${g.linhas.length} lanç.`, colSpan: 8 }, comSinal(s), { content: '', colSpan: 3 }]);
-      meta.push({ tipo: 'sub' });
+      meta.push({ tipo: 'sub', valor: s });
     }
   }
   const total = linhas.reduce((t, l) => t + l.valor, 0);
   body.push([{ content: `Total · ${linhas.length} lançamentos`, colSpan: 8 }, comSinal(total), { content: '', colSpan: 3 }]);
-  meta.push({ tipo: 'total' });
+  meta.push({ tipo: 'total', valor: total });
 
   const larg = [13, 13, 13, 54, 43, 37, 18, 10, 22, 21, 15, 18];   // = 277 mm (Status 18: "Programado" inteiro)
   autoTable(doc, {
@@ -250,17 +294,20 @@ export function pdfDosLancamentos(linhas: readonly LinhaDoPdf[], cab: CabecalhoD
       const m = meta[d.row.index];
       if (!m) return;
       if (m.tipo !== 'linha') {
+        /* v3 — o subtotal e o TOTAL na REGRA DE COR (saída vermelha, entrada verde); o total em fundo claro com o filete navy (o vermelho
+           sobre o navy não se lia) */
         d.cell.styles.fontStyle = 'bold';
-        d.cell.styles.fillColor = m.tipo === 'total' ? AZUL : [232, 238, 246];
-        d.cell.styles.textColor = m.tipo === 'total' ? PALETA.BRANCO : AZUL;
-        if (d.column.index === 8) d.cell.styles.halign = 'right';
+        d.cell.styles.fillColor = m.tipo === 'total' ? [214, 224, 238] : [236, 241, 248];
+        d.cell.styles.textColor = AZUL;
+        if (m.tipo === 'total') d.cell.styles.fontSize = 8;
+        if (d.column.index === 8) { d.cell.styles.halign = 'right'; d.cell.styles.textColor = corDoValor(m.valor); opts.aoMedir?.({ tipo: m.tipo, valor: m.valor, cor: corDoValor(m.valor) }); }
         return;
       }
       if (d.row.index % 2 === 1) d.cell.styles.fillColor = PALETA.ZEBRA_CLARA;
       if (d.column.index <= 2 || d.column.index === 5 || d.column.index === 6 || d.column.index === 7 || d.column.index === 9) {
         d.cell.styles.fontSize = 6.8; d.cell.styles.textColor = [100, 100, 100];
       }
-      if (d.column.index === 8) { d.cell.styles.halign = 'right'; d.cell.styles.fontStyle = 'bold'; d.cell.styles.textColor = m.l.valor < 0 ? VERMELHO : VERDE; }
+      if (d.column.index === 8) { d.cell.styles.halign = 'right'; d.cell.styles.fontStyle = 'bold'; d.cell.styles.textColor = corDoValor(m.l.valor); opts.aoMedir?.({ tipo: 'linha', valor: m.l.valor, cor: corDoValor(m.l.valor) }); }
       if (d.column.index === 10) d.cell.styles.cellPadding = { top: 1.1, bottom: 1.1, left: 4, right: 1.2 };
       if (d.column.index === 11) { d.cell.styles.textColor = COR_STATUS[m.l.status] ?? AZUL; d.cell.styles.fontSize = 6.8; }
     },
