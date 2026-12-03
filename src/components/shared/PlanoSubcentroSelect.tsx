@@ -283,7 +283,7 @@ export function PlanoSubcentroSelect({
           </div>
           {/* com a barra: ALTURA (nunca so' o maximo) — 14rem, ou o que cabe do lado em que a lista abriu (a 750x483 ela abre para cima e a
               barra saia da tela); o espaco do lado nao muda ao trocar a atividade, entao a lista nao anda */}
-          <div className={cn(atividadeNaLista ? 'h-[min(296px,calc(var(--radix-popover-content-available-height)_-_68px))]' : ALTURA_DA_LISTA, 'overflow-y-auto p-1')} data-testid={atividadeNaLista ? 'conta-lista' : undefined}
+          <div className={cn(atividadeNaLista ? 'h-[min(320px,calc(var(--radix-popover-content-available-height)_-_68px))]' : ALTURA_DA_LISTA, 'overflow-y-auto p-1')} data-testid={atividadeNaLista ? 'conta-lista' : undefined}
             data-desloca={atividadeNaLista ? 'lista-de-contas' : undefined}>
             {/* ⚠ "NENHUM ENCONTRADO" SÓ QUANDO NÃO HÁ MESMO. Havendo do outro
                 lado, a mensagem diz quantos e oferece a porta — dizer "nenhum"

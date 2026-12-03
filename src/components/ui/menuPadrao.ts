@@ -26,10 +26,13 @@ export const MENU_PALETA = 'border-zinc-500/40 bg-zinc-600 text-white';
    do texto do CPR), ≥ 12 itens visíveis antes de rolar (a lista tem ALTURA_DA_LISTA). Era 20px a 9,5: "mostrar mais categorias, aproximar". */
 export const MENU_ITEM = 'min-h-[24px] px-2 py-[4px] text-[10px] leading-[16px]';
 /** A altura máxima de toda lista suspensa: 12 itens de 24px + a folga (o Select, o SearchableSelect, o Command). */
-export const ALTURA_DA_LISTA = 'max-h-[296px]';
+export const ALTURA_DA_LISTA = 'max-h-[320px]';
 /** FIN-FILTROS-03 — a MESMA altura numa lista DENTRO de um Popover com busca + "Marcar todos" (64px de cabeça): nunca passa do espaço que o
  *  Radix diz haver do lado em que abriu. A 1126×579 o painel de 356px abria para cima e saía da tela (o ui-desloca pegou). */
-export const ALTURA_DA_LISTA_NO_POPOVER = 'max-h-[min(296px,calc(var(--radix-popover-content-available-height)_-_64px))]';
+export const ALTURA_DA_LISTA_NO_POPOVER = 'max-h-[min(320px,calc(var(--radix-popover-content-available-height)_-_64px))]';
+/** A mesma, para a lista com SÓ a busca em cima (SearchableSelect, FavorecidoSelect: ~32px de cabeça) — com 64 de folga a Morte › Motivo mostrava
+ *  11 dos 12 a 1168 × 680 (medição do Chat 03/12 10:50). */
+export const ALTURA_DA_LISTA_SO_BUSCA = 'max-h-[min(320px,calc(var(--radix-popover-content-available-height)_-_36px))]';
 
 /**
  * FIN-FILTROS-02 / UI-DROPDOWN-PADRAO-01 (mock aprovado 02/12 13:34) — o item das LISTAS DE FILTRO: 12px em linha de 24px (o Gabriel: "itens

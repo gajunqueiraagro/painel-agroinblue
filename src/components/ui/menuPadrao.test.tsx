@@ -179,8 +179,8 @@ describe('nenhum componente de menu escreve o realce ou o fundo escuro em litera
 
 import { ALTURA_DA_LISTA } from '@/components/ui/menuPadrao';
 describe('UI-DROPDOWN-PADRAO-02 — ≥ 12 itens visíveis em TODA lista (a Morte › Categoria mostrava 5)', () => {
-  it('a altura da lista é uma só (296px = 12 × 24 + folga) e os 3 componentes a usam; nenhum ficou no 120/224 antigo', () => {
-    expect(ALTURA_DA_LISTA).toBe('max-h-[296px]');
+  it('a altura da lista é uma só (320px = 12 × 24 + um rótulo de grupo + folga; Chat 03/12 10:50: 296 mostrava 11 com o rótulo) e os 3 componentes a usam; nenhum ficou no 120/224 antigo', () => {
+    expect(ALTURA_DA_LISTA).toBe('max-h-[320px]');
     for (const arq of ['searchable-select.tsx', 'command.tsx', 'select.tsx', '../shared/PlanoSubcentroSelect.tsx']) {
       const f = readFileSync(resolve(__dirname, arq), 'utf8');
       expect(f, arq).toContain('ALTURA_DA_LISTA');
@@ -190,12 +190,22 @@ describe('UI-DROPDOWN-PADRAO-02 — ≥ 12 itens visíveis em TODA lista (a Mort
   });
 });
 
-import { ALTURA_DA_LISTA_NO_POPOVER } from '@/components/ui/menuPadrao';
+import { ALTURA_DA_LISTA_NO_POPOVER, ALTURA_DA_LISTA_SO_BUSCA } from '@/components/ui/menuPadrao';
 describe('FIN-FILTROS-03 — a lista num Popover nunca sai da tela (a 1126×579 o painel do Fornecedor abria a y = −79)', () => {
-  it('os mesmos 296px, mas no máximo o espaço que o Radix diz haver menos a cabeça (busca + "Marcar todos"); o SelectMultiplo e o SearchableSelect a usam', () => {
-    expect(ALTURA_DA_LISTA_NO_POPOVER).toBe('max-h-[min(296px,calc(var(--radix-popover-content-available-height)_-_64px))]');
-    for (const arq of ['select-multiplo.tsx', 'searchable-select.tsx']) {
-      expect(readFileSync(resolve(__dirname, arq), 'utf8'), arq).toMatch(/className=\{cn\('overflow-y-auto[^)]*ALTURA_DA_LISTA_NO_POPOVER/);
-    }
+  it('os mesmos 320px, mas no máximo o espaço que o Radix diz haver menos a cabeça (busca + "Marcar todos"); o SelectMultiplo e o SearchableSelect a usam', () => {
+    expect(ALTURA_DA_LISTA_NO_POPOVER).toBe('max-h-[min(320px,calc(var(--radix-popover-content-available-height)_-_64px))]');
+    expect(readFileSync(resolve(__dirname, 'select-multiplo.tsx'), 'utf8')).toMatch(/className=\{cn\('overflow-y-auto[^)]*ALTURA_DA_LISTA_NO_POPOVER/);
+    /* com SÓ a busca em cima, a folga é menor (Chat 03/12 10:50: Morte › Motivo mostrava 11 dos 12) */
+    expect(ALTURA_DA_LISTA_SO_BUSCA).toBe('max-h-[min(320px,calc(var(--radix-popover-content-available-height)_-_36px))]');
+    expect(readFileSync(resolve(__dirname, 'searchable-select.tsx'), 'utf8')).toMatch(/className=\{cn\('overflow-y-auto', ALTURA_DA_LISTA_SO_BUSCA/);
+  });
+});
+
+describe('UI-DROPDOWN-PADRAO (Chat 03/12 10:50) — o Fornecedor do lançamento (FavorecidoSelect) na altura de toda lista', () => {
+  it('a lista usa ALTURA_DA_LISTA_NO_POPOVER (era max-h-56 = 224px) e a linha "CNPJ · Cidade/UF" vai a 9px', () => {
+    const f = readFileSync(resolve(__dirname, '../shared/FavorecidoSelect.tsx'), 'utf8');
+    expect(f).toContain('<div className={cn("overflow-y-auto p-1", ALTURA_DA_LISTA_SO_BUSCA)} data-testid="favorecido-lista">');
+    expect(f).not.toMatch(/["'][^"'\n]*\bmax-h-56\b[^"'\n]*["']/);
+    expect(f).toContain('data-testid="favorecido-linha-da-opcao" className={cn("flex min-w-0 gap-1 text-[9px] leading-[10px]", MENU_SECUNDARIO)}');
   });
 });

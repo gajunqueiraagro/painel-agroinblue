@@ -65,7 +65,7 @@ describe('SelectMultiplo', () => {
     render(<Host />);
     fireEvent.click(screen.getByTestId('forn-gatilho'));
     expect(within(screen.getByTestId('forn-lista')).getAllByRole('option')[0].className).toContain('text-[10px]');
-    expect(screen.getByTestId('forn-lista').className).toContain('max-h-[min(296px,calc(var(--radix-popover-content-available-height)_-_64px))]');
+    expect(screen.getByTestId('forn-lista').className).toContain('max-h-[min(320px,calc(var(--radix-popover-content-available-height)_-_64px))]');
     expect(screen.getByTestId('forn-busca').className).toContain('h-6');
   });
 });
