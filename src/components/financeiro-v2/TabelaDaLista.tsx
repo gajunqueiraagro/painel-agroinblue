@@ -105,11 +105,21 @@ type ColunaDeData = 'comp' | 'venc' | 'pgto';
 const ESQUERDA_DA_DATA: Readonly<Record<ColunaDeData, string>> = { comp: 'left-[28px]', venc: 'left-[74px]', pgto: 'left-[120px]' };
 
 /** Uma das três datas (Comp. · Venc. · Pgto.), congelada; vencida = vermelha (só a de Venc.). `solta`: as listas da Conciliação, sem o `sticky`. */
-export function CelulaData({ iso, coluna, vencido = false, solta = false }: { iso: string | null; coluna: ColunaDeData; vencido?: boolean; solta?: boolean }) {
+export function CelulaData({ iso, coluna, vencido = false, solta = false, estimado = false }: { iso: string | null; coluna: ColunaDeData; vencido?: boolean; solta?: boolean; estimado?: boolean }) {
   return (
-    <td className={`celula-data tabular-nums px-[1px] py-1 align-middle leading-tight ${solta ? '' : `sticky ${ESQUERDA_DA_DATA[coluna]} z-10 `}bg-background text-center ${vencido ? 'font-semibold text-destructive' : 'text-muted-foreground'}`}
-      title={vencido ? 'Vencido e não pago' : undefined}>{fmtDate(iso)}</td>
+    <td className={`celula-data tabular-nums px-[1px] py-1 align-middle leading-tight ${solta ? 'relative ' : `sticky ${ESQUERDA_DA_DATA[coluna]} z-10 `}bg-background text-center ${vencido ? 'font-semibold text-destructive' : 'text-muted-foreground'}`}
+      title={tituloDaData(vencido, estimado)}>{fmtDate(iso)}
+      {/* VENC-ESTIMADO-FATURA-01 — o vencimento que o sistema estimou pela fatura: um ponto âmbar no canto (a coluna tem 46 px: nada cabe
+          ao lado da data; o ponto não ocupa largura), o porquê no title */}
+      {estimado && <span aria-hidden className="pointer-events-none absolute right-0 top-[1px] h-[3px] w-[3px] rounded-full bg-amber-500" data-testid="venc-estimado" />}</td>
   );
+}
+
+export const TITULO_VENC_ESTIMADO_DA_LISTA = 'Vencimento estimado pela fatura do cartão (vira certo quando a fatura for lida)';
+function tituloDaData(vencido: boolean, estimado: boolean): string | undefined {
+  if (vencido && estimado) return `Vencido e não pago · ${TITULO_VENC_ESTIMADO_DA_LISTA}`;
+  if (vencido) return 'Vencido e não pago';
+  return estimado ? TITULO_VENC_ESTIMADO_DA_LISTA : undefined;
 }
 
 /** Produto / Descrição: uma linha, "…" e o inteiro no `title`. `quebra` (UI-FONTE-GATE-01, Gabriel 12/11 — só as listas da Conciliação):
