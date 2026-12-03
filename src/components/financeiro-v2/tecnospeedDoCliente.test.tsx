@@ -1,0 +1,78 @@
+/**
+ * OF-TECNOSPEED-F5 — a tela "TecnoSpeed do cliente" (dados SINTÉTICOS; borda e banco falsos).
+ *   T1 sem pagador: a chave e a conta ficam desabilitadas, com o motivo · T2 a CHAVE: o par sai CIFRADO (o envelope abre com a privada da
+ *   Lambda e só com ela; o segredo não aparece no pedido), os campos se limpam no envio e a frase "cadastrada em … · ambiente" volta do banco ·
+ *   T3 a frase da chave e o estado da conta em palavras (nunca o valor da chave)
+ */
+import { describe, expect, it, vi, beforeEach } from 'vitest';
+import { fireEvent, render, screen, waitFor } from '@testing-library/react';
+import { abrirPar, gerarChavesDeEnvio } from '../../../supabase/functions/_shared/of/envelopeChave';
+
+const banco = vi.hoisted(() => ({ tabelas: {} as Record<string, unknown[]>, invocacoes: [] as Array<Record<string, unknown>>, publica: '' }));
+vi.mock('@/integrations/supabase/client', () => {
+  const consulta = (t: string) => {
+    const q: Record<string, unknown> = {};
+    const fim = () => Promise.resolve({ data: banco.tabelas[t] ?? [], error: null });
+    for (const m of ['select', 'eq', 'order']) q[m] = () => q;
+    q.then = (ok: (v: unknown) => unknown, er: (e: unknown) => unknown) => fim().then(ok, er);
+    return q;
+  };
+  return { supabase: { from: consulta, functions: { invoke: async (_n: string, o: { body: Record<string, unknown> }) => {
+    banco.invocacoes.push(o.body);
+    if (o.body.acao === 'chave_publica') return { data: { ok: true, publica: banco.publica, ambiente: 'homologacao' }, error: null };
+    if (o.body.acao === 'chave') {
+      banco.tabelas.openfinance_pagadores = [{ ...(banco.tabelas.openfinance_pagadores?.[0] as object), operational_cadastrada_em: '2026-12-04T13:42:00Z', operational_por: 'u1' }];
+      return { data: { ok: true, frase: 'Chave cadastrada no cofre.' }, error: null };
+    }
+    return { data: { ok: true }, error: null };
+  } } } };
+});
+
+import { TecnoSpeedDoCliente } from './TecnoSpeedDoCliente';
+import { fraseDaChave, pagadoresDaTecnoSpeed, rotuloDoEstado } from '@/lib/openfinance/tecnospeedTela';
+
+const CLI = '43f32d07-dba8-4670-900c-bf645440c04a';
+const PAG = { id: 'p1', ambiente: 'homologacao', nome: 'Fazenda Sintética', documento_tipo: 'cpf', documento_final4: '4321', payer_cadastrado_em: '2026-12-04T12:00:00Z', operational_cadastrada_em: null, operational_por: null };
+
+describe('OF-TECNOSPEED-F5 — a tela TecnoSpeed do cliente', () => {
+  beforeEach(() => { banco.tabelas = {}; banco.invocacoes = []; });
+
+  it('T1 sem pagador: chave e conta desabilitadas, com o motivo', async () => {
+    render(<TecnoSpeedDoCliente clienteId={CLI} />);
+    await waitFor(() => expect(screen.getByTestId('tecnospeed-pagador-frase').textContent).toContain('ainda não está cadastrado'));
+    expect(screen.getByTestId('tecnospeed-trocar-chave')).toHaveProperty('disabled', true);
+    expect(screen.getByTestId('tecnospeed-trocar-chave').getAttribute('title')).toContain('pagador');
+    expect(screen.getByTestId('tecnospeed-nova-conta')).toHaveProperty('disabled', true);
+    expect(screen.getByTestId('tecnospeed-cadastrar-pagador')).toBeTruthy();
+  });
+
+  it('T2 a chave sai CIFRADA: o envelope abre só com a privada da Lambda; campos limpos; a frase volta do banco', async () => {
+    const k = await gerarChavesDeEnvio();
+    banco.publica = k.publica;
+    banco.tabelas.openfinance_pagadores = [PAG];
+    render(<TecnoSpeedDoCliente clienteId={CLI} />);
+    await waitFor(() => expect(screen.getByTestId('tecnospeed-chave-frase').textContent).toContain('Sem chave'));
+    fireEvent.click(screen.getByTestId('tecnospeed-trocar-chave'));
+    fireEvent.change(screen.getByTestId('tecnospeed-client-id'), { target: { value: 'id-sintetico-1' } });
+    fireEvent.change(screen.getByTestId('tecnospeed-client-secret'), { target: { value: 'segredo-sintetico-XYZ' } });
+    fireEvent.click(screen.getByTestId('tecnospeed-gravar-chave'));
+    await waitFor(() => expect(banco.invocacoes.map((i) => i.acao)).toEqual(['chave_publica', 'chave']));
+    const pedido = banco.invocacoes[1];
+    expect(JSON.stringify(pedido)).not.toContain('segredo-sintetico-XYZ');
+    expect(await abrirPar(k.privada, String(pedido.envelope))).toEqual({ client_id: 'id-sintetico-1', client_secret: 'segredo-sintetico-XYZ' });
+    expect(pedido.cliente_id).toBe(CLI);
+    await waitFor(() => expect(screen.getByTestId('tecnospeed-chave-frase').textContent).toContain('Chave cadastrada em 04/12/2026 10:42 · homologação'));
+    expect(screen.queryByTestId('tecnospeed-client-secret')).toBeNull();
+  });
+
+  it('T3 a frase da chave e o estado da conta em palavras', () => {
+    const [p] = pagadoresDaTecnoSpeed([PAG]);
+    expect(p.documento).toBe('CPF final 4321');
+    expect(fraseDaChave(null)).toContain('cadastre o pagador');
+    expect(fraseDaChave({ ...p, operational_cadastrada_em: '2026-12-04T13:42:00Z' })).toBe('Chave cadastrada em 04/12/2026 10:42 · homologação');
+    expect(rotuloDoEstado('PENDING').rotulo).toBe('esperando o titular');
+    expect(rotuloDoEstado('active').rotulo).toBe('ativo');
+    expect(rotuloDoEstado(null).rotulo).toBe('—');
+    expect(pagadoresDaTecnoSpeed([{ id: 'x', ambiente: 'outro', nome: 'n' }])).toEqual([]);
+  });
+});

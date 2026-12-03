@@ -14,6 +14,8 @@
  * A tela não grava nada direto: quem grava são as funções.
  */
 import { TestarConexaoSaida } from '@/components/financeiro-v2/TestarConexaoSaida';
+import { TecnoSpeedDoCliente } from '@/components/financeiro-v2/TecnoSpeedDoCliente';
+import { Segmentado } from '@/components/ui/segmentado';
 import { useCallback, useEffect, useState } from 'react';
 import { toast } from 'sonner';
 import { supabase } from '@/integrations/supabase/client';
@@ -89,6 +91,8 @@ export function OpenFinanceDoAdmin({ clienteId, pedido, onFechar, onMudou }: {
   const [aberto, setAberto] = useState(false);
   const [confirmar, setConfirmar] = useState<ConexaoDaJanela | null>(null);
   const [escolher, setEscolher] = useState<string | null>(null); // P3a: o item cujas contas se escolhem
+  /* OF-TECNOSPEED-F5 — o admin alterna entre a Pluggy (hoje) e a TecnoSpeed (o provedor novo), no MESMO lugar */
+  const [provedor, setProvedor] = useState<'pluggy' | 'tecnospeed'>('pluggy');
   const fecharEscolher = useCallback(() => { setEscolher(null); setFinaisDaEscolha([]); onMudou?.(); }, [onMudou]);
 
   /* o pedido da tela: o selo abre a lista; o "⚠ Reconectar" da linha vai direto ao banco; o "Conectar" abre o modal da linha */
@@ -231,6 +235,11 @@ export function OpenFinanceDoAdmin({ clienteId, pedido, onFechar, onMudou }: {
               As conexões do Open Finance deste cliente, como a Pluggy as vê — inclusive as tentativas que não completaram. Só as contas escolhidas entram.
             </DialogDescription>
           </DialogHeader>
+          {/* OF-TECNOSPEED-F5 — só o admin vê a aba da TecnoSpeed (pagador, chave, contas); os outros seguem só com a Pluggy */}
+          {isAdmin && clienteId && (
+            <Segmentado valor={provedor} onEscolher={setProvedor} opcoes={[{ valor: 'pluggy', rotulo: 'Pluggy (hoje)' }, { valor: 'tecnospeed', rotulo: 'TecnoSpeed' }]} />
+          )}
+          {isAdmin && clienteId && provedor === 'tecnospeed' ? <TecnoSpeedDoCliente clienteId={clienteId} /> : <>
           {/* OF-OAUTH-01 (Gabriel 19:27) — só o admin: testar a saída com IP fixo (sem credencial; só o status) */}
           {isAdmin && <TestarConexaoSaida />}
           {/* régua de fontes nova: uma tabela (nome com "…" e o inteiro no title); a frase da que não completou numa linha própria, abaixo */}
@@ -274,6 +283,7 @@ export function OpenFinanceDoAdmin({ clienteId, pedido, onFechar, onMudou }: {
               </tbody>
             </table>
           </div>
+          </>}
           {/* o gestor só vê: o motivo dos botões desabilitados, escrito (a regra da casa: botão desabilitado diz por quê) */}
           {!conecta && <p className="text-[10px] text-muted-foreground" data-testid="openfinance-so-proprietario">{MOTIVO_SO_PROPRIETARIO}</p>}
           {confirmar && (
