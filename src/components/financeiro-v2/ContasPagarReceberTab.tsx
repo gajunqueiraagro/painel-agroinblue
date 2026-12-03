@@ -96,6 +96,7 @@ import { vinculosDaLinha } from '@/lib/financeiro/colunasDaListaV2';
 import { consumirRetornoCpr, guardarRetornoCpr } from '@/lib/financeiro/cprRetorno';
 
 import { SearchableSelect } from '@/components/ui/searchable-select';
+import { conciliacaoDoCaixaInicial } from '@/lib/financeiro/caixaInicialConciliado';
 // ─────────────────────────────────────────────────────────────────────────────
 // Vocabulário da tela
 // ─────────────────────────────────────────────────────────────────────────────
@@ -1393,8 +1394,21 @@ export function ContasPagarReceberTab({ onIntensiveToggle, onAbrirFinanciamento,
       </button>
     );
   };
+  /* CPR-REGUA-03 (4) — o caixa inicial diz se está CONCILIADO (a âncora de cada conta, a mesma da Conciliação): verde "✓ conciliado até",
+     âmbar "N contas sem conciliar" com o ⓘ conta a conta. Uma conta escolhida = só ela. */
+  const conciliacaoInicial = caixa ? conciliacaoDoCaixaInicial(
+    serie.inicial?.data ?? somarDiasIso(periodo.de, -1), somarDiasIso(hojeIso, -1),
+    (caixaTodas?.argumentos.contas ?? []).filter((c) => !caixaDeUmaConta || c.id === contaSel).map((c) => ({ id: c.id, nome: c.nome })),
+    caixa.ancoraPorConta, caixa.semAncora) : null;
   const linhaDoCaixaInicial = (
   <Faixa
+    selo={conciliacaoInicial && conciliacaoInicial.tipo !== 'sem_dado' ? (
+      <span data-testid="cpr-caixa-inicial-conciliado" data-tipo={conciliacaoInicial.tipo} title={conciliacaoInicial.dica}
+        className={cn('shrink-0 cursor-help whitespace-nowrap rounded px-1 text-[9.5px] leading-[15px]',
+          conciliacaoInicial.tipo === 'conciliado' ? 'text-success' : 'bg-amber-100 text-amber-800')}>
+        {conciliacaoInicial.frase}{conciliacaoInicial.tipo === 'pendente' ? ' ⓘ' : ''}
+      </span>
+    ) : undefined}
     testId="cpr-caixa-inicial" regua={regua}
     className={cn('sticky top-[22px] z-20 h-[20px] border-b bg-card text-muted-foreground', FONTE_LINHA)}
     titulo={`Caixa inicial · ${format(parseISO(serie.inicial?.data ?? somarDiasIso(periodo.de, -1)), 'dd/MM/yyyy')} · ${caixaDeUmaConta ? nomeConta(contaSel) : 'todas as contas'}`}
@@ -2236,9 +2250,11 @@ function FaixaDoDia({ titulo, quando, hoje }: { titulo: string; quando: string; 
 
 /** UMA FAIXA DA LISTA (Caixa inicial, blocos, "Saldo em", fim do período): título à esquerda (texto: corta, inteiro no `title`) + a coluna
  *  Valor (o líquido: a receber − a pagar) e a Saldo — a MESMA régua das linhas (CPR-LAYOUT-03). */
-function Faixa({ regua, className, titulo, quando, dica, valor, saldo, motivoSemSaldo, testId }: {
+function Faixa({ regua, className, titulo, quando, dica, valor, saldo, motivoSemSaldo, testId, selo }: {
   regua: Regua; className: string; titulo: string; quando?: string; dica?: string;
   valor: number | undefined; saldo: number | null | undefined; motivoSemSaldo?: string; testId?: string;
+  /** CPR-REGUA-03 (4) — o selo depois do título (o "conciliado" do caixa inicial); nunca corta */
+  selo?: ReactNode;
 }): ReactNode {
   return (
     <div data-testid={testId} data-faixa className={cn('flex shrink-0 items-center gap-1 px-1.5 text-[11px] border-l-[3px] border-l-transparent', className)}>
@@ -2246,6 +2262,7 @@ function Faixa({ regua, className, titulo, quando, dica, valor, saldo, motivoSem
         {titulo}
         {quando && <span className={cn(FONTE_QUANDO, 'ml-1 font-normal opacity-80')}>· {quando}</span>}
       </span>
+      {selo}
       <CelValor largura={regua.valor} tipo="valor" valor={valor} />
       <CelValor largura={regua.saldo} tipo="saldo" valor={saldo} motivoSemSaldo={motivoSemSaldo} />
     </div>
