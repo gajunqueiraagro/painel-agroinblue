@@ -18,6 +18,11 @@ export function historicoDoBanco(r: unknown): HistoricoDeContas | null {
       ? [{ contaId: f.conta_id, n: f.n, ultimo: typeof f.ultimo === 'string' ? f.ultimo : '' }] : [])),
     atividade: lista(r.atividade).flatMap((a) => (typeof a.conta_id === 'string' && typeof a.n === 'number' && typeof a.escopo === 'string'
       ? [{ contaId: a.conta_id, escopo: a.escopo, n: a.n }] : [])),
+    /* NF-CARTAO-SUGERE-02 (119550) — a janela e as últimas compras; ausentes no banco antigo = fora da resposta */
+    ...(typeof r.meses === 'number' ? { meses: r.meses } : {}),
+    ...(Array.isArray(r.ultimas) ? { ultimas: lista(r.ultimas).flatMap((u) => (typeof u.id === 'string' && typeof u.data === 'string'
+      ? [{ id: u.id, data: u.data, contaId: typeof u.conta_id === 'string' ? u.conta_id : null, valor: Number(u.valor) || 0,
+        status: typeof u.status === 'string' ? u.status : '', nf: typeof u.nf === 'string' ? u.nf : null, loja: typeof u.loja === 'string' ? u.loja : null }] : [])) } : {}),
   };
 }
 
@@ -45,7 +50,8 @@ export function useDadosDosCartoes(clienteId: string | null, ativo: boolean): Da
   return d;
 }
 
-/** `ativo` = só quando o lançamento nasce de uma nota (fora disso, nada é lido). `undefined` = lendo; `null` = sem histórico. */
+/** `ativo` = só quando o lançamento nasce de uma nota (fora disso, nada é lido). `undefined` = lendo; `null` = sem histórico.
+ *  NF-CARTAO-SUGERE-02 — `favorecidoId` é o fornecedor DO FORMULÁRIO (o escolhido/confirmado pelo operador): trocar relê. */
 export function useHistoricoDeContas(clienteId: string | null, favorecidoId: string | null, ativo: boolean): HistoricoDeContas | null | undefined {
   const [h, setH] = useState<HistoricoDeContas | null | undefined>(undefined);
   useEffect(() => {

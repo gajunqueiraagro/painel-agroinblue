@@ -3263,7 +3263,7 @@ export function FinanceiroV2Tab({ onBack, filtroAnoInicial, filtroMesInicial, on
                         {/* PR-FIN-GRADE-DATAS-03 — VENC. e PGTO. em colunas separadas, cada uma a sua coluna real
                             (nunca fundidas, nunca a data financeira derivada). fmtDate(null) já rende o sentinela '-'.
                             VENC. permanece visível mesmo quando há PGTO. */}
-                        <CelulaData iso={l.data_vencimento} coluna="venc" vencido={vencido} />
+                        <CelulaData iso={l.data_vencimento} coluna="venc" vencido={vencido} estimado={l.vencimento_origem === 'estimado'} />
                         <CelulaData iso={l.data_pagamento} coluna="pgto" />
                         {/* FIN-V2-COLUNAS-OC-01 — A MARCA DA OC TEM COLUNA PRÓPRIA, antes do Produto (Gabriel, 05/10: "o ícone vem depois do
                             texto e some quando o texto é longo"). O bloco abaixo é o que estava no fim da célula do Produto, MOVIDO
