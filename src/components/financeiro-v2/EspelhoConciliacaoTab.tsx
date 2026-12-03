@@ -2530,9 +2530,9 @@ export function EspelhoConciliacaoTab({ clienteId, contaId, ano, mes, mostrarCan
                 etapas={etapasDasExatas({ movimentos: data.ofx_completo.length, lancamentos: data.sistema_completo.length + (data.sistema_candidatos?.length ?? 0),
                   feitos: motorDaMesa.porLinha.size, total: motorDaMesa.total, exatas: nExatas, buscando: motorDaMesa.buscando, buscou: motorDaMesa.buscou })}
                 acoes={<>
-                  <Button type="button" variant="outline" size="sm" className="h-7 text-[11px]" onClick={() => setEtapasAbertas(false)}
+                  <Button type="button" variant="outline" size="sm" className="h-[22px] px-2 text-[10px]" onClick={() => setEtapasAbertas(false)}
                     data-testid="etapas-exatas-continuar">Continuar trabalhando</Button>
-                  <Button type="button" size="sm" className="h-7 text-[11px]" disabled={!motorDaMesa.buscou || motorDaMesa.buscando}
+                  <Button type="button" size="sm" className="h-[22px] px-2 text-[10px]" disabled={!motorDaMesa.buscou || motorDaMesa.buscando}
                     onClick={() => { setEtapasAbertas(false); setSoExatas(true); }} data-testid="etapas-exatas-ver">Ver exatas</Button>
                 </>} />
             )}

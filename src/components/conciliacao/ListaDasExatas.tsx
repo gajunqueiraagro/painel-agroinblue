@@ -38,7 +38,8 @@ export function ListaDasExatas({ linhas, gravando, erro, onConciliar, onDescarta
   return (
     <div className="flex min-h-0 flex-1 flex-col" data-testid="lista-exatas">
       <div className="min-h-0 flex-1 overflow-auto border-t">
-        <table className="w-full border-collapse" style={{ tableLayout: 'fixed', minWidth: 1000 }}>
+        <table className="w-full border-collapse" style={{ tableLayout: 'fixed', minWidth: 1000 }}
+          data-ordem-excecao="BANCO | SISTEMA lado a lado: o 1º bloco é o extrato do banco (Data · Histórico · Valor), o 2º segue a ordem do Financeiro">
           <colgroup>{LARGURAS.map((w, i) => <col key={i} style={w ? { width: w } : undefined} />)}</colgroup>
           <thead className="sticky top-0 z-10 bg-primary">
             <tr>
@@ -122,7 +123,7 @@ export function ListaDasExatas({ linhas, gravando, erro, onConciliar, onDescarta
       <div className="flex h-10 shrink-0 items-center gap-2 border-t px-3">
         {erro && <span className="min-w-0 flex-1 truncate text-[10px] text-destructive" title={erro} data-testid="exatas-erro">{erro}</span>}
         <span className="ml-auto" />
-        <Button type="button" size="sm" disabled={gravando || vivas.size === 0} className="h-7 text-[11px] tabular-nums"
+        <Button type="button" size="sm" disabled={gravando || vivas.size === 0} className="h-[22px] px-2 text-[10px] tabular-nums"
           onClick={() => onConciliar(linhas.filter((l) => vivas.has(l.extratoId)))} data-testid="exatas-conciliar-selecionadas">
           Conciliar selecionadas ({t.nMarcadas}) · {brl(t.marcadas)}
         </Button>

@@ -12,8 +12,8 @@ import { fracaoDaBarra, type Etapa } from '@/lib/marca/etapas';
 import { cn } from '@/lib/utils';
 
 function IconeDaEtapa({ estado }: { estado: Etapa['estado'] }) {
-  if (estado === 'feito') return <span className="text-[12px] font-bold leading-4 text-emerald-700" aria-label="feito">✓</span>;
-  if (estado === 'futuro') return <span className="text-[11px] leading-4 text-slate-400" aria-label="falta">○</span>;
+  if (estado === 'feito') return <span className="text-[10px] font-bold leading-4 text-emerald-700" aria-label="feito">✓</span>;
+  if (estado === 'futuro') return <span className="text-[10px] leading-4 text-slate-400" aria-label="falta">○</span>;
   return <img src={arquivoDoCarregando('claro')} alt="" aria-hidden style={{ width: 16, height: 16, opacity: estado === 'andando' ? 0.5 : 1 }} />;
 }
 
@@ -38,7 +38,7 @@ export function Etapas({ titulo, etapas, aoFechar, acoes, testid = 'etapas', noQ
         <ol className="m-0 list-none px-3 py-2">
           {etapas.map((e) => (
             <li key={e.chave} data-testid={`${testid}-${e.chave}`} data-estado={e.estado}>
-              <div className={cn('grid h-6 grid-cols-[20px_minmax(0,1fr)_150px] items-center gap-1 text-[11px]',
+              <div className={cn('grid h-6 grid-cols-[20px_minmax(0,1fr)_150px] items-center gap-1 text-[10px]',
                 e.estado === 'futuro' ? 'text-slate-400' : 'text-slate-800')}>
                 <span className="flex justify-center"><IconeDaEtapa estado={e.estado} /></span>
                 <span className={cn('truncate', e.estado === 'atual' && 'font-semibold')} title={e.frase}>{e.frase}</span>
