@@ -16,7 +16,7 @@ import { COMBOBOX_CONTENT } from '@/components/ui/command';
 import { ALTURA_DA_LISTA_NO_POPOVER, MENU_BUSCA_LISTA, MENU_ITEM_LISTA, MENU_REALCE, MENU_REALCE_HOVER, MENU_SECUNDARIO, MENU_VAZIO } from '@/components/ui/menuPadrao';
 import { CLASSE_DO_INEXISTENTE, FRASE_VALOR_INEXISTENTE } from '@/components/shared/ValorInexistente';
 import { casaNaBusca } from '@/lib/texto/busca';
-import { alternar, marcadosNoTopo, rotuloDoCampoMultiplo, tituloDoCampoMultiplo } from '@/lib/filtros/selecaoMultipla';
+import { alternar, marcadosNoTopo, naOrdemDaFoto, rotuloDoCampoMultiplo, tituloDoCampoMultiplo } from '@/lib/filtros/selecaoMultipla';
 import { cn } from '@/lib/utils';
 
 export interface OpcaoDoMultiplo {
@@ -77,7 +77,11 @@ export function SelectMultiplo({
   const filtradas = useMemo(() => (busca.trim()
     ? opcoes.filter((o) => (casa ? casa(o.value, busca) : casaNaBusca(o.label, busca) || (!!o.busca && casaNaBusca(o.busca, busca))))
     : opcoes), [opcoes, busca, casa]);
-  const { marcadas, resto } = useMemo(() => marcadosNoTopo(filtradas, valores), [filtradas, valores]);
+  /* REGRA SOBERANA (Gabriel 03/12 08:23, Chat 09:00) — LISTA ABERTA NÃO SE DESLOCA: marcar/desmarcar não move item nem a rolagem. A ordem
+     (os marcados no topo + a posição de cada opção) é a FOTO tirada ao ABRIR; os marcados de agora só sobem na próxima vez que a lista abrir.
+     Opção que chegar com a lista aberta vai para o fim (nunca empurra as de cima). */
+  const [fotoAoAbrir, setFotoAoAbrir] = useState<{ topo: readonly string[]; posicao: ReadonlyMap<string, number> }>({ topo: [], posicao: new Map() });
+  const { marcadas, resto } = useMemo(() => marcadosNoTopo(naOrdemDaFoto(filtradas, fotoAoAbrir.posicao), fotoAoAbrir.topo), [filtradas, fotoAoAbrir]);
   const restoDesenhado = resto.slice(0, Math.max(0, LIMITE_DESENHADO - marcadas.length));
   const itens = [...marcadas, ...restoDesenhado];
   const excedente = resto.length - restoDesenhado.length;
@@ -87,7 +91,11 @@ export function SelectMultiplo({
     lista.current?.querySelector<HTMLElement>(`[data-idx="${realce}"]`)?.scrollIntoView({ block: 'nearest' });
   }, [realce]);
 
-  const abrir = () => { if (!disabled) { setAberto(true); setTimeout(() => campoBusca.current?.focus(), 0); } };
+  const abrir = () => {
+    if (disabled) return;
+    setFotoAoAbrir({ topo: [...valores], posicao: new Map(opcoes.map((o, i) => [o.value, i])) });
+    setAberto(true); setTimeout(() => campoBusca.current?.focus(), 0);
+  };
   const fechar = () => { setAberto(false); setBusca(''); };
   const marcar = (v: string) => onValoresChange(alternar(valores, v));
   /* "Marcar todos" = os que a busca achou (com a busca vazia, todas as opções), somados aos já marcados */

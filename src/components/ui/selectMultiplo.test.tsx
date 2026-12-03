@@ -102,3 +102,33 @@ describe('SelectMultiplo — o detalhe na mesma linha', () => {
     expect(item.className).toContain('h-6');
   });
 });
+
+/* REGRA SOBERANA (Gabriel 03/12 08:23, Chat 09:00) — LISTA ABERTA NÃO SE DESLOCA: marcar o 5º não move nada; os marcados sobem SÓ ao reabrir */
+describe('SelectMultiplo — nada se desloca com a lista aberta', () => {
+  const MUITAS = Array.from({ length: 12 }, (_, i) => ({ value: `v${i + 1}`, label: `Opção ${String(i + 1).padStart(2, '0')}` }));
+  function Varias() {
+    const [v, setV] = useState<string[]>([]);
+    return <SelectMultiplo testid="nd" valores={v} onValoresChange={setV} opcoes={MUITAS} plural="opções" />;
+  }
+  const rotulos = () => within(screen.getByTestId('nd-lista')).getAllByRole('option').map((o) => o.textContent);
+  it('abrir, marcar o 5º: o 5º continua na posição 5, a ordem e a rolagem iguais; fechar e abrir: o marcado no topo', () => {
+    render(<Varias />);
+    fireEvent.click(screen.getByTestId('nd-gatilho'));
+    const antes = rotulos();
+    const lista = screen.getByTestId('nd-lista');
+    lista.scrollTop = 40;
+    fireEvent.click(within(lista).getAllByRole('option')[4]);
+    expect(rotulos()).toEqual(antes);
+    expect(within(screen.getByTestId('nd-lista')).getAllByRole('option')[4].getAttribute('aria-selected')).toBe('true');
+    expect(screen.getByTestId('nd-lista').scrollTop).toBe(40);
+    expect(screen.queryByTestId('nd-separador')).toBeNull();   // nenhum separador aparece com a lista aberta
+    fireEvent.click(within(screen.getByTestId('nd-lista')).getAllByRole('option')[8]);   // desmarcar/marcar outro: idem
+    expect(rotulos()).toEqual(antes);
+    fireEvent.keyDown(screen.getByTestId('nd-busca'), { key: 'Escape' });   // fecha
+    expect(screen.queryByTestId('nd-lista')).toBeNull();
+    fireEvent.click(screen.getByTestId('nd-gatilho'));                       // reabre: a foto nova
+    const depois = rotulos();
+    expect(depois.slice(0, 2)).toEqual(['Opção 05', 'Opção 09']);
+    expect(screen.getByTestId('nd-separador')).toBeTruthy();
+  });
+});

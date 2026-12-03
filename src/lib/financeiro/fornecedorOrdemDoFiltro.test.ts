@@ -20,3 +20,12 @@ describe('FIN-FILTROS-03 — a ordem da lista do Fornecedor', () => {
     expect(tela).toContain('value: f.id, label: f.nome, detalhe: linhaDoDocumentoDoFornecedor(f) || undefined,');
   });
 });
+
+import { naOrdemDaFoto } from '@/lib/filtros/selecaoMultipla';
+describe('REGRA SOBERANA — a ordem da foto tirada ao abrir', () => {
+  it('cada opção na posição da foto; a nova vai para o fim; sem foto, a ordem recebida', () => {
+    const foto = new Map([['a', 0], ['b', 1], ['c', 2]]);
+    expect(naOrdemDaFoto([{ value: 'c' }, { value: 'novo' }, { value: 'a' }, { value: 'b' }], foto).map((o) => o.value)).toEqual(['a', 'b', 'c', 'novo']);
+    expect(naOrdemDaFoto([{ value: 'x' }, { value: 'y' }], new Map()).map((o) => o.value)).toEqual(['x', 'y']);
+  });
+});
