@@ -12,6 +12,9 @@ import { SearchableSelect } from '@/components/ui/searchable-select';
 import { BlocoFormulario } from '@/components/ui/bloco-formulario';
 import type { RegraDeAceite, VereditoDoArquivo } from '@/lib/arquivo/aceitarArquivo';
 import { cn } from '@/lib/utils';
+import { assinarDocumento, type LancDocumento } from '@/hooks/useLancamentoDocumentos';
+import type { LinhaDeDocumento } from '@/lib/financeiro/notaDosDocumentos';
+import { formatarNF } from '@/lib/calculos/formatters';
 import { usePatrimonioApi, useRelerPatrimonio } from '@/hooks/usePatrimonio';
 import { dataBR, ESPECIES_DE_DOCUMENTO, rotuloEspecie, tamanhoDoArquivo } from '@/lib/patrimonio/patrimonio';
 import type { DocumentoBem } from '@/lib/patrimonio/patrimonioApi';
@@ -19,7 +22,9 @@ import { PedirMotivo, QUADRO_MODAL, TD_MODAL, TD_MODAL_NUM, TD_MODAL_TEXTO, TH_M
 
 const REGRA: RegraDeAceite = { tipos: ['pdf', 'jpg', 'png', 'xml', 'xlsx'], tamanhoMaxBytes: 20 * 1024 * 1024, varios: true };
 
-export function AbaDocumentos({ bemId, documentos }: { bemId: string; documentos: DocumentoBem[] }) {
+export function AbaDocumentos({ bemId, documentos, doLancamento = [] }: { bemId: string; documentos: DocumentoBem[];
+  /** PATR-BEM-MODAL-02 (4) — a NF/boleto dos LANÇAMENTOS ligados, lidos do lançamento (dono único): aparecem sozinhos, sem ✕ (remove-se no lançamento) */
+  doLancamento?: readonly LinhaDeDocumento[] }) {
   const api = usePatrimonioApi();
   const reler = useRelerPatrimonio();
   const [especie, setEspecie] = useState('nota_fiscal');
@@ -37,6 +42,10 @@ export function AbaDocumentos({ bemId, documentos }: { bemId: string; documentos
     }
     setEnviando(false);
     if (ok) { toast.success(ok === 1 ? 'Documento anexado.' : `${ok} documentos anexados.`); await reler(); }
+  };
+  const abrirDoLancamento = async (d: LancDocumento) => {
+    const url = d.url ? await assinarDocumento(d.url, d.origem) : null;
+    if (url) window.open(url, '_blank', 'noopener'); else setErro('Não consegui abrir o arquivo.');
   };
   const abrir = async (d: DocumentoBem) => {
     if (!d.storage_path) return;
@@ -58,11 +67,21 @@ export function AbaDocumentos({ bemId, documentos }: { bemId: string; documentos
       </div>
       <div className={cn(QUADRO_MODAL, 'mt-1.5')} data-testid="bem-documentos">
         <table className="w-full table-fixed border-collapse">
-          <colgroup><col style={{ width: 74 }} /><col style={{ width: 120 }} /><col /><col style={{ width: 76 }} /><col style={{ width: 20 }} /></colgroup>
+          <colgroup><col style={{ width: 74 }} /><col style={{ width: 176 }} /><col /><col style={{ width: 76 }} /><col style={{ width: 20 }} /></colgroup>
           <thead className="text-primary-foreground">
             <tr className="h-[22px]"><th className={TH_MODAL}>Data</th><th className={TH_MODAL}>Tipo</th><th className={TH_MODAL}>Arquivo</th><th className={TH_MODAL_NUM}>Tamanho</th><th className={TH_MODAL} /></tr>
           </thead>
           <tbody>
+            {doLancamento.map(l => { const d = l.pdf ?? l.principal; const tipo = rotuloDoDocumentoDoLancamento(l); return (
+              <tr key={`l-${l.principal.id}`} className="h-[19px] border-b border-border/40" data-testid="bem-documento-do-lancamento">
+                <td className={cn(TD_MODAL_NUM, 'text-left text-[9.5px]')}>{d.dataEmissao ? dataBR(d.dataEmissao) : '—'}</td>
+                <td className={TD_MODAL_TEXTO} title={`${tipo} · do lançamento (anexado lá; remove-se no lançamento)`}>{tipo} <span className="text-muted-foreground">· do lançamento</span></td>
+                <td className={TD_MODAL_TEXTO} title={d.nome}>
+                  <button type="button" className="max-w-full truncate text-left text-primary hover:underline" onClick={() => void abrirDoLancamento(d)}>{d.nome || '—'}</button>
+                </td>
+                <td className={TD_MODAL_NUM}>{tamanhoDoArquivo(d.tamanhoBytes)}</td>
+                <td className={TD_MODAL} />
+              </tr>); })}
             {documentos.map(d => (
               <tr key={d.id} className="h-[19px] border-b border-border/40">
                 <td className={cn(TD_MODAL_NUM, 'text-left text-[9.5px]')}>{dataBR(d.criado_em.slice(0, 10))}</td>
@@ -77,7 +96,7 @@ export function AbaDocumentos({ bemId, documentos }: { bemId: string; documentos
                 </td>
               </tr>
             ))}
-            {documentos.length === 0 && (
+            {documentos.length === 0 && doLancamento.length === 0 && (
               <tr className="h-[19px]"><td colSpan={5} className={cn(TD_MODAL, 'py-4 text-center text-muted-foreground')}>Nenhum documento.</td></tr>
             )}
           </tbody>
@@ -94,4 +113,12 @@ export function AbaDocumentos({ bemId, documentos }: { bemId: string; documentos
         }} />
     </BlocoFormulario>
   );
+}
+
+/** "NF 000.210.789" · "Boleto" · "Comprovante" — o tipo e o número do documento do lançamento (pura) */
+export function rotuloDoDocumentoDoLancamento(l: Pick<LinhaDeDocumento, 'principal'>): string {
+  const d = l.principal;
+  const nome: Record<string, string> = { nf: 'NF', boleto: 'Boleto', recibo: 'Recibo', guia: 'Guia', comprovante: 'Comprovante', outro: 'Documento' };
+  const t = nome[d.especie] ?? 'Documento';
+  return d.numero ? `${t} ${d.especie === 'nf' ? formatarNF(d.numero) : d.numero}` : t;
 }

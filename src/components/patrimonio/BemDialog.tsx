@@ -28,17 +28,17 @@ import { SearchableSelect } from '@/components/ui/searchable-select';
 import { DatePicker } from '@/components/ui/date-picker';
 import { CampoNumeroComConta } from '@/components/ui/campo-numero-com-conta';
 import { FazendaSelect } from '@/components/shared/FazendaSelect';
-import { BlocoFormulario, Rotulo, REGUA_CAMPO, GRADE_FORMULARIO } from '@/components/ui/bloco-formulario';
+import { BlocoFormulario, Rotulo, GRADE_FORMULARIO } from '@/components/ui/bloco-formulario';
 import { TextoReservado } from '@/components/ui/regua-tabela';
 import { useFazenda } from '@/contexts/FazendaContext';
 import { hojeLocal } from '@/lib/datas/hojeLocal';
 import { cn } from '@/lib/utils';
 import {
   useCadastroDoBem, useCategoriasPatrimonio, useLancamentosDoBem, usePastosDoBem, useAvaliacoesDoBem, useDocumentosDoBem,
-  usePatrimonioApi, useRelerPatrimonio,
+  usePatrimonioApi, useRelerPatrimonio, useDocumentosDosLancamentosDoBem, useSegurosDoBem,
 } from '@/hooks/usePatrimonio';
 import {
-  abasDoBem, brl, jaDeprecia, mesBR, mostraIdentificacaoAntiga, mostraPlacaRenavam, ROTULO_SITUACAO, versaoAdotada, type AbaBem, type BemDaLista, type CategoriaBem,
+  abasDoBem, brl, dataBR, jaDeprecia, mesBR, mostraIdentificacaoAntiga, mostraPlacaRenavam, ROTULO_SITUACAO, versaoAdotada, type AbaBem, type BemDaLista, type CategoriaBem,
 } from '@/lib/patrimonio/patrimonio';
 import type { FormBem, PastoLigado } from '@/lib/patrimonio/patrimonioApi';
 import { AbaLancamentos } from './AbaLancamentos';
@@ -53,6 +53,10 @@ const formNovo = (clienteId: string): FormBem => ({
   origem_valor: 'lancamentos', valor_sem_lancamento: null, estimativa_rs_ha: null, estimativa_area_ha: null, area_ha: null,
   matricula: '', nirf: '', seguradora: '', apolice: '', seguro_vence_em: '', vida_util_meses: null, residual_pct: null,
 });
+
+/* PATR-BEM-MODAL-02 (5) — a RÉGUA DO CPR no modal do bem (Chat 11:56): texto 10 · rótulo 9 · campo 24 · abas ≤ 28 · botões 24 */
+const CAMPO = 'h-6 text-[10px]';
+const ROT = 'text-[9px] leading-[12px]';
 
 type Campo = 'categoria' | 'fazenda' | 'descricao' | 'em_uso_desde' | 'motivo' | 'area_ha' | 'valor';
 
@@ -69,8 +73,10 @@ export function pendenciasDoBem(f: FormBem, categoria: CategoriaBem | null): Par
   return p;
 }
 
-export function BemDialog({ bemId, clienteId, posicao, linha, aoFechar, aoCriar }: {
+export function BemDialog({ bemId, clienteId, posicao, linha, aoFechar, aoCriar, aoAbrirSeguros }: {
   bemId: string | null; clienteId: string; posicao: string; linha: BemDaLista | null; aoFechar: () => void; aoCriar: (id: string) => void;
+  /** abre Parcelamentos › Seguros (o dono do seguro); ausente = o bloco só mostra */
+  aoAbrirSeguros?: () => void;
 }) {
   const api = usePatrimonioApi();
   const reler = useRelerPatrimonio();
@@ -81,6 +87,9 @@ export function BemDialog({ bemId, clienteId, posicao, linha, aoFechar, aoCriar 
   const { data: pastosGravados } = usePastosDoBem(bemId);
   const { data: avaliacoes = [] } = useAvaliacoesDoBem(bemId);
   const { data: documentos = [] } = useDocumentosDoBem(bemId);
+  const segurosDoBem = useSegurosDoBem(bemId);
+  /* PATR-BEM-MODAL-02 (4): a NF/boleto dos lançamentos ligados, lidos do lançamento (dono único) */
+  const { data: docsDoLancamento = [] } = useDocumentosDosLancamentosDoBem(clienteId, lancamentos.filter(l => l.estado !== 'a_conferir').map(l => l.lancamento_id));
 
   const [form, setForm] = useState<FormBem>(() => formNovo(clienteId));
   const [carregado, setCarregado] = useState(bemId == null);
@@ -165,16 +174,18 @@ export function BemDialog({ bemId, clienteId, posicao, linha, aoFechar, aoCriar 
     } finally { setSalvando(false); }
   };
 
+  /* Chat 14:08: o bem que deprecia e não tem compra ligada (nenhum lançamento, valor 0, nem "valor sem lançamento") mostra a PENDÊNCIA no próprio bem */
+  const semValorDeAquisicao = !!linha && form.origem_valor === 'lancamentos' && lancamentos.length === 0 && !(linha.aquisicao > 0);
   const titulo = form.id ? [form.codigo, form.descricao || 'Bem'].filter(Boolean).join(' · ') : 'Novo bem';
   const resumo: Array<{ rotulo: string; valor: string; cor?: string }> = [
     { rotulo: 'situação', valor: linha ? ROTULO_SITUACAO[linha.situacao] : ROTULO_SITUACAO[form.situacao] },
-    { rotulo: 'valor de aquisição', valor: linha ? brl(linha.aquisicao) : '—' },
+    { rotulo: 'valor de aquisição', valor: linha ? (semValorDeAquisicao ? 'sem valor · ligar a compra' : brl(linha.aquisicao)) : '—', cor: semValorDeAquisicao ? 'text-[#b45309]' : undefined },
     { rotulo: 'depreciação acumulada', valor: !linha ? '—' : !linha.deprecia ? 'não deprecia' : linha.situacao === 'em_formacao' ? 'começa no uso' : brl(linha.depreciacao_acumulada) },
     { rotulo: 'valor contábil', valor: linha ? brl(linha.valor_contabil) : '—' },
     { rotulo: 'valor de mercado', valor: linha?.mercado_valor != null ? brl(linha.mercado_valor) : '—', cor: linha?.mercado_valor != null ? 'text-emerald-800' : undefined },
   ];
   const contagem: Partial<Record<AbaBem, number>> = {
-    lancamentos: lancamentos.length, pastos: pastos?.length ?? 0, mercado: avaliacoes.length, documentos: documentos.length,
+    lancamentos: lancamentos.length, pastos: pastos?.length ?? 0, mercado: avaliacoes.length, documentos: documentos.length + docsDoLancamento.length,
   };
 
   return (
@@ -189,9 +200,11 @@ export function BemDialog({ bemId, clienteId, posicao, linha, aoFechar, aoCriar 
         {/* A FAIXA DE RESUMO — fixa, cinco lugares */}
         <div className="grid h-[36px] shrink-0 grid-cols-5 border-b bg-card" data-testid="bem-resumo">
           {resumo.map(r => (
-            <div key={r.rotulo} className="min-w-0 border-r px-3 py-1 last:border-r-0">
-              <div className="text-[9.5px] leading-none text-muted-foreground">{r.rotulo}</div>
-              <div className={cn('mt-1 whitespace-nowrap text-[12px] font-semibold leading-none tabular-nums', r.cor)}>{r.valor}</div>
+            <div key={r.rotulo} className={cn('min-w-0 border-r px-3 py-1 last:border-r-0', r.rotulo === 'valor de aquisição' && semValorDeAquisicao && 'cursor-pointer hover:bg-[#fdf6ec]')}
+              onClick={r.rotulo === 'valor de aquisição' && semValorDeAquisicao ? () => setAba('lancamentos') : undefined} data-testid={`bem-resumo-${r.rotulo}`}
+              title={r.rotulo === 'valor de aquisição' && semValorDeAquisicao ? 'Este bem não tem a compra ligada: ligue o lançamento da compra (aba Lançamentos) ou informe o valor sem lançamento.' : undefined}>
+              <div className="text-[9px] leading-none text-muted-foreground">{r.rotulo}</div>
+              <div className={cn('mt-1 whitespace-nowrap text-[11px] font-semibold leading-none tabular-nums', r.cor)}>{r.valor}</div>
             </div>
           ))}
         </div>
@@ -211,44 +224,42 @@ export function BemDialog({ bemId, clienteId, posicao, linha, aoFechar, aoCriar 
           {aba === 'dados' && (
             <div className="grid min-h-0 flex-1 grid-cols-2 gap-1.5">
               <BlocoFormulario titulo="Identificação" className="min-h-0">
-                <div className={cn(GRADE_FORMULARIO, 'grid-cols-2')}>
+                {/* PATR-BEM-MODAL-02 (1): Código e Nº próprio sobem para a linha da Categoria/Fazenda, e a DESCRIÇÃO fica com a linha INTEIRA (nada cortado) */}
+                <div className={cn(GRADE_FORMULARIO, 'grid-cols-[64px_minmax(0,1fr)_minmax(0,1fr)_76px]')}>
                   <div>
-                    <Rotulo texto="Categoria" obrig />
+                    <Rotulo className={ROT} texto="Código" />
+                    <Input value={form.codigo ?? ''} readOnly tabIndex={-1} placeholder="ao salvar" title={form.codigo ?? 'o código é gerado ao salvar'}
+                      className={cn(CAMPO, 'bg-muted/60 px-1.5 font-semibold tabular-nums placeholder:font-normal placeholder:text-[9px]')} data-testid="bem-codigo" />
+                  </div>
+                  <div>
+                    <Rotulo className={ROT} texto="Categoria" obrig />
                     <SearchableSelect value={form.categoria_id} onValueChange={escolherCategoria} semTodos allLabel="escolha a categoria" allValue=""
-                      options={categorias.map(c => ({ value: c.id, label: c.nome }))} triggerClassName={cn(REGUA_CAMPO, erros.categoria && 'border-destructive')} />
+                      options={categorias.map(c => ({ value: c.id, label: c.nome }))} triggerClassName={cn(CAMPO, erros.categoria && 'border-destructive')} />
                   </div>
                   <div>
-                    <Rotulo texto="Fazenda" obrig />
+                    <Rotulo className={ROT} texto="Fazenda" obrig />
                     <FazendaSelect value={form.fazenda_id} onChange={v => set('fazenda_id', v)} fazendas={fazendas} forcaAdministrativo={false}
-                      triggerClassName={cn(REGUA_CAMPO, erros.fazenda && 'border-destructive')} hideAviso />
+                      triggerClassName={cn(CAMPO, erros.fazenda && 'border-destructive')} hideAviso />
                   </div>
+                  <div><Rotulo className={ROT} texto="Nº próprio" /><Input value={form.numero_proprio} onChange={e => set('numero_proprio', e.target.value)} className={CAMPO} data-testid="bem-numero-proprio" /></div>
                 </div>
-                {/* o CÓDIGO (só leitura; o banco gera ao criar e não muda) · o nº próprio · a descrição */}
-                <div className={cn(GRADE_FORMULARIO, 'mt-1 grid-cols-[84px_96px_minmax(0,1fr)]')}>
-                  <div>
-                    <Rotulo texto="Código" />
-                    <Input value={form.codigo ?? ''} readOnly tabIndex={-1} placeholder="gerado ao salvar" title={form.codigo ?? 'o código é gerado ao salvar'}
-                      className={cn(REGUA_CAMPO, 'bg-muted/60 font-semibold tabular-nums placeholder:font-normal placeholder:text-[10px]')} data-testid="bem-codigo" />
-                  </div>
-                  <div><Rotulo texto="Nº próprio" /><Input value={form.numero_proprio} onChange={e => set('numero_proprio', e.target.value)} className={REGUA_CAMPO} data-testid="bem-numero-proprio" /></div>
-                  <div>
-                    <Rotulo texto="Descrição" obrig />
-                    <Input value={form.descricao} onChange={e => set('descricao', e.target.value)} className={cn(REGUA_CAMPO, erros.descricao && 'border-destructive')}
-                      placeholder={tipoDaLinha === 'terra' ? 'Terra nua 850 ha' : tipoDaLinha === 'pastagem' ? 'Reforma de pastagem — 6 pastos' : 'Trator Valtra A950 4x4'} data-testid="bem-descricao" />
-                  </div>
+                <div className="mt-1">
+                  <Rotulo className={ROT} texto="Descrição" obrig />
+                  <Input value={form.descricao} onChange={e => set('descricao', e.target.value)} title={form.descricao || undefined} className={cn(CAMPO, erros.descricao && 'border-destructive')}
+                    placeholder={tipoDaLinha === 'terra' ? 'Terra nua 850 ha' : tipoDaLinha === 'pastagem' ? 'Reforma de pastagem — 6 pastos' : 'Trator Valtra A950 4x4'} data-testid="bem-descricao" />
                 </div>
                 {/* a linha que muda com o TIPO do bem (máquina · terra · pastagem) — mesma altura nas três */}
                 {tipoDaLinha === 'terra' ? (
                   <div className={cn(GRADE_FORMULARIO, 'mt-1 grid-cols-3')} data-testid="bem-linha-terra">
-                    <div><Rotulo texto="Área (ha)" /><CampoNumeroComConta valor={form.area_ha} onChange={v => set('area_ha', v)} className={REGUA_CAMPO} /></div>
-                    <div><Rotulo texto="Matrícula" /><Input value={form.matricula} onChange={e => set('matricula', e.target.value)} className={REGUA_CAMPO} /></div>
-                    <div><Rotulo texto="NIRF" /><Input value={form.nirf} onChange={e => set('nirf', e.target.value)} className={REGUA_CAMPO} /></div>
+                    <div><Rotulo className={ROT} texto="Área (ha)" /><CampoNumeroComConta valor={form.area_ha} onChange={v => set('area_ha', v)} className={CAMPO} /></div>
+                    <div><Rotulo className={ROT} texto="Matrícula" /><Input value={form.matricula} onChange={e => set('matricula', e.target.value)} className={CAMPO} /></div>
+                    <div><Rotulo className={ROT} texto="NIRF" /><Input value={form.nirf} onChange={e => set('nirf', e.target.value)} className={CAMPO} /></div>
                   </div>
                 ) : tipoDaLinha === 'pastagem' ? (
                   <div className={cn(GRADE_FORMULARIO, 'mt-1 grid-cols-3')} data-testid="bem-linha-pastagem">
                     <div className="col-span-1">
-                      <Rotulo texto="Área (ha) — soma dos pastos" />
-                      <div className={cn(REGUA_CAMPO, 'flex items-center justify-end rounded-md border bg-muted/60 px-2 tabular-nums')}>
+                      <Rotulo className={ROT} texto="Área (ha) — soma dos pastos" />
+                      <div className={cn(CAMPO, 'flex items-center justify-end rounded-md border bg-muted/60 px-2 tabular-nums')}>
                         {(pastos ?? []).reduce((t, p) => t + p.area_ha, 0).toLocaleString('pt-BR', { minimumFractionDigits: 2, maximumFractionDigits: 2 })}
                       </div>
                     </div>
@@ -256,34 +267,34 @@ export function BemDialog({ bemId, clienteId, posicao, linha, aoFechar, aoCriar 
                   </div>
                 ) : (
                   <div className={cn(GRADE_FORMULARIO, 'mt-1 grid-cols-[minmax(0,1fr)_minmax(0,1fr)_64px_minmax(0,1.2fr)]')} data-testid="bem-linha-maquina">
-                    <div><Rotulo texto="Marca" /><Input value={form.marca} onChange={e => set('marca', e.target.value)} className={REGUA_CAMPO} /></div>
-                    <div><Rotulo texto="Modelo" /><Input value={form.modelo} onChange={e => set('modelo', e.target.value)} className={REGUA_CAMPO} /></div>
-                    <div><Rotulo texto="Ano" /><Input inputMode="numeric" maxLength={4} value={form.ano_fabricacao != null ? String(form.ano_fabricacao) : ''}
-                      onChange={e => { const d = e.target.value.replace(/\D/g, ''); set('ano_fabricacao', d ? Number(d) : null); }} className={cn(REGUA_CAMPO, 'tabular-nums')} /></div>
-                    <div><Rotulo texto="Nº de série" /><Input value={form.numero_serie} onChange={e => set('numero_serie', e.target.value)} className={REGUA_CAMPO} data-testid="bem-numero-serie" /></div>
+                    <div><Rotulo className={ROT} texto="Marca" /><Input value={form.marca} onChange={e => set('marca', e.target.value)} className={CAMPO} /></div>
+                    <div><Rotulo className={ROT} texto="Modelo" /><Input value={form.modelo} onChange={e => set('modelo', e.target.value)} className={CAMPO} /></div>
+                    <div><Rotulo className={ROT} texto="Ano" /><Input inputMode="numeric" maxLength={4} value={form.ano_fabricacao != null ? String(form.ano_fabricacao) : ''}
+                      onChange={e => { const d = e.target.value.replace(/\D/g, ''); set('ano_fabricacao', d ? Number(d) : null); }} className={cn(CAMPO, 'tabular-nums')} /></div>
+                    <div><Rotulo className={ROT} texto="Nº de série" /><Input value={form.numero_serie} onChange={e => set('numero_serie', e.target.value)} className={CAMPO} data-testid="bem-numero-serie" /></div>
                   </div>
                 )}
                 {/* CHASSI · PLACA · RENAVAM — a linha existe nos três tipos (mesma altura); na terra e na pastagem fica reservada. Placa e
                     Renavam só em Veículos (ou com valor): fora disso o lugar fica reservado, invisível */}
                 <div className={cn(GRADE_FORMULARIO, 'mt-1 grid-cols-[minmax(0,1fr)_96px_120px]', tipoDaLinha !== 'bem' && 'invisible')} data-testid="bem-linha-identificacao"
                   aria-hidden={tipoDaLinha !== 'bem' || undefined}>
-                  <div><Rotulo texto="Chassi" /><Input value={form.chassi} onChange={e => set('chassi', e.target.value)} className={REGUA_CAMPO} data-testid="bem-chassi" /></div>
+                  <div><Rotulo className={ROT} texto="Chassi" /><Input value={form.chassi} onChange={e => set('chassi', e.target.value)} className={CAMPO} data-testid="bem-chassi" /></div>
                   <div className={cn(!placaRenavam && 'invisible')} aria-hidden={!placaRenavam || undefined}>
-                    <Rotulo texto="Placa" /><Input value={form.placa} onChange={e => set('placa', e.target.value)} className={REGUA_CAMPO} data-testid="bem-placa" />
+                    <Rotulo className={ROT} texto="Placa" /><Input value={form.placa} onChange={e => set('placa', e.target.value)} className={CAMPO} data-testid="bem-placa" />
                   </div>
                   <div className={cn(!placaRenavam && 'invisible')} aria-hidden={!placaRenavam || undefined}>
-                    <Rotulo texto="Renavam" /><Input inputMode="numeric" value={form.renavam} onChange={e => set('renavam', e.target.value)} className={cn(REGUA_CAMPO, 'tabular-nums')} data-testid="bem-renavam" />
+                    <Rotulo className={ROT} texto="Renavam" /><Input inputMode="numeric" value={form.renavam} onChange={e => set('renavam', e.target.value)} className={cn(CAMPO, 'tabular-nums')} data-testid="bem-renavam" />
                   </div>
                 </div>
                 {/* A IDENTIFICAÇÃO ANTIGA (só leitura) — o lugar fica reservado; aparece só quando o bem gravado tem o campo de antes do B2 e
                     nenhum dos novos (a separação automática não casou). Para usar, copie para os campos acima. */}
                 <div className={cn('mt-1', !antiga && 'invisible')} aria-hidden={!antiga || undefined} data-testid="bem-identificacao-antiga">
-                  <Rotulo texto="Identificação antiga (só leitura) — passe para os campos acima" />
-                  <Input value={form.identificacao} readOnly tabIndex={-1} title={form.identificacao || undefined} className={cn(REGUA_CAMPO, 'bg-muted/60')} />
+                  <Rotulo className={ROT} texto="Identificação antiga (só leitura) — passe para os campos acima" />
+                  <Input value={form.identificacao} readOnly tabIndex={-1} title={form.identificacao || undefined} className={cn(CAMPO, 'bg-muted/60')} />
                 </div>
                 <div className="mt-1">
-                  <Rotulo texto="Observação" />
-                  <Input value={form.observacao} onChange={e => set('observacao', e.target.value)} className={REGUA_CAMPO} />
+                  <Rotulo className={ROT} texto="Observação" />
+                  <Input value={form.observacao} onChange={e => set('observacao', e.target.value)} className={CAMPO} />
                 </div>
               </BlocoFormulario>
 
@@ -291,39 +302,54 @@ export function BemDialog({ bemId, clienteId, posicao, linha, aoFechar, aoCriar 
                 <BlocoFormulario titulo="Uso">
                   <div className={cn(GRADE_FORMULARIO, 'grid-cols-[minmax(0,1.6fr)_minmax(0,1fr)]')}>
                     <div>
-                      <Rotulo texto="Situação" />
-                      <Segmentado altura={28} valor={form.situacao} onEscolher={v => set('situacao', v)} opcoes={[
+                      <Rotulo className={ROT} texto="Situação" />
+                      <Segmentado altura={24} valor={form.situacao} onEscolher={v => set('situacao', v)} opcoes={[
                         { valor: 'em_formacao', rotulo: 'Em formação', title: 'acumula lançamentos, ainda não deprecia' },
                         { valor: 'em_uso', rotulo: 'Em uso', title: 'deprecia desde o mês de "em uso desde"' },
                         { valor: 'baixado', rotulo: 'Baixado / vendido', desabilitada: true, title: 'a baixa chega num PR seguinte' },
                       ]} />
                     </div>
                     <div>
-                      <Rotulo texto="Em uso desde" obrig={form.situacao === 'em_uso'} />
+                      <Rotulo className={ROT} texto="Em uso desde" obrig={form.situacao === 'em_uso'} />
                       <div className={cn(erros.em_uso_desde && '[&_input]:border-destructive')}>
-                        <DatePicker value={form.em_uso_desde} onChange={v => set('em_uso_desde', v ?? '')} disabled={form.situacao !== 'em_uso'} className={REGUA_CAMPO} />
+                        <DatePicker value={form.em_uso_desde} onChange={v => set('em_uso_desde', v ?? '')} disabled={form.situacao !== 'em_uso'} className={CAMPO} />
                       </div>
                     </div>
                     <div className="col-span-2">
-                      <Rotulo texto="Atividade que usa o bem — compartilhado divide pelo rateio administrativo" />
-                      <Segmentado altura={28} valor={form.atividade} onEscolher={v => set('atividade', v)} opcoes={[
+                      <Rotulo className={ROT} texto="Atividade que usa o bem — compartilhado divide pelo rateio administrativo" />
+                      <Segmentado altura={24} valor={form.atividade} onEscolher={v => set('atividade', v)} opcoes={[
                         { valor: 'pecuaria', rotulo: 'Pecuária' }, { valor: 'lavoura', rotulo: 'Lavoura' }, { valor: 'compartilhado', rotulo: 'Compartilhado' },
                       ]} />
                     </div>
                     {/* O LUGAR DO MOTIVO DA CORREÇÃO — sempre ocupado; liga só quando o bem já deprecia (3.5) */}
                     <div className="col-span-2">
-                      <Rotulo texto={deprecia ? `Motivo da correção — o bem já deprecia desde ${mesBR(linha?.em_uso_desde)}` : 'Motivo da correção'} obrig={!!pedeMotivo} />
+                      <Rotulo className={ROT} texto={deprecia ? `Motivo da correção — o bem já deprecia desde ${mesBR(linha?.em_uso_desde)}` : 'Motivo da correção'} obrig={!!pedeMotivo} />
                       <Input value={motivo} onChange={e => { setMotivo(e.target.value); setErros(x => ({ ...x, motivo: undefined })); }} disabled={!deprecia}
                         placeholder={deprecia ? 'só se mudar a situação ou o mês do "em uso"' : 'só para bem que já deprecia'}
-                        className={cn(REGUA_CAMPO, erros.motivo && 'border-destructive')} data-testid="bem-motivo" />
+                        className={cn(CAMPO, erros.motivo && 'border-destructive')} data-testid="bem-motivo" />
                     </div>
                   </div>
                 </BlocoFormulario>
-                <BlocoFormulario titulo="Seguro">
-                  <div className={cn(GRADE_FORMULARIO, 'grid-cols-[minmax(0,1fr)_minmax(0,1fr)_120px]')}>
-                    <div><Rotulo texto="Seguradora" /><Input value={form.seguradora} onChange={e => set('seguradora', e.target.value)} className={REGUA_CAMPO} /></div>
-                    <div><Rotulo texto="Apólice" /><Input value={form.apolice} onChange={e => set('apolice', e.target.value)} className={REGUA_CAMPO} /></div>
-                    <div><Rotulo texto="Vencimento" /><DatePicker value={form.seguro_vence_em} onChange={v => set('seguro_vence_em', v ?? '')} className={REGUA_CAMPO} /></div>
+                {/* PATR-BEM-MODAL-02 (Chat 14:08): o SEGURO é da aba Seguros (dono único) — o bloco LÊ as apólices ligadas ao bem; sem campo próprio */}
+                <BlocoFormulario titulo="Seguro" dica="da aba Seguros">
+                  <div className="flex h-[48px] flex-col justify-center gap-0.5 text-[10px]" data-testid="bem-seguros">
+                    {segurosDoBem.isError ? <span className="text-destructive">Não consegui ler os seguros agora.</span>
+                      : !segurosDoBem.data ? <span className="text-muted-foreground">—</span>
+                      : segurosDoBem.data.length === 0 ? (
+                        <div className="flex items-center gap-2"><span className="text-muted-foreground">— sem apólice ligada</span>
+                          {aoAbrirSeguros && <button type="button" className="h-6 rounded border px-2 text-[10px] text-primary hover:bg-muted" onClick={aoAbrirSeguros} data-testid="bem-ligar-seguro">Ligar a um seguro</button>}</div>
+                      ) : segurosDoBem.data.slice(0, 2).map(s => (
+                        <button key={s.seguro_id} type="button" disabled={!aoAbrirSeguros} onClick={aoAbrirSeguros} data-testid="bem-seguro"
+                          title={`${s.seguradora ?? '—'} · apólice ${s.apolice ?? '—'}${s.endosso ? ` · end. ${s.endosso}` : ''} · abre Parcelamentos › Seguros`}
+                          className="grid h-[19px] grid-cols-[minmax(0,1fr)_max-content_max-content_76px] items-center gap-3 rounded px-1 text-left hover:bg-muted disabled:hover:bg-transparent">
+                          <span className="truncate" title={s.seguradora ?? undefined}>{s.seguradora ?? '—'}</span>
+                          <span className="whitespace-nowrap tabular-nums">{s.apolice ?? '—'}{s.endosso ? ` · end. ${s.endosso}` : ''}</span>
+                          <span className={cn('whitespace-nowrap text-[9px] tabular-nums', s.vigente_hoje ? 'text-muted-foreground' : 'text-[#b45309]')}>
+                            {s.vigencia_inicio ? dataBR(s.vigencia_inicio) : '—'} a {s.vigencia_fim ? dataBR(s.vigencia_fim) : '—'}</span>
+                          <span className="whitespace-nowrap text-right tabular-nums text-[#b91c1c]">{s.premio != null ? brl(s.premio) : '—'}</span>
+                        </button>
+                      ))}
+                    {(segurosDoBem.data?.length ?? 0) > 2 && <span className="text-[9px] text-muted-foreground">+{(segurosDoBem.data?.length ?? 0) - 2} na aba Seguros</span>}
                   </div>
                 </BlocoFormulario>
               </div>
@@ -343,7 +369,7 @@ export function BemDialog({ bemId, clienteId, posicao, linha, aoFechar, aoCriar 
           {aba === 'mercado' && form.id && (
             <AbaMercado bemId={form.id} avaliacoes={avaliacoes} categoria={categoria} areaDoBem={form.area_ha} contabil={linha?.valor_contabil ?? null} />
           )}
-          {aba === 'documentos' && form.id && <AbaDocumentos bemId={form.id} documentos={documentos} />}
+          {aba === 'documentos' && form.id && <AbaDocumentos bemId={form.id} documentos={documentos} doLancamento={docsDoLancamento} />}
         </div>
 
         {/* O RODAPÉ — a frase da pendência/recusa à esquerda (lugar reservado), Fechar e Salvar à direita */}
@@ -351,8 +377,8 @@ export function BemDialog({ bemId, clienteId, posicao, linha, aoFechar, aoCriar 
           <p className={cn('min-w-0 flex-1 truncate text-[10px]', rodape ? 'text-destructive' : 'text-muted-foreground')} title={rodape ?? undefined} data-testid="bem-rodape">
             {rodape ?? (pastosDirty ? 'pastos marcados ainda não gravados — Salvar grava' : '')}
           </p>
-          <Button variant="outline" size="sm" className="h-[26px] text-[11px]" onClick={aoFechar}>Fechar</Button>
-          <Button size="sm" className="h-[26px] w-[72px] text-[11px]" disabled={salvando || (bemId != null && !carregado)} onClick={() => void salvar()} data-testid="bem-salvar">
+          <Button variant="outline" size="sm" className="h-6 text-[10px]" onClick={aoFechar}>Fechar</Button>
+          <Button size="sm" className="h-6 w-[72px] text-[10px]" disabled={salvando || (bemId != null && !carregado)} onClick={() => void salvar()} data-testid="bem-salvar">
             {salvando ? 'Salvando…' : 'Salvar'}
           </Button>
         </div>

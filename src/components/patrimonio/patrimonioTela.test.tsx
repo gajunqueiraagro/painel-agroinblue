@@ -252,7 +252,9 @@ describe('PATR-01 · PR B — a tela de Patrimônio', () => {
     /* o bem novo: "gerado ao salvar" */
     fireEvent.click(screen.getByTestId('patrimonio-novo'));
     await screen.findByTestId('bem-dialog');
-    expect((screen.getByTestId('bem-codigo') as HTMLInputElement).placeholder).toBe('gerado ao salvar');
+    /* PATR-BEM-MODAL-02: o campo do código tem 64 px (subiu para a linha da Categoria) — o exemplo encurta, a frase inteira fica no title */
+    expect((screen.getByTestId('bem-codigo') as HTMLInputElement).placeholder).toBe('ao salvar');
+    expect(screen.getByTestId('bem-codigo').getAttribute('title')).toBe('o código é gerado ao salvar');
     expect((screen.getByTestId('bem-codigo') as HTMLInputElement).value).toBe('');
   }, 15000);
 
