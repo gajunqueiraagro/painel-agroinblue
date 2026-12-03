@@ -69,9 +69,11 @@ export interface ListaDeFazendasProps {
   erro: string | null;
   carregando: boolean;
   onAbrir: (fazendaId: string) => void;
+  /** VALOR-TERRA-01 (D5) — o card "Valor da terra" */
+  terra?: { fazendas: number; avaliadas: number; valorTotal: number | null; valorHaMedio: number | null } | null;
 }
 
-export function ListaDeFazendas({ linhas, totais, administrativa, erro, carregando, onAbrir }: ListaDeFazendasProps) {
+export function ListaDeFazendas({ linhas, totais, administrativa, erro, carregando, onAbrir, terra = null }: ListaDeFazendasProps) {
   const { ordem, alternar, ordenadas } = useOrdenacaoTabela(linhas, COLUNAS, { coluna: 'codigo', direcao: 'asc' });
   const quadro = useAlturaAteOFim({ folga: 16, minimo: 160 });
 
@@ -98,7 +100,7 @@ export function ListaDeFazendas({ linhas, totais, administrativa, erro, carregan
 
   return (
     <div className="space-y-2" data-testid="lista-de-fazendas">
-      <div className="grid gap-2" style={{ gridTemplateColumns: '0.9fr 1.75fr 1.1fr 1.1fr 0.7fr' }}>
+      <div className="grid gap-2" style={{ gridTemplateColumns: '0.9fr 1.6fr 1fr 1fr 1fr 0.6fr' }}>
         <Card testid="kpi-matricula" rotulo="Área total (matrícula)" valor={totais.matriculaHa == null ? '—' : `${area(totais.matriculaHa)} ha`}
           nota={`${totais.fazendas} fazenda${totais.fazendas === 1 ? '' : 's'}${totais.fazendasComDiferenca > 0 ? ` · mapeado ${dif(totais.diferencaHa)} ha em ${totais.fazendasComDiferenca}` : ' · bate com o mapeado'}`} />
         <Card testid="kpi-produtiva" rotulo="Área produtiva · atividade atual" valor={produtiva > 0 ? `${area(produtiva)} ha` : '—'}>
@@ -122,6 +124,9 @@ export function ListaDeFazendas({ linhas, totais, administrativa, erro, carregan
         <Card testid="kpi-documentacao" rotulo="Documentação em dia" valor={`${totais.docEmDia} de ${totais.ativas}`}
           cor={totais.docEmDia < totais.ativas ? 'text-amber-700' : undefined}
           nota={totais.docQueMaisFalta ? `CAR · CCIR · ITR/NIRF · IE · matrícula · KMZ — mais falta: ${totais.docQueMaisFalta.item} (${totais.docQueMaisFalta.faltam})` : 'os 6 documentos em todas'} />
+        <Card testid="kpi-terra" rotulo="Valor da terra"
+          valor={terra?.valorTotal == null ? '—' : terra.valorTotal >= 1e6 ? `R$ ${formatNum(terra.valorTotal / 1e6, 2)} mi` : `R$ ${formatNum(terra.valorTotal, 2)}`}
+          nota={terra ? `${terra.avaliadas} de ${terra.fazendas} fazendas avaliadas${terra.valorHaMedio != null ? ` · R$ ${formatNum(terra.valorHaMedio, 0)}/ha médio` : ''}` : 'não consegui ler'} />
         <Card testid="kpi-pendencias" rotulo="Pendências" valor={String(totais.itensPendentes)} cor={totais.itensPendentes > 0 ? 'text-amber-700' : undefined}
           nota={`em ${totais.comPendencia} de ${totais.ativas} ativas`} />
       </div>

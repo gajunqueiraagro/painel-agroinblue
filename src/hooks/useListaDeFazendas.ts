@@ -16,6 +16,8 @@ export interface DadosDaListaDeFazendas {
   cadastros: Map<string, CadastroDaFazenda>;
   desenhados: Set<string>;
   comKmz: Set<string>;
+  /** VALOR-TERRA-01 (D5) — o card da lista: Σ das fazendas avaliadas (fn_terra_do_cliente); null = não leu */
+  terra: { fazendas: number; avaliadas: number; valorTotal: number | null; valorHaMedio: number | null } | null;
   comRebanhoInicial: Set<string>;
   fechamentos: Map<string, FechamentoDaFazenda>;
   carregando: boolean;
@@ -24,7 +26,7 @@ export interface DadosDaListaDeFazendas {
 }
 
 const VAZIO: DadosDaListaDeFazendas = {
-  cadastros: new Map(), desenhados: new Set(), comKmz: new Set(), comRebanhoInicial: new Set(), fechamentos: new Map(), carregando: false, erro: null,
+  cadastros: new Map(), desenhados: new Set(), comKmz: new Set(), terra: null, comRebanhoInicial: new Set(), fechamentos: new Map(), carregando: false, erro: null,
 };
 
 /** desde janeiro do ano passado: o "último fechamento" de quem fecha todo mês está aí, e o janeiro do ano dele (o saldo inicial do ano);
@@ -49,13 +51,14 @@ export function useListaDeFazendas(clienteId: string | null | undefined, pastos:
     setDados(d => ({ ...d, carregando: true }));
     (async () => {
       const falhas: string[] = [];
-      const [cad, geo, saldo, cache] = await Promise.all([
+      const [cad, geo, saldo, cache, terraR] = await Promise.all([
         semTipo.from('fazenda_cadastros')
           .select('fazenda_id, municipio, estado, car, nirf, ie, roteiro, area_total_ha, ccir, matricula_conferida_em').eq('cliente_id', clienteId),
         semTipo.from('fazenda_geometrias').select('pasto_id, fazenda_id, tipo').eq('cliente_id', clienteId),
         semTipo.from('saldos_iniciais').select('fazenda_id').eq('cliente_id', clienteId).gt('quantidade', 0),
         semTipo.from('zoot_mensal_cache').select('fazenda_id, ano_mes, saldo_inicial, saldo_final, fonte_oficial_mes')
           .eq('cliente_id', clienteId).eq('cenario', 'realizado').gte('ano_mes', mesInicial()),
+        semTipo.rpc('fn_terra_do_cliente', { p_cliente: clienteId }),
       ]);
       if (!vivo) return;
 
@@ -95,6 +98,8 @@ export function useListaDeFazendas(clienteId: string | null | undefined, pastos:
 
       setDados({
         cadastros, desenhados, comKmz, comRebanhoInicial, fechamentos, carregando: false,
+        terra: terraR?.error || !terraR?.data ? null : { fazendas: Number(terraR.data.fazendas) || 0, avaliadas: Number(terraR.data.avaliadas) || 0,
+          valorTotal: num(terraR.data.valor_total), valorHaMedio: num(terraR.data.valor_ha_medio) },
         erro: falhas.length > 0 ? `Não consegui ler ${falhas.join(', ')}. Mostro "—" nessas colunas.` : null,
       });
     })();

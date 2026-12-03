@@ -3247,6 +3247,13 @@ if (tela === 'mesclar') {
     rpc: (fn: string, a: any) => {
       if (fn === 'fn_lotacao_do_mes') return LOT[a.p_fazenda_id] ?? [];
       /* VALOR-TERRA-01 — 3 avaliações INVENTADAS (laudo 2022 · pesquisa 2024 · consultor 2026) + 6% a.a.; a resposta tem a forma da RPC do lote */
+      if (fn === 'fn_terra_do_cliente') return { ok: true, fazendas: 4, avaliadas: 1, valor_total: 111748800, valor_ha_medio: 24000 };
+      if (fn === 'fn_terra_projecao_definir') return { ok: true, simulado: a.p_simular, antes: 6, depois: a.p_pct };
+      if (fn === 'fn_terra_avaliacao_gravar') {
+        const mat = Number(CADASTROS.find((c: any) => c.fazenda_id === a.p_fazenda)?.area_total_ha ?? 1000);
+        const vh = Number(a.p_avaliacao?.valor_ha ?? 0);
+        return { ok: true, simulado: a.p_simular, cria_terra: false, base: a.p_avaliacao?.fonte_tipo === 'vtn_itr' ? 'terra_nua' : a.p_avaliacao?.base, valor_ha: vh, area_ha: mat, valor_total: Math.round(vh * mat * 100) / 100 };
+      }
       if (fn === 'fn_terra_da_fazenda') {
         const mat = Number(CADASTROS.find((c: any) => c.fazenda_id === a.p_fazenda_id)?.area_total_ha ?? 1000);
         const AV = [{ id: 't1', data: '2022-06-15', valor_ha: 18000, area_ha: Math.round((mat - 56.2) * 100) / 100, base: 'terra_formada', fonte_tipo: 'laudo', fonte: 'Laudo Eng. Exemplo', observacao: 'laudo para o banco (custeio)' },

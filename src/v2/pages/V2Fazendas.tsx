@@ -514,7 +514,7 @@ export function V2Fazendas({ fichaDoPastoParaAbrir = null, onFichaDoPastoAberta,
         </div>
 
         <div className="mb-4">
-          <ListaDeFazendas linhas={lista.linhas} totais={lista.totais} administrativa={administrativa} erro={dadosDaLista.erro}
+          <ListaDeFazendas linhas={lista.linhas} totais={lista.totais} administrativa={administrativa} erro={dadosDaLista.erro} terra={dadosDaLista.terra}
             carregando={dadosDaLista.carregando} onAbrir={id => { const f = fazendas.find(x => x.id === id); if (f) { sairSemEscolher.current = false; setActiveTab('resumo'); setFazendaAtual(f); } }} />
         </div>
 
@@ -914,7 +914,8 @@ export function V2Fazendas({ fichaDoPastoParaAbrir = null, onFichaDoPastoAberta,
         </div>
       )}
 
-      {activeTab === 'terra' && <AbaValorDaTerra terra={terraDaFazenda.terra} carregando={terraDaFazenda.carregando} erro={terraDaFazenda.erro} />}
+      {activeTab === 'terra' && <AbaValorDaTerra terra={terraDaFazenda.terra} carregando={terraDaFazenda.carregando} erro={terraDaFazenda.erro}
+        avaliar={terraDaFazenda.avaliar} definirPct={terraDaFazenda.definirPct} />}
 
       {activeTab === 'localizacao' && (
         <div className="grid grid-cols-2 gap-3 items-start" data-testid="cadastro-localizacao" data-aba-miolo="">
