@@ -222,8 +222,8 @@ describe('CPR-CONTA-01 — filtro e resumo por conta, no mesmo dono', () => {
     expect(r.find(x => x.conta === 'R')).toMatchObject({ pagar: { valor: 0, contas: 0 }, receber: { valor: 900, contas: 1 } });
     expect(contasDaFaixaCpr(r).map(x => x.conta)).toEqual([SEM_CONTA, 'A', 'B']);
     expect(contasDaFaixaCpr(r).every(x => x.pagar.valor > 0)).toBe(true);
-    expect(tela2).toContain('{contasNaFaixa.slice(0, MAX_CONTAS_NA_FAIXA).map((c) => (');
-    expect(tela2).toContain('+{contasNaFaixa.length - MAX_CONTAS_NA_FAIXA}');
+    /* CPR-REGUA-04 (1): a faixa "A pagar por conta" SAIU da tela (a regra `contasDaFaixaCpr` fica, sem tela) */
+    expect(tela2).not.toContain('contasNaFaixa');
     /* PASSO 8 do FIN-FINANC-28: o seletor e' o da casa COM BUSCA — as opcoes sao o resumo do dono, uma por conta */
     expect(tela2).toContain('...resumoContas.map((c) => ({ value: c.conta, label: nomeConta(c.conta), hint: `${formatMoeda(c.pagar.valor)} · ${c.pagar.contas}` }))');
   });
@@ -281,11 +281,8 @@ describe('a tela só renderiza o dono (lido da fonte)', () => {
     expect(tela).toContain("rotulo={caixaDeUmaConta ? `Caixa · ${nomeConta(contaSel)}` : contaSel === SEM_CONTA ? 'Caixa · todas as contas' : 'Caixa'}");
     /* o nome da conta no cabeçalho enquanto o filtro está ligado */
     expect(tela).toMatch(/\{contaSel != null && \(\s*<span data-testid="cpr-conta-no-cabecalho"/);
-    /* clicar no resumo filtra; clicar de novo volta a Todas */
-    expect(tela).toContain('const alternarConta = (conta: string) => setContaSel((atual) => (atual === conta ? null : conta));');
-    expect(tela).toContain('onClick={() => alternarConta(c.conta)}');
-    /* a faixa existe mesmo vazia, com altura fixa; a coluna Conta lê a conta pela direção */
-    expect(tela).toMatch(/data-testid="cpr-resumo-contas" className="flex h-\[18px\] flex-nowrap/);
+    /* CPR-REGUA-04 (1): a faixa do resumo por conta SAIU (o filtro de conta é o seletor); a coluna Conta lê a conta pela direção */
+    expect(tela).not.toContain('data-testid="cpr-resumo-contas"');
     expect(tela).toContain('conta: ${nomeConta(contaDaConta(l))}');   // a Conta saiu da grade: mora no `title` da Descrição
     expect(tela).not.toContain('nomeConta(l.conta_bancaria_id)');
     /* nenhuma consulta nova: a tela continua com as mesmas três chaves de cache */
@@ -500,7 +497,7 @@ describe('CPR-SALDO-DIA-01 — a tela só renderiza (lido da fonte)', () => {
   });
   it('uma régua por modo (do dono, pelo maior valor do período); CPR-LAYOUT-03: UMA coluna Valor e a Saldo, nas linhas, nas faixas e no cabeçalho', () => {
     /* CPR-REGUA-01: a mesma régua do dono; com uma conta só, a coluna Banco some */
-    expect(tela).toContain('const r = reguaDaCpr(ampliado, maiorValor, aprovacao.ligado);');
+    expect(tela).toContain('const r0 = reguaDaCpr(ampliado, maiorValor, aprovacao.ligado);');
     expect(tela).toContain('return contaSel != null ? { ...r, banco: 0 } : r;');
     expect(tela).not.toMatch(/regua\.(pagar|receber)\b/);
     /* valor: cabeçalho, a célula da linha, a linha-resumo dos vencidos e a Faixa · saldo: cabeçalho, linha, linha-resumo e Faixa */

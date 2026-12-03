@@ -6,7 +6,7 @@ import { describe, it, expect } from 'vitest';
 import { readFileSync } from 'node:fs';
 import { resolve } from 'node:path';
 import {
-  degrauDosAlgarismos, larguraDoValorCpr, larguraDosValoresCpr, larguraMinimaCpr, maiorValorCpr, reguaDaCpr, FORNECEDOR_MAXIMO_CPR, SUBCENTRO_MAXIMO_CPR,
+  degrauDosAlgarismos, larguraDoValorCpr, larguraDosValoresCpr, larguraMinimaCpr, maiorValorCpr, reguaDaCpr, FORNECEDOR_MAXIMO_CPR, SUBCENTRO_MAXIMO_CPR, RECUO_DA_DATA_CPR,
 } from '@/lib/financeiro/cprLargura';
 
 /** A lista a 1.280px de janela (barra lateral e margens fora), medida na bancada: 1.094px. */
@@ -43,8 +43,9 @@ describe('a lista cabe a 1.280px', () => {
        4px por vão. CPR-REGUA-01: + a Forma (40) e o vão dela (7 colunas + as 3 de texto = 9 vãos) */
     /* HOTFIX CPR-REGUA (02/12): Banco 56, NF 62, texto mínimo 75 */
     /* CPR-REGUA-03: moldura 15 (px-1.5), Comp. 44, Banco 60, NF 58, Status 62 */
-    expect(larguraMinimaCpr(reguaDaCpr(false, 0))).toBe(15 + (44 + 60 + 58 + 40 + 62 + 118 + 118) + 3 * 75 + 4 * 9);
-    expect(reguaDaCpr(false, 0)).toMatchObject({ comp: 44, venc: 0, banco: 60 });
+    /* CPR-REGUA-04: Comp. 44 + 8 de recuo da data, Status 66 (o selo a 9 com 4px de lado) */
+    expect(larguraMinimaCpr(reguaDaCpr(false, 0))).toBe(15 + (52 + 60 + 58 + 40 + 66 + 118 + 118) + 3 * 75 + 4 * 9);
+    expect(reguaDaCpr(false, 0)).toMatchObject({ comp: 52, venc: 0, banco: 60 });
   });
   /* HOTFIX CPR-REGUA (Gabriel 02/12 14:21, a tela dele: 1168 com a barra lateral ABERTA — a lista tem 990px; com a aprovação pedia 1.146) */
   it('a 1168 com a barra aberta (990px de lista): cabe COM a aprovação, até 99.999.999,99', () => {
@@ -78,7 +79,7 @@ describe('a tela (lida da fonte)', () => {
   });
 
   it('a régua vem do maior valor do período (recorte e série) e a largura mínima é a dela; o teto só cresce no mesmo cliente/período/conta', () => {
-    expect(tela).toContain('const r = reguaDaCpr(ampliado, maiorValor, aprovacao.ligado);');
+    expect(tela).toContain('const r0 = reguaDaCpr(ampliado, maiorValor, aprovacao.ligado);');
     expect(tela).toContain('const agora = maiorValorCpr(recorte, serie);');
     /* as pílulas filtram na consulta: desligar uma nunca estreita a régua */
     expect(tela).toContain('const valor = tetoDoValor.current.chave === chave ? Math.max(tetoDoValor.current.valor, agora) : agora;');
@@ -93,9 +94,27 @@ describe('CPR-REGUA-03 (Gabriel 02/12 17:55) — a régua da homologação', () 
     expect(FORNECEDOR_MAXIMO_CPR).toBe(240);
     expect(SUBCENTRO_MAXIMO_CPR).toBe(210);
     const r = reguaDaCpr(false, 0, true);
-    expect(r.status).toBe(62);
+    expect(r.status).toBe(66);
     expect(larguraMinimaCpr(r)).toBeLessThanOrEqual(990);
     /* o recuo: a lista sem aprovação no mínimo = 15 de moldura (px-1.5 + o filete) */
-    expect(larguraMinimaCpr(reguaDaCpr(false, 0)) - (44 + 60 + 58 + 40 + 62 + 118 + 118) - 3 * 75 - 4 * 9).toBe(15);
+    expect(larguraMinimaCpr(reguaDaCpr(false, 0)) - (52 + 60 + 58 + 40 + 66 + 118 + 118) - 3 * 75 - 4 * 9).toBe(15);
+  });
+});
+
+describe('CPR-REGUA-04 (Gabriel 03/12 06:03 / 06:14) — o recuo da data e os selos', () => {
+  const tela = readFileSync(resolve(__dirname, '../../components/financeiro-v2/ContasPagarReceberTab.tsx'), 'utf8');
+  it('(2) a data começa 8px depois do texto da linha do dia: o recuo mora DENTRO da Comp. (célula e cabeçalho)', () => {
+    expect(RECUO_DA_DATA_CPR).toBe(8);
+    expect(reguaDaCpr(false, 0).comp).toBe(44 + RECUO_DA_DATA_CPR);
+    expect(tela).toContain('<span style={{ ...larg(regua.comp), paddingLeft: RECUO_DA_DATA_CPR }}');
+    expect(tela).toContain("{cabecalhoOrdenavel('comp', { ...larg(regua.comp), paddingLeft: RECUO_DA_DATA_CPR })}");
+  });
+  it('(2) a coluna da caixa de seleção só em "Para aprovar" (fora dela os 20px empurravam a data)', () => {
+    expect(tela).toContain("const r = etapaAtiva && etapa === 'aprovar' ? r0 : { ...r0, sel: undefined };");
+  });
+  it('(3) Status e Aprov.: o selo a 9px, 16px de altura, 4px de lado', () => {
+    expect(tela).toContain("const SELO_CPR = 'inline-block h-4 whitespace-nowrap px-1 text-[9px] leading-[16px]';");
+    expect(tela).toContain("return <span className={cn(SELO_CPR, 'rounded-full font-semibold', COR_DO_CHIP[c.tom])}");
+    expect(tela).toMatch(/SELO_CPR,\n\s+STATUS_FILTRO_COR\[status\]/);
   });
 });

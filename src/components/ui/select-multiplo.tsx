@@ -13,10 +13,10 @@ import { Check, ChevronsUpDown, X } from 'lucide-react';
 import * as PopoverPrimitive from '@radix-ui/react-popover';
 import { Popover, PopoverContent } from '@/components/ui/popover';
 import { COMBOBOX_CONTENT } from '@/components/ui/command';
-import { MENU_BUSCA_LISTA, MENU_ITEM_LISTA, MENU_REALCE, MENU_REALCE_HOVER, MENU_SECUNDARIO, MENU_VAZIO } from '@/components/ui/menuPadrao';
+import { ALTURA_DA_LISTA_NO_POPOVER, MENU_BUSCA_LISTA, MENU_ITEM_LISTA, MENU_REALCE, MENU_REALCE_HOVER, MENU_SECUNDARIO, MENU_VAZIO } from '@/components/ui/menuPadrao';
 import { CLASSE_DO_INEXISTENTE, FRASE_VALOR_INEXISTENTE } from '@/components/shared/ValorInexistente';
 import { casaNaBusca } from '@/lib/texto/busca';
-import { alternar, marcadosNoTopo, rotuloDoCampoMultiplo, tituloDoCampoMultiplo } from '@/lib/filtros/selecaoMultipla';
+import { alternar, marcadosNoTopo, naOrdemDaFoto, rotuloDoCampoMultiplo, tituloDoCampoMultiplo } from '@/lib/filtros/selecaoMultipla';
 import { cn } from '@/lib/utils';
 
 export interface OpcaoDoMultiplo {
@@ -26,6 +26,9 @@ export interface OpcaoDoMultiplo {
   hint?: string;
   /** o `title` do item (ex.: CNPJ · cidade/UF) */
   titulo?: string;
+  /** FIN-FILTROS-03 adendo — o detalhe NA MESMA LINHA, logo depois do nome, a 9px apagado ("CNPJ · Cidade/UF"); corta com "…" junto do nome
+   *  (o inteiro no `title`); NÃO entra na busca (quem busca pelo documento é o `casa` do dono) */
+  detalhe?: string;
   /** texto que ENTRA NA BUSCA e não aparece (os dígitos do CNPJ) */
   busca?: string;
 }
@@ -74,7 +77,11 @@ export function SelectMultiplo({
   const filtradas = useMemo(() => (busca.trim()
     ? opcoes.filter((o) => (casa ? casa(o.value, busca) : casaNaBusca(o.label, busca) || (!!o.busca && casaNaBusca(o.busca, busca))))
     : opcoes), [opcoes, busca, casa]);
-  const { marcadas, resto } = useMemo(() => marcadosNoTopo(filtradas, valores), [filtradas, valores]);
+  /* REGRA SOBERANA (Gabriel 03/12 08:23, Chat 09:00) — LISTA ABERTA NÃO SE DESLOCA: marcar/desmarcar não move item nem a rolagem. A ordem
+     (os marcados no topo + a posição de cada opção) é a FOTO tirada ao ABRIR; os marcados de agora só sobem na próxima vez que a lista abrir.
+     Opção que chegar com a lista aberta vai para o fim (nunca empurra as de cima). */
+  const [fotoAoAbrir, setFotoAoAbrir] = useState<{ topo: readonly string[]; posicao: ReadonlyMap<string, number> }>({ topo: [], posicao: new Map() });
+  const { marcadas, resto } = useMemo(() => marcadosNoTopo(naOrdemDaFoto(filtradas, fotoAoAbrir.posicao), fotoAoAbrir.topo), [filtradas, fotoAoAbrir]);
   const restoDesenhado = resto.slice(0, Math.max(0, LIMITE_DESENHADO - marcadas.length));
   const itens = [...marcadas, ...restoDesenhado];
   const excedente = resto.length - restoDesenhado.length;
@@ -84,7 +91,11 @@ export function SelectMultiplo({
     lista.current?.querySelector<HTMLElement>(`[data-idx="${realce}"]`)?.scrollIntoView({ block: 'nearest' });
   }, [realce]);
 
-  const abrir = () => { if (!disabled) { setAberto(true); setTimeout(() => campoBusca.current?.focus(), 0); } };
+  const abrir = () => {
+    if (disabled) return;
+    setFotoAoAbrir({ topo: [...valores], posicao: new Map(opcoes.map((o, i) => [o.value, i])) });
+    setAberto(true); setTimeout(() => campoBusca.current?.focus(), 0);
+  };
   const fechar = () => { setAberto(false); setBusca(''); };
   const marcar = (v: string) => onValoresChange(alternar(valores, v));
   /* "Marcar todos" = os que a busca achou (com a busca vazia, todas as opções), somados aos já marcados */
@@ -132,14 +143,14 @@ export function SelectMultiplo({
           {!semBusca && (
             <input ref={campoBusca} value={busca} onChange={(e) => setBusca(e.target.value)} onKeyDown={teclado} placeholder={placeholder}
               autoCorrect="off" autoCapitalize="none" spellCheck={false} data-testid={`${testid}-busca`}
-              className={cn('mb-0.5 h-7 w-full rounded border border-zinc-500/40 px-2 outline-none focus:ring-1 focus:ring-zinc-300', MENU_BUSCA_LISTA)} />
+              className={cn('mb-0.5 h-6 w-full rounded border border-zinc-500/40 px-2 outline-none focus:ring-1 focus:ring-zinc-300', MENU_BUSCA_LISTA)} />
           )}
-          <div className="flex h-[22px] items-center justify-between px-1.5 text-[11px] text-sky-100">
+          <div className="flex h-[22px] items-center justify-between px-1.5 text-[10px] text-sky-100">
             <button type="button" className="hover:underline" onClick={marcarTodos} data-testid={`${testid}-marcar-todos`}>Marcar todos ({filtradas.length})</button>
             <button type="button" className="hover:underline" onClick={() => onValoresChange([])} data-testid={`${testid}-limpar`}>Limpar</button>
           </div>
           <div ref={lista} tabIndex={-1} onKeyDown={teclado} role="listbox" aria-multiselectable
-            className="max-h-[288px] overflow-y-auto outline-none" data-testid={`${testid}-lista`}>
+            className={cn('overflow-y-auto outline-none', ALTURA_DA_LISTA_NO_POPOVER)} data-testid={`${testid}-lista`}>
             {itens.map((o, i) => {
               const marcado = valores.includes(o.value);
               return (
@@ -152,8 +163,9 @@ export function SelectMultiplo({
                       marcado ? 'border-white bg-white text-[#1a2742]' : 'border-zinc-300')}>
                       {marcado && <Check className="h-2.5 w-2.5" strokeWidth={3} />}
                     </span>
-                    <span className="min-w-0 flex-1 truncate" title={o.titulo ?? o.label} data-reticencias-com-title="">{o.label}</span>
-                    {o.hint && <span className={cn('flex-none pl-2 text-[11px] tabular-nums', MENU_SECUNDARIO)}>{o.hint}</span>}
+                    <span className="min-w-0 flex-1 truncate" title={o.titulo ?? o.label} data-reticencias-com-title="">{o.label}
+                      {o.detalhe && <span className={cn('text-[9px] tabular-nums', MENU_SECUNDARIO)} data-testid={`${testid}-detalhe`}>{` · ${o.detalhe}`}</span>}</span>
+                    {o.hint && <span className={cn('flex-none pl-2 text-[9px] tabular-nums', MENU_SECUNDARIO)}>{o.hint}</span>}
                   </button>
                 </div>
               );
