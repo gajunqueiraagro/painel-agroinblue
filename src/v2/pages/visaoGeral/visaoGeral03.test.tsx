@@ -39,8 +39,9 @@ describe('VISAO-GERAL-03 — a escala da Geo pastos', () => {
     expect(valor.className).toContain('text-[24px]');
     expect(valor.className).toContain('font-bold');
     expect(valor.textContent).toBe('5.269cab');
-    expect(valor.querySelector('span')?.className).toContain('text-[12px]');
-    expect(rotulo.className).toContain('text-[11px]');
+    /* REGUA-UNICA-01 (Chat 14:46): a unidade e o rótulo na régua do CPR (texto 10; eram 12 e 11); o número segue 24 (`destaque`) */
+    expect(valor.querySelector('span')?.className).toContain('text-[10px]');
+    expect(rotulo.className).toContain('text-[10px]');
     expect(rotulo.textContent).toContain('Rebanho');
     /* VISAO-GERAL-03 (08/11): a comparação MENOR (9,5, o piso) e os cinco numa grade de 5 colunas iguais */
     expect(comparacao.className).toContain('text-[9.5px]');
@@ -54,10 +55,10 @@ describe('VISAO-GERAL-03 — a escala da Geo pastos', () => {
     expect(screen.getByTestId('vg-cartao-caixa').textContent).not.toContain('R$'); // sem valor, sem unidade
   });
 
-  it('os quadros são o Card de lá: título a 11 px', () => {
+  it('os quadros são o Card de lá: título a 10 px (REGUA-UNICA-01; era 11)', () => {
     render(<PrecisaDeAtencao itens={[]} />);
     /* VISAO-GERAL-PENDENCIAS-01 — o quadro passou a "Pendências do mês" (mock v2 aprovado 17/11) */
-    expect(screen.getByText('Pendências do mês').className).toContain('text-[11px]');
+    expect(screen.getByText('Pendências do mês').className).toContain('text-[10px]');
   });
 
   it('o "Mapa das fazendas" é a MESMA peça da Geo pastos (miniatura, sigla, "cab sem mapa"), e o clique abre a fazenda', () => {

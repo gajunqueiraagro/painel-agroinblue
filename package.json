@@ -16,6 +16,7 @@
     "check:ui-desloca": "node scripts/check-ui-desloca.mjs",
     "check:ordem-colunas": "node scripts/check-ordem-colunas.mjs",
     "check:regua-compacta": "node scripts/check-regua-compacta.mjs",
+    "check:regua": "node scripts/check-regua-compacta.mjs && node scripts/check-ui-cortes.mjs --rapido --so-fonte",
     "check:ui-rapido": "node scripts/check-ui-cortes.mjs --rapido && node scripts/check-ui-desloca.mjs --rapido",
     "preview:proto": "node scripts/run-vite-safe.mjs preview proto",
     "test": "vitest run",

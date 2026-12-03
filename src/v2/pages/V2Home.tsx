@@ -33,6 +33,7 @@ import { useProximos30 } from '@/v2/pages/visaoGeral/leitorProximos30';
 import { cartoesDaFaixa, useLavouraDoCartao } from '@/v2/pages/visaoGeral/cartoesDaFaixa';
 import { simboloDaUnidade } from '@/lib/agri/colheita';
 import { hojeLocal } from '@/lib/datas/hojeLocal';
+import { CLASSE_REGUA } from '@/lib/ui/regua';
 import { diferencaEmReais, indicadoresPecuaria, variacao } from '@/v2/pages/visaoGeral/indicadoresDaAtividade';
 import { useAtividadesDoCliente, blocosDaVisao, type GrupoAtividade } from '@/v2/pages/visaoGeral/atividadesDaVisao';
 import { useConciliacaoSemCasar } from '@/v2/pages/visaoGeral/conciliacaoSemCasar';
@@ -105,7 +106,7 @@ function SectionBlock({ title, subtitle, children, naoFechado, avisoNaoFechado, 
         </div>
         {naoFechado && (
           <div className="absolute inset-0 flex flex-col items-center justify-center gap-0.5 rounded-lg bg-card/80 px-2 text-center pointer-events-none">
-            <span className="text-xs font-semibold text-muted-foreground">{avisoNaoFechado}</span>
+            <span className="text-[10px] font-semibold text-muted-foreground">{avisoNaoFechado}</span>
             <span className="text-[10px] text-muted-foreground">
               Os números aparecem quando o fechamento for concluído.
             </span>
@@ -134,7 +135,7 @@ function LinhaCaixa({ label, valor, tipo = 'detalhe', corValor }: {
      Prop nova em vez de embrulhar em <div> com classe: a hierarquia mora no
      componente, e quem chamar de fora herda a mesma escala. */
   const base = tipo === 'total'
-    ? 'text-[11px] font-medium text-foreground'
+    ? 'text-[10px] font-semibold text-foreground'
     : tipo === 'subtotal'
     ? 'text-[10px] font-medium text-muted-foreground'
     : 'text-[9px] leading-tight text-muted-foreground pl-2';
@@ -158,7 +159,7 @@ function LinhaCab({ label, valor, tipo = 'detalhe', sinal, corValor }: {
   corValor?: string;
 }) {
   const base = tipo === 'total'
-    ? 'text-[11px] font-medium text-foreground'
+    ? 'text-[10px] font-semibold text-foreground'
     : tipo === 'subtotal'
     ? 'text-[10px] font-medium text-muted-foreground'
     : 'text-[9px] leading-tight text-muted-foreground pl-2';
@@ -415,14 +416,14 @@ export function StatusFechamentoBanda({ status: statusDoBanco, isGlobal, loading
                   key={f.fazendaId}
                   type="button"
                   onClick={() => { setModalAberto(false); onIrPara(destinoDe(f), f.fazendaId); }}
-                  className="block w-full rounded border border-border/40 px-2 py-1 text-left text-[11px] text-amber-700 cursor-pointer hover:bg-amber-500/15"
+                  className="block w-full rounded border border-border/40 px-2 py-1 text-left text-[10px] text-amber-700 cursor-pointer hover:bg-amber-500/15"
                 >
                   {detalhe}
                 </button>
               ) : (
                 <div
                   key={f.fazendaId}
-                  className={`rounded border border-border/40 px-2 py-1 text-[11px] ${falta ? 'text-amber-700' : 'text-muted-foreground'}`}
+                  className={`rounded border border-border/40 px-2 py-1 text-[10px] ${falta ? 'text-amber-700' : 'text-muted-foreground'}`}
                 >
                   {detalhe}
                 </div>
@@ -1342,7 +1343,7 @@ export function V2Home({ ano, mes, viewMode = 'mes', onViewModeChange, onIrPara,
                   cor: 'bg-muted-foreground/40' },
               ].filter(p => p.valor > 0);
               const soma = partes.reduce((s, p) => s + p.valor, 0);
-              if (soma <= 0) return <p className="text-[11px] text-muted-foreground">—</p>;
+              if (soma <= 0) return <p className="text-[10px] text-muted-foreground">—</p>;
               const ha = (v: number) => <>{v.toLocaleString('pt-BR', { maximumFractionDigits: 0 })} <span className="font-normal text-muted-foreground">ha</span></>;
               const pct = (v: number, base: number) => `${((v / base) * 100).toLocaleString('pt-BR', { maximumFractionDigits: 1 })}%`;
               return (
@@ -1655,7 +1656,7 @@ export function V2Home({ ano, mes, viewMode = 'mes', onViewModeChange, onIrPara,
               <LinhaCab label="Transferências (saída)" valor={rebanhoVG?.transfSaida ?? null} sinal="−" />
             </div>
             <div className="pt-1 border-t border-border/40">
-              <div className="flex items-baseline justify-between gap-3 text-[11px] font-medium text-foreground" data-testid="vg-rebanho-final">
+              <div className="flex items-baseline justify-between gap-3 text-[10px] font-semibold text-foreground" data-testid="vg-rebanho-final">
                 <span className="truncate">Saldo final</span>
                 <span className="flex shrink-0 items-baseline gap-2 tabular-nums">
                   {rebanhoVG && (
@@ -1674,7 +1675,7 @@ export function V2Home({ ano, mes, viewMode = 'mes', onViewModeChange, onIrPara,
         <SectionBlock title="Safra em andamento" subtitle={lavouraDoCartao.safra ? `safra ${lavouraDoCartao.safra} · talhões e colheita` : 'talhões e colheita'}
           className="h-full" testid="vg-safra-andamento" acao={abasDoMeio}>
           <div className="col-span-2 -mt-1 space-y-0.5 text-[10px] tabular-nums">
-            <div className="flex items-baseline justify-between gap-3 text-[11px] font-medium text-foreground" data-testid="vg-safra-area">
+            <div className="flex items-baseline justify-between gap-3 text-[10px] font-semibold text-foreground" data-testid="vg-safra-area">
               <span>Área plantada</span><span>{lavouraDoCartao.areaPlantada != null ? `${fmtN(lavouraDoCartao.areaPlantada, 0)} ha` : '—'}</span></div>
             <div className="flex items-baseline justify-between gap-3 text-muted-foreground" data-testid="vg-safra-colhido">
               <span>Colhido</span><span>{colhidoTexto ?? '—'}</span></div>
@@ -1689,7 +1690,7 @@ export function V2Home({ ano, mes, viewMode = 'mes', onViewModeChange, onIrPara,
         {abaDoMeio === 'silvicultura' && (
         <SectionBlock title="Floresta" subtitle="silvicultura" className="h-full" testid="vg-floresta" acao={abasDoMeio}>
           <div className="col-span-2 -mt-1 space-y-0.5 text-[10px] tabular-nums">
-            <div className="flex items-baseline justify-between gap-3 text-[11px] font-medium text-foreground" data-testid="vg-floresta-area">
+            <div className="flex items-baseline justify-between gap-3 text-[10px] font-semibold text-foreground" data-testid="vg-floresta-area">
               <span>Área de floresta</span><span>{areaSilvi != null ? `${fmtN(areaSilvi, 0)} ha` : '—'}</span></div>
             <div className="flex items-baseline justify-between gap-3 text-muted-foreground" title="ainda sem leitor (ponto de ligação: idade e volume por talhão)">
               <span>Idade · volume</span><span>—</span></div>
@@ -1804,12 +1805,12 @@ export function V2Home({ ano, mes, viewMode = 'mes', onViewModeChange, onIrPara,
               <DialogHeader>
                 <DialogTitle className="flex items-baseline justify-between gap-4 text-[11px] font-semibold">
                   <span>{linhaCaixaModal}</span>
-                  <span className="tabular-nums text-[14px]">{fmtR(total)}</span>
+                  <span className={`tabular-nums ${CLASSE_REGUA.tituloModal}`}>{fmtR(total)}</span>
                 </DialogTitle>
                 <p className="text-[10px] text-muted-foreground">{recorte}</p>
               </DialogHeader>
               {itens.length === 0 ? (
-                <p className="text-xs text-muted-foreground">Sem composição no período.</p>
+                <p className="text-[10px] text-muted-foreground">Sem composição no período.</p>
               ) : (
                 <div className="flex flex-col sm:flex-row gap-6 items-start">
                   {/* `flex-col` no estreito: lado a lado, o donut espremeria a
@@ -1824,7 +1825,7 @@ export function V2Home({ ano, mes, viewMode = 'mes', onViewModeChange, onIrPara,
                     {/* Miolo VAZIO: sem hover nao ha o que mostrar, e um total
                         fixo no centro repetiria o do cabecalho. */}
                   </svg>
-                  <table className="flex-1 w-full text-xs tabular-nums">
+                  <table className="flex-1 w-full text-[10px] tabular-nums">
                     <thead>
                       <tr className="text-[9px] text-muted-foreground">
                         <th />

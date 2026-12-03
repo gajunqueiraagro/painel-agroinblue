@@ -38,7 +38,7 @@ export function CartoesDoTopo({ cartoes, carregando }: { cartoes: readonly Carta
     <section aria-label="Resumo" className="grid flex-none gap-1.5" style={{ gridTemplateColumns: `repeat(${Math.max(5, cartoes.length)}, minmax(0, 1fr))` }}
       data-testid="vg-cartoes">
       {cartoes.map((c) => (
-        <button key={c.id} type="button" onClick={c.onAbrir} disabled={!c.onAbrir} title={`${c.abrir} ›`} data-testid={`vg-cartao-${c.id}`}
+        <button key={c.id} type="button" onClick={c.onAbrir} disabled={!c.onAbrir} title={`${c.abrir} ›`} data-testid={`vg-cartao-${c.id}`} data-cartao=""
           className="flex min-w-0 text-left disabled:cursor-default [&>div]:hover:border-[#2B6CB0]">
           <Kpi compacto rotulo={c.titulo} valor={carregando && c.valor == null ? '…' : (c.valor ?? '—')} unidade={c.valor == null ? null : c.unidade ?? null}
             variacao={<>
