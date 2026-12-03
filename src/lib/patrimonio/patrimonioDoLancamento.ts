@@ -77,9 +77,15 @@ export const tituloDoSemBem = (contribuinte = true): string => contribuinte
 /** D2 — por que o Ligar/Criar fica parado: previsto/agendado que não é parcela de contrato. */
 export const FRASE_LIGA_QUANDO_PAGO = 'Liga quando for pago.';
 export function motivoDoPrevisto(partes: readonly ParteDoLancamento[]): string | null {
-  const pago = (s: string | null) => s === 'realizado' || s === 'conciliado';
-  return partes.some((p) => !pago(p.status_transacao) && !p.de_contrato) ? FRASE_LIGA_QUANDO_PAGO : null;
+  const p = partes.find((x) => !estaPago(x.status_transacao) && !x.de_contrato);
+  /* LANC-BEM-01 hotfix (c) (Gabriel 03/12 07:48: "R$ 0,00 · Liga quando for pago" confunde) — diz o STATUS de hoje: o valor do bem é a soma do
+     que já foi PAGO, por isso ainda zero */
+  return p ? `${FRASE_LIGA_QUANDO_PAGO.slice(0, -1)} (hoje ${ROTULO_DO_STATUS[p.status_transacao ?? ''] ?? 'em aberto'}): o valor entra no bem no pagamento.` : null;
 }
+const estaPago = (s: string | null) => s === 'realizado' || s === 'conciliado';
+const ROTULO_DO_STATUS: Readonly<Record<string, string>> = { previsto: 'previsto', programado: 'programado', agendado: 'agendado' };
+/** (c) o valor de aquisição enquanto não pago: o do lançamento, com a nota de que entra no pagamento (nunca "R$ 0,00" sem explicar) */
+export const NOTA_VALOR_A_PAGAR = 'entra no bem quando for pago';
 
 /** A categoria sugerida pela conta (`contas_sugeridas` da categoria): nunca chutada — sem sugestão, nula. */
 export function categoriaSugerida(categorias: readonly CategoriaComContas[], planoContaId: string | null): CategoriaComContas | null {
