@@ -32,7 +32,7 @@ const COLUNAS: readonly (ColunaOrdenavel<LinhaDaFazenda, Coluna> & { rotulo: str
   { coluna: 'car', rotulo: 'CAR', largura: 90, tipo: 'texto', valor: l => l.car },
   { coluna: 'ie', rotulo: 'IE', largura: 76, tipo: 'texto', valor: l => l.ie },
   { coluna: 'kmz', rotulo: 'KMZ', largura: 38, centro: true, tipo: 'numero', valor: l => (l.kmz ? 1 : 0) },
-  { coluna: 'pendencias', rotulo: 'Pendências', largura: 60, tipo: 'texto', valor: l => (l.ativa ? l.pendencias.length : -1) },
+  { coluna: 'pendencias', rotulo: 'Pendências', largura: 76, tipo: 'texto', valor: l => (l.ativa ? l.pendencias.length : -1) },
 ];
 
 const area = (v: number | null) => (v == null ? '—' : formatNum(v, 2));

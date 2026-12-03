@@ -1429,7 +1429,8 @@ const CENARIOS = [
         reguaExcecoes: [{ testid: /^kpi-[a-z-]+-valor$/, tipo: 'valor em destaque', ate: 18, motivo: 'cards da lista de fazendas a 18 (Gabriel 03/12 07:13)' }],
         antes: async (p) => {
         await pronta('[data-testid="fazenda-linha"]')(p);
-        const w = await p.locator('[data-testid="tabela-fazendas"] thead th').nth(1).evaluate((e) => e.getBoundingClientRect().width);
+        /* CAD-FAZENDAS-02: a coluna pelo NOME (a Fazenda passou a ser a 1ª; o índice fixo media o 'Cód.') */
+        const w = await p.locator('[data-testid="tabela-fazendas"] thead th', { hasText: /^Fazenda/ }).first().evaluate((e) => e.getBoundingClientRect().width);
         /* LIMPEZA-TELAS-01 C5: o mínimo subiu de 70 para 105 ("Faz. Sto. Expedito" inteiro) */
         if (w < 105) throw new Error(`a coluna Fazenda tem ${Math.round(w)} px (mínimo 105)`); } },
       /* UI-PADRAO-01 piloto (Gabriel 29/11, mock aprovado 10:38) — a ficha em ABAS: cada aba uma cena (nada rola na página, a 1168×640 também) */
