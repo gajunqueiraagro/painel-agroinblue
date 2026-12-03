@@ -26,7 +26,7 @@ import { brl, dataBR, n2, rotuloVida, type BemDaLista } from '@/lib/patrimonio/p
 import type { ItemDoVinculo, PreviaLigar } from '@/lib/patrimonio/patrimonioApi';
 import {
   atividadeDaConta, bensParaLigar, categoriaSugerida, comOContrato, estadoDoBotao, faltamDoContrato, fraseDaPrevia, itensParaLigar,
-  motivoDoPrevisto, partesDeInvestimento, previaDeixaGravar, tituloDoSemBem, type CategoriaComContas, type PatrimonioDoLancamentoLido,
+  motivoDoPrevisto, NOTA_VALOR_A_PAGAR, partesDeInvestimento, previaDeixaGravar, tituloDoSemBem, type CategoriaComContas, type PatrimonioDoLancamentoLido,
 } from '@/lib/patrimonio/patrimonioDoLancamento';
 import { apiDoLancamentoDoBanco, type PatrimonioDoLancamentoApi, type RespostaCriar } from '@/lib/patrimonio/patrimonioDoLancamentoApi';
 import { PedirMotivo, QUADRO_MODAL, TD_MODAL, TD_MODAL_NUM, TD_MODAL_TEXTO, TH_MODAL, TH_MODAL_NUM } from './pecas';
@@ -37,6 +37,8 @@ export const FRASE_SEM_FAZENDA = 'O lançamento não tem fazenda: crie o bem pel
 export interface PatrimonioDoLancamentoProps {
   lancamentoId: string; clienteId: string; descricao: string | null; valor: number;
   fornecedor?: string | null; fazendaRotulo?: string | null;
+  /** LANC-BEM-01 hotfix — o nº da nota do lançamento (o cabeçalho do minimodal) */
+  nota?: string | null;
   /** abre a ficha do bem no Patrimônio (o Editar lançamento fecha antes) */
   onAbrirBem?: (bemId: string) => void;
   /** premissa fiscal: o cliente é contribuinte de IBS/CBS (o padrão) */
@@ -46,7 +48,7 @@ export interface PatrimonioDoLancamentoProps {
   abertoEm?: 'ligar' | 'criar';
 }
 
-export function PatrimonioDoLancamento({ lancamentoId, clienteId, descricao, valor, fornecedor, fazendaRotulo, onAbrirBem,
+export function PatrimonioDoLancamento({ lancamentoId, clienteId, descricao, valor, fornecedor, fazendaRotulo, nota, onAbrirBem,
   contribuinte = true, api = apiDoLancamentoDoBanco, abertoEm }: PatrimonioDoLancamentoProps) {
   const [lido, setLido] = useState<PatrimonioDoLancamentoLido | null>(null);
   const [seq, setSeq] = useState(0);
@@ -88,7 +90,7 @@ export function PatrimonioDoLancamento({ lancamentoId, clienteId, descricao, val
       ) : botao(true)}
       {aberto && (
         <PatrimonioDoLancamentoDialog lido={lido} lancamentoId={lancamentoId} clienteId={clienteId} descricao={descricao} valor={valor}
-          fornecedor={fornecedor ?? null} fazendaRotulo={fazendaRotulo ?? null} api={api} abaInicial={aberto}
+          fornecedor={fornecedor ?? null} fazendaRotulo={fazendaRotulo ?? null} nota={nota ?? null} api={api} abaInicial={aberto}
           aoFechar={() => setAberto(null)} aoGravar={reler} />
       )}
       <PedirMotivo titulo="Desligar o lançamento do bem" rotuloDoBotao="Desligar" aberto={!!desligando} aoFechar={() => setDesligando(null)}
@@ -106,9 +108,9 @@ export function PatrimonioDoLancamento({ lancamentoId, clienteId, descricao, val
 
 type Aba = 'ligar' | 'criar';
 
-export function PatrimonioDoLancamentoDialog({ lido, lancamentoId, clienteId, descricao, valor, fornecedor, fazendaRotulo, api, abaInicial, aoFechar, aoGravar }: {
+export function PatrimonioDoLancamentoDialog({ lido, lancamentoId, clienteId, descricao, valor, fornecedor, fazendaRotulo, nota = null, api, abaInicial, aoFechar, aoGravar }: {
   lido: PatrimonioDoLancamentoLido; lancamentoId: string; clienteId: string; descricao: string | null; valor: number;
-  fornecedor: string | null; fazendaRotulo: string | null; api: PatrimonioDoLancamentoApi; abaInicial: Aba; aoFechar: () => void; aoGravar: () => void;
+  fornecedor: string | null; fazendaRotulo: string | null; nota?: string | null; api: PatrimonioDoLancamentoApi; abaInicial: Aba; aoFechar: () => void; aoGravar: () => void;
 }) {
   const [aba, setAba] = useState<Aba>(abaInicial);
   const partes = partesDeInvestimento(lido).filter((p) => !lido.vinculos.some((v) => v.parte_ordem === p.parte_ordem));
@@ -212,6 +214,8 @@ export function PatrimonioDoLancamentoDialog({ lido, lancamentoId, clienteId, de
         <div className="flex h-[34px] shrink-0 items-center gap-2 bg-primary px-3 pr-10 text-primary-foreground">
           <DialogTitle className="shrink-0 text-[11px] font-semibold">{aba === 'ligar' ? 'Patrimônio · ligar este lançamento' : 'Patrimônio · criar o bem deste lançamento'}</DialogTitle>
           <DialogDescription className="min-w-0 flex-1 truncate text-[10px] text-primary-foreground/80" title={descricao ?? undefined}>{descricao ?? '—'}</DialogDescription>
+          {/* LANC-BEM-01 hotfix (a/b) — o Nº DA NOTA no cabeçalho: duas compras iguais (mesma descrição, mesmo fornecedor) só se distinguem por ele */}
+          {nota && <span className="shrink-0 whitespace-nowrap text-[10px] tabular-nums" data-testid="patrimonio-nota">NF {nota}</span>}
           <span className="shrink-0 text-[10px] tabular-nums">{brl(valor)}</span>
         </div>
         <div className="flex min-h-0 flex-1 flex-col gap-1.5 bg-muted p-2">
@@ -270,7 +274,7 @@ export function PatrimonioDoLancamentoDialog({ lido, lancamentoId, clienteId, de
               <Info rotulo="Código" valor={criada?.codigo ?? (categoria?.prefixo ? `${categoria.prefixo}-…` : '—')} nota="o próximo; o banco decide ao gravar" testId="codigo-do-bem" />
               <Info rotulo="Fazenda" valor={fazendaRotulo ?? (p0?.fazenda_id ? 'a do lançamento' : '—')} nota="do lançamento" />
               <Info rotulo="Data de aquisição" valor={dataBR(p0?.data_pagamento ?? p0?.data_competencia ?? null)} nota="do pagamento" />
-              <Info rotulo="Valor de aquisição" valor={brl(previa?.soma ?? somaDasPartes)} nota="soma do que se liga (não se digita)" />
+              <Info rotulo="Valor de aquisição" valor={brl(motivoPrevisto ? somaDasPartes : (previa?.soma ?? somaDasPartes))} nota={motivoPrevisto ? NOTA_VALOR_A_PAGAR : 'soma do que se liga (não se digita)'} />
               <Info rotulo="Fornecedor" valor={fornecedor ?? '—'} nota="do lançamento" />
               <Info rotulo="Vida útil · residual"
                 valor={categoria ? `${rotuloVida(criada?.vida_util_meses ?? (categoria.vida_util_anos != null ? Math.round(categoria.vida_util_anos * 12) : null))} · ${n2(criada?.residual_pct ?? categoria.residual_pct)}%` : '—'}

@@ -2858,7 +2858,7 @@ if (tela === 'mesclar') {
         <div className="mb-4 flex h-[40px] w-[95vw] items-center gap-2 border-t bg-card px-3" data-testid="rodape-da-bancada">
           <button type="button" className="h-[22px] shrink-0 rounded border px-[9px] text-[10px]">Documentos (1)</button>
           <PatrimonioDoLancamento lancamentoId="L1" clienteId="cli" descricao="Inversor 2000W Curral Pasto 23" valor={caso === 'contrato' ? 42000 : 3480}
-            fornecedor="Fornecedor X Comércio de Materiais Elétricos" fazendaRotulo="FAZ-A" api={apiDaBancada(caso)} onAbrirBem={() => {}}
+            fornecedor="Fornecedor X Comércio de Materiais Elétricos" fazendaRotulo="FAZ-A" nota="000.013.262" api={apiDaBancada(caso)} onAbrirBem={() => {}}
             abertoEm={aba === 'ligar' || aba === 'criar' ? aba : undefined} />
           <div className="flex-1" />
           <button type="button" className="h-[26px] shrink-0 rounded border px-3 text-[11px]">Cancelar</button>

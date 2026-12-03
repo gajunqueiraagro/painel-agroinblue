@@ -4372,7 +4372,7 @@ export function LancamentoV2Dialog({
                 banco — nunca pelo formulário em edição); sem bem = selo, nunca bloqueio do Salvar (D5). Ligar só liga. */}
             {isEdit && lancamento && clienteAtual?.id && !lancamento.cancelado && (
               <PatrimonioDoLancamento lancamentoId={lancamento.id} clienteId={clienteAtual.id} descricao={lancamento.descricao ?? null}
-                valor={Math.abs(Number(lancamento.valor) || 0)} fornecedor={resumoFavorecido} fazendaRotulo={resumoFazenda} />
+                valor={Math.abs(Number(lancamento.valor) || 0)} fornecedor={resumoFavorecido} fazendaRotulo={resumoFazenda} nota={lancamento.numero_documento ?? null} />
             )}
             {/* FOLHA-01 · PR B (D3/D4) — "Funcionário ↗" / "ligar a um funcionário…": só para quem tem a folha (a peça confere o `folha_ok`) */}
             {isEdit && lancamento && clienteAtual?.id && !lancamento.cancelado && (
