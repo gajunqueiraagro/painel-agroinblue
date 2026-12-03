@@ -91,7 +91,9 @@ describe('FIN-LISTA-COMPACTA-01 / FIN-FINANC-28-P3-FIX2 — aba Compras parcelad
     expect(src).not.toMatch(/className="[^"]*max-w-5xl/);
     const cg = src.slice(src.indexOf('<colgroup>'), src.indexOf('</colgroup>'));
     const cols = cg.match(/<col\b[^>]*\/>/g) ?? [];
-    expect(cols).toHaveLength(13);
+    /* PARCELAMENTOS-01: a 14ª é a do Anexo, SÓ na tela Parcelamentos (a aba fixa) — fora da soma das 580 medidas */
+    expect(cols).toHaveLength(14);
+    expect(cg).toMatch(/\{abaFixa && <col style=\{\{ width: LARGURA_DA_COLUNA_ANEXO \}\} data-testid="col-anexo" \/>\}/);
     expect(cols.filter((c) => !/width:/.test(c))).toHaveLength(5);
     expect(cols.map((c) => Number(c.match(/width: (\d+)/)?.[1] ?? 0)).reduce((a, b) => a + b, 0)).toBe(580);
     expect(src).toMatch(/rotulo="Descrição" ativo=\{sortCol === 'descricao'\} colSpan=\{3\}/);

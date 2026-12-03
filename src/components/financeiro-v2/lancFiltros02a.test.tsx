@@ -123,7 +123,10 @@ describe('a tela: a ligação (lida da fonte)', () => {
     expect(tela).toContain('periodo: periodo ? [periodo.de, periodo.ate] : [],');
   });
   it('o topo do desktop: só "Lançamentos" e o "+ Novo"; o resumo no lugar da faixa (a faixa fica só no mobile)', () => {
-    expect(tela).toContain(': <CabecalhoDaTela className="-mx-2.5" titulo="Lançamentos" acoes={menuNovo()} />');
+    /* VENCIDOS-RESOLVER-01 (Gabriel 02/12 12:22): o topo ganhou o "Vencidos ▸" (a lista Resolver) ao lado do "+ Novo" — e só eles */
+    expect(tela).toContain(': <CabecalhoDaTela className="-mx-2.5" titulo="Lançamentos" acoes={<span className="flex items-center gap-1">');
+    expect(tela).toContain('data-testid="lanc-resolver-vencidos"');
+    expect(tela).toContain('{menuNovo()}</span>} />');
     expect(tela).toContain("{mode === 'list' && !isMobile && (\n        <ResumoDaListaV2");
     expect(tela).toContain("{mode === 'list' && isMobile && (");
   });

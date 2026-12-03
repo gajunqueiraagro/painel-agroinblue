@@ -1,24 +1,26 @@
 /**
  * OF-IP-FIXO-01 · o ponto de entrada da Lambda `agro-of-saida` (Node.js 22, sa-east-1, numa sub-rede PRIVADA: sai pela NAT com o Elastic IP).
  * Liga as peças da AWS à `regra.ts`. Variáveis (nenhuma é segredo): SEGREDO_HMAC_ID (Secrets Manager: o HMAC, 1 linha; 2 = atual e anterior,
- * na troca), SEGREDO_PROVEDOR_ID (Secrets Manager: JSON { cabecalhos: {...}, cert?, key? } — o token do provedor), TABELA_NONCES (DynamoDB,
+ * na troca), SEGREDO_PROVEDOR_ID (Secrets Manager: JSON (A) { cabecalhos: {...}, cert?, key? } ou (B, OF-OAUTH-01) { management, pagadores }), TABELA_NONCES (DynamoDB,
  * chave "nonce", TTL "expira"), DESTINO_BASE (https://<host do provedor>), CAMINHOS_PERMITIDOS (prefixos, separados por vírgula).
  * ⚠ Não loga corpo, cabeçalho, caminho, token, nonce nem assinatura: só o resultado, o status, os bytes e o tempo.
  */
 import { request } from 'node:https';
 import { SecretsManagerClient, GetSecretValueCommand } from '@aws-sdk/client-secrets-manager';
 import { DynamoDBClient, PutItemCommand, ConditionalCheckFailedException } from '@aws-sdk/client-dynamodb';
-import { atender, FalhaDaChamada, lerCredenciais, MAX_RESPOSTA, type CredenciaisDoProvedor, type EventoUrl } from './regra.ts';
+import { atender, type CacheDeTokens, FalhaDaChamada, lerCredenciais, MAX_RESPOSTA, type CredenciaisDoProvedor, type EventoUrl } from './regra.ts';
 
 const regiao = 'sa-east-1';
 const sm = new SecretsManagerClient({ region: regiao });
 const ddb = new DynamoDBClient({ region: regiao });
 let hmacEmCache: { lista: string[]; ate: number } | null = null;
 let credEmCache: { cred: CredenciaisDoProvedor | null; ate: number } | null = null;
+/** OF-OAUTH-01 — os Access Tokens, por client_id, entre invocações (nunca logados) */
+const tokens: CacheDeTokens = new Map();
 const TEMPO_MS = 25_000;
 
 /** UMA chamada HTTPS: o certificado do servidor é sempre conferido (o padrão do Node; nunca `rejectUnauthorized: false`) */
-function chamar(url: string, metodo: 'GET' | 'POST', cabecalhos: Record<string, string>, corpo: string | null,
+function chamar(url: string, metodo: 'GET' | 'POST' | 'PUT', cabecalhos: Record<string, string>, corpo: string | null,
   par: { cert: string; key: string } | null): Promise<{ status: number; corpo: Uint8Array }> {
   return new Promise((ok, falhou) => {
     const u = new URL(url);
@@ -71,6 +73,7 @@ export const handler = async (ev: EventoUrl) => {
       chamar,
       destinoBase: process.env.DESTINO_BASE,
       caminhosPermitidos: process.env.CAMINHOS_PERMITIDOS,
+      tokens,
       log: (linha) => console.log(JSON.stringify(linha)),
     });
   } catch {

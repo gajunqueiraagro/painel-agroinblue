@@ -10,12 +10,15 @@ import { ehLinha, fraseDoErro, type Linha } from '@/lib/folha/folhaTela';
 import { folhaDoMesDoBanco, type FolhaDoMes, type TipoDaFolha } from '@/lib/folha/folhaMes';
 import { feriasDoBanco, type FeriasDaFolha } from '@/lib/folha/folhaFerias';
 import type { Resultado } from '@/lib/folha/folhaApi';
+import type { AnexoDoLancamento } from '@/lib/folha/reciboAnexado';
 
 export interface FolhaMesApi {
   mes(clienteId: string, competencia: string, tipo: TipoDaFolha): Promise<Resultado<FolhaDoMes>>;
   confirmar(clienteId: string, competencia: string, tipo: TipoDaFolha, simular: boolean): Promise<Resultado<Linha>>;
   reabrir(folhaId: string, motivo: string, simular: boolean): Promise<Resultado<Linha>>;
   ferias(clienteId: string): Promise<Resultado<FeriasDaFolha>>;
+  /** FOLHA peça 4 — os anexos dos lançamentos (para achar o recibo do contador anexado e nunca lido); opcional: a bancada pode não ter */
+  anexos?(lancamentoIds: readonly string[]): Promise<Resultado<AnexoDoLancamento[]>>;
 }
 
 async function rpc(nome: string, args: Record<string, unknown>, padrao: string): Promise<Resultado<unknown>> {
@@ -44,5 +47,14 @@ export const folhaMesDoBanco: FolhaMesApi = {
     if (!r.ok) return { ok: false, erro: r.erro ?? 'Não consegui ler as férias.' };
     const f = feriasDoBanco(r.dados);
     return f ? { ok: true, dados: f } : { ok: false, erro: 'O banco não devolveu as férias.' };
+  },
+  async anexos(lancamentoIds) {
+    if (lancamentoIds.length === 0) return { ok: true, dados: [] };
+    // eslint-disable-next-line @typescript-eslint/no-explicit-any -- idioma documentado do repo
+    const { data, error } = await (supabase as any).from('financeiro_lancamento_documentos')
+      .select('lancamento_id, url, nome, tipo, especie').in('lancamento_id', [...lancamentoIds]).eq('cancelado', false);
+    if (error) { console.error('[folha do mês] anexos', error); return { ok: false, erro: 'Não consegui ler os anexos dos lançamentos.' }; }
+    return { ok: true, dados: (data ?? []).map((d: Record<string, unknown>) => ({ lancamento_id: String(d.lancamento_id), url: typeof d.url === 'string' ? d.url : null,
+      nome: typeof d.nome === 'string' ? d.nome : null, tipo: typeof d.tipo === 'string' ? d.tipo : null, especie: typeof d.especie === 'string' ? d.especie : null })) };
   },
 };

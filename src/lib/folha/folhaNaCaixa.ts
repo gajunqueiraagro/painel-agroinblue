@@ -15,7 +15,11 @@ export const competenciaBR = (c: string): string => (/^\d{4}-\d{2}$/.test(c) ? `
 
 /* ═══ o pedido ═══ */
 export interface PedacoDaPessoa { tamanho: number; md5: string }
-export interface DocumentoDoPedido { md5: string; nome: string; tipo: TipoDaFolha; competencia: string; total: number; empregador: string }
+export interface DocumentoDoPedido { md5: string; nome: string; tipo: TipoDaFolha; competencia: string; total: number; empregador: string;
+  /** FOLHA peça 4 (lote 119600) — o PDF inteiro que já estava anexado nos lançamentos (sai deles; fica só a página de cada um) */
+  substitui_url?: string;
+  /** FOLHA peça 4 — o PDF inteiro vira o documento do MÊS da folha */
+  arquivo_mes?: { nome: string; tamanho: number } }
 export interface ItemDoPedido {
   nome: string; cei: string; paginas: number[]; valor: number;
   arquivo: { nome: string; tamanho: number; md5: string };
@@ -27,11 +31,12 @@ export const nomeDoPedaco = (p: Pick<PessoaDaFolha, 'codigo' | 'nome'>): string 
 
 /** `criar`: os índices (0…N-1, na ordem do PDF) que o operador marcou para criar o lançamento. */
 export function pedidoDaFolha(folha: FolhaLida, nomeDoArquivo: string, md5DoDocumento: string, pedacos: readonly PedacoDaPessoa[],
-  criar: ReadonlySet<number>): { documento: DocumentoDoPedido; itens: ItemDoPedido[] } {
+  criar: ReadonlySet<number>, anexado?: { url: string; tamanho: number }): { documento: DocumentoDoPedido; itens: ItemDoPedido[] } {
   return {
     documento: {
       md5: md5DoDocumento, nome: nomeDoArquivo, tipo: folha.tipo, competencia: folha.competencia, total: folha.total,
       empregador: folha.empregadores.join(', '),
+      ...(anexado ? { substitui_url: anexado.url, arquivo_mes: { nome: nomeDoArquivo, tamanho: anexado.tamanho } } : {}),
     },
     itens: folha.pessoas.map((p, i) => ({
       nome: p.nome, cei: p.cei, paginas: [...p.paginas], valor: p.valor,
@@ -60,7 +65,9 @@ export interface ACriar { nome: string; valor: number | null; descricao: string 
   /** 118590 (Code 6): o funcionário não está no cadastro e nasce com o lançamento (a página se guarda nele) */
   funcionarioNovo: boolean }
 export interface SemFuncionario { paginas: number[]; nome: string }
-export interface DocumentoGravado { documentoId: string; storagePath: string; nome: string; paginas: number[]; lancamentoId: string | null }
+export interface DocumentoGravado { documentoId: string; storagePath: string; nome: string; paginas: number[]; lancamentoId: string | null;
+  /** FOLHA peça 4 — o PDF inteiro na folha do mês (sobe o arquivo inteiro, não a página) */
+  documentoMes?: boolean }
 export interface RespostaDaFolha {
   jaAplicado: boolean;
   /** 118620: o documento já aplicado SEM páginas, reaberto com o arquivo — a prévia liga as páginas (os valores ficam) */
@@ -113,7 +120,8 @@ export function respostaDaFolha(j: unknown): RespostaDaFolha | null {
     documentos: lista(r.documentos).flatMap((d) => {
       const documentoId = texto(d.documento_id); const storagePath = texto(d.storage_path);
       return documentoId && storagePath
-        ? [{ documentoId, storagePath, nome: texto(d.nome) ?? '—', paginas: paginasDe(d.paginas), lancamentoId: texto(d.lancamento_id) }] : [];
+        ? [{ documentoId, storagePath, nome: texto(d.nome) ?? '—', paginas: paginasDe(d.paginas), lancamentoId: texto(d.lancamento_id),
+             ...(d.documento_mes === true ? { documentoMes: true } : {}) }] : [];
     }),
   };
 }

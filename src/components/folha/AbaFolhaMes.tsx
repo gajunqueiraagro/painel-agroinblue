@@ -27,6 +27,13 @@ import { mesUnico, type Periodo } from '@/v2/lib/periodo';
 import { useFazenda } from '@/contexts/FazendaContext';
 import { useFolhaApi, useFuncionarios, useRelerFolha } from '@/hooks/useFolha';
 import { useFolhaDoMes, useFolhaMesApi } from '@/hooks/useFolhaMes';
+import { useQuery } from '@tanstack/react-query';
+import { reciboAnexadoDoMes } from '@/lib/folha/reciboAnexado';
+import { lerReciboDoArquivo } from '@/lib/folha/reciboDoArquivo';
+import { baixarArquivo } from '@/lib/financeiro/itensDaNotaBanco';
+import { BUCKET_LANCAMENTO_DOCUMENTOS } from '@/hooks/useLancamentoDocumentos';
+import { FolhaDaCaixaDialog } from '@/components/financeiro-v2/FolhaDaCaixaDialog';
+import type { EntradaDaFolha } from '@/hooks/useFolhaDaCaixa';
 import { cn } from '@/lib/utils';
 import { hojeLocal } from '@/lib/datas/hojeLocal';
 import { competenciaBR, dataBR, n2 } from '@/lib/folha/folhaTela';
@@ -88,6 +95,22 @@ export function AbaFolhaMes({ clienteId, onFicha }: { clienteId: string; onFicha
   const { ver, visualizador } = useVerDocumento(setErro);
 
   const linhas = folha?.linhas ?? [];
+  /* FOLHA peça 4 (lote 119600) — o recibo do contador JÁ ANEXADO nos salários sem recibo da folha (nunca lido): a oferta "Aplicar" abre a MESMA
+     prévia da Caixa; ao gravar, o PDF inteiro sai desses lançamentos (fica a página de cada um) e vira o documento do mês */
+  const semRecibo = useMemo(() => new Set(linhas.filter(l => l.recibos.length === 0).flatMap(l => l.lancamentos.map(x => x.id))), [linhas]);
+  const { data: anexos } = useQuery({ queryKey: ['folha', 'anexos', clienteId, competencia, tipo, [...semRecibo].sort().join(',')],
+    enabled: !!apiMes.anexos && semRecibo.size > 0, queryFn: async () => { const r = await apiMes.anexos?.([...semRecibo]); return r?.ok ? r.dados ?? [] : []; } });
+  const anexado = useMemo(() => (anexos ? reciboAnexadoDoMes(anexos, semRecibo) : null), [anexos, semRecibo]);
+  const [doAnexo, setDoAnexo] = useState<EntradaDaFolha | null>(null);
+  const abrirAnexado = async () => {
+    if (!anexado) return;
+    setErro(null);
+    const bytes = await baixarArquivo(BUCKET_LANCAMENTO_DOCUMENTOS, anexado.url);
+    if (!bytes) { setErro('Não consegui baixar o recibo anexado.'); return; }
+    const lido = await lerReciboDoArquivo(new File([bytes], anexado.nome.toLowerCase().endsWith('.pdf') ? anexado.nome : `${anexado.nome}.pdf`, { type: 'application/pdf' }));
+    if (lido.ok === false) { setErro(lido.frase); return; }
+    setDoAnexo({ clienteId, entradaId: null, bytes: lido.bytes, nomeDoArquivo: lido.nome, folha: lido.folha, anexadoUrl: anexado.url });
+  };
   const motivo = motivoParaNaoConfirmar(isLoading ? null : folha ?? null);
   const confirmada = estaConfirmada(folha);
   const docs = folha ? lugaresDosDocumentos(folha) : null;
@@ -195,6 +218,15 @@ export function AbaFolhaMes({ clienteId, onFicha }: { clienteId: string; onFicha
             </span>
           ) : erro ? (
             <span className="min-w-0 flex-1 truncate text-red-700" title={erro} data-testid="folha-mes-erro">{erro}</span>
+          ) : anexado && !confirmada ? (
+            <span className="flex min-w-0 flex-1 items-center gap-2 text-amber-800" data-testid="folha-mes-anexado">
+              <span className="truncate" title={`${anexado.nome} anexado em ${anexado.lancamentos.length} lançamentos, sem leitura: aplicar troca o previsto pelo líquido de cada um e deixa só a página dele`}>
+                Recibo do contador anexado em {anexado.lancamentos.length} {anexado.lancamentos.length === 1 ? 'salário' : 'salários'} e não lido
+              </span>
+              <button type="button" className={cn(BOTAO_PRINCIPAL_F, 'w-[120px] shrink-0')} onClick={() => void abrirAnexado()} data-testid="folha-mes-anexado-aplicar">
+                Ver e aplicar
+              </button>
+            </span>
           ) : (
             <span className="min-w-0 flex-1 truncate text-muted-foreground" title={folha ? fraseDoTipo(folha) : undefined} data-testid="folha-mes-frase">
               {folha ? fraseDoTipo(folha) : ''}
@@ -306,6 +338,9 @@ export function AbaFolhaMes({ clienteId, onFicha }: { clienteId: string; onFicha
       </div>
       {visualizador}
       {abrindo && <LancamentoDaFolha lancamentoId={abrindo} aoFechar={() => setAbrindo(null)} onAbrirFuncionario={id => { setAbrindo(null); onFicha(id); }} />}
+      {doAnexo && (
+        <FolhaDaCaixaDialog entrada={doAnexo} clienteNome={clienteAtual?.nome ?? null} aoFechar={() => { setDoAnexo(null); void reler(); }} />
+      )}
       {naCaixa && (
         <CaixaDeBoletosDialog clienteId={clienteId} arquivosIniciais={naCaixa} aoFechar={() => { setNaCaixa(null); void reler(); }} />
       )}

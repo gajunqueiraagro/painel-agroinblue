@@ -33,3 +33,16 @@
     --fin-linha: 20px;
   }
 }
+
+/* PARCELAMENTOS-01 v3 (Gabriel 13:10, D1 = b / D2) — a lista de CONSÓRCIOS dentro da tela Parcelamentos fica na régua de Financeiro › Lançamentos
+   (`table-financeiro`: célula 9, data 8, linha 19,5) com o cabeçalho 9,5, como Compras parceladas e Seguros. Só lá (quem hospeda a liga);
+   a tela Financiamentos segue a régua de cima. A especificidade dupla vence a `.regua-fin-lista` do corte de 1.350px. */
+.regua-fin-lista.regua-fin-parcelamentos {
+  --fin-td: 9px;
+  --fin-th: 9.5px;
+  --fin-data: 8px;
+  --fin-linha: 19.5px;
+}
+.regua-fin-parcelamentos td.fin-data-parc {
+  font-size: var(--fin-data);
+}

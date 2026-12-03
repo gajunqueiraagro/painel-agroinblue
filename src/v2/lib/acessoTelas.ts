@@ -72,7 +72,7 @@ const GESTOR_E_FINANCEIRO: Record<PerfilCliente, NivelTela> = { proprietario: 'e
  *   Fornecedores e Contas Bancarias. Tela nova para ele entra NESTA lista e ganha a marca — nunca `if` de perfil na tela.
  */
 export const TELAS_DO_FINANCEIRO: readonly V2Section[] = [
-  'financiamentos', 'contratos', 'recorrencias', 'painel-financiamentos', 'visao-consolidada', 'fluxo-caixa',
+  'financiamentos', 'parcelamentos', 'contratos', 'recorrencias', 'painel-financiamentos', 'visao-consolidada', 'fluxo-caixa',
   'lancamentos-zoot', 'conferencia-lancamentos', 'fechamento', 'estoque-graos', 'barter-contratos',
   'valor-rebanho', 'dre', 'painel-consultor',
   'fornecedores', 'contas-bancarias',

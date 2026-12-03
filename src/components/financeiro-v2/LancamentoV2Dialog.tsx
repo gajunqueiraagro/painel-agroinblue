@@ -94,6 +94,9 @@ import { useQueryClient } from '@tanstack/react-query';
 import { montarPayloadParcelamento, preverParcelas } from '@/lib/financiamentos/montarPayloadParcelamento';
 import type { LancamentoV2, LancamentoV2Form, ContaBancariaV2, ClassificacaoItem, FornecedorV2, Safra } from '@/hooks/useFinanceiroV2';
 import { useProntoDoLancamento } from '@/hooks/useProntoDoLancamento';
+import { useDuplicatasDaPrevia } from '@/hooks/useDuplicatasDaPrevia';
+import { fraseDoPar, quemFica, type ParDuplicata } from '@/lib/financeiro/duplicata';
+import { JuntarLancamentosDialog } from '@/components/financeiro-v2/JuntarLancamentosDialog';
 import { notificarLancamentosMudaram } from '@/hooks/useFinanceiroV2';
 import { useFornecedoresDoCliente } from '@/hooks/useFornecedoresDoCliente';
 import type { Fazenda } from '@/contexts/FazendaContext';
@@ -128,8 +131,9 @@ import { contasSugeridasDosItens, type ItemSugerido } from '@/lib/financeiro/nfe
 import { lembrarContasDosItens, sugestaoDosItensDaNota } from '@/lib/financeiro/nfeConsultas';
 import { dadosNovosDaNota, propostaDoEmitente, type CadastroParaComparar } from '@/lib/fornecedores/compararCadastro';
 import { documentoFormatado, reais } from '@/lib/financeiro/nfe/formatos';
-import { fraseParcelasComoNaNota, type CampoDoXml } from '@/lib/financeiro/nfe/proporLancamento';
-import { AvisosDoXml, CAMPO_AMBAR, FaixaDoFornecedor, OrigemDoXml, PilulaDoXml } from './LancamentoDoXml';
+import { avisosQueValem, fraseParcelasComoNaNota, type CampoDoXml } from '@/lib/financeiro/nfe/proporLancamento';
+import { AvisosDoXml, CAMPO_AMBAR, FaixaDoFornecedor, OrigemDoXml, PilulaDoXml, faixaDoFornecedorAparece } from './LancamentoDoXml';
+import { Popover, PopoverContent, PopoverTrigger } from '@/components/ui/popover';
 import { ItensDaNota } from './ItensDaNota';
 import { useItensDaNota } from '@/hooks/useItensDaNota';
 import { gravarItensSemTravar } from '@/lib/financeiro/itensDaNotaBanco';
@@ -2038,6 +2042,31 @@ export function LancamentoV2Dialog({
     void perguntarRegraFazenda(planoContaId, fazendaDaRegra).then((f) => { if (vivo) setRegraFazenda(f); });
     return () => { vivo = false; };
   }, [regraVale, planoContaId, fazendaDaRegra]);
+  /* LANC-DUPLICATA-01 (Gabriel 02/12 10:06) — a MESMA compra em outra conta, pela regra do banco (`fn_lancamento_duplicatas_previa`): o aviso fica
+     no rodapé (UI-MODAL-AVISOS-01: nada de faixa no topo); "Juntar" grava pelo `fn_lancamentos_juntar`; "É outro" marca o par e não volta. */
+  const temDocumentoNoForm = !!notaFiscal.trim() || pendentes.length > 0 || (documentosApi.documentos?.length ?? 0) > 0;
+  const paresDuplicata = useDuplicatasDaPrevia({
+    clienteId: clienteAtual?.id ?? null, excluir: lancamento?.id ?? null, tipo: tipoOperacao, favorecidoId: favorecidoId || null, valor: valorNum,
+    data: dataVencimento || dataCompetencia, contaId: (isEntrada ? contaDestinoId : contaOrigemId) || null, numeroDocumento: notaFiscal.trim() || null,
+    temDocumento: temDocumentoNoForm, ativo: open && !modoOC && !isTransferencia && formaPagamentoParc === 'avista',
+  });
+  const nomeDaContaPorId = (id: string) => { const c = contas.find((x) => x.id === id); return c ? (c.nome_exibicao ?? c.nome_conta) : null; };
+  const [duplicataDispensada, setDuplicataDispensada] = useState<string | null>(null);
+  const [avisosAbertos, setAvisosAbertos] = useState(false); // UI-MODAL-AVISOS-01
+  const parDuplicata = paresDuplicata.find((x) => x.parId !== duplicataDispensada) ?? null;
+  const [juntando, setJuntando] = useState<{ fica: string; sai: string; par: ParDuplicata; depoisDeSalvar: boolean } | null>(null);
+  const juntarDepoisRef = useRef<ParDuplicata | null>(null);
+  const outroDepoisRef = useRef<string | null>(null);
+  /* depois de gravar um NOVO: abre o Juntar (com o id criado) ou grava o "é outro"; devolve true quando o modal NÃO deve fechar agora */
+  const aposGravarNovoDuplicata = async (idCriado: string | null): Promise<boolean> => {
+    const outro = outroDepoisRef.current; outroDepoisRef.current = null;
+    if (outro && idCriado) void (supabase as any).rpc('fn_lancamentos_nao_e_o_mesmo', { p_a: idCriado, p_b: outro, p_simular: false });
+    const par = juntarDepoisRef.current; juntarDepoisRef.current = null;
+    if (!par || !idCriado) return false;
+    const q = quemFica(idCriado, temDocumentoNoForm, par);
+    setJuntando({ ...q, par, depoisDeSalvar: true });
+    return true;
+  };
   const validacao = computeValidacaoModal({
     fazendaId, dataCompetencia, dataPagamento, descricao, tipoOperacao, statusTransacao,
     valorNum, contaOrigemId, contaDestinoId, subcentro,
@@ -2707,10 +2736,11 @@ export function LancamentoV2Dialog({
       }
       const tudo = await gravarPendentesDepoisDoSalvar({ tipo: 'avista', lancamentoId: idCriado });
       setSaving(false);
-      if (tudo) onClose();
+      if (tudo && !(await aposGravarNovoDuplicata(idCriado))) onClose();
       return;
     }
     setSaving(false);
+    if (!currentIsEdit && (await aposGravarNovoDuplicata(typeof ok === 'string' ? ok : null))) return;
     onClose();
   };
 
@@ -2875,6 +2905,10 @@ export function LancamentoV2Dialog({
   const daFonte = (origem: string) => (fonteDaNota === 'PDF' ? origem.replace(/\bdo XML\b/g, 'do PDF') : origem);
   const xmlRotTexto = (rotulo: string, campo: CampoDoXml) => (xmlAmbar(campo) ? `${rotulo} · ${daFonte(xml?.proposta.origens[campo] ?? '')}` : rotulo);
   const xmlCls = (campo: CampoDoXml) => (xmlAmbar(campo) ? CAMPO_AMBAR : undefined);
+  /** UI-MODAL-AVISOS-01 — a faixa do fornecedor da nota aparece? pede decisão? (lida no render: a lista "N avisos" e a frase âmbar NO campo) */
+  const avisoDoFornecedorDaNota = () => (!xml ? { aparece: false, decide: false } : faixaDoFornecedorAparece(xml, xmlFaixaFechada,
+    xmlFornecedorProposto && favorecidoId === xmlFornecedorProposto && (xml.resolucao.cadastroSemDocumento || xml.resolucao.achadoPor === 'documento')
+      ? { oferece: xml.resolucao.cadastroSemDocumento || xmlDadosNovos > 0, atualizado: xmlCadastroAtualizado } : null, xmlConflito));
   /** os itens da nota para o "ver N itens ▸" (a conta = a sugerida por item, quando há) */
   const itensParaVer: ItemParaVer[] = (itensDaNota?.lidos.itens ?? []).map((i) => ({ nItem: i.nItem, descricao: i.descricao, quantidade: i.quantidade,
     unidade: i.unidade, liquidoCent: i.liquidoCent, conta: xml?.proposta.sugestaoDosItens?.itens.find((x) => x.nItem === i.nItem)?.subcentro ?? null }));
@@ -3305,7 +3339,27 @@ export function LancamentoV2Dialog({
             {/* ═══ ABA GERAL ═══ */}
             <TabsContent value="geral" className="mt-0 space-y-1.5 focus-visible:outline-none">
             {/* FIN-NFE-XML-01d — o que a nota pede que o operador decida: o fornecedor (uma faixa) e os avisos. */}
-            {xml && (
+            {/* UI-MODAL-AVISOS-01 (Gabriel 10:29: "aviso pequeno, nunca blocos") — as faixas da leitura da nota NÃO empilham no topo: UMA linha de
+                24 px "N avisos da leitura da nota · M pedem você · ver ▾" e as faixas (as mesmas, com os mesmos gestos) dentro da lista */}
+            {xml && (() => {
+              const forn = avisoDoFornecedorDaNota();
+              const registrada = xml.ocorrencias.length > 0 && !xmlRegistradaDispensada;
+              const avisos = avisosQueValem(xml.proposta.avisos, { fazenda: !!fazendaId, vencimento: /^\d{4}-\d{2}-\d{2}$/.test(dataVencimento) }).length;
+              const extra = xml.proposta.ncmDeBem || (xml.proposta.sugestaoDosItens ? !!(xml.proposta.sugestaoDosItens.frase && (xml.proposta.sugestaoDosItens.varias || xmlAmbar('subcentro') || !xml.proposta.classificacao)) : xmlAmbar('subcentro')) ? 1 : 0;
+              const total = (forn.aparece ? 1 : 0) + (registrada ? 1 : 0) + avisos + extra;
+              const pedem = (forn.decide ? 1 : 0) + (registrada ? 1 : 0);
+              if (total === 0) return null;
+              return (
+                <Popover open={avisosAbertos} onOpenChange={setAvisosAbertos}>
+                  <PopoverTrigger asChild>
+                    <button type="button" className="flex h-6 w-full min-w-0 items-center gap-1.5 rounded border border-border bg-card px-2 text-left text-[10.5px] text-amber-900"
+                      data-testid="xml-avisos-linha">
+                      <span aria-hidden>⚠</span><b className="font-semibold">{total} {total === 1 ? 'aviso da leitura da nota' : 'avisos da leitura da nota'}</b>
+                      {pedem > 0 && <span className="text-amber-800">· {pedem} {pedem === 1 ? 'pede você' : 'pedem você'}</span>}
+                      <span className="ml-auto text-[#2B6CB0]">ver ▾</span>
+                    </button>
+                  </PopoverTrigger>
+                  <PopoverContent align="start" role="group" aria-label="Avisos da leitura da nota" className="w-[560px] p-1.5" data-testid="xml-avisos-lista">
               <div className="space-y-1" data-testid="xml-faixas">
                 <FaixaDoFornecedor xml={xml} fechada={xmlFaixaFechada}
                   cadastro={xmlFornecedorProposto && favorecidoId === xmlFornecedorProposto && (xml.resolucao.cadastroSemDocumento || xml.resolucao.achadoPor === 'documento')
@@ -3350,7 +3404,10 @@ export function LancamentoV2Dialog({
                   </div>
                 )}
               </div>
-            )}
+                  </PopoverContent>
+                </Popover>
+              );
+            })()}
 
             {/* FASE 1 zoo-fin: aviso de origem zootécnica + link para LancamentoZooModal. */}
             {lancamento?.movimentacao_rebanho_id && (
@@ -3650,8 +3707,9 @@ export function LancamentoV2Dialog({
                   onCriarNovo={() => setFornecedorDialogOpen(true)}
                   disabled={travado('favorecido_id') || undefined}
                   novoDesabilitado={travado('favorecido_id') || undefined}
-                  label={xmlRotTexto('Fornecedor *', 'fornecedor')}
-                  triggerClassName={cn(fieldBg, 'h-7 text-[11px]', xmlCls('fornecedor'))}
+                  /* UI-MODAL-AVISOS-01 — a AÇÃO mora no campo: o fornecedor da nota pede decisão → âmbar e UMA frase no rótulo (o gesto, na lista de avisos) */
+                  label={`${xmlRotTexto('Fornecedor *', 'fornecedor')}${avisoDoFornecedorDaNota().decide ? ' · decida no aviso ↑' : ''}`}
+                  triggerClassName={cn(fieldBg, 'h-7 text-[11px]', avisoDoFornecedorDaNota().decide ? CAMPO_AMBAR : xmlCls('fornecedor'))}
                   novoButtonClassName="h-7 w-7"
                   nomeLongoEmbaixo={45}
                   tabIndex={6}
@@ -4460,11 +4518,45 @@ export function LancamentoV2Dialog({
                 {motivoDasParcelas}
               </span>
             )}
+            {!posSalvar && !erroAntesDeSalvar && !regraFazenda && !motivoDasParcelas && parDuplicata && (
+              <>
+                <span className="max-w-[420px] truncate text-[10px] leading-tight text-amber-800" title={fraseDoPar(parDuplicata, nomeDaContaPorId)}
+                  data-reticencias-com-title="" data-testid="duplicata-frase">⚠ {fraseDoPar(parDuplicata, nomeDaContaPorId)}</span>
+                {(lancamento?.id || documentosAntesDeSalvar) && (
+                  <Button variant="outline" disabled={saving} data-testid="duplicata-juntar" className="h-[22px] flex-none px-[9px] text-[10px] font-semibold"
+                    onClick={() => {
+                      if (lancamento?.id) { setJuntando({ ...quemFica(lancamento.id, temDocumentoNoForm, parDuplicata), par: parDuplicata, depoisDeSalvar: false }); return; }
+                      juntarDepoisRef.current = parDuplicata; void handleSubmit();
+                    }}>{lancamento?.id ? 'Juntar…' : 'Salvar e juntar'}</Button>
+                )}
+                <Button variant="outline" disabled={saving} data-testid="duplicata-outro" className="h-[22px] flex-none px-[9px] text-[10px]"
+                  onClick={() => {
+                    setDuplicataDispensada(parDuplicata.parId);
+                    if (lancamento?.id) void (supabase as any).rpc('fn_lancamentos_nao_e_o_mesmo', { p_a: lancamento.id, p_b: parDuplicata.parId, p_simular: false });
+                    else outroDepoisRef.current = parDuplicata.parId;
+                  }}>É outro</Button>
+              </>
+            )}
             {!posSalvar && erroAntesDeSalvar && (
               <span className="max-w-[520px] text-[10px] leading-tight text-destructive" data-testid="erro-antes-de-salvar">
                 {erroAntesDeSalvar}
               </span>
             )}
+            {/* LANC-DUPLICATA-01 — o Juntar (do aviso do rodapé), fora de qualquer outra condição */}
+            {juntando && clienteAtual?.id && (() => {
+              const doForm = { id: juntando.fica === juntando.par.parId ? juntando.sai : juntando.fica, descricao: descricao.trim() || null,
+                fornecedor: fornecedorPorId(favorecidoId)?.nome ?? null, valor: valorNum, documento: notaFiscal.trim() ? `NF ${notaFiscal.trim()}` : null,
+                contaId: (isEntrada ? contaDestinoId : contaOrigemId) || null, status: statusTransacao, vencimento: dataVencimento || null };
+              const doPar = { id: juntando.par.parId, descricao: juntando.par.descricao, fornecedor: juntando.par.fornecedor, valor: juntando.par.valor,
+                documento: juntando.par.numeroDocumento ? `NF ${juntando.par.numeroDocumento}` : null, contaId: juntando.par.contaId, status: juntando.par.status,
+                vencimento: juntando.par.vencimento };
+              const fecha = () => { const depois = juntando.depoisDeSalvar; setJuntando(null); if (depois) onClose(); };
+              return (
+                <JuntarLancamentosDialog fica={juntando.fica === doPar.id ? doPar : doForm} sai={juntando.sai === doPar.id ? doPar : doForm}
+                  nomeDaConta={nomeDaContaPorId} aoFechar={fecha}
+                  aoJuntou={() => { toast.success('Juntados: ficou um lançamento só.'); notificarLancamentosMudaram(clienteAtual.id); setJuntando(null); onClose(); }} />
+              );
+            })()}
             {/* P3 — com a frase do agendar sem aprovação, o gesto que resolve: enviar ESTE lançamento (prévia → Enviar). A edição aberta não grava. */}
             {!posSalvar && erroAntesDeSalvar === FRASE_AGENDAR_SEM_APROVACAO && lancamento?.id && clienteAtual?.id && (
               <>
