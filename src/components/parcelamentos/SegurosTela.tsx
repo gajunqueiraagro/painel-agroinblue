@@ -1,0 +1,90 @@
+/**
+ * PARCELAMENTOS-01 · a aba "Seguros" da tela Parcelamentos (Gabriel 03/12 11:09). Lê a `fn_seguros_lista` (FIN-SEGUROS S1; os números são do
+ * banco) e desenha: o cabeçalho de 4 cards no molde das outras abas (40 px) e a tabela na RÉGUA DO CPR — cabeçalho navy 9,5 · texto 10 ·
+ * data 9 (menor que o texto) · linha 24 · valor de saída em vermelho · uma informação por coluna · `table-layout: fixed` com colgroup em px;
+ * só a Seguradora estica (e corta com o inteiro no title). Nada muda no banco.
+ */
+import { useEffect, useState } from 'react';
+import { supabase } from '@/integrations/supabase/client';
+import { cn } from '@/lib/utils';
+import {
+  apoliceComEndosso, bemSegurado, cabecalhoDosSeguros, pagasDoTotal, pendenciaCurta, ramoCurto, type SeguroDaLista,
+} from '@/lib/seguros/listaDeSeguros';
+
+const fmt = (v: number) => v.toLocaleString('pt-BR', { minimumFractionDigits: 2, maximumFractionDigits: 2 });
+const dataBr = (iso: string | null) => (iso ? `${iso.slice(8, 10)}/${iso.slice(5, 7)}/${iso.slice(0, 4)}` : '—');
+const TH = 'h-[22px] px-1 text-[9.5px] font-medium text-primary-foreground whitespace-nowrap';
+const TD = 'h-[24px] px-1 text-[10px] leading-none';
+const TD_TEXTO = cn(TD, 'truncate');
+const TD_NUM = cn(TD, 'text-right tabular-nums whitespace-nowrap');
+const TD_DATA = cn(TD, 'text-center tabular-nums whitespace-nowrap text-[9px] text-muted-foreground');
+/** a régua (px) medida com o maior texto da coluna no proto (NJ, 14 apólices; tela real a 1124): a APÓLICE é identificador e nunca corta —
+ *  "0531 20 4510560 · end. item 19" 168 · "Rural / benfeitorias" 98 · "IMP-041 Vagão…" cede (title) · "11.811,24" 56 · "apólice não anexada" 104 */
+export const REGUA_SEGUROS = { apolice: 176, ramo: 104, bem: 128, inicio: 70, fim: 70, premio: 72, pagas: 44, prox: 70, pendencia: 112 } as const;
+
+export function SegurosTela({ clienteId, ler = lerSeguros }: { clienteId: string | null; ler?: (cliente: string) => Promise<SeguroDaLista[] | null> }) {
+  const [lista, setLista] = useState<SeguroDaLista[] | null | 'erro'>(null);
+  useEffect(() => {
+    if (!clienteId) return;
+    let vivo = true;
+    void ler(clienteId).then((r) => { if (vivo) setLista(r ?? 'erro'); });
+    return () => { vivo = false; };
+  }, [clienteId, ler]);
+  const ok = Array.isArray(lista) ? lista : [];
+  const c = cabecalhoDosSeguros(ok);
+  const cards = [
+    { rotulo: 'Prêmio vigente', valor: fmt(c.premio), borda: 'border-l-muted-foreground/40', tom: 'text-[#b91c1c]', titulo: 'soma dos prêmios das apólices vigentes' },
+    { rotulo: 'A pagar', valor: fmt(c.aPagar), borda: 'border-l-primary', tom: 'text-[#b91c1c]', titulo: 'parcelas em aberto dos seguros pagos em compra parcelada' },
+    { rotulo: 'Parcelas em 12 meses', valor: '—', borda: 'border-l-muted-foreground/40', tom: '',
+      titulo: `${c.foraDoSistema} seguros têm as parcelas em recorrências (fora de compra parcelada): a soma em 12 meses entra quando a lista do banco a trouxer` },
+    { rotulo: 'Pendências', valor: String(c.pendencias), borda: c.pendencias > 0 ? 'border-l-destructive' : 'border-l-muted-foreground/40', tom: c.pendencias > 0 ? 'text-[#b91c1c]' : '',
+      titulo: 'apólice não anexada · parcela vencida · vence em 30 dias' },
+  ];
+  return (
+    <div className="flex min-h-0 flex-1 flex-col gap-2" data-testid="seguros-tela">
+      <div className="grid grid-cols-4 gap-2" data-testid="cards-seguros">
+        {cards.map((k) => (
+          <div key={k.rotulo} title={k.titulo} data-testid={`card-${k.rotulo}`} className={cn('h-[40px] rounded-md border border-l-[3px] px-3 py-1', k.borda)}>
+            <div className="truncate text-[10px] leading-none text-muted-foreground">{k.rotulo}</div>
+            <div className={cn('mt-0.5 truncate text-[14px] font-semibold leading-tight tabular-nums', k.tom)}>{k.valor}</div>
+          </div>
+        ))}
+      </div>
+      <div className="min-h-0 flex-1 overflow-y-auto overflow-x-hidden rounded-lg border bg-card" data-testid="seguros-quadro">
+        <table className="w-full table-fixed border-collapse" data-testid="seguros-tabela">
+          <colgroup><col /><col style={{ width: REGUA_SEGUROS.apolice }} /><col style={{ width: REGUA_SEGUROS.ramo }} /><col style={{ width: REGUA_SEGUROS.bem }} />
+            <col style={{ width: REGUA_SEGUROS.inicio }} /><col style={{ width: REGUA_SEGUROS.fim }} /><col style={{ width: REGUA_SEGUROS.premio }} />
+            <col style={{ width: REGUA_SEGUROS.pagas }} /><col style={{ width: REGUA_SEGUROS.prox }} /><col style={{ width: REGUA_SEGUROS.pendencia }} /></colgroup>
+          <thead className="sticky top-0 z-10 bg-primary"><tr>
+            <th className={cn(TH, 'text-left')}>Seguradora</th><th className={cn(TH, 'text-left')}>Apólice</th><th className={cn(TH, 'text-left')}>Ramo</th>
+            <th className={cn(TH, 'text-left')}>Bem segurado</th><th className={cn(TH, 'text-center')}>Início</th><th className={cn(TH, 'text-center')}>Fim</th>
+            <th className={cn(TH, 'text-right')}>Prêmio</th><th className={cn(TH, 'text-center')}>Pagas</th><th className={cn(TH, 'text-center')}>Próx. venc.</th>
+            <th className={cn(TH, 'text-left')}>Pendência</th></tr></thead>
+          <tbody>
+            {lista === 'erro' && <tr><td colSpan={10} className={cn(TD, 'text-destructive')}>Não consegui ler os seguros agora.</td></tr>}
+            {Array.isArray(lista) && lista.length === 0 && <tr><td colSpan={10} className={cn(TD, 'text-muted-foreground')}>Nenhum seguro cadastrado.</td></tr>}
+            {ok.map((s) => { const b = bemSegurado(s); const pend = pendenciaCurta(s.pendencias); return (
+              <tr key={s.id} className="border-b border-[#edf0f4]" data-testid="seguro-linha">
+                <td className={TD_TEXTO} title={`${s.seguradora ?? '—'}${s.pessoal ? ' · seguro pessoal' : ''}`}>{s.seguradora ?? '—'}</td>
+                <td className={cn(TD, 'whitespace-nowrap tabular-nums')} data-testid="seguro-apolice">{apoliceComEndosso(s)}</td>
+                <td className={TD_TEXTO} title={s.pessoal ? `${ramoCurto(s.ramo)} · pessoal` : ramoCurto(s.ramo)}>{ramoCurto(s.ramo)}</td>
+                <td className={TD_TEXTO} title={b.title}>{b.texto}</td>
+                <td className={TD_DATA}>{dataBr(s.vigencia_inicio)}</td>
+                <td className={TD_DATA}>{dataBr(s.vigencia_fim)}</td>
+                <td className={cn(TD_NUM, s.premio != null ? 'text-[#b91c1c]' : 'text-muted-foreground')} title={s.premio == null ? 'a apólice não traz o prêmio (vida em grupo: débito mensal)' : undefined}>{s.premio != null ? fmt(s.premio) : '—'}</td>
+                <td className={cn(TD, 'text-center tabular-nums')}>{pagasDoTotal(s)}</td>
+                <td className={TD_DATA}>{dataBr(s.proximo_vencimento)}</td>
+                <td className={cn(TD_TEXTO, pend && 'text-[#b45309]')} title={pend}>{pend}</td>
+              </tr>); })}
+          </tbody>
+        </table>
+      </div>
+    </div>
+  );
+}
+
+async function lerSeguros(cliente: string): Promise<SeguroDaLista[] | null> {
+  const { data, error } = await (supabase as any).rpc('fn_seguros_lista', { p_cliente_id: cliente });
+  if (error) { console.error('[seguros] fn_seguros_lista', error.message); return null; }
+  return Array.isArray(data) ? data : [];
+}

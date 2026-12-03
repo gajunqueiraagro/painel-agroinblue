@@ -8,7 +8,7 @@ import { useCliente } from '@/contexts/ClienteContext';
 import { useAuth } from '@/contexts/AuthContext';
 import { supabase } from '@/integrations/supabase/client';
 import { useQuery, useQueryClient } from '@tanstack/react-query';
-import { useState, useMemo, useEffect } from 'react';
+import { useState, useMemo, useEffect, type ReactNode } from 'react';
 import { format } from 'date-fns';
 import { ObrigacaoDialog } from '@/components/financiamentos/ObrigacaoDialog';
 import { CadastroDeContratoDialog } from '@/components/financiamentos/CadastroDeContratoDialog';
@@ -114,9 +114,14 @@ interface FinanciamentosListaProps {
   onNovo?: () => void;
   onDetalhe?: (id: string) => void;
   onVoltar?: () => void;
+  /** PARCELAMENTOS-01 (Gabriel 03/12 11:09: o menu separa "Financiamentos" — só crédito — de "Parcelamentos" — compras, consórcios e seguros):
+   *  com a aba FIXA a tela não mostra a barra de abas dela (quem a hospeda mostra a sua) e não troca de aba. Ausente = a tela de sempre. */
+  abaFixa?: 'financiamentos' | 'parcelas' | 'consorcios';
+  /** com a aba fixa, a barra de abas de QUEM HOSPEDA entra no lugar da desta tela (a mesma linha do botão Novo: nada de linha a mais) */
+  barraDeAbas?: ReactNode;
 }
 
-export default function FinanciamentosListaPage({ onNovo, onDetalhe, onVoltar }: FinanciamentosListaProps = {}) {
+export default function FinanciamentosListaPage({ onNovo, onDetalhe, onVoltar, abaFixa, barraDeAbas }: FinanciamentosListaProps = {}) {
   const { clienteAtual } = useCliente();
   const { user } = useAuth();
   const clienteId = clienteAtual?.id;
@@ -160,7 +165,7 @@ export default function FinanciamentosListaPage({ onNovo, onDetalhe, onVoltar }:
   })();
 
   /* FIN-FINANC-28-P3-FIX3 — ao voltar do contrato reabre a aba de onde saiu (era sempre "Financiamentos") */
-  const [aba, setAba] = useState<'financiamentos' | 'parcelas' | 'consorcios'>(_sf?.aba === 'parcelas' ? 'parcelas' : _sf?.aba === 'consorcios' ? 'consorcios' : 'financiamentos');
+  const [aba, setAba] = useState<'financiamentos' | 'parcelas' | 'consorcios'>(abaFixa ?? (_sf?.aba === 'parcelas' ? 'parcelas' : _sf?.aba === 'consorcios' ? 'consorcios' : 'financiamentos'));
   /* FIN-FINANC-28 passo 7: a aba "Consórcios" é a mesma lista do crédito, recortada pela natureza */
   const abaCredito = aba !== 'parcelas';
   const daAba = (natureza: string) => (aba === 'consorcios' ? natureza === 'consorcio' : natureza !== 'consorcio');
@@ -720,7 +725,7 @@ export default function FinanciamentosListaPage({ onNovo, onDetalhe, onVoltar }:
             )}
             {/* FIN-FINANC-28-P3 (ajuste do Chat, 17/10) — SEM TÍTULO NEM SUBTÍTULO: como em Lançamentos Financeiros, a tela se
                 nomeia só pela barra do topo (o caminho, 11px). Ficam as abas. */}
-            <Segmentado
+            {abaFixa ? barraDeAbas : <Segmentado
               className="shrink-0"
               altura={22}
               valor={aba}
@@ -730,7 +735,7 @@ export default function FinanciamentosListaPage({ onNovo, onDetalhe, onVoltar }:
                 { valor: 'parcelas', rotulo: 'Compras parceladas' },
                 { valor: 'consorcios', rotulo: 'Consórcios' },
               ]}
-            />
+            />}
           </div>
           <div className="flex shrink-0 items-center gap-2">
             {/* LUGAR RESERVADO: na aba "Compras parceladas" o botão fica invisível, e o "Nova obrigação" não anda. */}
