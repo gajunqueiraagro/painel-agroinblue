@@ -1,5 +1,6 @@
 import { useState, useEffect, useCallback, useMemo, useRef } from 'react';
 import { ThOrdenavel } from '@/components/ui/th-ordenavel';
+import { LancamentosDoMesDialog, type ColunaDosLancamentos } from '@/components/conciliacao/LancamentosDoMesDialog';
 import { ordenarPorColuna, type ColunaOrdenavel, type OrdemTabela } from '@/hooks/useOrdenacaoTabela';
 import { Abas } from '@/components/ui/abas';
 import { useQueryClient } from '@tanstack/react-query';
@@ -26,10 +27,9 @@ import { Input } from '@/components/ui/input';
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@/components/ui/select';
 import { Dialog, DialogContent, DialogHeader, DialogTitle, DialogFooter, DialogDescription } from '@/components/ui/dialog';
 import { formatMoeda, formatNum } from '@/lib/calculos/formatters';
-import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from '@/components/ui/table';
 import {
   Pencil, ArrowLeft,
-  ArrowUp, ArrowDown, ArrowUpDown, Plus, ArrowUpRight,
+  Plus, ArrowUpRight,
 } from 'lucide-react';
 import { toast } from 'sonner';
 import { format, parseISO } from 'date-fns';
@@ -163,7 +163,10 @@ const valorDaRegua = (v: number): string => formatNum(v, 2);
 /*  P166 (CONC-TELA-02, 28/10): fonte e altura de linha = a RÉGUA DA CASA (`regua-tabela.tsx`): cabeçalho 22px 9,5/500, linhas de 19px a
  *  10px; os números das CONTAS uma fonte abaixo (9,5px) dos do Total e dos grupos (10px negrito). A Diferença volta à fonte da linha (a
  *  exceção de 8px do P141 saiu); Data 38px (9,5px cinza), selos OFX/PDF em lugares de 20px, valores 86px sem "R$" (o pior valor em negrito). */
-const REGUA_SALDOS = [38, 44, 86, 86, 86, 38];
+/*  CONC-SALDOS-LAYOUT-01 (Gabriel 03/12 06:48): a data ao lado do nome confundia (parecia do sistema) — virou a coluna "Fech. extr."
+ *  (o fechamento do extrato) LOGO À DIREITA do Extrato; os números vêm logo depois do nome e os selos OFX/PDF depois da Diferença.
+ *  Ordem: Conta · Sistema · Extrato · Fech. extr. · Diferença · Arquivos · ações. "Fech. extr." a 9,5px pede 60px; a data a 9px. */
+const REGUA_SALDOS = [86, 86, 60, 86, 44, 38];
 /** O selo do arquivo (OFX/PDF): 7px negrito com borda fina, num lugar FIXO de 20px (sem arquivo, o lugar fica vazio). */
 const SELO_ARQUIVO = 'inline-block rounded-[2px] border px-px text-[7px] font-bold leading-[9px]';
 const LUGAR_SELO = 'inline-flex h-[11px] w-[20px] shrink-0 items-center justify-center align-middle';
@@ -189,6 +192,8 @@ const TD_GRUPO_DIF = TD_GRUPO.replace('bg-[color-mix(in_srgb,hsl(var(--primary))
 const TD_CONTA = 'h-[19px] py-0 leading-[18px] text-[10px]';
 /** Os números da conta (Data, Sistema, Extrato, Diferença): uma fonte abaixo dos do Total e dos grupos. */
 const TD_CONTA_NUM = TD_CONTA.replace('text-[10px]', 'text-[9.5px]');
+/** CONC-SALDOS-LAYOUT-01 — a data do "Fech. extr.": uma fonte abaixo dos números da conta (regra soberana b: data menor que o texto). */
+const TD_CONTA_DATA = TD_CONTA.replace('text-[10px]', 'text-[9px]');
 const LINHA_DA_CONTA = 'shadow-[inset_0_-1px_0_hsl(var(--border))]';
 /** P141 — a celula da Diferença da conta, sobre a faixa cinza. */
 const TD_CONTA_DIF = `${TD_CONTA_NUM} bg-muted`;
@@ -217,11 +222,6 @@ const TH_SALDOS_DIF = TH_SALDOS.replace('bg-[linear-gradient(hsl(var(--primary-f
 const CONTA_GROUP_ORDER = ORDEM_GRUPO_CONTA;
 
 /* ── Helpers ── */
-function fmtDate(d: string | null) {
-  if (!d) return '-';
-  try { return format(parseISO(d), 'dd/MM/yy'); } catch { return d; }
-}
-
 function sortContas(contas: ContaRef[]): ContaRef[] {
   return [...contas].sort((a, b) => {
     const gA = CONTA_GROUP_ORDER[(a.tipo_conta||'').toLowerCase()] ?? 99;
@@ -324,7 +324,7 @@ export function ConciliacaoBancariaTab({ onNavigateToLancamentos, onBack, initia
   /* Modal */
   const [showLancModal, setShowLancModal]     = useState(false);
   const [filtroModal, setFiltroModal]         = useState<'todos'|'entradas'|'saidas'|'transf_entrada'|'transf_saida'>('todos');
-  const [lancSort, setLancSort]               = useState<{col:'data'|'descricao'|'fornecedor'|'valor';dir:'asc'|'desc'}>({col:'data',dir:'asc'});
+  const [lancSort, setLancSort]               = useState<{col:ColunaDosLancamentos;dir:'asc'|'desc'}>({col:'data',dir:'asc'});
 
   /* Fase 1B: import OFX/CSV + visualização do extrato importado */
   /* ⚠ REMONTA O PAINEL APOS GRAVAR — B-24. `PainelExtratoMes` carrega o mes no
@@ -649,6 +649,14 @@ export function ConciliacaoBancariaTab({ onNavigateToLancamentos, onBack, initia
   const entradas = useMemo(() => (selectedCard?.lancamentos||[]).filter(l=>classifyLanc(l,selectedConta)==='entrada'), [selectedCard, selectedConta]);
   const saidas   = useMemo(() => (selectedCard?.lancamentos||[]).filter(l=>classifyLanc(l,selectedConta)==='saida'),   [selectedCard, selectedConta]);
 
+  /* CONC-SALDOS-LAYOUT-01 (3) — a conta do lançamento na lista do modal: a que recebe na entrada, a que paga na saída (o nome de exibição) */
+  const nomeDaContaDoLanc = useCallback((l: LancamentoResumo): string | null => {
+    const entra = l.tipo_operacao?.startsWith('1-');
+    const id = entra ? (l.conta_destino_id ?? l.conta_bancaria_id) : (l.conta_bancaria_id ?? l.conta_destino_id);
+    const c = id ? contas.find(x => x.id === id) : undefined;
+    return c ? getContaLabel(c) : null;
+  }, [contas]);
+
   const lancFiltrados = useMemo(() => {
     const all = selectedCard?.lancamentos || [];
     if (filtroModal==='entradas')       return all.filter(l=>classifyLanc(l,selectedConta)==='entrada');
@@ -668,6 +676,8 @@ export function ConciliacaoBancariaTab({ onNavigateToLancamentos, onBack, initia
         const fb = b.favorecido_id ? fornecedorMap.get(b.favorecido_id)||'' : '';
         return dir*fa.localeCompare(fb,'pt-BR');
       }
+      case 'subcentro': return dir*(a.subcentro||'').localeCompare(b.subcentro||'','pt-BR');
+      case 'conta': return dir*(nomeDaContaDoLanc(a)||'').localeCompare(nomeDaContaDoLanc(b)||'','pt-BR');
       case 'valor': {
         const va = classifyLanc(a,selectedConta)==='entrada' ? a.valor : -a.valor;
         const vb = classifyLanc(b,selectedConta)==='entrada' ? b.valor : -b.valor;
@@ -675,7 +685,7 @@ export function ConciliacaoBancariaTab({ onNavigateToLancamentos, onBack, initia
       }
       default: return 0;
     }
-  }), [lancFiltrados, lancSort, fornecedorMap, selectedConta]);
+  }), [lancFiltrados, lancSort, fornecedorMap, selectedConta, nomeDaContaDoLanc]);
 
   const transfEntrada = useMemo(() => (selectedCard?.lancamentos||[]).filter(l=>classifyLanc(l,selectedConta)==='transf_entrada'), [selectedCard, selectedConta]);
   const transfSaida   = useMemo(() => (selectedCard?.lancamentos||[]).filter(l=>classifyLanc(l,selectedConta)==='transf_saida'),   [selectedCard, selectedConta]);
@@ -1285,7 +1295,7 @@ export function ConciliacaoBancariaTab({ onNavigateToLancamentos, onBack, initia
             {/* CONC-LAYOUT-FIXO-01 (Chat 19/11 08:33; UI-LARGURA-FIXA-01): a divisão é FIXA — Saldos por conta 60% · Resumo 40%, igual em todo
                 cliente e mês, de 1280 a 1920. Era `max-content minmax(260px,1fr)` (o Saldos na largura do maior nome): NJ ficava ~65/35 e
                 Vera ~50/50. A Conta é o resto da tabela (corta com "…", o nome inteiro no `title` da linha). */}
-            <div ref={refBlocos} className="grid gap-2 px-3" style={{gridTemplateColumns:'minmax(0,3fr) minmax(0,2fr)', height:alturaBlocos}}
+            <div ref={refBlocos} className="grid gap-2 px-2" style={{gridTemplateColumns:'minmax(0,3fr) minmax(0,2fr)', height:alturaBlocos}}
                  data-testid="blocos-conciliacao">
 
               {/* ── Saldos por conta ── */}
@@ -1328,7 +1338,8 @@ export function ConciliacaoBancariaTab({ onNavigateToLancamentos, onBack, initia
                 {/* ⚠ SÓ A TABELA ROLA (P166): o cabeçalho do card fica fora do rolador; o das colunas e o Total grudam no topo dele. */}
                 {/* CONC-PAINEL-CONTA-01 — o lugar da barra fica RESERVADO (`scrollbar-gutter: stable`): a barra que aparece/some com a altura não
                     muda a largura da Conta (o desloca acusou 8px ao voltar para "Todas") */}
-                <div className="min-h-0 flex-1 overflow-y-auto [scrollbar-gutter:stable]" data-testid="rolagem-saldos">
+                {/* CONC-SALDOS-LAYOUT-01 — RESPIRO DENTRO DO BLOCO: a tabela vira uma caixa interna a 8px da borda do card (era encostada) */}
+                <div className="m-2 min-h-0 flex-1 overflow-y-auto rounded-md border [scrollbar-gutter:stable]" data-testid="rolagem-saldos">
                 {/* ⚠ `table-layout: FIXED` COM COLGROUP EM px — CONC-SALDOS-LAYOUT-02. As colunas da direita tem px medidos no pior
                     texto (`REGUA_SALDOS`) e a Conta e' a unica que estica; o nome corta numa linha so' quando nao cabe (inteiro no
                     `title` da linha) — de 1024px para cima, com os 260px do Resumo, o nome real cabe inteiro (P166). */}
@@ -1347,12 +1358,13 @@ export function ConciliacaoBancariaTab({ onNavigateToLancamentos, onBack, initia
                         de subpixel, ver `TH_SALDOS`). */}
                     <tr className="bg-primary bg-[linear-gradient(hsl(var(--primary-foreground)/0.10),hsl(var(--primary-foreground)/0.10))]">
                       <ThOrdenavel coluna="conta" rotulo="Conta" ordem={ordemSaldos} onOrdenar={ordenarSaldos} className={`${TH_SALDOS} pl-2 pr-2`} />
-                      {/* P141 — Data e Arquivos sem rótulo, como no mock: o "30/09" e os selos OFX/PDF se explicam sozinhos */}
-                      <th className={TH_SALDOS} aria-label="Data do saldo do extrato" />
-                      <th className={TH_SALDOS} aria-label="Arquivos do extrato" />
                       <ThOrdenavel coluna="sistema" rotulo="Sistema" ordem={ordemSaldos} onOrdenar={ordenarSaldos} className={`${TH_SALDOS} px-1`} alinhaDireita />
                       <ThOrdenavel coluna="extrato" rotulo="Extrato" ordem={ordemSaldos} onOrdenar={ordenarSaldos} className={`${TH_SALDOS} px-1`} alinhaDireita />
+                      {/* CONC-SALDOS-LAYOUT-01 — a data do saldo do extrato numa coluna com nome, logo à direita do Extrato */}
+                      <th className={`${TH_SALDOS} px-1 text-right whitespace-nowrap`} title="Fechamento do extrato" data-testid="th-fech-extr">Fech. extr.</th>
                       <ThOrdenavel coluna="diferenca" rotulo="Diferença" ordem={ordemSaldos} onOrdenar={ordenarSaldos} className={`${TH_SALDOS_DIF} px-1`} alinhaDireita />
+                      {/* os selos OFX/PDF se explicam sozinhos (P141): sem rótulo */}
+                      <th className={TH_SALDOS} aria-label="Arquivos do extrato" />
                       <th className={TH_SALDOS} />
                     </tr>
                     {/* ⚠ O TOTAL E' UMA FAIXA NAVY ESCURA, TEXTO BRANCO — CONC-SALDOS-LAYOUT-02. Negativo e "confere" nos dois tons
@@ -1363,20 +1375,21 @@ export function ConciliacaoBancariaTab({ onNavigateToLancamentos, onBack, initia
                       data-testid="linha-total"
                     >
                       <td className={`${TD_TOTAL} pl-2 pr-1 text-left truncate`} title="Total · todas as contas">Total</td>
-                      <td className={TD_TOTAL} /><td className={TD_TOTAL} />
                       {/* O Total é a linha 'total' do dono. */}
                       <td className={`${TD_TOTAL} px-1 text-right tabular-nums whitespace-nowrap ${corNoNavy(linhaTotal?.saldo_sistema)}`} data-testid="total-sistema">{linhaTotal?.saldo_sistema != null ? valorDaRegua(linhaTotal.saldo_sistema) : '—'}</td>
+                      {/* CONC-SALDOS-LAYOUT-01 — "falta saldo" ocupa Extrato + Fech. extr. + Diferença juntas */}
                       {faltaSaldoTotal ? (
-                        <td colSpan={2} className={`${TD_TOTAL} px-1 text-right whitespace-nowrap`} data-testid="total-diferenca">
+                        <td colSpan={3} className={`${TD_TOTAL} px-1 text-right whitespace-nowrap`} data-testid="total-diferenca">
                           <FaltaSaldo frase={faltaSaldoTotal} testId="total-falta-saldo" tom="navy" />
                         </td>
                       ) : (<>
                         <td className={`${TD_TOTAL} px-1 text-right tabular-nums whitespace-nowrap ${corNoNavy(linhaTotal?.saldo_extrato)}`} data-testid="total-extrato">{linhaTotal?.saldo_extrato != null ? valorDaRegua(linhaTotal.saldo_extrato) : '—'}</td>
+                        <td className={TD_TOTAL} />
                         <td className={`${TD_TOTAL_DIF} px-1 text-right tabular-nums whitespace-nowrap ${linhaTotal?.diferenca == null ? 'text-white/60' : saldoConfere(linhaTotal.diferenca) || linhaTotal.diferenca > 0 ? TOM_NO_NAVY.ok : TOM_NO_NAVY.neg}`} data-testid="total-diferenca">
                           {linhaTotal?.diferenca == null ? '—' : saldoConfere(linhaTotal.diferenca) ? 'confere' : valorDaRegua(linhaTotal.diferenca)}
                         </td>
                       </>)}
-                      <td className={TD_TOTAL} />
+                      <td className={TD_TOTAL} /><td className={TD_TOTAL} />
                     </tr>
                   </thead>
                   {/* ⚠ UM <tbody> POR GRUPO, e a FAIXA DE GRUPO GRUDA ABAIXO DO TOTAL — PR-CONCILIA-GRUPOS-STICKY-02: sticky nas
@@ -1392,19 +1405,19 @@ export function ConciliacaoBancariaTab({ onNavigateToLancamentos, onBack, initia
                         return (
                       <tr>
                         <td style={topo} className={`${TD_GRUPO} pl-2 pr-1 text-left font-bold text-primary truncate`} title={g.rotulo} data-testid="faixa-grupo">{g.rotulo}</td>
-                        <td style={topo} className={TD_GRUPO} /><td style={topo} className={TD_GRUPO} />
                         <td style={topo} className={`${TD_GRUPO} px-1 text-right font-bold tabular-nums whitespace-nowrap ${corDoValor(g.subtotal?.saldo_sistema) || 'text-primary'}`}>{g.subtotal?.saldo_sistema != null ? valorDaRegua(g.subtotal.saldo_sistema) : '—'}</td>
                         {falta ? (
-                          <td style={topo} colSpan={2} className={`${TD_GRUPO} px-1 text-right whitespace-nowrap`}>
+                          <td style={topo} colSpan={3} className={`${TD_GRUPO} px-1 text-right whitespace-nowrap`}>
                             <FaltaSaldo frase={falta} testId={`subtotal-falta-saldo-${g.chave}`} tom="grupo" />
                           </td>
                         ) : (<>
                           <td style={topo} className={`${TD_GRUPO} px-1 text-right font-bold tabular-nums whitespace-nowrap ${corDoValor(g.subtotal?.saldo_extrato) || 'text-primary'}`} data-testid="subtotal-extrato">{g.subtotal?.saldo_extrato == null ? '—' : valorDaRegua(g.subtotal.saldo_extrato)}</td>
+                          <td style={topo} className={TD_GRUPO} />
                           <td style={topo} className={`${TD_GRUPO_DIF} px-1 text-right font-bold tabular-nums whitespace-nowrap ${g.subtotal?.diferenca == null?'text-muted-foreground':saldoConfere(g.subtotal.diferenca)||g.subtotal.diferenca>0?'text-success':'text-destructive'}`}>
                             {g.subtotal?.diferenca == null ? '—' : saldoConfere(g.subtotal.diferenca) ? 'confere' : valorDaRegua(g.subtotal.diferenca)}
                           </td>
                         </>)}
-                        <td style={topo} className={TD_GRUPO} />
+                        <td style={topo} className={TD_GRUPO} /><td style={topo} className={TD_GRUPO} />
                       </tr>
                         );
                       })()}
@@ -1464,7 +1477,8 @@ export function ConciliacaoBancariaTab({ onNavigateToLancamentos, onBack, initia
                 <LinhaDoStatus linha={linhaSel ?? null} semClassificacao={semClassificacaoSel}
                   onCorrigir={() => setSemClassificacaoDe({ contaId: selectedConta === '__all__' ? null : selectedConta })}
                   duplicados={diagPendencias.duplicadosCount} onDuplicados={() => setShowPendencias(true)} />
-                <div className="min-h-0 flex-1 overflow-y-auto" data-testid="rolagem-resumo">
+                {/* CONC-SALDOS-LAYOUT-01 — a tabela de Movimento numa caixa interna a 8px da borda do card */}
+                <div className="m-2 min-h-0 flex-1 overflow-y-auto rounded-md border" data-testid="rolagem-resumo">
                 {/* CONC-ORDENAR-01 — EXCEÇÃO DECLARADA ao check-ui-ordenar (proposta ao Chat 13/11): o Resumo é a conta do mês em linhas FIXAS
                     (saldo inicial → entradas → saídas → saldo final); ordenar por valor desmontaria a conta */}
                 <table className="w-full border-collapse" style={{fontSize:'10px', tableLayout:'fixed'}}
@@ -1604,133 +1618,37 @@ export function ConciliacaoBancariaTab({ onNavigateToLancamentos, onBack, initia
         nomeConta={contaAtual}
       />
 
-      {/* ════ LANÇAMENTOS MODAL ════ */}
-      <Dialog open={showLancModal} onOpenChange={setShowLancModal}>
-        <DialogContent className="max-w-4xl p-0 gap-0 flex flex-col" style={{height:'82vh', maxHeight:'82vh'}}>
-          <div className="px-4 py-3 border-b flex items-center gap-2 flex-shrink-0">
-            <Button variant="ghost" size="icon" className="h-6 w-6 shrink-0" onClick={()=>setShowLancModal(false)}>
-              <ArrowLeft className="h-4 w-4" />
-            </Button>
-            <span className="text-[10px] font-medium flex-1 min-w-0 truncate">
-              Lançamentos — {selectedCard?.label}/{ano} — {contaAtual}
-            </span>
-            <div className="flex gap-1 flex-shrink-0 flex-wrap">
-              {sumModal.ent > 0 && <span className="text-[10px] bg-success/15 text-success px-2 py-0.5 rounded-full tabular-nums">+ {formatMoeda(sumModal.ent)}</span>}
-              {sumModal.sai > 0 && <span className="text-[10px] bg-destructive/15 text-destructive px-2 py-0.5 rounded-full tabular-nums">- {formatMoeda(sumModal.sai)}</span>}
-              {sumModal.trE > 0 && <span className="text-[10px] bg-blue-100 text-blue-700 px-2 py-0.5 rounded-full tabular-nums">↔ {formatMoeda(sumModal.trE)}</span>}
-              {sumModal.trS > 0 && <span className="text-[10px] bg-orange-100 text-orange-700 px-2 py-0.5 rounded-full tabular-nums">↔ {formatMoeda(sumModal.trS)}</span>}
-            </div>
-          </div>
-          {/* Filter badges */}
-          <div className="px-4 py-1.5 border-b flex gap-1.5 flex-shrink-0 flex-wrap">
-            {([
-              {key:'todos'         as const, label:`Todos (${selectedCard?.lancamentos.length||0})`, base:'bg-blue-100 text-blue-800',     active:'bg-blue-600 text-white'},
-              {key:'entradas'      as const, label:`Entradas (${entradas.length})`,                  base:'bg-success/15 text-success',   active:'bg-success text-white'},
-              {key:'saidas'        as const, label:`Saídas (${saidas.length})`,                      base:'bg-destructive/15 text-destructive',       active:'bg-destructive text-white'},
-              {key:'transf_entrada'as const, label:`Transf. Ent. (${transfEntrada.length})`,         base:'bg-blue-50 text-blue-700 border border-blue-200', active:'bg-blue-500 text-white'},
-              {key:'transf_saida'  as const, label:`Transf. Saída (${transfSaida.length})`,          base:'bg-orange-50 text-orange-700 border border-orange-200', active:'bg-orange-500 text-white'},
-            ]).map(({key,label,base,active})=>(
-              <button key={key} onClick={()=>setFiltroModal(key as any)}
-                className={`px-2 py-0.5 rounded text-[9px] font-bold cursor-pointer transition-all ${filtroModal===key?active:base}`}>
-                {label}
-              </button>
-            ))}
-          </div>
-          <div className="overflow-y-auto flex-1">
-            <Table>
-              <TableHeader>
-                <TableRow className="bg-blue-600 hover:bg-blue-600">
-                  {([
-                    {key:'data'      as const, label:'Data pgto',  cls:'w-[72px]', right:false},
-                    {key:'fornecedor'as const, label:'Fornecedor',  cls:'w-[120px]',right:false},
-                    {key:'descricao' as const, label:'Descrição',   cls:'',         right:false},
-                  ]).map(h=>{
-                    const active = lancSort.col===h.key;
-                    const Icon = active ? (lancSort.dir==='asc' ? ArrowUp : ArrowDown) : ArrowUpDown;
-                    return (
-                      <TableHead key={h.key}
-                        className={`text-[9px] text-white font-semibold cursor-pointer select-none ${h.cls} ${h.right?'text-right':''}`}
-                        onClick={()=>setLancSort(p=>p.col===h.key?{col:h.key,dir:p.dir==='asc'?'desc':'asc'}:{col:h.key,dir:'asc'})}>
-                        <span className="inline-flex items-center gap-0.5">
-                          {h.label}<Icon className={`h-2.5 w-2.5 ${active?'opacity-100':'opacity-50'}`} />
-                        </span>
-                      </TableHead>
-                    );
-                  })}
-                  <TableHead className="text-[9px] text-white font-semibold w-[100px]">Grupo</TableHead>
-                  {([
-                    {key:'valor'     as const, label:'Valor',       cls:'w-[90px]', right:true},
-                  ]).map(h=>{
-                    const active = lancSort.col===h.key;
-                    const Icon = active ? (lancSort.dir==='asc' ? ArrowUp : ArrowDown) : ArrowUpDown;
-                    return (
-                      <TableHead key={h.key}
-                        className={`text-[9px] text-white font-semibold cursor-pointer select-none ${h.cls} ${h.right?'text-right':''}`}
-                        onClick={()=>setLancSort(p=>p.col===h.key?{col:h.key,dir:p.dir==='asc'?'desc':'asc'}:{col:h.key,dir:'asc'})}>
-                        <span className="inline-flex items-center gap-0.5">
-                          {h.label}<Icon className={`h-2.5 w-2.5 ${active?'opacity-100':'opacity-50'}`} />
-                        </span>
-                      </TableHead>
-                    );
-                  })}
-                  <TableHead className="w-[32px]" />
-                </TableRow>
-              </TableHeader>
-              <TableBody>
-                {lancSorted.slice(0,200).map((l,idx)=>{
-                  const cls     = classifyLanc(l,selectedConta);
-                  const isEntr  = cls==='entrada'||cls==='transf_entrada';
-                  const fornNome = l.favorecido_id ? fornecedorMap.get(l.favorecido_id)||'' : '';
-                  return (
-                    <TableRow key={idx} className={idx%2===1?'bg-muted/20':''}>
-                      <TableCell className="text-[9px] py-0.5">{fmtDate(l.data_pagamento||l.data_competencia)}</TableCell>
-                      <TableCell className="text-[9px] py-0.5 truncate max-w-[110px] text-muted-foreground">
-                        <span className="inline-flex items-center gap-1">
-                          {fornNome||<span className="italic">n/c</span>}
-                          {(l.tipo_operacao?.startsWith('1-')
-                            ? (!l.conta_destino_id && !l.conta_bancaria_id)
-                            : l.tipo_operacao?.startsWith('3-')
-                              ? (!l.conta_bancaria_id && !l.conta_destino_id)
-                              : !l.conta_bancaria_id
-                          ) && (
-                            <span
-                              title="Lançamento sem conta bancária vinculada"
-                              className="inline-flex items-center px-1 py-0 rounded text-[8px] font-semibold border border-amber-300 bg-warning/10 text-warning"
-                            >
-                              Sem conta
-                            </span>
-                          )}
-                        </span>
-                      </TableCell>
-                      <TableCell className="text-[9px] py-0.5 truncate max-w-[180px]">{l.descricao||'-'}</TableCell>
-                      <TableCell className="text-[9px] py-0.5 text-muted-foreground truncate max-w-[90px]">{l.subcentro||'-'}</TableCell>
-                      <TableCell className={`text-[9px] py-0.5 text-right font-medium tabular-nums ${isEntr?'text-success':'text-destructive'}`}>
-                        {formatMoeda(isEntr ? Math.abs(l.valor) : -Math.abs(l.valor))}
-                      </TableCell>
-                      <TableCell className="py-0.5 text-center">
-                        <button
-                          className="border border-border rounded px-1 py-0.5 hover:bg-muted cursor-pointer"
-                          onClick={()=>{
-                            setShowLancModal(false);
-                            if (onNavigateToLancamentos) onNavigateToLancamentos(ano,parseInt(selectedMes));
-                          }}>
-                          <Pencil className="h-2.5 w-2.5" />
-                        </button>
-                      </TableCell>
-                    </TableRow>
-                  );
-                })}
-              </TableBody>
-            </Table>
-            {lancSorted.length > 200 && (
-              <p className="text-[9px] text-center text-muted-foreground py-1">+{lancSorted.length-200} lançamentos</p>
-            )}
-          </div>
-          <div className="px-4 py-2 border-t text-[9px] text-muted-foreground text-center flex-shrink-0">
-            Colunas ordenáveis ↕ · ✏ abre lançamentos do mês
-          </div>
-        </DialogContent>
-      </Dialog>
+      {/* ════ LANÇAMENTOS DO MÊS — CONC-SALDOS-LAYOUT-01 (3): o modal antigo saiu; o novo na régua da casa ════ */}
+      <LancamentosDoMesDialog
+        aberto={showLancModal}
+        aoFechar={() => setShowLancModal(false)}
+        titulo={`${selectedCard?.label ?? ''}/${ano} · ${contaAtual}`}
+        filtro={filtroModal}
+        aoFiltrar={setFiltroModal}
+        chips={[
+          { valor: 'todos', rotulo: `Todos (${selectedCard?.lancamentos.length || 0})` },
+          { valor: 'entradas', rotulo: `Entradas (${entradas.length})` },
+          { valor: 'saidas', rotulo: `Saídas (${saidas.length})` },
+          { valor: 'transf_entrada', rotulo: `Transf. entrada (${transfEntrada.length})` },
+          { valor: 'transf_saida', rotulo: `Transf. saída (${transfSaida.length})` },
+        ]}
+        linhas={lancSorted.map((l) => {
+          const cls = classifyLanc(l, selectedConta);
+          const entra = cls === 'entrada' || cls === 'transf_entrada';
+          const semConta = l.tipo_operacao?.startsWith('1-') || l.tipo_operacao?.startsWith('3-')
+            ? (!l.conta_destino_id && !l.conta_bancaria_id) : !l.conta_bancaria_id;
+          return {
+            chave: l.id, data: l.data_pagamento || l.data_competencia, descricao: l.descricao,
+            fornecedor: l.favorecido_id ? fornecedorMap.get(l.favorecido_id) ?? null : null,
+            subcentro: l.subcentro, conta: nomeDaContaDoLanc(l), semConta,
+            valor: entra ? Math.abs(l.valor) : -Math.abs(l.valor),
+          };
+        })}
+        ordem={{ coluna: lancSort.col, direcao: lancSort.dir }}
+        aoOrdenar={(c) => setLancSort(p => p.col === c ? { col: c, dir: p.dir === 'asc' ? 'desc' : 'asc' } : { col: c, dir: 'asc' })}
+        soma={sumModal}
+        aoEditar={() => { setShowLancModal(false); if (onNavigateToLancamentos) onNavigateToLancamentos(ano, parseInt(selectedMes)); }}
+      />
 
       {/* ⚠ UM MODAL SÓ — SALDO-POSICAO-01c. Aqui vivia um segundo diálogo de
           saldo real, sem campo de data: dois lápis escreviam pedaços diferentes
@@ -1937,9 +1855,17 @@ function SaldoContaRow({data, isActive, isDimmed, onClick, onEdit, canEdit, show
           </span>
         </div>
       </td>
-      {/* ATÉ QUANDO ESTA CONTA FOI CONFERIDA — a data do saldo do extrato do DONO. Sem saldo de extrato o lugar fica vazio. */}
-      <td className={`${TD_CONTA_NUM} px-1 text-right text-muted-foreground tabular-nums whitespace-nowrap ${isActive ? CONTORNO_MEIO : LINHA_DA_CONTA}`} data-testid="slot-data">
+      {/* ⚠ NEGATIVO VERMELHO NAS DUAS COLUNAS: `corDoValor` é a mesma regra nos três níveis (Total, grupo, conta). */}
+      <td className={`${TD_CONTA_NUM} px-1 text-right tabular-nums whitespace-nowrap ${isActive ? `font-semibold ${CONTORNO_MEIO}` : LINHA_DA_CONTA} ${corDoValor(sis)}`}>{sis===null?'—':valorDaRegua(sis)}</td>
+      <td className={`${TD_CONTA_NUM} px-1 text-right tabular-nums whitespace-nowrap ${isActive ? `font-semibold ${CONTORNO_MEIO}` : LINHA_DA_CONTA} ${corDoValor(ext)}`} data-testid="conta-extrato">{ext===null?'—':valorDaRegua(ext)}</td>
+      {/* "Fech. extr." (CONC-SALDOS-LAYOUT-01): ATÉ QUANDO ESTA CONTA FOI CONFERIDA — a data do saldo do extrato do DONO, logo à direita do
+          Extrato e a 9px (a data menor que o texto da linha). Sem saldo de extrato o lugar fica vazio. */}
+      <td className={`${TD_CONTA_DATA} px-1 text-right text-muted-foreground tabular-nums whitespace-nowrap ${isActive ? CONTORNO_MEIO : LINHA_DA_CONTA}`} data-testid="slot-data">
         {ext !== null && linha.saldo_extrato_data ? `${linha.saldo_extrato_data.slice(8, 10)}/${linha.saldo_extrato_data.slice(5, 7)}` : ''}
+      </td>
+      {/* Sem extrato é "—" (dado ausente); com extrato, "confere" só com diferença ZERO. Sobre a faixa cinza da coluna. */}
+      <td className={`${TD_CONTA_DIF} px-1 text-right tabular-nums whitespace-nowrap ${isActive ? CONTORNO_MEIO : LINHA_DA_CONTA} ${dif===null?'font-medium text-muted-foreground':saldoConfere(dif)?'font-medium text-success':dif>0?'font-semibold text-success':'font-semibold text-destructive'}`}>
+        {dif===null ? '—' : saldoConfere(dif) ? 'confere' : valorDaRegua(dif)}
       </td>
       {/* P141 — os ARQUIVOS em dois lugares FIXOS de 24px: "OFX" (azul) e "PDF" (roxo), 7px com borda fina, no lugar dos ícones.
           O OFX tem os dois estados de UI-SEM-CORTE-02 no MESMO selo (D1): cheio (o banco informou o saldo) e vazado — cinza com
@@ -1955,13 +1881,6 @@ function SaldoContaRow({data, isActive, isDimmed, onClick, onEdit, canEdit, show
           title={temPdf ? 'PDF do extrato anexado' : undefined} aria-label={temPdf ? 'PDF do extrato anexado' : undefined}>
           {temPdf && <span className={`${SELO_ARQUIVO} border-purple-300 bg-purple-50 text-purple-700`}>PDF</span>}
         </span>
-      </td>
-      {/* ⚠ NEGATIVO VERMELHO NAS DUAS COLUNAS: `corDoValor` é a mesma regra nos três níveis (Total, grupo, conta). */}
-      <td className={`${TD_CONTA_NUM} px-1 text-right tabular-nums whitespace-nowrap ${isActive ? `font-semibold ${CONTORNO_MEIO}` : LINHA_DA_CONTA} ${corDoValor(sis)}`}>{sis===null?'—':valorDaRegua(sis)}</td>
-      <td className={`${TD_CONTA_NUM} px-1 text-right tabular-nums whitespace-nowrap ${isActive ? `font-semibold ${CONTORNO_MEIO}` : LINHA_DA_CONTA} ${corDoValor(ext)}`} data-testid="conta-extrato">{ext===null?'—':valorDaRegua(ext)}</td>
-      {/* Sem extrato é "—" (dado ausente); com extrato, "confere" só com diferença ZERO. Sobre a faixa cinza da coluna. */}
-      <td className={`${TD_CONTA_DIF} px-1 text-right tabular-nums whitespace-nowrap ${isActive ? CONTORNO_MEIO : LINHA_DA_CONTA} ${dif===null?'font-medium text-muted-foreground':saldoConfere(dif)?'font-medium text-success':dif>0?'font-semibold text-success':'font-semibold text-destructive'}`}>
-        {dif===null ? '—' : saldoConfere(dif) ? 'confere' : valorDaRegua(dif)}
       </td>
       {/* AS AÇÕES: célula de 38px, ✎ e ↗ de 14 x 14 (D5). O lugar do ✎ existe sempre (sem `canEdit` fica vazio) — o ↗ não anda.
           O ↗ (P141) abre o "Extrato do sistema" desta conta neste mês: só leitura, a lista do dono. */}

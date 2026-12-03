@@ -367,7 +367,8 @@ const PAR_ABR24 = (mae = MAE_ABR24(), interna = INTERNA_ABR24()) => [mae, intern
     motivos: [{ motivo: 'contas_nao_conciliadas', qtde: 1, contas: [{ conta_id: 'brad', conta_nome: 'Bradesco', status: 'nao_conciliado', motivos: [{ motivo: 'saldo_diverge', valor: -15.18 }], avisos: [] }] }] }),
 ];
 /* P141: Conta · Data · Arquivos · SISTEMA · EXTRATO · DIFERENÇA · ações — os três números são as células 3 a 5 */
-const celulas = (id: string) => [...linhaDaConta(id).querySelectorAll('td')].slice(3, 6).map((td) => n(td.textContent));
+/* CONC-SALDOS-LAYOUT-01: Conta · Sistema · Extrato · Fech. extr. · Diferença · arquivos · ações → Sistema, Extrato e Diferença são as células 1, 2 e 4 */
+const celulas = (id: string) => { const tds = [...linhaDaConta(id).querySelectorAll('td')]; return [1, 2, 4].map((i) => n(tds[i].textContent)); };
 const grupoDe = (id: string) => n(linhaDaConta(id).closest('tbody')?.querySelector('tr td')?.textContent);
 const TITULO_PAR = (nome: string) => `o mês desta conta só fecha junto com ${nome}: o arquivo do banco traz o saldo das duas somado`;
 
@@ -697,32 +698,52 @@ describe('LAYOUT — "Saldos por conta": sem a faixa amarela, negativo vermelho 
     for (const t of ['slot-ofx', 'slot-pdf']) for (const el of screen.getAllByTestId(t)) expect(el.className).toContain('w-[20px]');
   });
 
-  it('(e) o Total é a faixa navy escura; "falta saldo" ocupa Extrato + Diferença juntas no Total e no grupo; a régua é fixa em px', async () => {
+  it('(e) o Total é a faixa navy escura; "falta saldo" ocupa Extrato + Fech. extr. + Diferença juntas no Total e no grupo; a régua é fixa em px', async () => {
     montar();
     await waitFor(() => expect(screen.getByTestId('total-falta-saldo')).toBeInTheDocument());
     const total = screen.getByTestId('linha-total');
     expect(total.className).toContain('bg-[hsl(213_52%_16%)]');
     for (const td of Array.from(total.querySelectorAll('td'))) expect(td.className).toContain('h-[19px]');   // P166: a régua da casa
-    expect(screen.getByTestId('total-falta-saldo').closest('td')?.getAttribute('colspan')).toBe('2');
-    expect(screen.getByTestId('subtotal-falta-saldo-inv').closest('td')?.getAttribute('colspan')).toBe('2');
+    expect(screen.getByTestId('total-falta-saldo').closest('td')?.getAttribute('colspan')).toBe('3');
+    expect(screen.getByTestId('subtotal-falta-saldo-inv').closest('td')?.getAttribute('colspan')).toBe('3');
     for (const f of screen.getAllByTestId('faixa-grupo')) {
       expect(f.className).toContain('h-[19px]');
       expect(f.className).toContain('bg-[color-mix(in_srgb,hsl(var(--primary))_18%,hsl(var(--card)))]');
     }
     /* a régua, lida da FONTE: tabela fixa e as seis larguras em px (a Conta fica com o resto) — P141 */
     const fonte = readFileSync(resolve(process.cwd(), 'src/pages/ConciliacaoBancariaTab.tsx'), 'utf8');
-    const temReguaFixa = (f: string) => /tableLayout:'fixed'/.test(f) && /const REGUA_SALDOS = \[38, 44, 86, 86, 86, 38\];/.test(f)
+    const temReguaFixa = (f: string) => /tableLayout:'fixed'/.test(f) && /const REGUA_SALDOS = \[86, 86, 60, 86, 44, 38\];/.test(f)
       && /REGUA_SALDOS\.map\(\(w, i\) => <col key=\{i\} style=\{\{width:`\$\{w\}px`\}\} \/>\)/.test(f);
     expect(temReguaFixa(fonte)).toBe(true);
     expect(fonte).not.toMatch(/tableLayout:'auto'/);
     /* a busca sabe achar: a tabela de antes (auto, sem a régua) é recusada */
     expect(temReguaFixa(fonte.split("tableLayout:'fixed'").join("tableLayout:'auto'"))).toBe(false);
-    expect(temReguaFixa(fonte.replace('[38, 44, 86, 86, 86, 38]', '[95, 95, 112, 34]'))).toBe(false);
+    expect(temReguaFixa(fonte.replace('[86, 86, 60, 86, 44, 38]', '[95, 95, 112, 34]'))).toBe(false);
     /* e o colgroup desenhado tem as quatro larguras */
     const cols = Array.from(total.closest('table')!.querySelectorAll('col')).map((c) => c.style.width);
     /* CONC-LAYOUT-FIXO-01 — a Conta volta a ser "o resto" (o card tem 60% fixos; a largura nunca vem do maior nome) */
-    expect(cols.slice(1)).toEqual(['38px', '44px', '86px', '86px', '86px', '38px']);
+    expect(cols.slice(1)).toEqual(['86px', '86px', '60px', '86px', '44px', '38px']);
     expect(cols[0]).toBe('');
+  });
+});
+
+describe('CONC-SALDOS-LAYOUT-01 — a data do extrato vira a coluna "Fech. extr." logo à direita do Extrato; OFX/PDF depois da Diferença', () => {
+  it('cabeçalho Conta · Sistema · Extrato · Fech. extr. · Diferença · (arquivos) · (ações) e a linha da conta na mesma ordem', async () => {
+    montar();
+    await screen.findAllByTestId('linha-saldo-conta');
+    const th = screen.getByTestId('th-fech-extr');
+    expect(th.textContent).toBe('Fech. extr.');
+    expect(th.getAttribute('title')).toBe('Fechamento do extrato');
+    const rotulos = Array.from(th.closest('tr')!.querySelectorAll('th')).map((c) => n(c.textContent ?? ''));
+    expect(rotulos.slice(0, 5).map((r) => r.replace(/[↑↓]/g, '').trim())).toEqual(['Conta', 'Sistema', 'Extrato', 'Fech. extr.', 'Diferença']);
+    for (const linha of screen.getAllByTestId('linha-saldo-conta')) {
+      const tds = Array.from(linha.querySelectorAll('td'));
+      const i = (t: string) => tds.findIndex((td) => td.getAttribute('data-testid') === t);
+      expect(i('slot-data')).toBe(i('conta-extrato') + 1);
+      expect(i('celula-arquivos')).toBe(i('slot-data') + 2);
+      expect(i('slot-lapis')).toBe(tds.length - 1);
+      expect(tds[i('slot-data')].className).toContain('text-[9px]');
+    }
   });
 });
 
@@ -974,7 +995,7 @@ describe('P141 D6 — a cor da Diferença em "Saldos por conta"', () => {
       saldo_extrato: 300100, diferenca: -100, motivos: [{ motivo: 'saldo_diverge', valor: -100 }] }) : l))];
     montar();
     await screen.findAllByTestId('linha-saldo-conta');
-    const dif = (id: string) => linhaDaConta(id).querySelectorAll('td')[5];
+    const dif = (id: string) => linhaDaConta(id).querySelectorAll('td')[4];
     expect(n(dif('cartao').textContent)).toBe('6.470,73');
     expect(corDe(dif('cartao'))).toContain('text-success');
     expect(corDe(dif('cartao'))).not.toContain('text-destructive');
@@ -982,7 +1003,7 @@ describe('P141 D6 — a cor da Diferença em "Saldos por conta"', () => {
     expect(n(dif('parada').textContent)).toBe('-100,00');
     expect(corDe(dif('parada'))).toContain('text-destructive');
     const grupoCartao = screen.getAllByTestId('faixa-grupo').find((g) => n(g.textContent) === 'Cartão')!.parentElement!;
-    const tdDif = grupoCartao.querySelectorAll('td')[5];
+    const tdDif = grupoCartao.querySelectorAll('td')[4];
     expect(n(tdDif.textContent)).toBe('6.470,73');
     expect(corDe(tdDif)).toContain('text-success');
   });
