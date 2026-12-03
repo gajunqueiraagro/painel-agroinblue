@@ -1001,9 +1001,10 @@ describe('P159a — a barra do Casar lançamentos', () => {
     expect(ult.value).toBe('');
     expect(ult.placeholder).toBe('Escolha a conta');
     expect(B.contaSelect.some((p) => p.value === '__none__')).toBe(false);
-    /* as sub-abas (o mock do Espelho tem duas) são o Segmentado da casa, na mesma linha, com a aberta em navy */
-    const abas = ['Conferência', 'Extrato (banco)'].map((r) => within(barra).getByRole('button', { name: r }));
-    expect(abas[1].className).toContain('bg-primary');
+    /* ABAS-PADRAO-01: as sub-abas (o mock do Espelho tem duas) são as ABAS da casa (navegação), na mesma linha, à direita, a aberta marcada */
+    const abas = ['Conferência', 'Extrato (banco)'].map((r) => within(barra).getByRole('tab', { name: r }));
+    expect(abas[1].getAttribute('aria-selected')).toBe('true');
+    expect(abas[0].getAttribute('aria-selected')).toBe('false');
     expect(abas[0].parentElement?.className).toContain('ml-auto');
   });
 });
