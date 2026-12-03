@@ -13,6 +13,7 @@
  *  · o webhook se registra SOZINHO depois da 1ª conexão bem-sucedida (idempotente na função).
  * A tela não grava nada direto: quem grava são as funções.
  */
+import { TestarConexaoSaida } from '@/components/financeiro-v2/TestarConexaoSaida';
 import { useCallback, useEffect, useState } from 'react';
 import { toast } from 'sonner';
 import { supabase } from '@/integrations/supabase/client';
@@ -230,6 +231,8 @@ export function OpenFinanceDoAdmin({ clienteId, pedido, onFechar, onMudou }: {
               As conexões do Open Finance deste cliente, como a Pluggy as vê — inclusive as tentativas que não completaram. Só as contas escolhidas entram.
             </DialogDescription>
           </DialogHeader>
+          {/* OF-OAUTH-01 (Gabriel 19:27) — só o admin: testar a saída com IP fixo (sem credencial; só o status) */}
+          {isAdmin && <TestarConexaoSaida />}
           {/* régua de fontes nova: uma tabela (nome com "…" e o inteiro no title); a frase da que não completou numa linha própria, abaixo */}
           <div className="h-[240px] overflow-y-auto rounded-md border" data-testid="openfinance-conexoes">
             <table className="w-full table-fixed border-collapse">

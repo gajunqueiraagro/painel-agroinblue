@@ -3790,6 +3790,112 @@ if (tela === 'mesclar') {
       onEscolherOutro={() => {}} onCadastrarNovo={() => {}} />);
   };
   void montarComparar();
+} else if (tela === 'juntar-lancamentos') {
+  /* LANC-DUPLICATA-01 — "Juntar os dois lançamentos — fica UM", dados SINTÉTICOS e longos (o par Cardan × "Verificar NF" do mock):
+     `v=` ''  a prévia (conta, situação e vencimento mudam) · `vinculos` o que sai estava casado no extrato (2 vínculos passam) ·
+          `recusa` o banco recusa (a frase dele no diálogo, o Juntar travado) */
+  const montarJuntar = async () => {
+    const { JuntarLancamentosDialog } = await import('@/components/financeiro-v2/JuntarLancamentosDialog');
+    g.__bancoBancada = { from: () => [], rpc: (fn: string) => fn !== 'fn_lancamentos_juntar' ? null
+      : v === 'recusa' ? { __erro: 'O que sai já está pago por outro caminho (casado no extrato com outro lançamento): confira antes de juntar.', __codigo: 'P0001' }
+      : { antes: { conta_id: 'cc', status: 'programado', vencimento: '2026-10-10', valor: 805.69 }, depois: { conta_id: 'cartao', status: 'realizado', vencimento: '2026-10-13', valor: 805.69 },
+        vinculos: v === 'vinculos' ? 2 : 0, sai_motivo: 'juntado com Cardan Sintético do Trator Exemplo 7815 NF 000.435.182' } };
+    const nomes = new Map([['cc', 'C/C Sicredi Lavoura Sintética Exemplo 12345-6'], ['cartao', 'Cartão Sicredi Mastercard Sintético final 3114']]);
+    const fica = { id: 'f1', descricao: 'Cardan Sintético do Trator Exemplo 7815 com Cruzeta e Maçaneta da Cabine (peças de reposição)',
+      fornecedor: 'Shark Tratores e Peças Agrícolas Sintéticas do Centro-Oeste Ltda', valor: 805.69, documento: 'NF 000.435.182', contaId: 'cc', status: 'programado', vencimento: '2026-10-10' };
+    const sai = { id: 's1', descricao: 'Verificar NF — compra no cartão Sicredi Mastercard Sintético', fornecedor: 'Shark Tratores e Peças Agrícolas Sintéticas do Centro-Oeste Ltda',
+      valor: 805.69, documento: null, contaId: 'cartao', status: 'realizado', vencimento: '2026-10-13' };
+    raiz.render(<JuntarLancamentosDialog fica={fica} sai={sai} nomeDaConta={(id) => nomes.get(id)} aoFechar={() => {}} aoJuntou={() => {}} />);
+  };
+  void montarJuntar();
+} else if (tela === 'resolver-vencidos') {
+  /* VENCIDOS-RESOLVER-01 — a lista "Resolver vencidos", dados SINTÉTICOS e longos (os seis casos; o cartão sem a função do Code 5):
+     `v=` ''  a lista cheia (40 linhas: o corpo rola) · `vazio` nenhum vencido · `falha` a leitura falhou ("Tentar de novo") */
+  const montarVencidos = async () => {
+    const { ResolverVencidosDialog } = await import('@/components/financeiro-v2/ResolverVencidosDialog');
+    const casos = ['extrato', 'duplicado', 'cartao', 'pago_direto', 'saldo_contrato', 'sem_pista'];
+    const linhas = v === 'vazio' ? [] : Array.from({ length: 40 }, (_, i) => {
+      const caso = casos[i % casos.length];
+      return { lancamento_id: `v${i}`, caso, tipo_operacao: '2-Saídas', vencimento: `2026-${String(1 + (i % 11)).padStart(2, '0')}-${String(1 + (i % 27)).padStart(2, '0')}`,
+        competencia: '2026-08-01', descricao: `Construção Armazém Sintético - Maquinários e Equipamentos do Exemplo (saldo do contrato, recurso próprio) ${i}`,
+        fornecedor: 'Serralheria e Metalúrgica Sintética do Exemplo e Região Centro-Oeste Ltda', conta_id: 'bb', conta: 'Banco Sintético do Exemplo S/A — C/C 12345-6',
+        valor: 9876543.21 - i * 1000, status: i % 2 ? 'programado' : 'previsto', mes_vizinho_pago: caso === 'sem_pista' && i % 4 === 0,
+        vizinho: 'Arrendamento Sintético · 10/10/2026', par_lancamento_id: caso === 'duplicado' ? `p${i}` : null, par_extrato_id: caso === 'extrato' ? `x${i}` : null,
+        par_conta_id: caso === 'extrato' ? 'bb' : null, par_data: '2026-11-16', nome_difere: caso === 'extrato' && i % 2 === 0, financiamento_id: null,
+        prova: caso === 'sem_pista' || caso === 'cartao' ? null : '16/11 · PAGAMENTO DE BOLETO - SERRALHERIA E METALURGICA SINTETICA DO EXEMPLO LTDA · 99.999.999/0001-99' };
+    });
+    g.__bancoBancada = { from: () => [], rpc: (fn: string) => fn === 'fn_vencidos_proposta' ? (v === 'falha' ? { __erro: 'falha sintética' } : linhas)
+      : fn === 'fn_vencido_cartao_proposta' ? { __erro: 'function does not exist', __codigo: '42883' } : null };
+    raiz.render(<ResolverVencidosDialog clienteId="cli" aberto aoFechar={() => {}} nomeDaConta={() => 'Banco Sintético do Exemplo S/A'} abrirLancamento={() => {}} />);
+  };
+  void montarVencidos();
+} else if (tela === 'tabela-auditoria') {
+  /* AUDITORIA-ABA-01 — a tabela única de auditoria (a aba do lançamento), dados SINTÉTICOS e longos: um editar com 3 campos (sublinhas), o
+     cancelar + desfazer conciliação do mesmo minuto (agrupado, título comprido), a classificação em Subcentro/Centro/Atividade. `v=` '' · `vazio` */
+  const montarAuditoria = async () => {
+    const { TabelaDeAuditoria } = await import('@/components/ui/tabela-de-auditoria');
+    const { agruparNoMinuto, eventoDoLancamento, eventoDaConciliacao } = await import('@/lib/auditoria/linhasDaTrilha');
+    const cat = { safra: () => 'Safra 26/27 Pecuária Sintética do Exemplo', fornecedor: () => 'Consultoria e Assessoria Agropecuária Sintética do Exemplo Ltda' };
+    const cbi = { snapshot_historico_banco: 'PIX ENVIADO CONSULTORIA E ASSESSORIA AGROPECUARIA SINTETICA DO EXEMPLO', snapshot_extrato_data: '2026-08-06', snapshot_extrato_valor: -1234567.89 };
+    const evs = v === 'vazio' ? [] : [
+      eventoDoLancamento({ id: 'a1', acao: 'editou', criadoEm: '2026-12-02T17:36:00Z', autorId: 'u1', antes: { subcentro: 'Contabilidade, Jurídico e Consultoria Pecuária Sintética', centro_custo: 'Administração', escopo_negocio: 'pecuaria' },
+        depois: { subcentro: 'Salários e Encargos Administrativos da Fazenda Sintética', centro_custo: 'Mão de Obra', escopo_negocio: 'agricultura' } }, 'Maria Sintética da Silva Exemplo', cat),
+      eventoDaConciliacao({ id: 'a2', acao: 'conciliacao_desfeita', criadoEm: '2026-10-03T13:39:05Z', autorId: 'u1', antes: cbi, depois: cbi, motivo: 'mês errado na importação sintética do extrato de agosto' }, 'Maria Sintética da Silva Exemplo'),
+      eventoDoLancamento({ id: 'a3', acao: 'cancelou', criadoEm: '2026-10-03T13:39:30Z', autorId: 'u1', antes: { cancelado: false }, depois: { cancelado: true, cancelado_motivo: 'arquivo desfeito: AGO26 -b7e4052e-a3cc-43ea-b199-2f3aa2b545a1.csv' } }, 'Maria Sintética da Silva Exemplo', cat),
+      eventoDoLancamento({ id: 'a4', acao: 'editou', criadoEm: '2026-09-09T17:41:00Z', autorId: 'u1', antes: { descricao: 'PIX ENVIADO', numero_documento: '8031817', safra_id: null, valor: 10000 },
+        depois: { descricao: 'Serviços prestados de consultoria e assessoria agropecuária sintética (contrato anual)', numero_documento: '000.000.090', safra_id: 's', valor: 1234567.89 } }, 'Maria Sintética da Silva Exemplo', cat),
+      eventoDaConciliacao({ id: 'a5', acao: 'conciliacao_criada', criadoEm: '2026-09-09T13:55:00Z', autorId: 'u1', antes: null, depois: cbi, motivo: null }, 'Maria Sintética da Silva Exemplo'),
+    ].filter((e): e is NonNullable<typeof e> => e !== null);
+    function Hospedeiro() {
+      return <div style={{ width: 1060, height: 380, padding: 8 }}><TabelaDeAuditoria linhas={agruparNoMinuto(evs)} /></div>;
+    }
+    montar(<Hospedeiro />);
+  };
+  void montarAuditoria();
+} else if (tela === 'central-auditoria') {
+  /* AUDITORIA-CENTRAL-01 — a Central de Auditoria com dado SINTÉTICO e longo (o pior caso): 40 linhas do audit_log (lançamento criado + NF + boleto
+     no mesmo minuto = 1 linha; editar de valor; cancelar com motivo comprido; conciliação; fornecedor; extrato), nomes e descrições de 100+
+     caracteres. `v=` '' · `vazio` (nenhum evento) · `detalhe` (o detalhe aberto na 1ª linha) */
+  const montarCentral = async () => {
+    const { AuditoriaTab } = await import('@/pages/AuditoriaTab');
+    const L = (i: number) => `00000000-0000-4000-8000-${String(i).padStart(12, '0')}`;
+    const desc = 'Diesel B S10 aditivado, Arla 32 granel e filtros de combustível sintéticos para a frota da fazenda (NF de exemplo)';
+    const forn = 'Comércio de Máquinas e Implementos Agrícolas Sintéticos do Exemplo e Região Ltda';
+    const quem = 'Maria Sintética da Silva Exemplo de Oliveira';
+    const base = '2026-12-02T';
+    const audit: any[] = [];
+    for (let i = 0; i < 8; i++) {
+      const h = String(20 - i).padStart(2, '0');
+      audit.push({ id: `c${i}`, created_at: `${base}${h}:10:05Z`, usuario_id: 'u1', modulo: 'financeiro', acao: 'criou', tabela_origem: 'financeiro_lancamentos_v2', registro_id: L(i), resumo: null,
+        dados_anteriores: null, dados_novos: { descricao: `${desc} ${i}`, valor: 1234567.89, favorecido_id: 'f1', cancelado: false } });
+      audit.push({ id: `d${i}`, created_at: `${base}${h}:10:20Z`, usuario_id: 'u1', modulo: 'financeiro', acao: 'criou', tabela_origem: 'financeiro_lancamento_documentos', registro_id: `doc${i}`, resumo: null,
+        dados_anteriores: null, dados_novos: { lancamento_id: L(i), especie: 'nf', numero: '000.123.456', nome: 'nota.pdf', url: 'https://exemplo/nota.pdf' } });
+      audit.push({ id: `b${i}`, created_at: `${base}${h}:10:40Z`, usuario_id: 'u1', modulo: 'financeiro', acao: 'criou', tabela_origem: 'financeiro_lancamento_documentos', registro_id: `bol${i}`, resumo: null,
+        dados_anteriores: null, dados_novos: { lancamento_id: L(i), especie: 'boleto', nome: 'boleto.pdf' } });
+      audit.push({ id: `e${i}`, created_at: `${base}${h}:05:00Z`, usuario_id: 'u1', modulo: 'financeiro', acao: 'editou', tabela_origem: 'financeiro_lancamentos_v2', registro_id: L(i), resumo: null,
+        dados_anteriores: { descricao: `${desc} ${i}`, valor: 974.63, favorecido_id: 'f1', data_vencimento: '2026-11-10' }, dados_novos: { descricao: `${desc} ${i}`, valor: 1234567.89, favorecido_id: 'f1', data_vencimento: '2026-12-10' } });
+      audit.push({ id: `x${i}`, created_at: `${base}${h}:01:00Z`, usuario_id: 'u1', modulo: 'financeiro', acao: 'cancelou', tabela_origem: 'financeiro_lancamentos_v2', registro_id: L(100 + i), resumo: null,
+        dados_anteriores: { descricao: 'Energia elétrica da sede sintética', valor: 482.3, cancelado: false }, dados_novos: { descricao: 'Energia elétrica da sede sintética', valor: 482.3, cancelado: true, cancelado_motivo: 'Mês sem consumo de energia na sede sintética do exemplo (medidor desligado para manutenção)' } });
+      audit.push({ id: `k${i}`, created_at: `${base}${h}:00:30Z`, usuario_id: 'u1', modulo: 'financeiro', acao: 'criou', tabela_origem: 'conciliacao_bancaria_itens', registro_id: `cb${i}`, resumo: null,
+        dados_anteriores: null, dados_novos: { lancamento_id: L(i), snapshot_historico_banco: 'DÉBITO AUTOMÁTICO PEDÁGIO CONCESSIONÁRIA SINTÉTICA DO EXEMPLO', snapshot_extrato_data: '2026-11-10' } });
+      audit.push({ id: `f${i}`, created_at: `${base}${h}:00:10Z`, usuario_id: 'u1', modulo: 'financeiro', acao: 'editou', tabela_origem: 'financeiro_fornecedores', registro_id: `f${i}`, resumo: null,
+        dados_anteriores: { nome: forn, tipo_recebimento: null, pix_tipo_chave: null }, dados_novos: { nome: forn, tipo_recebimento: 'PIX', pix_tipo_chave: 'email' } });
+    }
+    g.__bancoBancada = {
+      from: (t: string) => t === 'audit_log' ? (v === 'vazio' ? [] : audit)
+        : t === 'financeiro_lancamentos_v2' ? Array.from({ length: 8 }, (_, i) => ({ id: L(i), descricao: `${desc} ${i}`, valor: -1234567.89, favorecido_id: 'f1' }))
+        : t === 'financeiro_fornecedores' ? [{ id: 'f1', nome: forn }]
+        : t === 'cliente_membros' ? [{ user_id: 'u1' }]
+        : t === 'profiles' ? [{ user_id: 'u1', nome: quem }] : [],
+      rpc: () => null,
+    };
+    montar(<div style={{ height: '100%' }}><AuditoriaTab /></div>);
+    if (v === 'detalhe') {
+      for (let i = 0; i < 50 && !document.querySelector('[data-testid="central-linha"]'); i++) await new Promise((r) => setTimeout(r, 100));
+      document.querySelector<HTMLElement>('[data-testid="central-linha"]')?.click();
+    }
+  };
+  void montarCentral();
 } else if (tela === 'itens-nota') {
   /* ITENS-NOTA-01 — os itens da nota fora do lancamento, com dado SINTETICO (a nota de 3 itens do teste, repetida):
      `v=` ''         o dialogo da aba Documentos da OC, PIOR CASO: 40 itens, metade com descricao de 120 caracteres (o corpo rola no quadro)

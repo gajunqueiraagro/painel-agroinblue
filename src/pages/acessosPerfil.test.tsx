@@ -167,8 +167,8 @@ describe('a aba Auditoria do lançamento', () => {
   it('mostra o nome de OUTRO membro (da fonte única) e "autor não registrado" no evento antigo sem autor', async () => {
     estado.audit = [evento('a1', 'u-fin'), evento('a22', null)];
     montarAuditoria();
-    await waitFor(() => expect(screen.getAllByTestId('trilha-autor').length).toBe(3));
-    const autores = screen.getAllByTestId('trilha-autor').map(x => x.textContent);
+    await waitFor(() => expect(screen.getAllByTestId('auditoria-autor').length).toBe(3));
+    const autores = screen.getAllByTestId('auditoria-autor').map(x => x.textContent);
     expect(autores).toContain('Fulana');
     expect(autores).toContain(FRASE_SEM_AUTOR);
     expect(autores).toContain('Beltrano');
@@ -182,14 +182,14 @@ describe('a aba Auditoria do lançamento', () => {
   it('com a coluna `via`: o evento sem autor diz "sistema · <via>"', async () => {
     estado.audit = [evento('a1', 'u-fin'), evento('a22', null, 'sistema:fn_recorrencia_gerar')];
     montarAuditoria();
-    await waitFor(() => expect(screen.getAllByTestId('trilha-autor').map(x => x.textContent)).toContain('sistema · fn_recorrencia_gerar'));
+    await waitFor(() => expect(screen.getAllByTestId('auditoria-autor').map(x => x.textContent)).toContain('sistema · fn_recorrencia_gerar'));
   });
 
   it('sem a coluna `via` no banco ainda: lê de novo sem ela, e o evento sem autor diz "autor não registrado"', async () => {
     estado.semVia = true;
     estado.audit = [evento('a1', 'u-fin'), evento('a22', null)];
     montarAuditoria();
-    await waitFor(() => expect(screen.getAllByTestId('trilha-autor').map(x => x.textContent)).toContain(FRASE_SEM_AUTOR));
+    await waitFor(() => expect(screen.getAllByTestId('auditoria-autor').map(x => x.textContent)).toContain(FRASE_SEM_AUTOR));
     expect(estado.tabelas.filter(t => t === 'audit_log')).toHaveLength(2);
   });
 });

@@ -43,6 +43,11 @@ import { useContratosDoCliente } from '@/hooks/useContratosDoCliente';
 import { nomeEParcela } from '@/lib/financiamentos/nomeDaParcela';
 import { docDaLinha, documentoCasaComFiltro, PLACEHOLDER_FILTRO_DOCUMENTO } from '@/lib/financeiro/documentoHelper';
 import { quantasLinhasDoClipe } from '@/lib/financeiro/notaDosDocumentos';
+import { JuntarLancamentosDialog } from '@/components/financeiro-v2/JuntarLancamentosDialog';
+import { lerLancamentoDaLinha } from '@/lib/financeiro/partesDaClassificacao';
+import { ResolverVencidosDialog } from '@/components/financeiro-v2/ResolverVencidosDialog';
+import { useDuplicatasDaPagina } from '@/hooks/useDuplicatasDaPrevia';
+import { fraseDoPar, quemFica, type ParDuplicata } from '@/lib/financeiro/duplicata';
 import { ClipeDaLinha } from '@/components/financeiro-v2/ClipeDaLinha';
 import { fraseDoLote } from '@/lib/financiamentos/cancelarParcela';
 import { fraseDoLoteDeSplit } from '@/lib/conciliacao/cancelarFilhoDeSplit';
@@ -1622,6 +1627,12 @@ export function FinanceiroV2Tab({ onBack, filtroAnoInicial, filtroMesInicial, on
 
   /* FIN-V2-DESEMPENHO-01b: a página do servidor (no máximo `porPagina` linhas, já filtradas e ordenadas no banco) */
   const linhasDaGrade = useMemo(() => paginaDaLista?.linhas ?? [], [paginaDaLista]);
+  /* LANC-DUPLICATA-01 — os pares "a mesma compra em outra conta" só da página (a regra do banco); o "2×" âmbar ao lado do clipe abre o Juntar */
+  const idsDuplicatas = useMemo(() => linhasDaGrade.map((l) => l.id), [linhasDaGrade]);
+  const duplicatasDaPagina = useDuplicatasDaPagina(clienteAtual?.id ?? null, idsDuplicatas);
+  const [juntandoDaLista, setJuntandoDaLista] = useState<{ linha: LancamentoV2; par: ParDuplicata } | null>(null);
+  /** VENCIDOS-RESOLVER-01 — a lista de resolver (o botão "Vencidos ▸" do cabeçalho) */
+  const [resolverVencidosAberto, setResolverVencidosAberto] = useState(false);
 
   // Busca o conjunto inteiro SO no clique de exportar. Nunca na renderizacao.
   const carregarConjuntoExportacao = useCallback(async (): Promise<LancamentoV2[]> => {
@@ -2150,7 +2161,12 @@ export function FinanceiroV2Tab({ onBack, filtroAnoInicial, filtroMesInicial, on
         isMobile
           ? <CabecalhoDaTela className="-mx-2" titulo="Lançamentos financeiros" subtitulo="Previsto, programado e realizado" />
           /* LANC-FILTROS-02a — no desktop o topo navy é só o título e o "+ Novo" (o menu de hoje) */
-          : <CabecalhoDaTela className="-mx-2.5" titulo="Lançamentos" acoes={menuNovo()} />
+          /* VENCIDOS-RESOLVER-01 (Gabriel 12:22) — o "Vencidos ▸" (a mesma lista da CPR e da Conferência), em lugar fixo ao lado do "+ Novo" */
+          : <CabecalhoDaTela className="-mx-2.5" titulo="Lançamentos" acoes={<span className="flex items-center gap-1">
+              <button type="button" onClick={() => setResolverVencidosAberto(true)} data-testid="lanc-resolver-vencidos"
+                title="Resolver vencidos: o sistema propõe a baixa de cada um (extrato, duplicado, cartão, contrato, sem pista)"
+                className="h-6 w-[92px] flex-none whitespace-nowrap rounded-md border border-primary-foreground/40 px-2 text-[10.5px] font-medium text-primary-foreground hover:bg-primary-foreground/10">Vencidos ▸</button>
+              {menuNovo()}</span>} />
       )}
       {/* FILTERS */}
       {/* ⚠ CANTO RETO NOS DOIS CARDS — FIN-LISTA-VISUAL-05. O raio de 8px comia a largura
@@ -3389,6 +3405,14 @@ export function FinanceiroV2Tab({ onBack, filtroAnoInicial, filtroMesInicial, on
                           <ClipeDaLinha clienteId={clienteAtual?.id ?? null} lancamentoId={l.id}
                             qtd={doc.clipe ? Math.max(1, quantasLinhasDoClipe(documentosPorLancamento?.get(l.id))) : 0} resumo={doc.resumo}
                             falta={faltaDoDocumentoDaLinha(l)} onAnexar={() => { setAbaDoLancamento('documentos'); openEdit(l); }} />
+                          {duplicatasDaPagina.get(l.id) && (() => {
+                            const par = duplicatasDaPagina.get(l.id);
+                            return par ? (
+                              <button type="button" className="ml-0.5 inline-flex h-[14px] items-center rounded-[3px] bg-[#fff1d6] px-[2px] text-[9px] font-bold leading-none text-[#8a5a00]"
+                                title={`Possível duplicata — ${fraseDoPar(par, (id) => contaNomeMap.get(id))}. Clique para ver o par e juntar.`}
+                                onClick={(ev) => { ev.stopPropagation(); setJuntandoDaLista({ linha: l, par }); }} data-testid="duplicata-2x">2×</button>
+                            ) : null;
+                          })()}
                         </td>
                         {/* Doc. à direita: é número, e número se lê alinhado pela unidade. */}
                         <CelulaDoc rotulo={doc.rotulo} titulo={doc.titulo} />
@@ -3592,6 +3616,31 @@ export function FinanceiroV2Tab({ onBack, filtroAnoInicial, filtroMesInicial, on
           onTrocado={() => { setSelectedIds(new Set()); setTodosDoFiltro(false); void listaV2.recarregar(); }} />
       )}
 
+      <ResolverVencidosDialog clienteId={clienteAtual?.id ?? null} aberto={resolverVencidosAberto}
+        aoFechar={() => { setResolverVencidosAberto(false); if (clienteAtual?.id) notificarLancamentosMudaram(clienteAtual.id); }}
+        nomeDaConta={(id) => contaNomeMap.get(id)}
+        abrirLancamento={async (id) => {
+          setResolverVencidosAberto(false);
+          /* fora da página: lê o lançamento inteiro pelo leitor de sempre (o mesmo do Painel/Extrato) */
+          const l = linhasDaGrade.find((x) => x.id === id) ?? await lerLancamentoDaLinha<LancamentoV2>(id);
+          if (l) openEdit(l);
+        }} />
+      {/* LANC-DUPLICATA-01 — o "2×" da lista abre o par: fica o que tem o documento (D4), a prévia e o Juntar são do banco */}
+      {juntandoDaLista && clienteAtual?.id && (() => {
+        const { linha: l, par } = juntandoDaLista;
+        const docDaL = docDaLinha(lancamentoParaDoc(l), documentosPorLancamento?.get(l.id));
+        const temDoc = !!docDaL.rotulo || docDaL.clipe;
+        const q = quemFica(l.id, temDoc, par);
+        const daLinha = { id: l.id, descricao: l.descricao ?? null, fornecedor: par.fornecedor, valor: Math.abs(Number(l.valor) || 0),
+          documento: docDaL.rotulo || null, contaId: l.conta_bancaria_id ?? null, status: l.status_transacao ?? null, vencimento: l.data_vencimento ?? null };
+        const doPar = { id: par.parId, descricao: par.descricao, fornecedor: par.fornecedor, valor: par.valor,
+          documento: par.numeroDocumento ? `NF ${par.numeroDocumento}` : null, contaId: par.contaId, status: par.status, vencimento: par.vencimento };
+        return (
+          <JuntarLancamentosDialog fica={q.fica === l.id ? daLinha : doPar} sai={q.sai === l.id ? daLinha : doPar}
+            nomeDaConta={(id) => contaNomeMap.get(id)} aoFechar={() => setJuntandoDaLista(null)}
+            aoJuntou={() => { toast.success('Juntados: ficou um lançamento só.'); setJuntandoDaLista(null); notificarLancamentosMudaram(clienteAtual.id); }} />
+        );
+      })()}
       <LancamentoV2Dialog
         open={dialogOpen}
         abaInicial={abaDoLancamento}
