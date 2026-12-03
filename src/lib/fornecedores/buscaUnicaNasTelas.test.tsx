@@ -36,7 +36,10 @@ describe('a busca única nas telas (fonte)', () => {
   });
   it.each([
     /* FORN-CAMPO-01: o do desktop saiu do `nomeInteiro` ("…" + title); o do celular segue */
-    ['pages/FinanceiroV2Tab.tsx', /<FavorecidoSelect[\s\S]{0,200}fornecedores=\{fornecedoresDoFiltro\}[\s\S]{0,40}situacao="todos"( nomeInteiro)? mostrarUso/g, 2],
+    /* FIN-FILTROS-02: o celular no `FavorecidoSelect`; o computador no `SelectMultiplo` com a MESMA busca (`casaComABusca`, abaixo) */
+    ['pages/FinanceiroV2Tab.tsx', /<FavorecidoSelect[\s\S]{0,200}fornecedores=\{fornecedoresDoFiltro\}[\s\S]{0,40}situacao="todos"( nomeInteiro)? mostrarUso/g, 1],
+    ['pages/FinanceiroV2Tab.tsx', /return \(id: string, termo: string\) => \{ const o = preparadas\.get\(id\); return !!o && casaComABusca\(o, termo\); \};/g, 1],
+    ['pages/FinanceiroV2Tab.tsx', /opcoes=\{opcoesDoFiltroDeFornecedor\} casa=\{buscaDoFornecedor\}/g, 1],
     ['pages/FinanciamentosListaPage.tsx', /<FavorecidoSelect[\s\S]{0,200}fornecedores=\{aba === 'parcelas' \? credoresDasCompras : credores\} situacao="todos" nomeInteiro/g, 1],
     ['pages/LancamentosTab.tsx', /<FavorecidoSelect \/\* FORN-BUSCA-UNICA-01/g, 3],
     ['components/compra/CompraMetaModalShell.tsx', /<CampoDeFornecedor/g, 1],
