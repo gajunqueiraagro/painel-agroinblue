@@ -270,9 +270,12 @@ export function SeletorPeriodo({
         )}
 
         {modo === 'ano-mes' && (carregando ? (
-          <div className={FITA} style={FITA_ESTILO}>
-            {Array.from({ length: 12 }).map((_, i) => (
-              <div key={i} className="min-w-[36px] flex-1 shrink-0 animate-pulse bg-white/10" style={{ height: ALTURA - 2 }} />
+          /* HOTFIX VG (Gabriel 15:59: "a faixa dos meses está VAZIA") — carregando, os 12 meses aparecem APAGADOS (sem a cor do estado e sem
+             clique), nunca a barra vazia: a tela não parece quebrada enquanto o status do ano chega */
+          <div className={FITA} style={FITA_ESTILO} data-testid="seletor-periodo-meses-carregando" aria-busy="true">
+            {MESES_CURTOS.map((rotulo) => (
+              <div key={rotulo} className="flex min-w-[36px] flex-1 shrink-0 animate-pulse items-center justify-center bg-white/5"
+                style={{ height: ALTURA - 2, fontSize: 12, color: '#7F93B0', borderLeft: '1px solid rgba(255,255,255,.08)' }}>{rotulo}</div>
             ))}
           </div>
         ) : (

@@ -44,7 +44,9 @@ describe('VISAO-GERAL-03 — a escala da Geo pastos', () => {
     expect(rotulo.textContent).toContain('Rebanho');
     /* VISAO-GERAL-03 (08/11): a comparação MENOR (9,5, o piso) e os cinco numa grade de 5 colunas iguais */
     expect(comparacao.className).toContain('text-[9.5px]');
-    expect(comparacao.textContent).toBe('▲ 2,5% meta · ▼ 1,2% ano ant.');
+    /* HOTFIX VG (Chat 16:01): a linha leva UMA coisa curta — a 1ª comparação; a outra vai ao ⓘ */
+    expect(comparacao.textContent).toBe('▲ 2,5% metaⓘ');
+    expect(screen.getByTestId('vg-cartao-rebanho-porque').getAttribute('title')).toBe('▼ 1,2% ano ant.');
     /* MULTIATIVIDADE (03/12): 5 lugares (6 com três atividades), do mesmo tamanho — pelo style (repeat(N, minmax(0,1fr))) */
     expect(screen.getByTestId('vg-cartoes').className).toMatch(/\bgrid\b/);
     expect(screen.getByTestId('vg-cartoes').getAttribute('style')).toMatch(/repeat\(5, minmax\(0(px)?, 1fr\)\)/);
