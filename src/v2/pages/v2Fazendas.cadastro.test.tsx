@@ -106,7 +106,7 @@ describe('FAZENDA-CADASTRO-01 · lista de fazendas', () => {
     const cel = within(scl).getAllByRole('cell').map(c => c.textContent);
     /* CAD-FAZENDAS-02 — tela de CADASTRO: Fazenda · Cód. · Município/UF · Situação · Atividades · Matrícula · Mapeado (pai 100 + lavoura 200; os
        piquetes 50+50 ficam fora) · Diferença · CAR · IE · KMZ · Pendências; saíram Pastos, No mapa, Rebanho, No ano e UA/ha */
-    expect(cel).toEqual(['Santa Clara', 'SCL', 'Coxim · MS', 'Ativa', 'Cria · Agricultura', '300,00', '300,00', '0,00', '✕', '28', '✕', 'CARroteiro+2']);
+    expect(cel).toEqual(['Santa Clara', 'SCL', 'Coxim · MS', 'Ativa', 'Cria · Agricultura', '300,00', '300,00', '0,00', '✕', '28', '✕', 'CAR+3']);
     expect(within(scl).getByTestId('fazenda-pendencias').getAttribute('title')).toBe('falta: CAR · roteiro · CCIR · KMZ');
     expect(screen.queryByTestId('fazenda-no-ano')).toBeNull();
     expect(screen.queryByTestId('kpi-rebanho')).toBeNull();

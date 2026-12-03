@@ -23,16 +23,16 @@ type Coluna = 'nome' | 'codigo' | 'local' | 'situacao' | 'atividades' | 'matricu
 const COLUNAS: readonly (ColunaOrdenavel<LinhaDaFazenda, Coluna> & { rotulo: string; largura?: number; direita?: boolean; centro?: boolean })[] = [
   { coluna: 'nome', rotulo: 'Fazenda', tipo: 'texto', valor: l => l.nome },
   { coluna: 'codigo', rotulo: 'Cód.', largura: 36, tipo: 'texto', valor: l => l.codigo },
-  { coluna: 'local', rotulo: 'Município/UF', largura: 150, tipo: 'texto', valor: l => l.local },
-  { coluna: 'situacao', rotulo: 'Situação', largura: 48, tipo: 'texto', valor: l => l.situacao },
-  { coluna: 'atividades', rotulo: 'Atividades atuais', largura: 104, tipo: 'texto', valor: l => l.atividades.join(' · ') || null },
+  { coluna: 'local', rotulo: 'Município/UF', largura: 130, tipo: 'texto', valor: l => l.local },
+  { coluna: 'situacao', rotulo: 'Situação', largura: 56, tipo: 'texto', valor: l => l.situacao },
+  { coluna: 'atividades', rotulo: 'Atividades atuais', largura: 88, tipo: 'texto', valor: l => l.atividades.join(' · ') || null },
   { coluna: 'matricula', rotulo: 'Matrícula ha', largura: 74, direita: true, tipo: 'numero', valor: l => l.matriculaHa },
   { coluna: 'pastosHa', rotulo: 'Mapeado ha', largura: 72, direita: true, tipo: 'numero', valor: l => l.pastosHa },
-  { coluna: 'diferenca', rotulo: 'Diferença', largura: 62, direita: true, tipo: 'numero', valor: l => l.diferencaHa },
-  { coluna: 'car', rotulo: 'CAR', largura: 102, tipo: 'texto', valor: l => l.car },
-  { coluna: 'ie', rotulo: 'IE', largura: 76, tipo: 'texto', valor: l => l.ie },
-  { coluna: 'kmz', rotulo: 'KMZ', largura: 32, centro: true, tipo: 'numero', valor: l => (l.kmz ? 1 : 0) },
-  { coluna: 'pendencias', rotulo: 'Pendências', largura: 120, tipo: 'texto', valor: l => (l.ativa ? l.pendencias.length : -1) },
+  { coluna: 'diferenca', rotulo: 'Dif. ha', largura: 50, direita: true, tipo: 'numero', valor: l => l.diferencaHa },
+  { coluna: 'car', rotulo: 'CAR', largura: 90, tipo: 'texto', valor: l => l.car },
+  { coluna: 'ie', rotulo: 'IE', largura: 72, tipo: 'texto', valor: l => l.ie },
+  { coluna: 'kmz', rotulo: 'KMZ', largura: 38, centro: true, tipo: 'numero', valor: l => (l.kmz ? 1 : 0) },
+  { coluna: 'pendencias', rotulo: 'Pendências', largura: 96, tipo: 'texto', valor: l => (l.ativa ? l.pendencias.length : -1) },
 ];
 
 const area = (v: number | null) => (v == null ? '—' : formatNum(v, 2));
@@ -46,14 +46,14 @@ export const carCurto = (car: string): string => {
   const m = /^([A-Z]{2}-\d{7})-./.exec(t);
   return m ? `${m[1]}…` : t.length <= 11 ? t : `${t.slice(0, 10)}…`;
 };
-/** os chips da pendência: até 3, ou 2 e "+N" (o resto no title da célula) */
+/** os chips da pendência: o 1º e "+N" (a 1126 a coluna tem 96 px) (o resto no title da célula) */
 const ROTULO_CURTO: Record<string, string> = { 'inscrição estadual': 'IE', 'rebanho inicial': 'reb. inicial', município: 'município' };
 
 function Card({ rotulo, valor, nota, cor, testid, children }: { rotulo: string; valor: string; nota?: string; cor?: string; testid: string; children?: ReactNode }) {
   return (
     <div className="flex h-[76px] flex-col rounded-md border border-border bg-card px-2 py-1" data-testid={testid}>
       <p className="text-[10px] leading-[13px] text-muted-foreground">{rotulo}</p>
-      <p className={cn('text-[18px] font-semibold tabular-nums leading-[22px] whitespace-nowrap', cor)} data-testid={`${testid}-valor`}>{valor}</p>
+      <p className={cn('text-[16px] font-semibold tabular-nums leading-[22px] whitespace-nowrap', cor)} data-testid={`${testid}-valor`}>{valor}</p>
       {children}
       {nota !== undefined && <p className="mt-auto h-[26px] overflow-hidden text-[9.5px] leading-[13px] text-muted-foreground">{nota}</p>}
     </div>
@@ -159,7 +159,7 @@ export function ListaDeFazendas({ linhas, totais, administrativa, erro, carregan
                   <td className={TD_REGUA_NUM}>{area(l.pastosHa)}</td>
                   <td className={cn(TD_REGUA_NUM, l.diferencaHa != null && Math.abs(l.diferencaHa) >= 0.01 && 'text-amber-700')}>{dif(l.diferencaHa)}</td>
                   <td className={cn(TD_REGUA, 'whitespace-nowrap tabular-nums')} title={l.car ?? 'sem CAR'} data-testid="fazenda-car">
-                    {l.car ? <><span className="text-emerald-700">✓</span> {carCurto(l.car)}</> : <span className="text-red-700">✕</span>}
+                    {l.car ? carCurto(l.car) : <span className="text-red-700">✕</span>}
                   </td>
                   <td className={cn(TD_REGUA, 'whitespace-nowrap tabular-nums')} title={l.ie ?? 'sem inscrição estadual'} data-testid="fazenda-ie">
                     {l.ie ?? <span className="text-red-700">✕</span>}
@@ -171,10 +171,10 @@ export function ListaDeFazendas({ linhas, totais, administrativa, erro, carregan
                     {!l.ativa || l.pendencias.length === 0
                       ? <span className="text-muted-foreground">{textoDaPendencia(l)}</span>
                       : <span className="flex flex-nowrap items-center gap-0.5 overflow-hidden">
-                        {l.pendencias.slice(0, l.pendencias.length > 3 ? 2 : 3).map(x => (
+                        {l.pendencias.slice(0, 1).map(x => (
                           <span key={x} className="flex-none rounded-sm bg-amber-100 px-[3px] text-[9.5px] leading-[14px] text-amber-800">{ROTULO_CURTO[x] ?? x}</span>
                         ))}
-                        {l.pendencias.length > 3 && <span className="flex-none text-[9.5px] leading-[14px] text-amber-800">+{l.pendencias.length - 2}</span>}
+                        {l.pendencias.length > 1 && <span className="flex-none text-[9.5px] leading-[14px] text-amber-800">+{l.pendencias.length - 1}</span>}
                       </span>}
                   </td>
                 </tr>

@@ -768,7 +768,7 @@ export function V2Fazendas({ fichaDoPastoParaAbrir = null, onFichaDoPastoAberta,
 
       {/* LIMPEZA-TELAS-01 C5: a faixa das abas tem ALTURA FIXA (a barra da aba Pastos, que entra pelo portal, não a estica) — cabeçalho e
           abas no mesmo lugar nas 3 abas */}
-      <div className="flex h-[34px] items-end justify-between gap-4 mb-3 border-b border-border">
+      <div className="flex h-[28px] items-end justify-between gap-4 mb-3 border-b border-border">
         <div className="flex flex-none gap-0.5">
           {TABS.map(t => (
             <button
@@ -776,7 +776,7 @@ export function V2Fazendas({ fichaDoPastoParaAbrir = null, onFichaDoPastoAberta,
               onClick={() => setActiveTab(t.key)}
               /* UI-PADRAO-01 (item 3) — o padrão de ABA do sistema: a ativa em navy NEGRITO com sublinhado grosso; as outras cinza; a contagem
                  em cinza pequeno ao lado do rótulo (nada de pílula) */
-              className={`px-2.5 py-1.5 text-[11px] transition-colors border-b-[3px] -mb-px whitespace-nowrap ${
+              className={`flex h-6 items-center px-2.5 text-[10px] transition-colors border-b-[3px] -mb-px whitespace-nowrap ${
                 activeTab === t.key
                   ? 'border-primary font-bold text-primary'
                   : 'border-transparent font-medium text-muted-foreground hover:text-foreground'
@@ -787,7 +787,7 @@ export function V2Fazendas({ fichaDoPastoParaAbrir = null, onFichaDoPastoAberta,
               {/* a largura do NEGRITO fica reservada em toda aba (uma cópia invisível em negrito embaixo): trocar de aba não move as vizinhas */}
               <span className="inline-grid"><span className="invisible col-start-1 row-start-1 font-bold" aria-hidden>{t.label}</span>
                 <span className="col-start-1 row-start-1">{t.label}</span></span>
-              {t.conta && <span className="ml-1 text-[10px] font-normal text-muted-foreground" data-testid={`cadastro-aba-${t.key}-conta`}>{t.conta}</span>}
+              {t.conta && <span className="ml-1 text-[9.5px] font-normal text-muted-foreground" data-testid={`cadastro-aba-${t.key}-conta`}>{t.conta}</span>}
             </button>
           ))}
         </div>
