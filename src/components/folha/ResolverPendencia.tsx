@@ -118,7 +118,7 @@ export function ResolverPendencia({ clienteId, pendencia: p, acao, aoFechar, aoR
         <div className="flex min-h-0 flex-1 flex-col gap-1.5 bg-muted p-2" data-desloca-livre="">
           <div className="rounded border bg-card px-2 py-1">
             <p className="truncate text-[10px] text-muted-foreground" title={rotuloDaPendencia(p)}>{rotuloDaPendencia(p)}</p>
-            <p className="truncate text-[11px] font-medium" title={quemDaPendencia(p)}>{quemDaPendencia(p)}</p>
+            <p className="truncate text-[10px] font-medium" title={quemDaPendencia(p)}>{quemDaPendencia(p)}</p>
             <p className="truncate text-[10px]" title={fraseDaPendencia(p)}>{fraseDaPendencia(p)}</p>
           </div>
 
@@ -152,13 +152,13 @@ export function ResolverPendencia({ clienteId, pendencia: p, acao, aoFechar, aoR
               convite="Arraste o recibo aqui ou clique para escolher" detalhe="PDF ou imagem · vai para o funcionário e para o lançamento" className="h-[56px]" testId="resolver-recibo" />
           )}
 
-          <p className={cn('mt-auto h-[28px] rounded px-2 py-1 text-[10.5px] leading-[20px]', previa ? 'bg-sky-50 text-sky-900' : 'text-transparent')}
+          <p className={cn('mt-auto h-[28px] rounded px-2 py-1 text-[10px] leading-[20px]', previa ? 'bg-sky-50 text-sky-900' : 'text-transparent')}
             title={previa ?? undefined} data-testid="resolver-previa">{previa ?? '·'}</p>
         </div>
         <div className="flex h-[40px] shrink-0 items-center gap-2 border-t bg-card px-3">
           <p className="min-w-0 flex-1 truncate text-[10px] text-destructive" title={erro ?? undefined} data-testid="resolver-erro">{acao === 'recibo' ? '' : erro ?? ''}</p>
-          <Button variant="outline" size="sm" className="h-[26px] text-[11px]" onClick={aoFechar}>Voltar</Button>
-          <Button size="sm" className={cn('h-[26px] w-[96px] text-[11px]', acao === 'recibo' && 'invisible')} disabled={indo || acao === 'recibo'}
+          <Button variant="outline" size="sm" className="h-[24px] text-[10px]" onClick={aoFechar}>Voltar</Button>
+          <Button size="sm" className={cn('h-[24px] w-[96px] text-[10px]', acao === 'recibo' && 'invisible')} disabled={indo || acao === 'recibo'}
             onClick={() => void (podeConfirmar && acao !== 'descartar' ? confirmar() : conferir())} data-testid="resolver-confirmar">
             {indo ? 'Indo…' : podeConfirmar ? 'Confirmar' : 'Conferir'}
           </Button>
