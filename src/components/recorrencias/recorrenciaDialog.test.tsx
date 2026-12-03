@@ -157,7 +157,7 @@ describe('RecorrenciaDialog — a classificação do lançamento', () => {
 
   it('na edição: a atividade sai do subcentro; a safra escolhida não é trocada pela sugestão; grava só subcentro e safra', async () => {
     render(<RecorrenciaDialog recorrencia={ED} clienteId="nj" aoFechar={() => {}} aoSalvar={() => {}} />);
-    await waitFor(() => expect(screen.getByRole('button', { name: 'Pecuária' }).getAttribute('aria-pressed')).toBe('true'));
+    await waitFor(() => expect(screen.getByRole('button', { name: 'Pecuária' }).className).toContain('bg-primary') /* RECORRENCIA-MODAL-02: a Classificação em linha (o Segmentado da casa) */);
     expect(screen.queryByText('Fase')).toBeNull();
     /* a safra gravada (25/26) fica: a sugestão pela data seria a 26/27 */
     expect(screen.getAllByRole('combobox').some((c) => c.textContent?.includes('Safra 25/26 Pecuária'))).toBe(true);

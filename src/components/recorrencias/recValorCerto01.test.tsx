@@ -61,7 +61,7 @@ const abrir = (r: Recorrencia | null = ED) =>
   render(<RecorrenciaDialog recorrencia={r} clienteId="nj" aoFechar={() => {}} aoSalvar={() => {}} />);
 const segmento = (nome: string) => within(screen.getByTestId('rec-tipo-do-valor')).getByRole('button', { name: nome });
 const salvar = async () => {
-  await waitFor(() => expect(screen.getByRole('button', { name: 'Pecuária' }).getAttribute('aria-pressed')).toBe('true'));
+  await waitFor(() => expect(screen.getByRole('button', { name: 'Pecuária' }).className).toContain('bg-primary') /* RECORRENCIA-MODAL-02: a Classificação em linha (o Segmentado da casa) */);
   fireEvent.click(screen.getByRole('button', { name: 'Salvar' }));
   await waitFor(() => expect(GRAVADO.payloads).toHaveLength(1));
   return GRAVADO.payloads[0];

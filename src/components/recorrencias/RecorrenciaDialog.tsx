@@ -408,8 +408,8 @@ export function RecorrenciaDialog({ recorrencia, clienteId, aoFechar, aoSalvar }
   }
 
   const LBL = 'text-[9.5px] text-muted-foreground';
-  const TITULO_BLOCO = 'mb-1 text-[11px] font-bold text-foreground';
-  const BLOCO = 'rounded-md border border-border bg-card px-2.5 py-2';
+  const TITULO_BLOCO = 'mb-0.5 text-[11px] font-bold leading-[14px] text-foreground';
+  const BLOCO = 'rounded-md border border-border bg-card px-2.5 py-1.5';
   const moedaBr = (n: number) => n.toLocaleString('pt-BR', { style: 'currency', currency: 'BRL' });
   const linhaResumo = (rotulo: string, valor: string, testid?: string) => (
     <div className="flex items-start justify-between gap-2 py-px text-[10px]" data-testid={testid}>
@@ -421,7 +421,7 @@ export function RecorrenciaDialog({ recorrencia, clienteId, aoFechar, aoSalvar }
     <Dialog open onOpenChange={o => !o && aoFechar()}>
       {/* RECORRENCIA-MODAL-02 (mock v1 aprovado, D1–D5) — NO PADRÃO DO MODAL DO LANÇAMENTO: cabeçalho navy, os blocos à esquerda, o Resumo de
           240 px à direita, o rodapé com a frase do que falta. Altura fixa pela tela; nada rola a 1168 (só o corpo, em janela baixa). */}
-      <DialogContent className="flex h-[min(728px,calc(100dvh-32px))] w-[min(1024px,calc(100vw-32px))] max-w-none flex-col gap-0 overflow-hidden p-0" data-testid="recorrencia-dialogo">
+      <DialogContent className="flex h-[min(728px,calc(100dvh-32px))] w-[min(1024px,calc(100vw-32px))] max-w-none flex-col gap-0 overflow-hidden p-0 text-[11px]" data-testid="recorrencia-dialogo">
         <DialogHeader className="shrink-0 bg-primary px-4 py-2 pr-12 text-left text-primary-foreground">
           <DialogTitle className="flex items-baseline gap-2 text-[13px] font-semibold leading-tight text-primary-foreground">
             <Repeat className="h-3.5 w-3.5 self-center" />
@@ -432,7 +432,7 @@ export function RecorrenciaDialog({ recorrencia, clienteId, aoFechar, aoSalvar }
         </DialogHeader>
 
         <div className="grid min-h-0 flex-1 grid-cols-[minmax(0,1fr)_240px] overflow-hidden">
-          <div className="flex min-h-0 flex-col gap-2 overflow-y-auto bg-muted p-2" data-testid="corpo-da-recorrencia">
+          <div className="flex min-h-0 flex-col gap-1.5 overflow-y-auto bg-muted p-1.5" data-testid="corpo-da-recorrencia">
             {/* IDENTIFICAÇÃO — Descrição · Tipo · Valor base (R$) · O valor é ⓘ / Favorecido (+) · Conta · Fazenda */}
             <section className={BLOCO} data-testid="bloco-identificacao">
               <div className={TITULO_BLOCO}>Identificação</div>
@@ -465,7 +465,7 @@ export function RecorrenciaDialog({ recorrencia, clienteId, aoFechar, aoSalvar }
             {/* CLASSIFICAÇÃO — o mesmo componente do lançamento (Atividade · Subcentro com Macro › Grupo › Centro · Safra sugerida pelo 1º venc.) */}
             <section className={BLOCO} data-testid="bloco-classificacao">
               <div className={TITULO_BLOCO}>Classificação</div>
-              <ClassificacaoLancamento regua="compacta" clienteId={clienteId} value={classificacao} onChange={setClassificacao} classificacoes={classificacoes}
+              <ClassificacaoLancamento regua="linha" clienteId={clienteId} value={classificacao} onChange={setClassificacao} classificacoes={classificacoes}
                 safras={safras} dataCompetencia={primeiroVenc || dataInicio} tipoOperacao={ehSaida ? '2-Saídas' : '1-Entradas'} ocultarCulturaFase />
             </section>
 
@@ -487,14 +487,14 @@ export function RecorrenciaDialog({ recorrencia, clienteId, aoFechar, aoSalvar }
               </div>
               <p className="mt-1.5 min-h-[18px] rounded bg-primary/10 px-2 py-0.5 text-[10px] leading-[16px] text-primary" data-testid="rec-frase">
                 {ed && gerou.length > 0
-                  ? `Já gerou ${gerou.length} (${rotuloDoMes(gerou[0].competencia).split('/')[0]}–${rotuloDoMes(gerou[gerou.length - 1].competencia).split('/')[0]}, ${realizados} ${realizados === 1 ? 'realizado' : 'realizados'}). Ao salvar, a mudança vai aos previstos que faltam (${aGerar} a gerar) — o Propagar pergunta antes; os realizados ficam como estão.`
+                  ? `Já gerou ${gerou.length} (${rotuloDoMes(gerou[0].competencia).split('/')[0]}–${rotuloDoMes(gerou[gerou.length - 1].competencia).split('/')[0]}, ${realizados} ${realizados === 1 ? 'realizado' : 'realizados'}) · ${aGerar} a gerar · ao salvar, o Propagar pergunta até onde levar; os realizados ficam.`
                   : (frase ?? resumo ?? 'Escolha o período: os atalhos acima ou Início e Fim.')}
               </p>
               <div className="mt-1 grid grid-cols-12 gap-1" data-testid="rec-regua">
                 {meses.slice(0, 12).map((m) => {
                   const gerado = jaGerados.has(m.competencia.slice(0, 7));
                   return (
-                    <div key={m.competencia} className={cn('flex h-[40px] flex-col items-center justify-center rounded border text-center leading-[12px]', gerado ? 'border-[#bbf7d0] bg-[#ecfdf3] text-[#15803d]' : 'border-border bg-card')}
+                    <div key={m.competencia} className={cn('flex h-[36px] flex-col items-center justify-center rounded border text-center leading-[11px]', gerado ? 'border-[#bbf7d0] bg-[#ecfdf3] text-[#15803d]' : 'border-border bg-card')}
                       title={`competência ${rotuloDoMes(m.competencia)} · vence ${m.vencimento.slice(8, 10)}/${m.vencimento.slice(5, 7)}/${m.vencimento.slice(0, 4)}${gerado ? ' · já gerado' : ''}`} data-testid="rec-mes" data-gerado={gerado ? '' : undefined}>
                       <span className="text-[10px] font-semibold">{m.rotulo}</span>
                       <span className="text-[9px] tabular-nums text-muted-foreground">{m.vencimento.slice(8, 10)}/{m.vencimento.slice(5, 7)}</span>
