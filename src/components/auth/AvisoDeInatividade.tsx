@@ -17,10 +17,10 @@ export function AvisoDeInatividade({ restanteMs, onContinuar, onSairAgora }: Pro
     <AlertDialog open={restanteMs !== null}>
       <AlertDialogContent data-testid="aviso-inatividade" className="w-[300px] max-w-[95vw] gap-0 overflow-hidden rounded-md p-0 sm:rounded-md"
         onEscapeKeyDown={(e) => e.preventDefault()}>
-        <AlertDialogTitle className="flex h-[22px] items-center bg-[#1e3a5f] px-2 text-[10.5px] font-semibold text-white">
+        <AlertDialogTitle className="flex h-[22px] items-center bg-[#1e3a5f] px-2 text-[10px] font-semibold text-white">
           Você está sem mexer no sistema
         </AlertDialogTitle>
-        <AlertDialogDescription className="px-2.5 pb-1 pt-2.5 text-[10.5px] text-foreground">
+        <AlertDialogDescription className="px-2.5 pb-1 pt-2.5 text-[10px] text-foreground">
           Por segurança, a sessão fecha em{' '}
           <b data-testid="aviso-inatividade-contador" className="inline-block w-[34px] font-semibold text-amber-700 [font-variant-numeric:tabular-nums]">
             {restanteMs === null ? '' : contadorDoAviso(restanteMs)}
@@ -29,9 +29,9 @@ export function AvisoDeInatividade({ restanteMs, onContinuar, onSairAgora }: Pro
         </AlertDialogDescription>
         <div className="flex justify-end gap-1.5 px-2.5 pb-2.5 pt-2">
           <button type="button" onClick={onSairAgora} data-testid="aviso-inatividade-sair"
-            className="h-[22px] rounded border border-border bg-background px-2.5 text-[10.5px] hover:bg-muted">Sair agora</button>
+            className="h-[22px] rounded border border-border bg-background px-2.5 text-[10px] hover:bg-muted">Sair agora</button>
           <button type="button" onClick={onContinuar} data-testid="aviso-inatividade-continuar"
-            className="h-[22px] rounded border border-[#1e3a5f] bg-[#1e3a5f] px-2.5 text-[10.5px] text-white hover:opacity-90">Continuar</button>
+            className="h-[22px] rounded border border-[#1e3a5f] bg-[#1e3a5f] px-2.5 text-[10px] text-white hover:opacity-90">Continuar</button>
         </div>
       </AlertDialogContent>
     </AlertDialog>

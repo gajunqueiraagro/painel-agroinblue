@@ -69,7 +69,7 @@ export default function AuthPage() {
         </div>
 
         {saida && (
-          <p data-testid="faixa-sessao-encerrada" className="rounded bg-amber-100 px-2 py-1 text-[11px] font-semibold text-amber-800">
+          <p data-testid="faixa-sessao-encerrada" className="rounded bg-amber-100 px-2 py-1 text-[10px] font-semibold text-amber-800">
             {fraseDaSaida(saida.motivo, saida.inatividadeMs)}
           </p>
         )}
