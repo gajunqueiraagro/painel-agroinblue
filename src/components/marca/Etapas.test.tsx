@@ -9,8 +9,8 @@ const buscando = etapasDasExatas({ movimentos: 225, lancamentos: 412, feitos: 73
 describe('Etapas', () => {
   it('uma linha por etapa com o estado; a barra só sob a atual, na fração real', () => {
     render(<Etapas titulo="Buscando as exatas · Banco do Brasil · nov/2026" etapas={buscando} aoFechar={() => {}} />);
-    expect(screen.getByTestId('etapas-comparar').getAttribute('data-estado')).toBe('atual');
-    expect(screen.getByTestId('etapas-pronto').getAttribute('data-estado')).toBe('futuro');
+    expect(screen.getByTestId('etapa-comparar').getAttribute('data-estado')).toBe('atual');
+    expect(screen.getByTestId('etapa-pronto').getAttribute('data-estado')).toBe('futuro');
     const barras = screen.getAllByTestId('etapas-barra');
     expect(barras).toHaveLength(1);
     const cheio = barras[0].firstElementChild;

@@ -92,7 +92,7 @@ function Bloco({ rotulo, sub, tom, children, testid }: { rotulo: string; sub?: s
     <div data-testid={testid} className={cn('grid grid-cols-[28px_minmax(0,1fr)] overflow-hidden rounded-[10px] border-[1.5px]',
       tom === 'extrato' ? 'border-[#7f9cc7] bg-[#eaf1fb]' : 'border-[#9fb59a] bg-[#f2f7f0]')}>
       <div className={cn('flex rotate-180 flex-col items-center justify-center gap-0.5 whitespace-nowrap py-2 text-[9.5px] font-extrabold tracking-[0.08em] [writing-mode:vertical-rl]',
-        tom === 'extrato' ? 'bg-[#c9daf1] text-[#1f3d6b]' : 'bg-[#d6e6d1] text-[#2f5228]')} data-testid={`${testid}-rotulo`}>
+        tom === 'extrato' ? 'bg-[#c9daf1] text-[#1f3d6b]' : 'bg-[#d6e6d1] text-[#2f5228]')} data-testid={tom === 'extrato' ? 'bloco-extrato-rotulo' : 'bloco-sistema-rotulo'}>
         <span>{rotulo}</span>{sub && <span className="text-[8.5px] font-semibold tracking-[0.04em]">{sub}</span>}
       </div>
       <div className="min-w-0 px-2 py-1">{children}</div>

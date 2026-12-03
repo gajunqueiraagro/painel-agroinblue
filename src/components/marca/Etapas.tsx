@@ -23,21 +23,21 @@ export function Etapas({ titulo, etapas, aoFechar, acoes, testid = 'etapas', noQ
   titulo: string; etapas: readonly Etapa[]; aoFechar: () => void; acoes?: ReactNode; testid?: string; noQuadro?: boolean;
 }) {
   return (
-    <div className={cn(noQuadro ? 'absolute' : 'fixed', 'inset-0 z-50 flex items-start justify-center bg-slate-900/25 pt-[12vh]')} data-testid={`${testid}-veu`}
+    <div className={cn(noQuadro ? 'absolute' : 'fixed', 'inset-0 z-50 flex items-start justify-center bg-slate-900/25 pt-[12vh]')} data-testid="etapas-veu"
       onMouseDown={(e) => { if (e.target === e.currentTarget) aoFechar(); }}>
       <div role="dialog" aria-modal="false" aria-label={titulo} data-testid={testid}
         className="w-[460px] overflow-hidden rounded-lg bg-white shadow-xl">
         <div className="flex h-9 items-center gap-2 bg-primary px-3 text-primary-foreground">
           <img src={arquivoDoCarregando('escuro')} alt="" aria-hidden style={{ width: 18, height: 18 }} />
           <span className="min-w-0 flex-1 truncate text-[12px] font-semibold" title={titulo}>{titulo}</span>
-          <button type="button" onClick={aoFechar} aria-label="Fechar" data-testid={`${testid}-fechar`}
+          <button type="button" onClick={aoFechar} aria-label="Fechar" data-testid="etapas-fechar"
             className="shrink-0 rounded p-0.5 opacity-90 hover:bg-primary-foreground/10 hover:opacity-100">
             <X className="h-3.5 w-3.5" />
           </button>
         </div>
         <ol className="m-0 list-none px-3 py-2">
           {etapas.map((e) => (
-            <li key={e.chave} data-testid={`${testid}-${e.chave}`} data-estado={e.estado}>
+            <li key={e.chave} data-testid={`etapa-${e.chave}`} data-estado={e.estado}>
               <div className={cn('grid h-6 grid-cols-[20px_minmax(0,1fr)_150px] items-center gap-1 text-[10px]',
                 e.estado === 'futuro' ? 'text-slate-400' : 'text-slate-800')}>
                 <span className="flex justify-center"><IconeDaEtapa estado={e.estado} /></span>
@@ -45,7 +45,7 @@ export function Etapas({ titulo, etapas, aoFechar, acoes, testid = 'etapas', noQ
                 <span className="truncate text-right tabular-nums" title={e.valor}>{e.valor}</span>
               </div>
               {e.progresso && (
-                <div className="mb-1 ml-[24px] h-1.5 overflow-hidden rounded-full bg-slate-200" data-testid={`${testid}-barra`}>
+                <div className="mb-1 ml-[24px] h-1.5 overflow-hidden rounded-full bg-slate-200" data-testid="etapas-barra">
                   <div className="h-full rounded-full bg-primary" style={{ width: `${Math.round(fracaoDaBarra(e.progresso) * 100)}%` }} />
                 </div>
               )}
