@@ -833,3 +833,19 @@ describe('CONC-IDA-VOLTA-01 · B2 (salvar o lançamento aberto pela Conferência
     expect(tabelaDaMesa(modal)).toBe(mesa);
   });
 });
+
+describe('CONC-IDA-VOLTA-01 · B4 ("⇄ Ver no Financeiro" na Conferência)', () => {
+  it('com onVerNoFinanceiro o botão aparece no cabeçalho da Conferência e chama; sem ele, não existe', async () => {
+    const ver = vi.fn();
+    montar({ onVerNoFinanceiro: ver });
+    await screen.findByTestId('resumo-espelho');
+    fireEvent.click(botaoSubAba('Conferência'));
+    await screen.findByTestId('modal-conferencia');
+    fireEvent.click(screen.getByTestId('ver-no-financeiro'));
+    expect(ver).toHaveBeenCalledTimes(1);
+  });
+  it('sem a prop (Conferência aberta pelo Financeiro), sem botão', async () => {
+    await abrirConferencia();
+    expect(screen.queryByTestId('ver-no-financeiro')).toBeNull();
+  });
+});

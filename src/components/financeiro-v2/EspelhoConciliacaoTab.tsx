@@ -2256,6 +2256,9 @@ interface Props {
   /** CONC-CONFERENCIA-MES-01 (D3, Gabriel 25/11): ‹ › no cabeçalho pulam um mês — e o mês da Conciliação atrás acompanha (quem passa
    *  é a página, com o MESMO estado dela). Ausente = sem as setas. */
   onTrocarMes?: (ano: string, mes: string) => void;
+  /** CONC-IDA-VOLTA-01 · B4 (D1 = por cima): "⇄ Ver no Financeiro" no cabeçalho da Conferência abre a LISTA de Lançamentos desta conta e
+   *  mês por cima (quem desenha é a página, que já importa a lista). Ausente = sem o botão (ex.: a Conferência já aberta pelo Financeiro). */
+  onVerNoFinanceiro?: () => void;
 }
 
 /** As quatro visões do mês, na ordem em que se lê o extrato. */
@@ -2290,7 +2293,7 @@ export const ABAS_ESPELHO: readonly { key: AbaEspelho; label: string }[] = [
 ] as const;
 
 export function EspelhoConciliacaoTab({ clienteId, contaId, ano, mes, mostrarCandidatos = true, soConferencia = false, aba: abaDeFora, onAbaChange,
-  diaFoco: diaFocoDeFora = null, onDiaFocado: onDiaFocadoDeFora, onVerDiaNaConferencia, onTrocarMes }: Props) {
+  diaFoco: diaFocoDeFora = null, onDiaFocado: onDiaFocadoDeFora, onVerDiaNaConferencia, onTrocarMes, onVerNoFinanceiro }: Props) {
   /* P159b — o dia pedido pela Evolução quando ninguém de fora governa (`onVerDiaNaConferencia` ausente) */
   const [diaFocoInterno, setDiaFocoInterno] = useState<string | null>(null);
   const diaFoco = diaFocoDeFora ?? diaFocoInterno;
@@ -2616,6 +2619,14 @@ export function EspelhoConciliacaoTab({ clienteId, contaId, ano, mes, mostrarCan
                     title="Rola até o próximo movimento do banco sem par (abaixo do que está à vista) e o destaca"
                     className="h-[17px] whitespace-nowrap rounded-full border border-primary-foreground/40 px-2 text-[10px] font-medium leading-[15px] text-primary-foreground hover:bg-primary-foreground/10">
                     Próxima sem par ▶
+                  </button>
+                )}
+                {/* CONC-IDA-VOLTA-01 · B4 — a lista de Lançamentos desta conta e mês, por cima (fechar = voltar aqui, no mesmo dia) */}
+                {aba === 'conferencia' && onVerNoFinanceiro && (
+                  <button type="button" onClick={onVerNoFinanceiro} data-testid="ver-no-financeiro"
+                    title="Abre por cima a lista de Lançamentos desta conta e mês; fechar volta à Conferência"
+                    className="h-[17px] whitespace-nowrap rounded-full border border-primary-foreground/40 px-2 text-[10px] font-medium leading-[15px] text-primary-foreground hover:bg-primary-foreground/10">
+                    ⇄ Ver no Financeiro
                   </button>
                 )}
                 {mostrarCandidatos && (

@@ -52,6 +52,7 @@ import { estadoDoSlotOfx, TITULO_OFX_COM_SALDO, TITULO_OFX_SEM_SALDO, type Estad
 import { contasComComprovante, type ComprovanteDoMes } from '@/lib/conciliacao/arquivosDoMes';
 import { lerComprovantesDoAno } from '@/hooks/useArquivosDoMes';
 import { VeuDoCarregando } from '@/components/marca/Atualizando';
+import { VerNoFinanceiro } from '@/components/conciliacao/VerNoFinanceiro';
 // PR-MOS-2 — LotesExcelTab (Referências Operacionais antigas) desacoplado da aba Enriquecer (legado).
 
 /* ── Types ── */
@@ -339,6 +340,8 @@ export function ConciliacaoBancariaTab({ onNavigateToLancamentos, onBack, initia
   const [abaEspelho, setAbaEspelho] = useState<AbaEspelho>('ofx');
   /* O dia em que a Conferência abre — o link "N dias com diferença" do Status (PR-CONC-SALDO-UMA-REGUA-02). */
   const [diaFoco, setDiaFoco] = useState<string | null>(null);
+  /* CONC-IDA-VOLTA-01 · B4 — "⇄ Ver no Financeiro" da Conferência: a lista de Lançamentos desta conta e mês por cima */
+  const [verNoFinanceiro, setVerNoFinanceiro] = useState(false);
   const [showPendencias, setShowPendencias] = useState(false);
   /* CONC-SEM-CLASSIFICACAO-01: o modal de classificar na linha, aberto para UMA conta (`null` = todas as contas). */
   const [semClassificacaoDe, setSemClassificacaoDe] = useState<{ contaId: string | null } | null>(null);
@@ -1214,8 +1217,14 @@ export function ConciliacaoBancariaTab({ onNavigateToLancamentos, onBack, initia
               diaFoco={diaFoco} onDiaFocado={() => setDiaFoco(null)}
               /* CONC-CONFERENCIA-MES-01 (D3): o ‹ › da Conferência troca o mês DESTA tela (fechar o modal volta no mês em que se está) */
               onTrocarMes={(a, m) => { setAno(a); setSelectedMes(m); }}
+              onVerNoFinanceiro={selectedConta === '__all__' ? undefined : () => setVerNoFinanceiro(true)}
               /* P159b — a Evolução do saldo: "ver o dia na Conferência" sem `onVerDiaNaConferencia` (o `irParaConferencia` saiu no
                  P166): o próprio Espelho abre a Conferência no dia, pelo `onAbaChange` daqui (a mesma conta, a mesma vista). */ />
+            {selectedConta !== '__all__' && (
+              <VerNoFinanceiro aberto={verNoFinanceiro} aoFechar={() => setVerNoFinanceiro(false)} contaId={selectedConta}
+                nomeConta={(() => { const c = contas.find((x) => x.id === selectedConta); return c ? getContaLabel(c) : 'Conta'; })()}
+                ano={String(ano)} mes={selectedMes} />
+            )}
           </div>
         )}
 
