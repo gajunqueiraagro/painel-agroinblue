@@ -44,6 +44,9 @@ const ATALHOS_NUMA_LINHA = 8;
 const CHIP = 'inline-flex h-[22px] flex-none items-center whitespace-nowrap rounded-full border px-[6px] text-[10px] leading-none';
 const CHIP_LIGADO = 'border-primary bg-primary text-primary-foreground';
 const CHIP_DESLIGADO = 'border-border bg-card hover:bg-muted';
+/* PERIODO-POPUP-VISUAL-01 (Chat 02/12 14:40): "Este mês" e "Este ano" — os mais usados — em cinza mais escuro quando desligados (ligados = navy) */
+const ATALHO_FORTE: ReadonlySet<string> = new Set(['este-mes', 'este-ano']);
+const CHIP_DESLIGADO_FORTE = 'border-zinc-400 bg-zinc-200 font-semibold text-zinc-900 hover:bg-zinc-300';
 interface MesDoCalendario { ano: number; mes0: number }
 /** o mês somado (−1/+1), com a virada de ano */
 const somarMes = (m: MesDoCalendario, n: number): MesDoCalendario => {
@@ -274,10 +277,10 @@ export function SeletorDePeriodo({
       <PopoverContent align="start" side="bottom" sideOffset={4} className={cn('p-0', largura)} data-testid={`${testid}-popup`} data-painel-por-cima onOpenAutoFocus={(ev) => ev.preventDefault()}>
         {/* PERIODO-MESES-ANOS-01 — as vistas (só no modo datas): o Segmentado da casa, sempre no mesmo lugar */}
         {modo === 'datas' && (
-          <div className={cn('flex items-center gap-2 border-b border-border', compacto ? 'h-[28px] px-1.5' : 'h-[32px] px-2')}>
-            <Segmentado<VistaDoPeriodo> altura={20} valor={vista} onEscolher={setVista}
+          <div className={cn('flex items-center gap-2 bg-navy', compacto ? 'h-[28px] px-1.5' : 'h-[32px] px-2')} data-testid={`${testid}-faixa-vistas`}>
+            <Segmentado<VistaDoPeriodo> altura={20} valor={vista} onEscolher={setVista} sobreNavy
               opcoes={(porMes ? VISTAS_POR_MES : VISTAS).map((v) => ({ valor: v, rotulo: <span data-vista={v}>{NOME_DA_VISTA[v]}</span>, title: DICA_DA_VISTA[v] }))} />
-            <span className={cn('min-w-0 flex-1 truncate text-muted-foreground', compacto ? 'text-[9.5px]' : 'text-[10px]')}>
+            <span className={cn('min-w-0 flex-1 truncate text-white/75', compacto ? 'text-[9.5px]' : 'text-[10px]')}>
               {{ dias: porMes ? 'o clique escolhe o mês inteiro' : 'clique no dia inicial e no final', meses: 'meses inteiros', anos: 'anos inteiros, de 01/01 a 31/12',
                 safras: 'safras inteiras, pelo cadastro' }[vista]}
             </span>
@@ -285,14 +288,15 @@ export function SeletorDePeriodo({
         )}
         {/* 8 atalhos cabem numa linha dos 481 px; com 9+ (duas atividades: "Safra · Pecuária" e "Safra · Lavoura") a fileira tem DUAS linhas de
             altura FIXA — decidido pela configuração da tela, nunca pelo estado (nada se desloca), e nenhum chip sai da caixa (`botoesDentro`) */}
-        <div className={cn('flex gap-1 border-b border-border', !compacto ? 'h-[54px] flex-wrap content-center items-center gap-[3px] px-2'
+        <div className={cn('flex gap-1 border-b border-border bg-muted/70', !compacto ? 'h-[54px] flex-wrap content-center items-center gap-[3px] px-2'
           : atalhos.length + (todos ? 1 : 0) > ATALHOS_NUMA_LINHA ? 'h-[46px] flex-wrap content-center items-center gap-[2px] px-1.5'
           : 'h-[26px] flex-nowrap items-center gap-[2px] px-1.5')}
           data-testid={`${testid}-atalhos`}>
           {atalhos.map((a) => (
             <button key={a.id} type="button" title={a.titulo ?? (compacto && ROTULO_CURTO[a.id] ? (NOME_INTEIRO[a.id] ?? a.rotulo) : undefined)} data-atalho={a.id}
               onClick={() => escolherAtalho(a.intervalo)}
-              className={cn(chip, !rascunho.todos && rascunho.de === a.intervalo.de && rascunho.ate === a.intervalo.ate ? CHIP_LIGADO : CHIP_DESLIGADO)}>
+              className={cn(chip, !rascunho.todos && rascunho.de === a.intervalo.de && rascunho.ate === a.intervalo.ate ? CHIP_LIGADO
+                : ATALHO_FORTE.has(a.id) ? CHIP_DESLIGADO_FORTE : CHIP_DESLIGADO)}>
               {compacto ? rotuloCompacto(a.id, a.rotulo) : a.rotulo}
             </button>
           ))}
