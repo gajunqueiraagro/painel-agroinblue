@@ -44,32 +44,35 @@ const montar = () => render(
 
 beforeEach(() => { estado.audit = [criou, pagou, salvouIgual]; estado.concil = []; });
 
-describe('P116 — quem fez, na aba Auditoria do lançamento', () => {
+describe('P116 — quem fez, na aba Auditoria do lançamento (AUDITORIA-ABA-01: a tabela única)', () => {
   it('Q1+Q2+Q3: uma pessoa só ainda mostra o autor; "criou" uma vez; o Salvar sem mudança some e não conta', async () => {
     montar();
-    await waitFor(() => expect(screen.getAllByTestId('trilha-autor')).toHaveLength(2));
-    expect(screen.getAllByTestId('trilha-autor').map((x) => x.textContent)).toEqual(['Agnaldo', 'Agnaldo']);
-    expect(screen.getAllByTestId('trilha-autor')[0].className).toContain('w-[62px]');
-    expect(screen.getAllByText('criou')).toHaveLength(1);
-    expect(screen.getByText('PRODUCE FR 1 L, LONTAL POUR ON FR 1 L · 10 itens 1/4')).toBeTruthy();
-    expect(screen.queryByText('descrição de hoje')).toBeNull();
-    expect(screen.getByText('alterou pagamento e situação')).toBeTruthy();
+    await waitFor(() => expect(screen.getAllByTestId('auditoria-autor')).toHaveLength(2));
+    expect(screen.getAllByTestId('auditoria-autor').map((x) => x.textContent)).toEqual(['Agnaldo', 'Agnaldo']) // o PRIMEIRO nome (decisão do Gabriel, autorNaTrilha); o inteiro no title;
+    const linhas = screen.getAllByTestId('auditoria-linha');
+    expect(linhas.map((l) => l.getAttribute('data-acao'))).toEqual(['editou', 'criou']);
+    expect(linhas[1].textContent).toContain('Criou "PRODUCE FR 1 L, LONTAL POUR ON FR 1 L · 10 itens 1/4"');
+    expect(screen.queryByText(/descrição de hoje/)).toBeNull();
+    /* o pagar: Pagamento e Situação, um campo por linha (antes → depois) */
+    expect(linhas[0].textContent).toContain('Pagamento');
+    expect(screen.getAllByTestId('auditoria-sublinha').map((x) => x.textContent)).toEqual(['SituaçãoProgramadoRealizado']);
     expect(screen.queryByText('ajuste técnico')).toBeNull();
-    expect(screen.getByText('2 eventos')).toBeTruthy();
+    expect(screen.getByTestId('auditoria-rodape').textContent).toContain('2 eventos');
   });
 
   it('Q4: sem "criou" no audit_log (lançamento antigo), a criação vem do registro', async () => {
     estado.audit = [pagou];
     montar();
-    await waitFor(() => expect(screen.getByText('criou')).toBeTruthy());
-    expect(screen.getByText('descrição de hoje')).toBeTruthy();
+    await waitFor(() => expect(screen.getAllByTestId('auditoria-linha').map((l) => l.getAttribute('data-acao'))).toEqual(['editou', 'criou']));
+    expect(screen.getAllByTestId('auditoria-linha')[1].textContent).toContain('Criou "descrição de hoje"');
   });
 
-  it('Q5: evento da conciliação sem autor diz a rotina pela `via`', async () => {
+  it('Q5: evento da conciliação sem autor diz a rotina pela `via` (e a ação que o dicionário não conhece não some)', async () => {
     estado.audit = [criou];
     estado.concil = [{ id: 'c1', acao: 'warning_mes_fechado', actor_user_id: null, created_at: '2026-10-24T10:00:00Z', extrato_id: null,
       motivo: null, payload_antes: null, payload_depois: null, via: 'sistema:manutenção' }];
     montar();
-    await waitFor(() => expect(screen.getAllByTestId('trilha-autor').map((x) => x.textContent)).toContain('sistema · manutenção'));
+    await waitFor(() => expect(screen.getAllByTestId('auditoria-autor').map((x) => x.textContent)).toContain('sistema · manutenção'));
+    expect(screen.getAllByTestId('auditoria-linha')[0].textContent).toContain('Warning mes fechado');
   });
 });

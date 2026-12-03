@@ -5,7 +5,7 @@
  * (`sondarSaida`, provada no vitest). ⚠ Não loga corpo, cabeçalho, URL nem segredo. Secrets: OF_SAIDA_URL, OF_SAIDA_HMAC.
  */
 import { createClient } from "https://esm.sh/@supabase/supabase-js@2.45.4";
-import { configuracaoDaSaida, sondarSaida } from "../_shared/of/clienteSaida.ts";
+import { configuracaoDaSaida, sondarConectividade, sondarSaida } from "../_shared/of/clienteSaida.ts";
 
 const corsHeaders = {
   "Access-Control-Allow-Origin": "*",
@@ -23,7 +23,11 @@ Deno.serve(async (req) => {
   const admin = createClient(url, servico, { auth: { persistSession: false } });
   const token = (req.headers.get("Authorization") ?? "").replace(/^Bearer\s+/i, "").trim() || null;
 
-  const r = await sondarSaida({
+  /* OF-OAUTH-01 (Chat 18:47) — { "modo": "conectividade" } = a Lambda chama o /oauth/token do provedor SEM credencial e devolve só o status */
+  let modo = "fechada";
+  try { const b = await req.json(); if (b && typeof b === "object" && b.modo === "conectividade") modo = "conectividade"; } catch { /* sem corpo = a sonda de sempre */ }
+  const sonda = modo === "conectividade" ? sondarConectividade : sondarSaida;
+  const r = await sonda({
     token,
     autorDoToken: async (t) => (await admin.auth.getUser(t)).data.user?.id ?? null,
     ehAdmin: async (autor) => (await admin.rpc("is_admin_agroinblue", { _user_id: autor })).data === true,
@@ -34,6 +38,6 @@ Deno.serve(async (req) => {
     },
     agoraSegundos: () => Math.floor(Date.now() / 1000),
   });
-  console.log(JSON.stringify({ sonda: r.corpo.resultado }));
+  console.log(JSON.stringify({ sonda: modo, resultado: r.corpo.resultado }));
   return json(r.status, r.corpo);
 });

@@ -45,13 +45,20 @@ Arquivos: `template.yaml` (a pilha) · `src/` (o código da Lambda) · `npm run 
    Na caixa do e-mail dos alertas: abrir "AWS Notification - Subscription Confirmation" e clicar em **Confirm subscription**.
 9. **O código da função**: buscar **Lambda** → **Funções** → `agro-of-saida` → aba **Código** [Code] → **Carregar de** [Upload from] →
    **Arquivo .zip** → escolher `of-saida.zip` → **Salvar**. (Até este passo, a função só responde "sem_codigo".)
-10. **O token da TecnoSpeed**: buscar **Secrets Manager** → `agro-of-saida/provedor` → **Recuperar valor do segredo** [Retrieve secret value]
-    → **Editar** [Edit] → aba **Texto simples** [Plaintext] → apagar o `{}` e colar, trocando pelo que a TecnoSpeed der:
-    `{"cabecalhos":{"Authorization":"Bearer COLE-AQUI-O-TOKEN"}}`
-    (a TecnoSpeed NÃO pede certificado de cliente: só o cabeçalho; se a documentação deles usar outro nome de cabeçalho, troca-se só o
-    nome, o formato do JSON é o mesmo)
-    → **Salvar**. ⚠ O token nunca vai para a FILA, o chat ou o repositório. Trocar o token depois = repetir este passo (sem deploy;
-    a função relê o segredo em até 5 min).
+10. **As chaves da TecnoSpeed (OF-OAUTH-01 — o formato B, o que vale; o token fixo do conta.tecnospeed.com.br é LEGADO, sai em 03/2027)**:
+    buscar **Secrets Manager** → `agro-of-saida/provedor` → **Recuperar valor do segredo** [Retrieve secret value] → **Editar** [Edit] → aba
+    **Texto simples** [Plaintext] → apagar o conteúdo e colar, numa linha só, com os pares que o Portal do Cliente mostrar:
+    `{"management":{"client_id":"<ID-DA-MANAGEMENT>","client_secret":"<SEGREDO-DA-MANAGEMENT>"},"pagadores":{"<chave-interna>":{"client_id":"<ID-DA-OPERATIONAL>","client_secret":"<SEGREDO-DA-OPERATIONAL>"}}}`
+    - **management** = a chave MANAGEMENT da Software House (Aplicações › Management). Serve ao cadastro do pagador (`/api/v1/payer`).
+    - **pagadores** = uma OPERATIONAL por cliente (Aplicações › Operational, escolher o pagador, MFA; o segredo aparece UMA vez). A
+      `<chave-interna>` é o nome que o sistema usa para o cliente (letras, números, `-` e `_`, até 64; ex.: `santa-rita`); eu digo qual.
+      Pagador novo = acrescentar mais um par dentro de `pagadores` e salvar (sem deploy).
+    - A Lambda troca cada par pelo Access Token (`POST /oauth/token`, ela mesma) e o guarda até `expires_in − 60 s`. O `/oauth/token`
+      NÃO entra nos `CaminhosPermitidos`.
+    - ⚠ Nunca o formato antigo (`{"cabecalhos":…}`) junto com este: a função recusa e responde "configuracao".
+    → **Salvar**. ⚠ Chave e segredo nunca vão para a FILA, o chat ou o repositório. Trocar depois = repetir este passo (sem deploy; a função
+    relê o segredo em até 5 min).
+    (O formato A, `{"cabecalhos":{"Authorization":"Bearer …"}}`, segue lido pela função, mas é o modelo legado da TecnoSpeed.)
 11. **O lado Supabase** (os 2 segredos + a sonda): a seção "Ligar o lado Supabase" abaixo.
     **Não criar `OF_PROVEDOR`**: sem ele, o Open Finance segue pela Pluggy.
 

@@ -549,9 +549,12 @@ export function notaDoDanfe(paginas: readonly ItemDoDanfe[][]): ResultadoDoDanfe
     let itensNestaFolha = 0;
     const folha = tabela.pagina; const rotTabela = tabela.rot;
     const rotDescr = rotTabela ? d.itens.find((it) => it.pagina === folha && it.y < rotTabela.y && it.y > rotTabela.y - 20 && normalizar(it.str).startsWith('DESCRICAO')) ?? null : null;
-    /* NF-LEITOR-LAYOUTS-01 — o cabecalho em ate' 3 linhas ("VALOR" / "TOTAL"): os pedacos da mesma coluna (x sobreposto) viram um rotulo, de cima para baixo */
+    /* NF-LEITOR-LAYOUTS-01 — o cabecalho em ate' 3 linhas ("VALOR" / "TOTAL"): os pedacos da mesma coluna (x sobreposto) viram um rotulo, de cima para baixo.
+       LEITOR-DANFE-VIEW-ITENS-01 (Gabriel 03/12 10:57, NF 53.463 Jere/Vera): no "DANFE View" a 2a linha do cabecalho ("UNIT", "TOTAL", "ICMS")
+       fica a 7,1pt da 1a — com o teto de 7 ela saia, a coluna "VALOR TOTAL" nao existia e a nota vinha com 0 itens. O teto vai a 7,5 (o 1o item
+       dessa nota esta' a 17,6pt do cabecalho; nos outros layouts, a mais de 9). */
     const pedacosCab = rotTabela && rotDescr
-      ? d.itens.filter((o) => o.pagina === folha && Math.abs(o.y - rotDescr.y) <= 7 && o.y < rotTabela.y - 2).sort((a, b) => b.y - a.y) : [];
+      ? d.itens.filter((o) => o.pagina === folha && Math.abs(o.y - rotDescr.y) <= 7.5 && o.y < rotTabela.y - 2).sort((a, b) => b.y - a.y) : [];
     const grupos: ItemNaPagina[][] = [];
     for (const o of pedacosCab) {
       const g = grupos.find((x) => x.some((p) => o.x < p.x + p.w - 0.5 && p.x < o.x + o.w - 0.5 && p.y !== o.y));

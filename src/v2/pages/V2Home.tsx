@@ -27,6 +27,12 @@ import { TabelaFazendasVG } from '@/v2/pages/visaoGeral/TabelaFazendasVG';
 import { PrecisaDeAtencao, type ItemAtencao } from '@/v2/pages/visaoGeral/AtencaoEAtalhos';
 import { fraseARevalidar, useValorRebanhoARevalidar } from '@/lib/fechamento/travaDoP2';
 import { BlocosPorAtividade } from '@/v2/pages/visaoGeral/BlocosPorAtividade';
+import { blocosDoPerfil, type PerfilDaVisao } from '@/v2/pages/visaoGeral/matrizDosPerfis';
+import { LinhasProximos30 } from '@/v2/pages/visaoGeral/ProximosTrintaDias';
+import { useProximos30 } from '@/v2/pages/visaoGeral/leitorProximos30';
+import { cartoesDaFaixa, useLavouraDoCartao } from '@/v2/pages/visaoGeral/cartoesDaFaixa';
+import { simboloDaUnidade } from '@/lib/agri/colheita';
+import { hojeLocal } from '@/lib/datas/hojeLocal';
 import { diferencaEmReais, indicadoresPecuaria, variacao } from '@/v2/pages/visaoGeral/indicadoresDaAtividade';
 import { useAtividadesDoCliente, blocosDaVisao, type GrupoAtividade } from '@/v2/pages/visaoGeral/atividadesDaVisao';
 import { useConciliacaoSemCasar } from '@/v2/pages/visaoGeral/conciliacaoSemCasar';
@@ -44,6 +50,8 @@ import { Card, LegendaDasSituacoes, MiniaturaDaFazenda } from '@/components/mapa
 import { Segmentado } from '@/components/ui/segmentado';
 import { useMapaDasFazendas } from '@/v2/pages/visaoGeral/mapaDasFazendas';
 
+/* MULTIATIVIDADE (03/12) — o rótulo das abas do bloco do meio-baixo */
+const ROTULO_DO_GRUPO: Record<GrupoAtividade, string> = { pecuaria: 'Pecuária', agricultura: 'Lavoura', silvicultura: 'Silvicultura' };
 const fmtN = (v: number | null | undefined, dec = 0) =>
   v == null || isNaN(v) ? null
   : v.toLocaleString('pt-BR', { minimumFractionDigits: dec, maximumFractionDigits: dec });
@@ -427,7 +435,7 @@ export function StatusFechamentoBanda({ status: statusDoBanco, isGlobal, loading
   );
 }
 
-export function V2Home({ ano, mes, viewMode = 'mes', onViewModeChange, onIrPara, onMesChange, onAnoChange }: {
+export function V2Home({ ano, mes, viewMode = 'mes', onViewModeChange, onIrPara, onMesChange, onAnoChange, perfil = 'dono' }: {
   ano: string;
   mes: string;
   viewMode?: 'mes' | 'periodo';
@@ -443,8 +451,14 @@ export function V2Home({ ano, mes, viewMode = 'mes', onViewModeChange, onIrPara,
      dela apenas para o ano: o MÊS ela já escolhe na régua de 12 do PR-HOME-REGUA-MESES-01,
      e um segundo seletor de mês seria o filtro duplo que este envelope veio desmontar. */
   onAnoChange?: (ano: string) => void;
+  /* VISAO-GERAL-PERFIS-01 — o perfil de quem vê (a matriz dos 5 perfis). ⚠ A tela não decide acesso: quem diz o perfil é o PERFIS-VISAO-01
+     (Code 6, ainda não no origin); até lá ninguém passa a prop e a tela abre como 'dono'. */
+  perfil?: PerfilDaVisao;
 }) {
   const { clienteAtual } = useCliente();
+  /* VISAO-GERAL-3-BLOCOS-01 — os 3 blocos de baixo vêm da matriz do perfil; cada bloco fica no seu lugar no JSX (a ordem Caixa → Rebanho →
+     Próximos 30 dias vale em todos os perfis da matriz) e só aparece se o perfil o tem */
+  const blocosVG = blocosDoPerfil(perfil);
   const { fazendaAtual, isGlobal, fazendasComPecuaria, fazendas, setFazendaAtual } = useFazenda();
   const h = new Date().getHours();
   const g = h < 12 ? 'Bom dia' : h < 18 ? 'Boa tarde' : 'Boa noite';
@@ -811,6 +825,36 @@ export function V2Home({ ano, mes, viewMode = 'mes', onViewModeChange, onIrPara,
   if ((areaSilvi ?? 0) > 0) gruposComArea.push('silvicultura');
   /* numa fazenda só, o bloco da atividade que ela não tem (0 ha) não aparece; no Global, todas as ligadas do cliente */
   const atividadesVG = blocosDaVisao(atividadesLidas, gruposComArea).filter(a => isGlobal || gruposComArea.includes(a.grupo));
+  /* VISAO-GERAL-PERFIS-01 adendo MULTIATIVIDADE (Gabriel 03/12 10:08) — os cartões do topo pelas ATIVIDADES do cliente (`cartoesDaFaixa`) e o
+     P1 "Próximos 30 dias" (a mesma RPC da CPR: vencimento de amanhã a +30) */
+  const gruposVG = [...new Set(atividadesVG.map(a => a.grupo))];
+  const lavouraDoCartao = useLavouraDoCartao(clienteAtual?.id ?? null, anoMesVG, gruposVG.includes('agricultura'));
+  const proximos30 = useProximos30(clienteAtual?.id ?? null, isGlobal ? null : fazendaAtual?.id ?? null, hojeLocal());
+  /* a aba do bloco do meio-baixo (cliente misto): a 1ª atividade do cliente; trocar de cliente volta a ela */
+  const [abaEscolhida, setAbaDoMeio] = useState<GrupoAtividade | null>(null);
+  const abaDoMeio: GrupoAtividade = abaEscolhida && gruposVG.includes(abaEscolhida) ? abaEscolhida : (gruposVG[0] ?? 'pecuaria');
+  /* as abas pequenas no CABEÇALHO do bloco (o lugar da ação): só com 2+ atividades */
+  const abasDoMeio = gruposVG.length > 1 ? (
+    <span data-testid="vg-meio-abas"><Segmentado altura={20} valor={abaDoMeio} onEscolher={setAbaDoMeio}
+      opcoes={gruposVG.map(g => ({ valor: g, rotulo: ROTULO_DO_GRUPO[g] }))} /></span>
+  ) : undefined;
+  const porId = new Map(cartoesVG.map(c => [c.id, c]));
+  const pegar = (id: string): CartaoVG => porId.get(id) ?? { id, titulo: id, valor: null, abrir: '' };
+  const colhidoTexto = lavouraDoCartao.colhido.length === 1 ? `${fmtN(lavouraDoCartao.colhido[0].v, 0)} ${simboloDaUnidade(lavouraDoCartao.colhido[0].cultura)} colhido`
+    : lavouraDoCartao.colhido.length > 1 ? lavouraDoCartao.colhido.map(c => `${fmtN(c.v, 0)} ${simboloDaUnidade(c.cultura)}`).join(' · ') : null;
+  const cartoesNaFaixa = cartoesDaFaixa(
+    { area: pegar('area'), rebanho: pegar('rebanho'), uaha: pegar('uaha'), caixa: pegar('caixa'), resultado: pegar('resultado') },
+    {
+      lavoura: { id: 'lavoura', titulo: lavouraDoCartao.safra ? `Lavoura · safra ${lavouraDoCartao.safra}` : 'Lavoura', unidade: 'ha',
+        valor: lavouraDoCartao.areaPlantada != null ? fmtN(lavouraDoCartao.areaPlantada, 0) : null, detalhe: colhidoTexto,
+        porque: lavouraDoCartao.areaPlantada == null ? 'sem talhão plantado na safra do mês' : null, abrir: 'Abrir DRE agrícola', onAbrir: () => irPara('dre') },
+      silvicultura: { id: 'silvicultura', titulo: 'Floresta', unidade: 'ha', valor: areaSilvi != null ? fmtN(areaSilvi, 0) : null,
+        detalhe: null, porque: 'idade e volume: ainda sem leitor (ponto de ligação)', abrir: 'Abrir mapa', onAbrir: () => irPara('mapa-geo-pastos') },
+      proximos30: { id: 'proximos30', titulo: 'A pagar em 30 dias', valor: proximos30.data ? fmtRAbreviado(proximos30.data.aPagar.valor) : null,
+        detalhe: proximos30.data ? `${proximos30.data.aPagar.n} contas · ${proximos30.data.faltando.n} faltando` : null,
+        abrir: 'Abrir Contas a pagar', onAbrir: () => irPara('contas-a-pagar-receber') },
+    },
+    gruposVG);
   const codigosCom = (atividade: string) => linhasFazendasVG.filter(l => l.atividades.includes(atividade)).map(l => l.rotulo.split(' · ')[0]).join(', ');
   const subVG = (ha: number | null, atividade: string) => [fmtHa(ha), isGlobal ? codigosCom(atividade) : null].filter(Boolean).join(' · ') || undefined;
   /* VISAO-GERAL-05 — os indicadores da Pecuária numa linha (@ no ano · @/ha · GMD · UA/ha · custo/@ · margem/@), cada um com a variação
@@ -1247,7 +1291,7 @@ export function V2Home({ ano, mes, viewMode = 'mes', onViewModeChange, onIrPara,
 
       {/* VISAO-GERAL-03/04 — os números numa faixa só (o `Kpi` da Geo pastos), todos com número: Área produtiva · Rebanho · Lotação ·
           Caixa no fim do mês · Resultado do ano */}
-      <CartoesDoTopo cartoes={cartoesVG} carregando={loadingPainel} />
+      <CartoesDoTopo cartoes={cartoesNaFaixa} carregando={loadingPainel} />
 
       {/* VISAO-GERAL-04 (mock aprovado 08/11 10:09, V2) — logo abaixo dos cartões, o "Mapa das fazendas" com os mapas MAIORES e, ao lado,
           "Precisa de atenção", os dois na mesma altura (era a coluna estreita de 272 px à direita). Abaixo de 1024 px um embaixo do outro. */}
@@ -1470,9 +1514,11 @@ export function V2Home({ ano, mes, viewMode = 'mes', onViewModeChange, onIrPara,
       {/* VISAO-GERAL-04 (V4) — Área (barra + só as áreas que a fazenda tem) e, ao lado, o Caixa com a sobra, os dois na MESMA altura */}
       {/* VISAO-GERAL-PENDENCIAS-01 (mock v2, D8 = A) — Caixa com METADE da largura e, ao lado, o "Rebanho no mês", os dois na MESMA altura
           (filhos diretos do grid, `items-stretch` + `h-full`) de 1000 px para cima (Gabriel 17/11: medir em 1000/1280/1440/1920); abaixo, um embaixo do outro. */}
-      <div className="grid grid-cols-1 items-stretch gap-1.5 min-[1000px]:grid-cols-[minmax(0,1fr)_minmax(0,1fr)]" data-testid="vg-linha-caixa">
+      {/* VISAO-GERAL-3-BLOCOS-01 (mock aprovado 28/11) — a linha de baixo tem TRÊS blocos de largura igual, os do perfil (dono: Caixa no mês ·
+          Rebanho no mês · Próximos 30 dias), na MESMA altura; abaixo de 1000 px um embaixo do outro. */}
+      <div className="grid grid-cols-1 items-stretch gap-1.5 min-[1000px]:grid-cols-[repeat(3,minmax(0,1fr))]" data-testid="vg-linha-caixa">
 
-        <div className="min-w-0">
+        {blocosVG.includes('caixa') && <div className="min-w-0" data-bloco="caixa">
         {/* NAO recebe naoFechado: caixa nao depende de fechamento de rebanho.
             O conteudo vai num col-span-2 porque o miolo do SectionBlock e uma grade de
             DUAS colunas, feita para MetricTile — e aqui e uma LISTA de linhas. */}
@@ -1578,14 +1624,17 @@ export function V2Home({ ano, mes, viewMode = 'mes', onViewModeChange, onIrPara,
 
           </div>
         </SectionBlock>
-        </div>
+        </div>}
 
-        <div className="min-w-0">
+        {blocosVG.includes('rebanho') && <div className="min-w-0" data-bloco="rebanho">
+        {/* MULTIATIVIDADE (Chat 03/12 11:20 (2)) — o bloco do meio-baixo segue as ATIVIDADES: "Rebanho no mês" só com pecuária; com lavoura,
+            "Safra em andamento"; só silvicultura, "Floresta". Cliente misto (NJ): abas pequenas no próprio bloco (o Rebanho primeiro). */}
+        {abaDoMeio === 'pecuaria' && (
         <SectionBlock title={isPeriodo ? 'Rebanho no período' : 'Rebanho no mês'} subtitle="cabeças · Evolução do rebanho"
-          className="h-full" testid="vg-rebanho">
+          className="h-full" testid="vg-rebanho" acao={abasDoMeio}>
           <div className="col-span-2 -mt-1 space-y-0.5">
             {/* o aviso do mês sem fechamento numa linha RESERVADA (sempre lá, invisível sem aviso): a altura do card não muda */}
-            <p className={`h-[14px] whitespace-nowrap text-[10px] leading-[14px] text-amber-700${rebanhoSemFechamento ? '' : ' invisible'}`}
+            <p className={`h-[14px] whitespace-nowrap text-[9.5px] leading-[14px] text-amber-700${rebanhoSemFechamento ? '' : ' invisible'}`}
               title={rebanhoSemFechamento?.title} aria-hidden={!rebanhoSemFechamento || undefined} data-testid="vg-rebanho-aviso">
               {rebanhoSemFechamento?.texto ?? '·'}
             </p>
@@ -1620,7 +1669,42 @@ export function V2Home({ ano, mes, viewMode = 'mes', onViewModeChange, onIrPara,
             </div>
           </div>
         </SectionBlock>
-        </div>
+        )}
+        {abaDoMeio === 'agricultura' && (
+        <SectionBlock title="Safra em andamento" subtitle={lavouraDoCartao.safra ? `safra ${lavouraDoCartao.safra} · talhões e colheita` : 'talhões e colheita'}
+          className="h-full" testid="vg-safra-andamento" acao={abasDoMeio}>
+          <div className="col-span-2 -mt-1 space-y-0.5 text-[10px] tabular-nums">
+            <div className="flex items-baseline justify-between gap-3 text-[11px] font-medium text-foreground" data-testid="vg-safra-area">
+              <span>Área plantada</span><span>{lavouraDoCartao.areaPlantada != null ? `${fmtN(lavouraDoCartao.areaPlantada, 0)} ha` : '—'}</span></div>
+            <div className="flex items-baseline justify-between gap-3 text-muted-foreground" data-testid="vg-safra-colhido">
+              <span>Colhido</span><span>{colhidoTexto ?? '—'}</span></div>
+            {/* ⚠ PONTOS DE LIGAÇÃO (Chat 11:20: "o que não tiver leitor = '—'"): plantio/colheita por talhão, estoque e contratos/barter */}
+            <div className="flex items-baseline justify-between gap-3 text-muted-foreground" title="ainda sem leitor nesta tela (ponto de ligação: estoque de grãos por safra)">
+              <span>Estoque de grãos</span><span>—</span></div>
+            <div className="flex items-baseline justify-between gap-3 text-muted-foreground" title="ainda sem leitor nesta tela (ponto de ligação: contratos e barter da safra)">
+              <span>Contratos / barter</span><span>—</span></div>
+          </div>
+        </SectionBlock>
+        )}
+        {abaDoMeio === 'silvicultura' && (
+        <SectionBlock title="Floresta" subtitle="silvicultura" className="h-full" testid="vg-floresta" acao={abasDoMeio}>
+          <div className="col-span-2 -mt-1 space-y-0.5 text-[10px] tabular-nums">
+            <div className="flex items-baseline justify-between gap-3 text-[11px] font-medium text-foreground" data-testid="vg-floresta-area">
+              <span>Área de floresta</span><span>{areaSilvi != null ? `${fmtN(areaSilvi, 0)} ha` : '—'}</span></div>
+            <div className="flex items-baseline justify-between gap-3 text-muted-foreground" title="ainda sem leitor (ponto de ligação: idade e volume por talhão)">
+              <span>Idade · volume</span><span>—</span></div>
+          </div>
+        </SectionBlock>
+        )}
+        </div>}
+
+        {/* ⚠ PONTO DE LIGAÇÃO — o leitor do FIN-PRONTO-PAGAR / lançamentos (a pagar, prontos, faltando, a receber em 30 dias; saldo projetado)
+            entra no `dados`; até lá nulo: "—" com o porquê (pergunta P1 do relatório VISAO-GERAL-PERFIS-01) */}
+        {blocosVG.includes('proximos-30') && <div className="min-w-0" data-bloco="proximos-30">
+        <SectionBlock title="Próximos 30 dias" subtitle="a pagar e a receber · vencimento" className="h-full" testid="vg-proximos-30">
+          <LinhasProximos30 dados={proximos30.data ?? null} />
+        </SectionBlock>
+        </div>}
 
       </div>
 

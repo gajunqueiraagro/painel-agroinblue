@@ -8,7 +8,7 @@ import { useCliente } from '@/contexts/ClienteContext';
 import { useAuth } from '@/contexts/AuthContext';
 import { supabase } from '@/integrations/supabase/client';
 import { useQuery, useQueryClient } from '@tanstack/react-query';
-import { useState, useMemo, useEffect } from 'react';
+import { useState, useMemo, useEffect, useCallback, type ReactNode } from 'react';
 import { format } from 'date-fns';
 import { ObrigacaoDialog } from '@/components/financiamentos/ObrigacaoDialog';
 import { CadastroDeContratoDialog } from '@/components/financiamentos/CadastroDeContratoDialog';
@@ -23,12 +23,14 @@ import { nomeEDocumento } from '@/lib/fornecedores/fornecedorTexto';
 import { hojeLocal } from '@/lib/datas/hojeLocal';
 import { Segmentado } from '@/components/ui/segmentado';
 import {
-  ListaDeFinanciamentos, SeloDoContrato, TABELA_LANC, TD_DATA_LANC, TD_VALOR_LANC, LINHA_LANC, TH_LANC,
+  AnexoDoContratoNaLista, ListaDeFinanciamentos, SeloDoContrato, TABELA_LANC, TD_DATA_LANC, TD_VALOR_LANC, LINHA_LANC, TH_LANC,
 } from '@/components/financiamentos/ListaDeFinanciamentos';
 import { contratoDaLista, ehCompraParcelada, ENCERRADOS, type ContratoDaLista } from '@/lib/financiamentos/listaDeFinanciamentos';
 import { faixaDaLinha, lerTelaDaLinha, rotuloDaLinha, type ItemDaFaixa, type LinhaDoCadastro } from '@/lib/financiamentos/linhaDeCredito';
 import { useLinhasDeCredito } from '@/hooks/useLinhasDeCredito';
 import { LinhaCreditoDialog } from '@/components/financiamentos/LinhaCreditoDialog';
+import { AnexoDoDono, LARGURA_DA_COLUNA_ANEXO, useAnexosDosDonos } from '@/components/parcelamentos/AnexoDoDono';
+import type { DonoDosAnexos } from '@/lib/parcelamentos/anexosDoDono';
 import { chaveDeOrdem, lerNotasDasCompras, rotuloDasNotas, textoDasNotasParaBusca, type NotaDaCompra } from '@/lib/financiamentos/notasDasCompras';
 import { formatarNF, formatMoeda } from '@/lib/calculos/formatters';
 import { Dialog, DialogContent, DialogTitle } from '@/components/ui/dialog';
@@ -114,9 +116,16 @@ interface FinanciamentosListaProps {
   onNovo?: () => void;
   onDetalhe?: (id: string) => void;
   onVoltar?: () => void;
+  /** PARCELAMENTOS-01 (Gabriel 03/12 11:09: o menu separa "Financiamentos" — só crédito — de "Parcelamentos" — compras, consórcios e seguros):
+   *  com a aba FIXA a tela não mostra a barra de abas dela (quem a hospeda mostra a sua) e não troca de aba. Ausente = a tela de sempre. */
+  abaFixa?: 'financiamentos' | 'parcelas' | 'consorcios';
+  /** com a aba fixa, a barra de abas de QUEM HOSPEDA entra no lugar da desta tela (a mesma linha do botão Novo: nada de linha a mais) */
+  barraDeAbas?: ReactNode;
+  /** PARCELAMENTOS-01 v3 — as compras que são de um SEGURO (o dono é a aba Seguros): saem desta lista */
+  excluirCompras?: ReadonlySet<string>;
 }
 
-export default function FinanciamentosListaPage({ onNovo, onDetalhe, onVoltar }: FinanciamentosListaProps = {}) {
+export default function FinanciamentosListaPage({ onNovo, onDetalhe, onVoltar, abaFixa, barraDeAbas, excluirCompras }: FinanciamentosListaProps = {}) {
   const { clienteAtual } = useCliente();
   const { user } = useAuth();
   const clienteId = clienteAtual?.id;
@@ -160,7 +169,7 @@ export default function FinanciamentosListaPage({ onNovo, onDetalhe, onVoltar }:
   })();
 
   /* FIN-FINANC-28-P3-FIX3 — ao voltar do contrato reabre a aba de onde saiu (era sempre "Financiamentos") */
-  const [aba, setAba] = useState<'financiamentos' | 'parcelas' | 'consorcios'>(_sf?.aba === 'parcelas' ? 'parcelas' : _sf?.aba === 'consorcios' ? 'consorcios' : 'financiamentos');
+  const [aba, setAba] = useState<'financiamentos' | 'parcelas' | 'consorcios'>(abaFixa ?? (_sf?.aba === 'parcelas' ? 'parcelas' : _sf?.aba === 'consorcios' ? 'consorcios' : 'financiamentos'));
   /* FIN-FINANC-28 passo 7: a aba "Consórcios" é a mesma lista do crédito, recortada pela natureza */
   const abaCredito = aba !== 'parcelas';
   const daAba = (natureza: string) => (aba === 'consorcios' ? natureza === 'consorcio' : natureza !== 'consorcio');
@@ -228,7 +237,7 @@ export default function FinanciamentosListaPage({ onNovo, onDetalhe, onVoltar }:
       void qc.invalidateQueries({ queryKey: ['financiamentos-lista', clienteId] }, { cancelRefetch: false });
     });
   }, [clienteId, qc]);
-  const { data: financiamentos = [], isLoading } = useQuery({
+  const { data: financiamentosTodos = [], isLoading } = useQuery({
     queryKey: ['financiamentos-lista', clienteId, hoje],
     enabled: !!clienteId,
     queryFn: async () => {
@@ -319,6 +328,11 @@ export default function FinanciamentosListaPage({ onNovo, onDetalhe, onVoltar }:
       });
     },
   });
+  /* PARCELAMENTOS-01 v3 (Gabriel: "seguro NÃO aparece em Compras parceladas — fica só na aba Seguros, ligado à apólice"): a compra que é de um
+     seguro sai da lista NA FONTE (cards, filtros, credores e tabela leem daqui); quem diz quais são é a `fn_seguros_lista` (quem hospeda) */
+  const financiamentos = useMemo(
+    () => (excluirCompras?.size ? financiamentosTodos.filter((f) => !excluirCompras.has(f.id)) : financiamentosTodos),
+    [financiamentosTodos, excluirCompras]);
   /* COMPRAS-PARC-NF-01 (Gabriel 18/11) — a NF de cada compra parcelada: a nota JÁ VINCULADA às parcelas (fonte única, sem campo
      paralelo). Lida uma vez por lista; falhou = a coluna mostra "—" e a busca segue sem o nº (nunca trava a lista). */
   const idsDasCompras = useMemo(() => financiamentos.filter((f) => ehCompraParcelada(f.natureza)).map((f) => f.id).sort().join(','), [financiamentos]);
@@ -327,6 +341,15 @@ export default function FinanciamentosListaPage({ onNovo, onDetalhe, onVoltar }:
     enabled: !!clienteId && !!idsDasCompras,
     queryFn: () => lerNotasDasCompras(clienteId!, idsDasCompras.split(',')),
   });
+  /* PARCELAMENTOS-01 — os anexos de cada compra/consórcio (o contrato + as parcelas), só na tela Parcelamentos (a aba fixa) */
+  const donosDosAnexos = useMemo((): DonoDosAnexos[] => (abaFixa ? financiamentos.filter((f) => daAba(f.natureza)).map((f) => ({ id: f.id, tipo: 'contrato', financiamentoId: f.id })) : []),
+    // eslint-disable-next-line react-hooks/exhaustive-deps -- daAba depende só da aba (fixa aqui)
+    [abaFixa, financiamentos, aba]);
+  const anexosDasCompras = useAnexosDosDonos(clienteId ?? null, donosDosAnexos);
+  const anexoDoContrato = useCallback((id: string) => (
+    <AnexoDoDono clienteId={clienteId ?? null} dono={{ id, tipo: 'contrato', financiamentoId: id }} linhas={anexosDasCompras?.get(id)} onAnexar={() => abrirContrato(id)} />
+    // eslint-disable-next-line react-hooks/exhaustive-deps -- abrirContrato é estável na prática (só navega)
+  ), [clienteId, anexosDasCompras]);
   const [notasAbertas, setNotasAbertas] = useState<{ compra: string; notas: readonly NotaDaCompra[] } | null>(null);
 
   /* ── Credores dos contratos para o filtro (FIN-FINANC-28-P3-FIX3): o seletor DA CASA com busca, pelo nome ou pelo CPF/CNPJ
@@ -710,7 +733,10 @@ export default function FinanciamentosListaPage({ onNovo, onDetalhe, onVoltar }:
           de largura total virava uma segunda linha horizontal a 8px da borda do
           card — duas molduras para uma separação só. Quem separa o topo da lista
           agora é a borda do card. */}
-      <div className="shrink-0 bg-background px-4 pt-3 pb-2 space-y-2">
+      {/* PARCELAMENTOS-01 v2 (Gabriel 12:04): com a aba fixa as abas COLAM no topo, como no Financeiro */}
+      {/* PARCELAMENTOS-01 v3 (Chat 12:24: "distância da barra lateral MEDIDA no Financeiro e copiada"): a 1168, o quadro de Lançamentos começa 4 px
+          depois da barra (148 − 144); com a aba fixa (a tela Parcelamentos) o recuo é o mesmo (px-1); a tela de sempre segue com px-4 */}
+      <div className={`shrink-0 bg-background ${abaFixa ? 'px-1 pt-1' : 'px-4 pt-3'} pb-2 space-y-2`}>
         <div className="flex items-center justify-between gap-3">
           <div className="flex min-w-0 items-center gap-2">
             {onVoltar && (
@@ -720,7 +746,7 @@ export default function FinanciamentosListaPage({ onNovo, onDetalhe, onVoltar }:
             )}
             {/* FIN-FINANC-28-P3 (ajuste do Chat, 17/10) — SEM TÍTULO NEM SUBTÍTULO: como em Lançamentos Financeiros, a tela se
                 nomeia só pela barra do topo (o caminho, 11px). Ficam as abas. */}
-            <Segmentado
+            {abaFixa ? barraDeAbas : <Segmentado
               className="shrink-0"
               altura={22}
               valor={aba}
@@ -730,7 +756,7 @@ export default function FinanciamentosListaPage({ onNovo, onDetalhe, onVoltar }:
                 { valor: 'parcelas', rotulo: 'Compras parceladas' },
                 { valor: 'consorcios', rotulo: 'Consórcios' },
               ]}
-            />
+            />}
           </div>
           <div className="flex shrink-0 items-center gap-2">
             {/* LUGAR RESERVADO: na aba "Compras parceladas" o botão fica invisível, e o "Nova obrigação" não anda. */}
@@ -792,7 +818,8 @@ export default function FinanciamentosListaPage({ onNovo, onDetalhe, onVoltar }:
           ].map(c => (
             <div key={c.rotulo} title={c.titulo} data-testid={`card-${c.rotulo}`}
               /* FIN-LISTA-COMPACTA-01 — 40px com `py-1`: 8 + 13 (rotulo) + 18 (valor) = 39, o numero nao encosta. */
-              className={`h-[40px] rounded-md border border-l-[3px] px-3 py-1 ${c.borda}`}>
+              /* PARCELAMENTOS-01 v2: o card com FUNDO próprio (branco sobre o fundo da tela) */
+              className={`h-[40px] rounded-md border border-l-[3px] bg-card px-3 py-1 shadow-[0_1px_2px_0_rgb(0_0_0/0.05)] ${c.borda}`}>
               <div className="flex items-center gap-1 text-[10px] leading-none text-muted-foreground">
                 <span className="truncate">{c.rotulo}</span>
               </div>
@@ -821,16 +848,16 @@ export default function FinanciamentosListaPage({ onNovo, onDetalhe, onVoltar }:
       {/* `pb-1` (4px) e nao `pb-3` (12px): com o container terminando rente ao rodape,
           este recuo E' a distancia final da lista ate' a borda da tela — a regra da Mesa
           pede 5px, e 12 devolviam parte da faixa que o item 1 acabou de recuperar. */}
-      <div className="min-h-0 flex-1 px-4 pb-1">
+      <div className={`min-h-0 flex-1 ${abaFixa ? 'px-1' : 'px-4'} pb-1`}>
         {abaCredito ? (
           isLoading
             ? <p className="text-sm text-muted-foreground p-4">Carregando…</p>
-            : <ListaDeFinanciamentos contratos={contratosFinanciamento} encerradosAbertos={encerradosAbertos}
+            : <AnexoDoContratoNaLista.Provider value={abaFixa === 'consorcios' ? anexoDoContrato : null}><ListaDeFinanciamentos contratos={contratosFinanciamento} encerradosAbertos={encerradosAbertos}
                 aoAlternarEncerrados={() => setEncerradosAbertos(v => !v)} aoAbrir={abrirContrato} filtros={filtros}
                 mostrarBanco={mostrarBanco} aoAbrirCronograma={() => setCronogramaAberto('anual')}
                 parcelasAPagar={isLoading ? null : graficoFinanciamentos.principalCent / 100}
                 faixasDasLinhas={faixasDasLinhas}
-                aoAbrirLinha={(id) => { const l = linhasDeCredito.find(x => x.id === id); if (l) setLinhaAberta(l); }} />
+                aoAbrirLinha={(id) => { const l = linhasDeCredito.find(x => x.id === id); if (l) setLinhaAberta(l); }} /></AnexoDoContratoNaLista.Provider>
         ) : (
         <div className="flex h-full min-h-0 flex-col rounded-lg border border-border bg-card px-3 pt-2 pb-0 shadow-[0_1px_3px_0_rgb(0_0_0/0.04)]">
         {filtros}
@@ -850,7 +877,8 @@ export default function FinanciamentosListaPage({ onNovo, onDetalhe, onVoltar }:
           ⚠ `overflow-x-hidden` porque `table-fixed` + colgroup somando 100% não
           pode estourar na horizontal: se estourar é bug de largura para reportar,
           não barra para rolar. */}
-      <div className="min-h-0 flex-1">
+      {/* PARCELAMENTOS-01 v2 (UI-ESPACO-01): a tabela ENCOSTA na margem do card (os filtros ficam com o recuo deles) */}
+      <div className={`min-h-0 flex-1 ${abaFixa ? '-mx-3' : ''}`}>
         {isLoading ? (
           <p className="text-sm text-muted-foreground p-4">Carregando…</p>
         ) : dadosOrdenados.length === 0 ? (
@@ -894,6 +922,7 @@ export default function FinanciamentosListaPage({ onNovo, onDetalhe, onVoltar }:
                 <col data-testid="col-sobra" /><col data-testid="col-sobra" /><col data-testid="col-sobra" />
                 <col data-testid="col-sobra" /><col data-testid="col-sobra" />
                 <col style={{ width: 100 }} />
+                {abaFixa && <col style={{ width: LARGURA_DA_COLUNA_ANEXO }} data-testid="col-anexo" />}
                 <col style={{ width: 88 }} />
                 <col style={{ width: 84 }} />
                 <col style={{ width: 62 }} />
@@ -911,6 +940,8 @@ export default function FinanciamentosListaPage({ onNovo, onDetalhe, onVoltar }:
                     direcao={sortDir} aoOrdenar={() => handleSort('credor_nome')} />
                   <CabecalhoOrdenavel rotulo="Valor da compra" ativo={sortCol === 'valor_total'}
                     direcao={sortDir} aoOrdenar={() => handleSort('valor_total')} direita />
+                  {/* PARCELAMENTOS-01 — a coluna Anexo (o clipe do Financeiro), só na tela Parcelamentos */}
+                  {abaFixa && <TableHead className="h-[22px] whitespace-nowrap px-1 py-0 text-center align-middle [.table-financeiro_&]:!text-[9.5px] [.table-financeiro_&]:!py-0 !font-medium !normal-case leading-none !tracking-normal text-primary-foreground">Anexo</TableHead>}
                   <CabecalhoOrdenavel rotulo="A pagar" ativo={sortCol === 'total_pendente'}
                     direcao={sortDir} aoOrdenar={() => handleSort('total_pendente')} direita />
                   <CabecalhoOrdenavel rotulo="Parcela" ativo={sortCol === 'valor_parcela'}
@@ -962,6 +993,12 @@ export default function FinanciamentosListaPage({ onNovo, onDetalhe, onVoltar }:
                     </TableCell>
                     <TableCell className="truncate" colSpan={2} title={nomeEDocumento(f.credor_nome, f.credor_documento) || undefined} data-testid="cel-credor">{f.credor_nome}</TableCell>
                     <TableCell className={MOEDA}>{fmt(f.valor_total)}</TableCell>
+                    {abaFixa && (
+                      <TableCell className="px-1 text-center" data-testid="cel-anexo">
+                        <AnexoDoDono clienteId={clienteId ?? null} dono={{ id: f.id, tipo: 'contrato', financiamentoId: f.id }} linhas={anexosDasCompras?.get(f.id)}
+                          onAnexar={() => abrirContrato(f.id)} />
+                      </TableCell>
+                    )}
                     <TableCell className={MOEDA}>{fmt(f.total_pendente)}</TableCell>
                     <TableCell className={MOEDA}>
                       {f.valor_parcela != null ? fmt(f.valor_parcela) : '—'}
@@ -1097,7 +1134,9 @@ function CabecalhoOrdenavel({ rotulo, ativo, direcao, aoOrdenar, direita, colSpa
          e lê-se pior. O override é DESTA TELA — mudar o dense trocaria o cabeçalho
          de todas as tabelas densas do sistema, e isso é decisão sua, não deste PR.
          O 9px/600 do primitivo continua valendo. */
-      className={`cursor-pointer select-none whitespace-nowrap ${TH_LANC} px-2 ${direita ? 'text-right' : ''}`}
+      /* PARCELAMENTOS-01 v3 (Gabriel: "cabeçalho no mesmo estilo de Seguros/Financeiro, sem maiúsculas"): a régua do CPR — 22 px, 9,5/500,
+         normal-case (saiu o TH_LANC de 8 px em versalete) */
+      className={`h-[22px] cursor-pointer select-none whitespace-nowrap px-1 py-0 align-middle [.table-financeiro_&]:!text-[9.5px] [.table-financeiro_&]:!py-0 !font-medium !normal-case leading-none !tracking-normal text-primary-foreground ${direita ? 'text-right' : ''}`}
       onClick={aoOrdenar}
       aria-sort={ativo ? (direcao === 'asc' ? 'ascending' : 'descending') : 'none'}
     >
