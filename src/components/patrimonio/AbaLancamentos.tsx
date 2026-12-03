@@ -132,13 +132,13 @@ export function AbaLancamentos({ bemId, clienteId, form, set, lancamentos, linha
           { valor: 'estimativa', rotulo: 'Estimativa R$/ha × área', desabilitada: !ehPastagem, title: ehPastagem ? undefined : 'só para pastagem antiga sem custo registrado' },
         ]} />
         {form.origem_valor === 'sem_lancamento' && (
-          <div className="w-[150px]"><CampoMoeda valor={form.valor_sem_lancamento} onChange={v => set('valor_sem_lancamento', v)} className={cn('h-[24px] text-[11px]', erroValor && 'border-destructive')} /></div>
+          <div className="w-[150px]"><CampoMoeda valor={form.valor_sem_lancamento} onChange={v => set('valor_sem_lancamento', v)} className={cn('h-[24px] text-[10px]', erroValor && 'border-destructive')} /></div>
         )}
         {form.origem_valor === 'estimativa' && (
           <>
-            <div className="w-[120px]"><CampoMoeda valor={form.estimativa_rs_ha} onChange={v => set('estimativa_rs_ha', v)} className={cn('h-[24px] text-[11px]', erroValor && 'border-destructive')} /></div>
+            <div className="w-[120px]"><CampoMoeda valor={form.estimativa_rs_ha} onChange={v => set('estimativa_rs_ha', v)} className={cn('h-[24px] text-[10px]', erroValor && 'border-destructive')} /></div>
             <span className="text-muted-foreground">R$/ha ×</span>
-            <div className="w-[90px]"><CampoNumeroComConta valor={form.estimativa_area_ha ?? (areaDosPastos > 0 ? areaDosPastos : null)} onChange={v => set('estimativa_area_ha', v)} className="h-[24px] text-[11px]" /></div>
+            <div className="w-[90px]"><CampoNumeroComConta valor={form.estimativa_area_ha ?? (areaDosPastos > 0 ? areaDosPastos : null)} onChange={v => set('estimativa_area_ha', v)} className="h-[24px] text-[10px]" /></div>
             <span className="text-muted-foreground">ha</span>
           </>
         )}
