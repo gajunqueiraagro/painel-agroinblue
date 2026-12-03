@@ -48,7 +48,10 @@ export const DA_APROVACAO_CPR: Readonly<Required<Pick<Regua, 'sel' | 'aprov' | '
 /* HOTFIX CPR-REGUA (02/12) — Banco 56 (o apelido tem até 8: FIN-LISTA-CONTA-01) e NF 62 ("999.999.999" a 10px ~57) */
 /* CPR-REGUA-03 (02/12 17:55): data a 9px ("16/11/26" medido 42) → Comp. 44; (9) o apelido automático ("Sicredi Lav", "Visa ••3146") a 9px ~50 → Banco 60;
    (6) a NF em 000.000.000 a 9px (~50) → 58; (7) o Status estreito: a pílula "Programado" a 9,5px (medida 59) → 62 (era 70) */
-const FIXAS: Readonly<Pick<Regua, 'comp' | 'venc' | 'banco' | 'nf' | 'status' | 'forma'>> = { comp: 44, venc: 0, banco: 60, nf: 58, status: 62, forma: 40 };
+/* CPR-REGUA-04 (2) (Gabriel 06:14) — a data começa ~8px depois do texto da linha do dia: Comp. leva o recuo DENTRO da coluna (44 + 8);
+   (3) o selo do Status a 9px com 4px de cada lado: "Programado" ~56 + 8 → 66 */
+export const RECUO_DA_DATA_CPR = 8;
+const FIXAS: Readonly<Pick<Regua, 'comp' | 'venc' | 'banco' | 'nf' | 'status' | 'forma'>> = { comp: 44 + RECUO_DA_DATA_CPR, venc: 0, banco: 60, nf: 58, status: 66, forma: 40 };
 /** O ampliado é a MESMA régua + Safra e Faz. (P152, Gabriel 28/10 15:34, D2). */
 const DO_AMPLIADO: Readonly<Pick<Regua, 'safra' | 'faz'>> = { safra: 56, faz: 26 };
 /** A coluna Valor e a Saldo do mock (118px) — o piso. */
