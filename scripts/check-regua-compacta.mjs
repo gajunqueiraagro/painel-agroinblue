@@ -23,7 +23,7 @@ const ARQ_BASELINE = path.join(RAIZ, 'scripts/regua-compacta.baseline.json');
 /* REGUA-UNICA-01 (Chat 03/12 14:46) — os limites saem do MESMO arquivo dos componentes e do check:regua (`src/lib/ui/regua.json`): título 14,
    controle 24, linha 24, texto 10 (a régua de 30/11 tinha título 12 e controle 22 — a de 14:46 manda) */
 const R_JSON = JSON.parse(fs.readFileSync(path.join(path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..'), 'src/lib/ui/regua.json'), 'utf8'));
-export const LIMITE = { texto: R_JSON.texto, titulo: R_JSON.tituloTela, controle: R_JSON.controle.altura, linha: R_JSON.linha };
+export const LIMITE = { texto: R_JSON.texto, titulo: R_JSON.tituloTela, controle: R_JSON.controle.altura, linha: R_JSON.linha, destaque: R_JSON.destaque };
 /* os tamanhos do Tailwind por nome (o `text-xs` é 12 px: acima da régua fora de título) */
 const TAMANHO_DO_NOME = { xs: 12, sm: 14, base: 16, lg: 18, xl: 20, '2xl': 24, '3xl': 30, '4xl': 36 };
 /* `h-6` = 24 px … (só os que passam de 22) */
@@ -36,6 +36,9 @@ export const FORA_DA_REGUA = [/^src\/v2\/bolso\//];
 const EH_TITULO = /DialogTitle|AlertDialogTitle|SheetTitle|<h[1-3][\s>]|titulo|Titulo|TITULO/;
 const EH_CONTROLE = /<Button\b|<Input\b|<Textarea\b|SelectTrigger|triggerClassName/;
 const EH_LINHA = /<tr\b|<td\b|<th\b/;
+/* o NÚMERO do card/KPI (exceção `destaque` do regua.json): a MESMA marca que o check:regua do navegador isenta (`data-cartao`) — os dois checks
+   nunca discordam; a marca vai na linha do número */
+const EH_DESTAQUE = /data-cartao/;
 
 /** as classes acima da régua num arquivo: `{ linha, classe, regra }[]` */
 export function excessosDoTexto(fonte) {
@@ -46,9 +49,10 @@ export function excessosDoTexto(fonte) {
     const t = l.trim();
     if (t.startsWith('//') || t.startsWith('*') || t.startsWith('/*')) continue;
     const titulo = EH_TITULO.test(l);
-    const teto = titulo ? LIMITE.titulo : LIMITE.texto;
+    const destaque = EH_DESTAQUE.test(l);
+    const teto = destaque ? LIMITE.destaque : titulo ? LIMITE.titulo : LIMITE.texto;
     for (const m of l.matchAll(/(?<![\w-])text-\[(\d+(?:\.\d+)?)px\]/g)) {
-      if (Number(m[1]) > teto) out.push({ linha: i + 1, classe: m[0], regra: titulo ? `título > ${LIMITE.titulo}` : `texto > ${LIMITE.texto}` });
+      if (Number(m[1]) > teto) out.push({ linha: i + 1, classe: m[0], regra: destaque ? `destaque > ${LIMITE.destaque}` : titulo ? `título > ${LIMITE.titulo}` : `texto > ${LIMITE.texto}` });
     }
     for (const m of l.matchAll(/(?<![\w\-[:])text-(xs|sm|base|lg|xl|2xl|3xl|4xl)(?![\w-])/g)) {
       if (TAMANHO_DO_NOME[m[1]] > teto) out.push({ linha: i + 1, classe: m[0], regra: titulo ? `título > ${LIMITE.titulo}` : `texto > ${LIMITE.texto}` });
@@ -90,10 +94,12 @@ function autoTeste() {
     '// <td className="h-[40px] text-[20px]"> comentário não conta',
     '<td className="h-[24px] text-[10px]">',                  // a linha com seletor (24): dentro
     '<div className="hover:text-sm md:text-[14px]">',         // variantes: `md:text-[14px]` conta (texto acima) — `hover:text-sm` não casa o nome solto
+    '<div data-cartao="" className="text-[16px]">',           // número do card (destaque ≤ 24): dentro
+    '<div data-cartao="" className="text-[30px]">',           // destaque > 24
   ].join('\n');
   const achou = excessosDoTexto(fixture).map((x) => `${x.linha}:${x.classe}:${x.regra}`);
   const esperado = ['1:text-[11px]:texto > 10', '1:h-[32px]:linha > 24', '3:text-[15px]:título > 14', '4:h-[26px]:controle > 24',
-    '5:text-xs:texto > 10', '5:h-8:controle > 24', '9:text-[14px]:texto > 10'];
+    '5:text-xs:texto > 10', '5:h-8:controle > 24', '9:text-[14px]:texto > 10', '11:text-[30px]:destaque > 24'];
   const ordenar = (a) => [...a].sort();
   if (JSON.stringify(ordenar(achou)) !== JSON.stringify(ordenar(esperado))) {
     console.error('check-regua-compacta: AUTO-TESTE FALHOU — o contador não acha o conhecido (ou acha o que está dentro da régua).');
