@@ -2641,6 +2641,8 @@ const CENARIOS = [
   ...['', 'vazio', 'falha'].map((x) => ({ nome: `resolver-vencidos${x ? `-${x}` : ''}`, url: `tela=resolver-vencidos&v=${x}`, tamanhos: TAMANHOS_DO_CONSORCIO })),
   /* LANC-DUPLICATA-01 — o Juntar (fica UM): a prévia, com vínculos do extrato e a recusa do banco; o diálogo tem altura fixa e só o par rola */
   ...['', 'vinculos', 'recusa'].map((x) => ({ nome: `juntar-lancamentos${x ? `-${x}` : ''}`, url: `tela=juntar-lancamentos&v=${x}`, tamanhos: TAMANHOS_DO_CONSORCIO })),
+  /* RECORRENCIA-MODAL-02 — o modal Nova/Editar recorrência (mock v1 aprovado): nada corta, o corpo e o Resumo não rolam a 1168 */
+  ...['', 'editar'].map((x) => ({ nome: `recorrencia-modal${x ? `-${x}` : ''}`, url: `tela=recorrencia-modal&v=${x}`, tamanhos: [[1126, 579], [1168, 760], [1366, 768], [1440, 800]], regiao: '[role="dialog"]' })),
   /* AUDITORIA-ABA-01 — a tabela única de auditoria (a aba do lançamento): sublinhas por campo, o agrupado do minuto, textos longos e o vazio */
   ...['', 'vazio'].map((x) => ({ nome: `tabela-auditoria${x ? `-${x}` : ''}`, url: `tela=tabela-auditoria&v=${x}`, tamanhos: TAMANHOS_DO_CONSORCIO })),
   /* AUDITORIA-CENTRAL-01 — a Central de Auditoria: 40 eventos longos (o agrupado do minuto, o cancelar com motivo comprido), o vazio e o detalhe aberto */
