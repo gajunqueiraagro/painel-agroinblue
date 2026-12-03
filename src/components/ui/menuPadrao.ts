@@ -22,16 +22,20 @@ import type { MouseEvent } from 'react';
 export const MENU_PALETA = 'border-zinc-500/40 bg-zinc-600 text-white';
 
 /** O item: 20px de altura mínima, 9,5px de texto (o piso da casa), uma linha. */
-export const MENU_ITEM = 'min-h-[20px] px-2 py-[3px] text-[9.5px] leading-[14px]';
+/* UI-DROPDOWN-PADRAO-02 (Chat 02/12 18:20 + RÉGUA NOVA 18:49: o CPR é a referência) — o item de TODA lista a 24px com o texto a 10 (a fonte
+   do texto do CPR), ≥ 12 itens visíveis antes de rolar (a lista tem ALTURA_DA_LISTA). Era 20px a 9,5: "mostrar mais categorias, aproximar". */
+export const MENU_ITEM = 'min-h-[24px] px-2 py-[4px] text-[10px] leading-[16px]';
+/** A altura máxima de toda lista suspensa: 12 itens de 24px + a folga (o Select, o SearchableSelect, o Command). */
+export const ALTURA_DA_LISTA = 'max-h-[296px]';
 
 /**
  * FIN-FILTROS-02 / UI-DROPDOWN-PADRAO-01 (mock aprovado 02/12 13:34) — o item das LISTAS DE FILTRO: 12px em linha de 24px (o Gabriel: "itens
  * 12 px, linha 24 px"). ⚠ POR ORA SÓ NO `SelectMultiplo` (Status e Fornecedor de Lançamentos, D1 do mock): levar ao `MENU_ITEM` é mudar
  * TODO menu do sistema, e isso pede o gate de tela completo — frente própria.
  */
-export const MENU_ITEM_LISTA = 'h-6 min-h-[24px] px-2 text-[11px] leading-[16px]';
+export const MENU_ITEM_LISTA = 'h-6 min-h-[24px] px-2 text-[10px] leading-[16px]';
 /** A busca dessas listas: 28px (quem a usa põe `h-7`), 12px. */
-export const MENU_BUSCA_LISTA = 'bg-zinc-700 text-[11px] text-white placeholder:text-zinc-300';
+export const MENU_BUSCA_LISTA = 'bg-zinc-700 text-[10px] text-white placeholder:text-zinc-300';
 
 /** O rótulo de grupo / label do menu. */
 export const MENU_ROTULO = 'text-[9.5px] font-medium text-zinc-200';
@@ -56,7 +60,7 @@ export const MENU_SECUNDARIO = 'text-zinc-200';
 export const MENU_VAZIO = 'text-[9.5px] text-zinc-200';
 
 /** O campo de busca dentro do menu: fundo zinc-700, texto branco, placeholder zinc-300, 9,5px. */
-export const MENU_BUSCA = 'bg-zinc-700 text-[9.5px] text-white placeholder:text-zinc-300';
+export const MENU_BUSCA = 'bg-zinc-700 text-[10px] text-white placeholder:text-zinc-300';
 /** SELETOR-CONTA-POR-ATIVIDADE-01 — o `Segmentado` DENTRO de um menu (a barra de atividade do seletor de conta): ocupa a largura, borda do
  *  painel, a opcao nao marcada em branco sobre o zinc-600 e o realce de sempre ao passar; a marcada segue navy (o `Segmentado`). */
 export const MENU_SEGMENTADO = 'flex w-full border-zinc-500/60 [&>button]:flex-1 [&>button.bg-transparent]:text-white [&>button.bg-transparent:hover]:bg-zinc-700';

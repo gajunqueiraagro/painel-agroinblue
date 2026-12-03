@@ -57,10 +57,10 @@ describe('EscolherConta — a atividade primeiro', () => {
     fireEvent.change(screen.getByPlaceholderText('Buscar subcentro...'), { target: { value: 'sint' } });
     expect(naLista()).toEqual(['Sanidade Animal Sintetica', 'Nutrição Sintetica']);
   });
-  it('nada se desloca: a lista tem ALTURA (14rem, ou o que cabe do lado em que abriu), nunca so\' o maximo', () => {
+  it('nada se desloca: a lista tem ALTURA (296px = 12 itens, UI-DROPDOWN-PADRAO-02; ou o que cabe do lado em que abriu), nunca so\' o maximo', () => {
     abrir('pec-1');
     const lista = screen.getByTestId('conta-lista');
-    expect(lista.className).toContain('h-[min(14rem,calc(var(--radix-popover-content-available-height)_-_68px))]');
+    expect(lista.className).toContain('h-[min(296px,calc(var(--radix-popover-content-available-height)_-_68px))]');
     expect(lista.className).not.toContain('max-h-56');
   });
 });
