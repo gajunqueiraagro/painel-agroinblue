@@ -6,8 +6,10 @@ import { Dialog, DialogContent, DialogDescription, DialogTitle } from '@/compone
 import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
 import { TH_REGUA, TD_REGUA, TD_REGUA_TEXTO, TD_REGUA_NUM } from '@/components/ui/regua-tabela';
-import { REGUA_CAMPO } from '@/components/ui/bloco-formulario';
+
 import { cn } from '@/lib/utils';
+/* PATR-BEM-MODAL-02 — a régua do CPR no modal do bem: campo 24 · texto 10 */
+const CAMPO_DO_BEM = 'h-6 text-[10px]';
 
 /** O cabeçalho navy preso das tabelas de dentro do modal (a régua da casa). */
 export const TH_MODAL = cn(TH_REGUA, 'sticky top-0 z-10 bg-primary text-left');
@@ -50,18 +52,18 @@ export function PedirMotivo({ titulo, frase, rotuloDoBotao, aberto, aoFechar, ao
     <Dialog open={aberto} onOpenChange={v => { if (!v) aoFechar(); }}>
       <DialogContent className="flex h-[176px] w-[420px] max-w-none flex-col gap-0 overflow-hidden p-0" data-testid="pedir-motivo">
         <div className="flex h-[34px] shrink-0 items-center bg-primary px-3 text-primary-foreground">
-          <DialogTitle className="text-[11px] font-semibold">{titulo}</DialogTitle>
+          <DialogTitle className="text-[14px] font-semibold">{titulo}</DialogTitle>
           <DialogDescription className="sr-only">{frase}</DialogDescription>
         </div>
         <div className="flex min-h-0 flex-1 flex-col gap-1 bg-muted p-2">
           <p className="text-[10px] text-muted-foreground">{frase}</p>
           <Input autoFocus value={motivo} onChange={e => { setMotivo(e.target.value); setErro(null); }} placeholder="motivo"
-            className={cn(REGUA_CAMPO, erro && 'border-destructive')} onKeyDown={e => { if (e.key === 'Enter') void confirmar(); }} />
+            className={cn(CAMPO_DO_BEM, erro && 'border-destructive')} onKeyDown={e => { if (e.key === 'Enter') void confirmar(); }} />
           <p className="h-[13px] text-[10px] text-destructive">{erro ?? ''}</p>
         </div>
         <div className="flex h-[40px] shrink-0 items-center justify-end gap-2 border-t bg-card px-3">
-          <Button variant="outline" size="sm" className="h-[26px] text-[11px]" onClick={aoFechar}>Voltar</Button>
-          <Button size="sm" className="h-[26px] text-[11px]" disabled={indo} onClick={() => void confirmar()}>{rotuloDoBotao}</Button>
+          <Button variant="outline" size="sm" className="h-6 text-[10px]" onClick={aoFechar}>Voltar</Button>
+          <Button size="sm" className="h-6 text-[10px]" disabled={indo} onClick={() => void confirmar()}>{rotuloDoBotao}</Button>
         </div>
       </DialogContent>
     </Dialog>

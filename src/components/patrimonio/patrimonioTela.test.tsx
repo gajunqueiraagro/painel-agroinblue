@@ -194,6 +194,23 @@ describe('PATR-01 · PR B — a tela de Patrimônio', () => {
     expect(screen.getByTestId('bem-motivo').className).toContain('border-destructive');
   });
 
+  it('P13 PATR-DEPREC-INICIO-01: mudar o início de bem que já deprecia = a prévia SOZINHA ao lado do campo (antes × depois), o motivo obrigatório ali e a Depreciação já mostra o início "a salvar"', async () => {
+    salvarBem = vi.fn(async (_f: FormBem, simular: boolean) => (simular
+      ? { ok: true, dados: { ok: true, correcao: { acumulada_antes: 145002.67, acumulada_depois: 137234.67 } } } : { ok: true, dados: { ok: true } }));
+    montar();
+    fireEvent.click((await screen.findAllByTestId('patrimonio-linha')).find(tr => tr.textContent?.includes('Trator sintético'))!);
+    await screen.findByTestId('bem-dialog');
+    await waitFor(() => expect((screen.getByTestId('bem-motivo') as HTMLInputElement).disabled).toBe(false));
+    expect(screen.getByTestId('bem-correcao-uso').textContent).toContain('o bem deprecia desde');
+    fireEvent.click(screen.getByRole('button', { name: 'Em formação' }));
+    await waitFor(() => expect(screen.getByTestId('bem-correcao-uso').textContent).toContain('Correção: acumulada R$ 145.002,67 → R$ 137.234,67'));
+    expect(screen.getByTestId('bem-correcao-uso').textContent).toContain('contábil R$ 243.397,33 → R$ 251.165,33');
+    expect(salvarBem.mock.calls.every(c => c[1] === true)).toBe(true);
+    expect(screen.getByTestId('bem-motivo').className).toContain('border-[#E08A00]');
+    fireEvent.click(screen.getByRole('button', { name: /^Depreciação/ }));
+    expect((await screen.findByTestId('bem-inicio-depreciacao')).textContent).toBe('— · a salvar');
+  });
+
   it('P6 a terra num passo: o valor sem lançamento entra no bem novo; sem valor, o Salvar não vai ao banco', async () => {
     montar();
     await screen.findAllByTestId('patrimonio-linha');
@@ -247,12 +264,15 @@ describe('PATR-01 · PR B — a tela de Patrimônio', () => {
     await waitFor(() => expect(salvarBem).toHaveBeenCalled());
     const enviado = payloadDoBem(salvarBem.mock.calls[0][0]);
     expect('identificacao' in enviado).toBe(false);
-    expect(enviado).toMatchObject({ chassi: '9bw zzz', placa: null, renavam: null, numero_serie: null, numero_proprio: null });
+    /* VEICULO-OBRIGACOES-01: o chassi entra na máscara (maiúsculas, só letras e números) */
+    expect(enviado).toMatchObject({ chassi: '9BWZZZ', placa: null, renavam: null, numero_serie: null, numero_proprio: null });
     fireEvent.click(screen.getByRole('button', { name: 'Fechar' }));
     /* o bem novo: "gerado ao salvar" */
     fireEvent.click(screen.getByTestId('patrimonio-novo'));
     await screen.findByTestId('bem-dialog');
-    expect((screen.getByTestId('bem-codigo') as HTMLInputElement).placeholder).toBe('gerado ao salvar');
+    /* PATR-BEM-MODAL-02: o campo do código tem 64 px (subiu para a linha da Categoria) — o exemplo encurta, a frase inteira fica no title */
+    expect((screen.getByTestId('bem-codigo') as HTMLInputElement).placeholder).toBe('ao salvar');
+    expect(screen.getByTestId('bem-codigo').getAttribute('title')).toBe('o código é gerado ao salvar');
     expect((screen.getByTestId('bem-codigo') as HTMLInputElement).value).toBe('');
   }, 15000);
 
