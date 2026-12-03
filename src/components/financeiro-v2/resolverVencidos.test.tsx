@@ -132,4 +132,12 @@ describe('VENCIDOS-RESOLVER-01', () => {
     expect(banco.rpcs.filter((c) => c.fn === 'fn_lancamentos_juntar').map((c) => [c.a.p_fica, c.a.p_sai])).toEqual([['a1', 'p1'], ['p1', 'a1']]);
     expect(banco.rpcs.filter((c) => c.fn === 'fn_vincular_extrato_lancamento').map((c) => c.a.p_lancamento_id)).toEqual(['e1']);
   });
+
+  it('TREM 3 (volta 00:51): a data do par na coluna DELA (dd/mm/aaaa), nunca na frase da prova; o title tem o texto visível inteiro', async () => {
+    const { textoDaProva } = await import('./ResolverVencidosDialog');
+    expect(textoDaProva('16/11 · PAGAMENTO DE BOLETO - SERRALHERIA')).toBe('PAGAMENTO DE BOLETO - SERRALHERIA');
+    expect(textoDaProva('Arrendamento · C/C · realizado · 10/10/2026')).toBe('Arrendamento · C/C · realizado');
+    expect(textoDaProva('CTR 123 · pago direto pelo banco R$ 1.000,00')).toBe('CTR 123 · pago direto pelo banco R$ 1.000,00');
+    expect(textoDaProva(null)).toBeNull();
+  });
 });

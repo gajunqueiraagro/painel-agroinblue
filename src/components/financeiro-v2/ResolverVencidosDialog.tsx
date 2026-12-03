@@ -31,9 +31,15 @@ const FILTROS: { valor: Filtro; rotulo: string }[] = [
 const noFiltro = (v: VencidoProposto, f: Filtro) => f === 'todos' || (f === 'contrato' ? v.caso === 'pago_direto' || v.caso === 'saldo_contrato' : v.caso === f);
 const dataBR = (iso: string | null) => (iso && /^\d{4}-\d{2}-\d{2}/.test(iso) ? `${iso.slice(8, 10)}/${iso.slice(5, 7)}/${iso.slice(0, 4)}` : '—');
 const mesAno = (iso: string | null) => (iso && /^\d{4}-\d{2}/.test(iso) ? `${iso.slice(5, 7)}/${iso.slice(0, 4)}` : '—');
+/** a prova SEM a data (o banco escreve "16/11 · histórico" ou "… · 16/11/2026"): a data vai à coluna Data do par */
+export const textoDaProva = (prova: string | null): string | null => {
+  if (!prova) return prova;
+  const t = prova.replace(/^\d{2}\/\d{2}(\/\d{4})?\s*·\s*/, '').replace(/\s*·\s*\d{2}\/\d{2}(\/\d{4})?$/, '').trim();
+  return t || null;
+};
 /** o title da Prova: o texto VISÍVEL inteiro primeiro (a regra de corte), a explicação depois */
 const tituloDaProva = (v: VencidoProposto, recusa: string | undefined) => {
-  const visivel = [v.mesVizinhoPago ? 'mês vizinho pago' : null, recusa ?? v.prova ?? (v.mesVizinhoPago ? v.vizinho : '—'), v.nomeDifere && !recusa ? '≠ nome' : null]
+  const visivel = [v.mesVizinhoPago ? 'mês vizinho pago' : null, recusa ?? textoDaProva(v.prova) ?? (v.mesVizinhoPago ? v.vizinho : '—'), v.nomeDifere && !recusa ? '≠ nome' : null]
     .filter(Boolean).join(' ');
   const extra = [v.mesVizinhoPago && v.vizinho ? `mês vizinho pago: ${v.vizinho}` : null, v.nomeDifere ? 'o nome do banco não é o do fornecedor: confira' : null].filter(Boolean).join(' · ');
   return extra ? `${visivel} — ${extra}` : visivel;
@@ -41,7 +47,8 @@ const tituloDaProva = (v: VencidoProposto, recusa: string | undefined) => {
 const semMoeda = (v: number) => formatMoeda(v).replace(/^R\$\s?/, '');
 const STATUS: Record<string, string> = { previsto: 'Previsto', programado: 'Programado' };
 /** as larguras da régua fixa (soma 1168, o mock): o Produto e o Fornecedor cedem ("…" + title); valor, data, status, selo e ação nunca cortam */
-const COLS: readonly number[] = [22, 68, 50, 132, 120, 92, 76, 74, 100, 238, 196];
+/* P159c (ALINHAMENTO SOBERANO): a data do par na coluna DELA (dd/mm/aaaa, de `par_data`), nunca na frase da prova — a largura total não muda */
+const COLS: readonly number[] = [22, 68, 50, 132, 120, 92, 76, 74, 100, 68, 170, 196];
 const MOTIVO_EXTRATO = 'vencido resolvido: pago no extrato (VENCIDOS-RESOLVER-01)';
 const MOTIVO_JUNTAR = 'vencido resolvido: o mesmo já pago em outra conta (VENCIDOS-RESOLVER-01)';
 
@@ -169,14 +176,14 @@ export function ResolverVencidosDialog({ clienteId, aberto, aoFechar, nomeDaCont
           <div className="min-h-0 flex-1 overflow-auto" data-testid="vencidos-corpo">
             <table className="table-fixed border-collapse" style={{ width: COLS.reduce((s, c) => s + c, 0) }} data-testid="vencidos-tabela">
               <colgroup>{COLS.map((w, i) => <col key={i} style={{ width: w }} />)}</colgroup>
-              <thead className="sticky top-0 z-10"><tr className="h-[22px] bg-primary text-left text-[9.5px] font-medium text-primary-foreground">
+              <thead className="sticky top-0 z-10 bg-primary"><tr className="h-[22px] bg-primary text-left text-[9.5px] font-medium text-primary-foreground">
                 <th className="px-1" /><th className="px-1">Venc.</th><th className="px-1">Comp.</th><th className="px-1">Produto</th><th className="px-1">Fornecedor</th>
                 <th className="px-1">Conta</th><th className="px-1 text-right">Valor</th><th className="px-1">Status</th><th className="px-1">Proposta</th>
-                <th className="px-1">Prova (o par)</th><th className="px-1">Ação</th></tr></thead>
+                <th className="px-1">Data do par</th><th className="px-1">Prova (o par)</th><th className="px-1">Ação</th></tr></thead>
               <tbody className="text-[10px]">
-                {lista === null && !falhou && <tr><td colSpan={11} className="h-[26px] px-2 text-muted-foreground">Lendo os vencidos…</td></tr>}
-                {falhou && <tr><td colSpan={11} className="h-[26px] px-2 text-destructive">Não consegui ler os vencidos. <button type="button" className="underline" onClick={() => void carregar()}>Tentar de novo</button></td></tr>}
-                {lista !== null && visiveis.length === 0 && <tr><td colSpan={11} className="h-[26px] px-2 text-muted-foreground">Nenhum vencido aqui.</td></tr>}
+                {lista === null && !falhou && <tr><td colSpan={12} className="h-[26px] px-2 text-muted-foreground">Lendo os vencidos…</td></tr>}
+                {falhou && <tr><td colSpan={12} className="h-[26px] px-2 text-destructive">Não consegui ler os vencidos. <button type="button" className="underline" onClick={() => void carregar()}>Tentar de novo</button></td></tr>}
+                {lista !== null && visiveis.length === 0 && <tr><td colSpan={12} className="h-[26px] px-2 text-muted-foreground">Nenhum vencido aqui.</td></tr>}
                 {visiveis.map((v) => {
                   const selo = SELO_DO_CASO[v.caso];
                   const sep = v.caso !== grupoAnterior ? (() => {
@@ -186,7 +193,7 @@ export function ResolverVencidosDialog({ clienteId, aberto, aoFechar, nomeDaCont
                     const viz = v.caso === 'sem_pista' ? doGrupo.filter((x) => x.mesVizinhoPago).length : 0;
                     return (
                       <tr key={`g-${v.caso}`} className="h-[22px] bg-muted/60" data-testid={`vencidos-grupo-${v.caso}`}>
-                        <td colSpan={11} className="truncate px-2 text-[10px] font-semibold"
+                        <td colSpan={12} className="truncate px-2 text-[10px] font-semibold"
                           title={`${selo.rotulo} · ${doGrupo.length} · ${formatMoeda(soma)} — ${selo.grupo}${viz > 0 ? ` · ${viz} com a parcela/mês vizinho pago` : ''}`}>
                           {selo.rotulo} · {doGrupo.length} · {formatMoeda(soma)}<span className="font-normal text-muted-foreground"> — {selo.grupo}{viz > 0 ? ` · ${viz} com a parcela/mês vizinho pago` : ''}</span>
                         </td>
@@ -208,10 +215,11 @@ export function ResolverVencidosDialog({ clienteId, aberto, aoFechar, nomeDaCont
                       <td className="whitespace-nowrap px-1 text-right tabular-nums">{semMoeda(v.valor)}</td>
                       <td className="whitespace-nowrap px-1">{STATUS[v.status ?? ''] ?? v.status ?? '—'}</td>
                       <td className="px-1"><span className={`inline-block h-4 whitespace-nowrap rounded-[3px] px-1 text-[9.5px] font-bold leading-4 ${selo.classe}`}>{selo.rotulo}</span></td>
+                      <td className="whitespace-nowrap px-1 tabular-nums text-muted-foreground" data-testid="vencidos-data-par">{dataBR(v.parData)}</td>
                       <td className="truncate px-1 text-muted-foreground" title={tituloDaProva(v, recusa)}>
-                        {v.mesVizinhoPago && <span className="mr-1 inline-block h-[14px] rounded-[3px] bg-[#fff1d6] px-1 text-[9px] font-semibold leading-[14px] text-[#8a5a00]">mês vizinho pago</span>}
-                        {recusa ? <span className="font-medium text-destructive" data-testid="vencidos-recusa">{recusa}</span> : (v.prova ?? (v.mesVizinhoPago ? v.vizinho : '—'))}
-                        {v.nomeDifere && !recusa && <b className="ml-1 text-[#8a5a00]" data-testid="vencidos-nome-difere">≠ nome</b>}
+                        {v.mesVizinhoPago && <><span className="inline-block h-[14px] rounded-[3px] bg-[#fff1d6] px-1 text-[9px] font-semibold leading-[14px] text-[#8a5a00]">mês vizinho pago</span>{' '}</>}
+                        {recusa ? <span className="font-medium text-destructive" data-testid="vencidos-recusa">{recusa}</span> : (textoDaProva(v.prova) ?? (v.mesVizinhoPago ? v.vizinho : '—'))}
+                        {v.nomeDifere && !recusa && <>{' '}<b className="text-[#8a5a00]" data-testid="vencidos-nome-difere">≠ nome</b></>}
                       </td>
                       <td className="truncate px-1" title={acao}>
                         <button type="button" className="text-[#2B6CB0] underline underline-offset-2 disabled:opacity-50" disabled={gravando}
@@ -238,12 +246,12 @@ export function ResolverVencidosDialog({ clienteId, aberto, aoFechar, nomeDaCont
                 <DialogDescription className="text-[11px]">O vínculo dá a baixa: o lançamento fica realizado na data do banco e conciliado.</DialogDescription></DialogHeader>
               <table className="w-full table-fixed border-collapse text-[10px]">
                 <colgroup><col style={{ width: 90 }} /><col /><col /></colgroup>
-                <thead><tr className="h-[22px] bg-primary text-left text-[9.5px] font-medium text-primary-foreground"><th className="px-1.5" /><th className="px-1.5">Lançamento (vencido)</th><th className="px-1.5">Extrato do banco (livre)</th></tr></thead>
+                <thead className="bg-primary"><tr className="h-[22px] bg-primary text-left text-[9.5px] font-medium text-primary-foreground"><th className="px-1.5" /><th className="px-1.5">Lançamento (vencido)</th><th className="px-1.5">Extrato do banco (livre)</th></tr></thead>
                 <tbody>
                   <tr className="h-[20px]"><td className="px-1.5 text-muted-foreground">Data</td><td className="px-1.5">venc. {dataBR(casando.vencimento)}</td><td className="px-1.5">{dataBR(casando.parData)}</td></tr>
                   <tr className="h-[20px]"><td className="px-1.5 text-muted-foreground">Valor</td><td className="px-1.5 tabular-nums">{formatMoeda(casando.valor)}</td><td className="px-1.5">o mesmo (até R$ 0,05)</td></tr>
                   <tr className="h-[20px]"><td className="px-1.5 text-muted-foreground">Quem</td><td className="truncate px-1.5" title={casando.fornecedor ?? '—'}>{casando.fornecedor ?? '—'}</td>
-                    <td className="truncate px-1.5" title={`${casando.prova ?? '—'}${casando.nomeDifere ? ' ≠ nome — o nome do banco não é o do fornecedor: confira' : ''}`}>{casando.prova ?? '—'}{casando.nomeDifere && <b className="ml-1 text-[#8a5a00]">≠ nome</b>}</td></tr>
+                    <td className="truncate px-1.5" title={`${textoDaProva(casando.prova) ?? '—'}${casando.nomeDifere ? ' ≠ nome — o nome do banco não é o do fornecedor: confira' : ''}`}>{textoDaProva(casando.prova) ?? '—'}{casando.nomeDifere && <>{' '}<b className="text-[#8a5a00]">≠ nome</b></>}</td></tr>
                   <tr className="h-[20px]"><td className="px-1.5 text-muted-foreground">Conta</td><td className="truncate px-1.5" title={casando.conta ?? '—'}>{casando.conta ?? '—'}</td>
                     <td className="truncate px-1.5" title={(casando.parContaId && nomeDaConta(casando.parContaId)) || '—'}>{(casando.parContaId && nomeDaConta(casando.parContaId)) || '—'}</td></tr>
                 </tbody>
@@ -273,7 +281,7 @@ export function ResolverVencidosDialog({ clienteId, aberto, aoFechar, nomeDaCont
               <div className="min-h-0 flex-1 overflow-auto rounded border border-border">
                 <table className="w-full table-fixed border-collapse text-[10px]">
                   <colgroup><col /><col style={{ width: 96 }} /><col style={{ width: 230 }} /></colgroup>
-                  <thead className="sticky top-0"><tr className="h-[22px] bg-primary text-left text-[9.5px] font-medium text-primary-foreground"><th className="px-1.5">Produto</th><th className="px-1.5 text-right">Valor</th><th className="px-1.5">Ação</th></tr></thead>
+                  <thead className="sticky top-0 bg-primary"><tr className="h-[22px] bg-primary text-left text-[9.5px] font-medium text-primary-foreground"><th className="px-1.5">Produto</th><th className="px-1.5 text-right">Valor</th><th className="px-1.5">Ação</th></tr></thead>
                   <tbody>{selecionados.map((v) => (
                     <tr key={v.id} className="h-[20px] border-b border-border/50"><td className="truncate px-1.5" title={v.descricao ?? '—'}>{v.descricao ?? '—'}</td>
                       <td className="whitespace-nowrap px-1.5 text-right tabular-nums">{semMoeda(v.valor)}</td><td className="truncate px-1.5" title={acaoDoVencido(v, nomeDaConta)}>{acaoDoVencido(v, nomeDaConta)}</td></tr>
