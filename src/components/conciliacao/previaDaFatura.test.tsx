@@ -290,6 +290,12 @@ describe('CARTAO-FATURA-GRAVAR — gravar e desfazer pela prévia', () => {
     await waitFor(() => expect(within(ap).getAllByTestId('fatura-aplicar-linha').map((x) => x.textContent)).toEqual([
       'Loja Parcelada 1/6Valor100,00105,00o valor da faturaok', 'Loja Parcelada 1/6StatusProgramadoRealizadoa fatura foi pagaok',
       'Loja Parcelada 1/6Data de pagamento—16/10/2031o vencimento desta faturaok']));
+    /* gate 03/12: o campo de TEXTO (status/conta) vai com "…" e o inteiro no title; o número segue à direita, sem corte */
+    const doAplicar = within(ap).getAllByTestId('fatura-aplicar-linha');
+    const status = doAplicar.find((l) => l.dataset.campo === 'status')!.querySelectorAll('td');
+    expect([status[2].className.includes('truncate'), status[2].getAttribute('title'), status[3].getAttribute('title')]).toEqual([true, 'Programado', 'Realizado']);
+    const valor = doAplicar.find((l) => l.dataset.campo === 'valor')!.querySelectorAll('td');
+    expect([valor[2].className.includes('text-right'), valor[2].getAttribute('title')]).toEqual([true, null]);
     expect(within(ap).getByTestId('fatura-aplicar-confira').textContent).toContain('BELPECAS EXEMPLO PARC 01/06 CAMPO GRANDE: diferença de valor grande (100,00 no sistema × 160,00 na fatura) — confira no detalhe');
     await waitFor(() => expect(within(ap).getByTestId('fatura-aplicar-gravar')).not.toBeDisabled());
     /* lote 119510: o programado ajustado também é PAGO no mesmo item; o final do portador vai junto */

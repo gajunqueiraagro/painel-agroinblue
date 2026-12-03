@@ -110,6 +110,8 @@ const COR_DO_ICONE: Record<Situacao, string> = {
   ja_lancado: 'text-[#15803d]', ajustar: 'text-[#b45309]', mover: 'text-[#7c3aed]', lancar: 'text-[#1d4ed8]', anulam: 'text-[#64748b]', pagamento: 'text-[#64748b]',
 };
 const CHIPS_DA_ACAO: ReadonlyArray<AcaoDaLinha | 'todas'> = ['todas', ...ORDEM_DAS_ACOES];
+/** os campos da lista "Aplicar" que são TEXTO (nome de conta/cartão), não número nem data */
+const CAMPO_DE_TEXTO: ReadonlySet<string> = new Set(['conta', 'status']);
 const ROTULO_DO_CAMPO: Record<AjusteDoLote['campo'], string> = { valor: 'Valor', conta: 'Conta', vencimento: 'Vencimento', status: 'Status', pagamento: 'Data de pagamento' };
 const LEGENDA_DA_ACAO = 'A ação de cada linha: o quê · de → para (a frase inteira no title). Trocar conta/cartão e mudar vencimento/valor vão no "Aplicar"; marcar pago e lançar abrem o modal padrão já preenchido.';
 const COR_DA_ACAO: Record<AcaoDaLinha, string> = { conta: 'text-[#7c3aed]', cartao: 'text-[#7c3aed]', venc: 'text-[#b45309]', valor: 'text-[#b45309]', pago: 'text-[#15803d]', lancar: 'text-[#1d4ed8]', nada: 'text-[#64748b]' };
@@ -222,8 +224,9 @@ function AplicarAjustes({ lote, linhas, aoFechar, aoGravar }: {
                 <tr key={`${a.ordem}-${a.campo}`} className="border-b border-[#edf0f4]" data-testid="fatura-aplicar-linha" data-campo={a.campo}>
                   <td className={cn(TD_REGUA_TEXTO, TD26)} title={x?.existente?.descricao ?? ''}>{descricaoCurta(x?.existente?.descricao ?? '')}</td>
                   <td className={cn(TD_REGUA, TD26)}>{ROTULO_DO_CAMPO[a.campo]}</td>
-                  <td className={cn(TD_REGUA_NUM, TD26)}>{a.hoje}</td>
-                  <td className={cn(TD_REGUA_NUM, TD26, 'font-semibold')}>{a.fica}</td>
+                  {/* gate 03/12: a CONTA (nome) cortava seco na célula de número — texto vai com "…" e o inteiro no title */}
+                  <td className={cn(CAMPO_DE_TEXTO.has(a.campo) ? TD_REGUA_TEXTO : TD_REGUA_NUM, TD26)} title={CAMPO_DE_TEXTO.has(a.campo) ? String(a.hoje ?? '') : undefined}>{a.hoje}</td>
+                  <td className={cn(CAMPO_DE_TEXTO.has(a.campo) ? TD_REGUA_TEXTO : TD_REGUA_NUM, TD26, 'font-semibold')} title={CAMPO_DE_TEXTO.has(a.campo) ? String(a.fica ?? '') : undefined}>{a.fica}</td>
                   <td className={cn(TD_REGUA_TEXTO, TD26)} title={a.porque}>{a.porque}</td>
                   <td className={cn(TD_REGUA_TEXTO, TD26, rec ? 'text-destructive' : 'text-[#15803d]')} title={rec ?? ''} data-testid="fatura-aplicar-banco">
                     {fase.k === 'previa' ? 'conferindo…' : rec ?? (fase.k === 'feito' ? 'gravado' : 'ok')}</td>
@@ -371,8 +374,10 @@ export function PreviaDaFaturaVista({ estado, aoVoltar, aoTentarDeNovo, clienteI
                 <span className="min-w-[64px] text-right font-semibold" data-testid="fatura-portador-total">{reais(totalDoPortador(todas, portador))}</span>
               </>}
             </div>
-            <div className="min-h-0 flex-1 overflow-y-auto overflow-x-hidden px-3" data-testid="fatura-quadro">
-              <table className="w-full table-fixed border-collapse" data-testid="fatura-tabela">
+            <div className="min-h-0 flex-1 overflow-y-auto overflow-x-auto px-3" data-testid="fatura-quadro">
+              {/* gate 03/12: as 12 colunas fixas somam 900 px — abaixo de ~1126 a Descrição e o Lançamento ficavam com 12 px (corte); a tabela tem
+                  largura MÍNIMA e, só na janela estreita, o quadro rola de lado (nada encolhe a ponto de cortar) */}
+              <table className="w-full min-w-[1080px] table-fixed border-collapse" data-testid="fatura-tabela">
                 <colgroup><col style={{ width: 34 }} /><col style={{ width: 70 }} /><col /><col style={{ width: 30 }} /><col style={{ width: 66 }} />
                   <col /><col style={{ width: 30 }} /><col style={{ width: 72 }} /><col style={{ width: 108 }} /><col style={{ width: 70 }} /><col style={{ width: 70 }} />
                   <col style={{ width: 68 }} /><col style={{ width: 66 }} /><col style={{ width: 216 }} /></colgroup>
