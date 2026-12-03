@@ -11,7 +11,7 @@ export function MesDaVigencia({ value, onChange, fim, hoje, disabled, rotulo }: 
   return (
     <div aria-label={rotulo}>
       <SearchableSelect value={value || '__none__'} onValueChange={(v) => onChange(v === '__none__' ? '' : v)} options={opcoesDeMes(hoje, [value], fim)}
-        semTodos allValue="__none__" dense placeholder="Buscar mês" disabled={disabled} triggerClassName="h-6 min-h-0 py-0 text-[10px]" />
+        semTodos allValue="__none__" allLabel="Escolha o mês" dense placeholder="Buscar mês" disabled={disabled} triggerClassName="h-6 min-h-0 py-0 text-[10px]" />
     </div>
   );
 }

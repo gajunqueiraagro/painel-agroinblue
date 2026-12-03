@@ -421,7 +421,7 @@ export function RecorrenciaDialog({ recorrencia, clienteId, aoFechar, aoSalvar }
     <Dialog open onOpenChange={o => !o && aoFechar()}>
       {/* RECORRENCIA-MODAL-02 (mock v1 aprovado, D1–D5) — NO PADRÃO DO MODAL DO LANÇAMENTO: cabeçalho navy, os blocos à esquerda, o Resumo de
           240 px à direita, o rodapé com a frase do que falta. Altura fixa pela tela; nada rola a 1168 (só o corpo, em janela baixa). */}
-      <DialogContent className="flex h-[min(728px,calc(100dvh-32px))] w-[min(1024px,calc(100vw-32px))] max-w-none flex-col gap-0 overflow-hidden p-0 text-[11px]" data-testid="recorrencia-dialogo">
+      <DialogContent className="flex h-[min(728px,calc(100dvh-32px))] w-[min(1024px,calc(100vw-32px))] max-w-none flex-col gap-0 overflow-hidden p-0 text-[11px] [&>button.absolute]:top-2 [&>button.absolute]:text-primary-foreground [&>button.absolute]:opacity-90" data-testid="recorrencia-dialogo">
         <DialogHeader className="shrink-0 bg-primary px-4 py-2 pr-12 text-left text-primary-foreground">
           <DialogTitle className="flex items-baseline gap-2 text-[13px] font-semibold leading-tight text-primary-foreground">
             <Repeat className="h-3.5 w-3.5 self-center" />
