@@ -290,8 +290,10 @@ export async function resultadoDoExtrato(pedido: { token: string | null; uniqueI
   if (!corpo || typeof corpo !== 'object') return fim(502, false, 'Não consegui ler a resposta do protocolo.');
   const e = estadoDoProtocolo(corpo);
   if (!e.pronto) return fim(200, true, 'O banco ainda está preparando o extrato. Tente de novo em 1 minuto.', { pronto: false, status: e.status });
-  const tr = campo(corpo, 'transaction', 'transactions');
-  const dup = campo(corpo, 'transactionDuplicated');
+  const st = campo(corpo, 'statement');
+  const dentro = st && typeof st === 'object' ? st : corpo;   // o corpo da doc aninha as transações em `statement`
+  const tr = campo(dentro, 'transaction', 'transactions') ?? campo(corpo, 'transaction', 'transactions');
+  const dup = campo(dentro, 'transactionDuplicated') ?? campo(corpo, 'transactionDuplicated');
   const conta = (v: unknown) => (Array.isArray(v) ? v.length : v && typeof v === 'object'
     ? ['credit', 'debit'].reduce((s, k) => s + (Array.isArray(Reflect.get(v, k)) ? Reflect.get(v, k).length : 0), 0) : 0);
   await p.rpc('_fn_openfinance_protocolo_atualizar', { p_unique_id: uid, p_status: e.status ?? 'FIM', p_sucesso: e.sucesso, p_motivo: null,

@@ -37,20 +37,24 @@ const RELER_NO_MAXIMO = 18;
 const hojeEmBrasilia = () => new Intl.DateTimeFormat('en-CA', { timeZone: 'America/Sao_Paulo' }).format(new Date());
 
 /** A conta do sistema está ligada a uma conta permitida do Open Finance? (só o admin pergunta; RLS tenant_ok) — e o item, para o Reconectar. */
-export function useContaLigadaAoBanco(contaId: string): { ligada: boolean; itemId: string | null } {
+/* OF-TECNOSPEED-F5c — também diz o PROVEDOR da ligação (a TecnoSpeed abre o "Trazer do banco" dela) e o id da conta permitida.
+   `select('*')`: a coluna `provedor` nasce no lote 119900; antes dele a linha vem sem ela = 'pluggy' (o de hoje não quebra). */
+export interface ContaLigadaAoBanco { ligada: boolean; itemId: string | null; provedor: 'pluggy' | 'tecnospeed'; permitidaId: string | null }
+export function useContaLigadaAoBanco(contaId: string): ContaLigadaAoBanco {
   const { isAdmin, clienteAtual } = useCliente();
   const clienteId = clienteAtual?.id ?? null;
-  const [r, setR] = useState<{ ligada: boolean; itemId: string | null }>({ ligada: false, itemId: null });
+  const [r, setR] = useState<ContaLigadaAoBanco>({ ligada: false, itemId: null, provedor: 'pluggy', permitidaId: null });
   useEffect(() => {
     let vivo = true;
-    setR({ ligada: false, itemId: null });
+    setR({ ligada: false, itemId: null, provedor: 'pluggy', permitidaId: null });
     if (!isAdmin || !clienteId || !contaId) return () => { vivo = false; };
     void (async () => {
       // eslint-disable-next-line @typescript-eslint/no-explicit-any -- idioma documentado: a tabela nova ainda não está no types.ts
-      const { data, error } = await (supabase as any).from('openfinance_contas_permitidas').select('id, item_id')
+      const { data, error } = await (supabase as any).from('openfinance_contas_permitidas').select('*')
         .eq('cliente_id', clienteId).eq('conta_bancaria_id', contaId).eq('ativo', true).eq('tipo', 'BANK').limit(1);
       const l = !error && Array.isArray(data) && data.length === 1 ? data[0] : null;
-      if (vivo) setR({ ligada: !!l, itemId: l && typeof l.item_id === 'string' ? l.item_id : null });
+      if (vivo) setR({ ligada: !!l, itemId: l && typeof l.item_id === 'string' ? l.item_id : null,
+        provedor: l && l.provedor === 'tecnospeed' ? 'tecnospeed' : 'pluggy', permitidaId: l && typeof l.id === 'string' ? l.id : null });
     })();
     return () => { vivo = false; };
   }, [isAdmin, clienteId, contaId]);
