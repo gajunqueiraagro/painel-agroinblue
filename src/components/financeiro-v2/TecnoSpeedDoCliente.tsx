@@ -41,12 +41,15 @@ export function TecnoSpeedDoCliente({ clienteId }: { clienteId: string }) {
   const [contasSistema, setContasSistema] = useState<Array<{ id: string; nome: string }>>([]);
   const [aviso, setAviso] = useState<{ ok: boolean; frase: string } | null>(null);
   const [ocupado, setOcupado] = useState(false);
-  const [form, setForm] = useState<'pagador' | 'chave' | 'conta' | null>(null);
+  const [form, setForm] = useState<'pagador' | 'chave' | 'conta' | 'cartao' | null>(null);
   const [pag, setPag] = useState({ nome: '', documento: '', rua: '', numero: '', bairro: '', cidade: '', uf: '', cep: '' });
   const [previaPag, setPreviaPag] = useState<string | null>(null);
   const [chave, setChave] = useState({ id: '', segredo: '' });
   const [conta, setConta] = useState({ banco: '', agencia: '', conta: '', sistema: '' });
   const [link, setLink] = useState<string | null>(null);
+  /* os cartões liberados pela autorização da conta (só os 4 dígitos) e a ligação de um deles a um cartão do sistema */
+  const [cartoes, setCartoes] = useState<{ permitidaId: string; finais: string[] } | null>(null);
+  const [cartao, setCartao] = useState({ final4: '', sistema: '' });
 
   const ler = useCallback(async () => {
     const [p, c, s] = await Promise.all([
@@ -101,6 +104,23 @@ export function TecnoSpeedDoCliente({ clienteId }: { clienteId: string }) {
     setOcupado(false); setAviso({ ok: r.ok, frase: r.frase });
     if (r.ok) { setForm(null); setConta({ banco: '', agencia: '', conta: '', sistema: '' }); setLink(typeof r.corpo.link === 'string' ? r.corpo.link : null); void ler(); }
   };
+  const verCartoes = async (id: string) => {
+    setOcupado(true);
+    const r = await borda({ acao: 'cartoes', permitida_id: id });
+    setOcupado(false);
+    const finais = Array.isArray(r.corpo.cartoes) ? r.corpo.cartoes.filter((x): x is string => typeof x === 'string') : [];
+    if (!r.ok || finais.length === 0) { setAviso({ ok: r.ok, frase: r.frase }); return; }
+    setCartoes({ permitidaId: id, finais }); setCartao({ final4: finais[0], sistema: '' }); setLink(null); setForm('cartao');
+  };
+  const ligarCartao = async () => {
+    if (!cartoes) return;
+    const sis = contasSistema.find((c) => c.id === cartao.sistema);
+    setOcupado(true);
+    const r = await borda({ acao: 'ligar_cartao', permitida_id: cartoes.permitidaId, final4: cartao.final4, conta_bancaria_id: cartao.sistema,
+      rotulo: `cartão final ${cartao.final4} → ${sis?.nome ?? ''}`.slice(0, 80) });
+    setOcupado(false); setAviso({ ok: r.ok, frase: r.frase });
+    if (r.ok) { setForm(null); setCartoes(null); void ler(); }
+  };
   const verEstado = async (id: string) => {
     setOcupado(true);
     const r = await borda({ acao: 'estado', permitida_id: id });
@@ -145,7 +165,7 @@ export function TecnoSpeedDoCliente({ clienteId }: { clienteId: string }) {
         </div>
         <div className="min-h-0 flex-1 overflow-y-auto rounded border">
           <table className="w-full table-fixed border-collapse">
-            <colgroup><col /><col style={{ width: 140 }} /><col style={{ width: 72 }} /><col style={{ width: 84 }} /></colgroup>
+            <colgroup><col /><col style={{ width: 132 }} /><col style={{ width: 72 }} /><col style={{ width: 140 }} /></colgroup>
             <thead className="sticky top-0 bg-primary"><tr className="h-[22px] text-left text-[9.5px] font-medium text-primary-foreground">
               <th className="px-1">Conta</th><th className="px-1">Estado no banco</th><th className="px-1">Desde</th><th /></tr></thead>
             <tbody>
@@ -155,7 +175,10 @@ export function TecnoSpeedDoCliente({ clienteId }: { clienteId: string }) {
                     <td className="truncate px-1" title={c.rotulo}>{c.rotulo}</td>
                     <td className={`whitespace-nowrap px-1 ${rotuloDoEstado(c.estado).cor}`}>● {rotuloDoEstado(c.estado).rotulo}</td>
                     <td className="px-1 text-[9px] tabular-nums text-muted-foreground">{dataCurta(c.desde)}</td>
-                    <td className="px-1 text-right">{c.tipo === 'BANK' && <Button size="sm" variant="ghost" className={BTN} disabled={ocupado} onClick={() => void verEstado(c.id)} data-testid="tecnospeed-ver-estado">Ver estado</Button>}</td>
+                    <td className="whitespace-nowrap px-1 text-right">{c.tipo === 'BANK' && <>
+                      <Button size="sm" variant="ghost" className={BTN} disabled={ocupado} onClick={() => void verEstado(c.id)} data-testid="tecnospeed-ver-estado">Ver estado</Button>
+                      <Button size="sm" variant="ghost" className={BTN} disabled={ocupado} title="Os cartões que a autorização desta conta liberou (demoram um pouco mais que o extrato)"
+                        onClick={() => void verCartoes(c.id)} data-testid="tecnospeed-cartoes">Cartões</Button></>}</td>
                   </tr>))}
             </tbody>
           </table>
@@ -170,6 +193,17 @@ export function TecnoSpeedDoCliente({ clienteId }: { clienteId: string }) {
               <span className="block truncate text-[9px] tabular-nums text-muted-foreground" title={link}>{link}</span></span>
             <Button size="sm" className={BTN} onClick={() => { void navigator.clipboard?.writeText(link); setAviso({ ok: true, frase: 'Link copiado. Ele não fica guardado: envie agora.' }); }} data-testid="tecnospeed-copiar-link">Copiar link</Button>
             <Button size="sm" variant="ghost" className={BTN} onClick={() => setLink(null)}>Fechar</Button>
+          </div>
+        ) : form === 'cartao' && cartoes ? (
+          <div className="flex items-center gap-1.5" data-testid="tecnospeed-form-cartao">
+            <span className="flex-none text-muted-foreground">Cartão</span>
+            <div className="w-[96px]"><SearchableSelect value={cartao.final4} onValueChange={(v) => setCartao((x) => ({ ...x, final4: v }))}
+              options={cartoes.finais.map((f) => ({ value: f, label: `final ${f}` }))} placeholder="Cartão" className="h-[22px] text-[10px]" /></div>
+            <span className="flex-none text-muted-foreground">entra em</span>
+            <ContaDoSistema contas={contasSistema} valor={cartao.sistema} onMudar={(id) => setCartao((x) => ({ ...x, sistema: id }))} />
+            <Button size="sm" className={BTN} disabled={ocupado || !cartao.final4 || !cartao.sistema} title={!cartao.sistema ? 'Escolha o cartão do sistema que recebe a fatura.' : undefined}
+              onClick={() => void ligarCartao()} data-testid="tecnospeed-ligar-cartao">Ligar cartão</Button>
+            <Button size="sm" variant="ghost" className={BTN} onClick={() => { setForm(null); setCartoes(null); }}>Cancelar</Button>
           </div>
         ) : form === 'chave' ? (
           <div className="flex items-center gap-1.5" data-testid="tecnospeed-form-chave">

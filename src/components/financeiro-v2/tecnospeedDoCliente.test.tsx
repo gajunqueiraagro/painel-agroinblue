@@ -2,7 +2,8 @@
  * OF-TECNOSPEED-F5 — a tela "TecnoSpeed do cliente" (dados SINTÉTICOS; borda e banco falsos).
  *   T1 sem pagador: a chave e a conta ficam desabilitadas, com o motivo · T2 a CHAVE: o par sai CIFRADO (o envelope abre com a privada da
  *   Lambda e só com ela; o segredo não aparece no pedido), os campos se limpam no envio e a frase "cadastrada em … · ambiente" volta do banco ·
- *   T3 a frase da chave e o estado da conta em palavras (nunca o valor da chave)
+ *   T3 a frase da chave e o estado da conta em palavras (nunca o valor da chave) · T4 Cartões: lista só os 4 dígitos que a borda devolveu e
+ *   o "Ligar cartão" pede o cartão do sistema antes de sair
  */
 import { describe, expect, it, vi, beforeEach } from 'vitest';
 import { fireEvent, render, screen, waitFor } from '@testing-library/react';
@@ -24,6 +25,7 @@ vi.mock('@/integrations/supabase/client', () => {
       banco.tabelas.openfinance_pagadores = [{ ...(banco.tabelas.openfinance_pagadores?.[0] as object), operational_cadastrada_em: '2026-12-04T13:42:00Z', operational_por: 'u1' }];
       return { data: { ok: true, frase: 'Chave cadastrada no cofre.' }, error: null };
     }
+    if (o.body.acao === 'cartoes') return { data: { ok: true, frase: '2 cartão(ões) neste banco.', cartoes: ['9876', '1111'] }, error: null };
     return { data: { ok: true }, error: null };
   } } } };
 });
@@ -74,5 +76,18 @@ describe('OF-TECNOSPEED-F5 — a tela TecnoSpeed do cliente', () => {
     expect(rotuloDoEstado('active').rotulo).toBe('ativo');
     expect(rotuloDoEstado(null).rotulo).toBe('—');
     expect(pagadoresDaTecnoSpeed([{ id: 'x', ambiente: 'outro', nome: 'n' }])).toEqual([]);
+  });
+
+  it('T4 Cartões: só os 4 dígitos; o Ligar pede o cartão do sistema antes de sair', async () => {
+    banco.tabelas.openfinance_pagadores = [{ ...PAG, operational_cadastrada_em: '2026-12-04T13:42:00Z', operational_por: 'u1' }];
+    banco.tabelas.openfinance_contas_permitidas = [{ id: 'ts-1', rotulo: '341 · cc final 3456 → Itaú', tipo: 'BANK', status_of: 'ACTIVE', criado_em: '2026-12-04T14:00:00Z' }];
+    render(<TecnoSpeedDoCliente clienteId={CLI} />);
+    await waitFor(() => expect(screen.getByTestId('tecnospeed-cartoes')).toBeTruthy());
+    fireEvent.click(screen.getByTestId('tecnospeed-cartoes'));
+    await waitFor(() => expect(screen.getByTestId('tecnospeed-form-cartao')).toBeTruthy());
+    expect(banco.invocacoes.at(-1)).toEqual({ acao: 'cartoes', permitida_id: 'ts-1' });
+    expect(screen.getByTestId('tecnospeed-form-cartao').textContent).toContain('final 9876');
+    expect(screen.getByTestId('tecnospeed-ligar-cartao')).toHaveProperty('disabled', true);
+    expect(screen.getByTestId('tecnospeed-ligar-cartao').getAttribute('title')).toContain('cartão do sistema');
   });
 });
