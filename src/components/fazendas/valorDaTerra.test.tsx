@@ -5,6 +5,7 @@ import { render, screen, fireEvent, waitFor, cleanup } from '@testing-library/re
 vi.mock('@/integrations/supabase/client', () => ({ supabase: {} }));
 import { matriculaMudou, terraDoBanco, vigente } from '@/lib/fazendas/valorDaTerra';
 import { AbaValorDaTerra } from './AbaValorDaTerra';
+import { fraseDoErro } from '@/hooks/useTerraDaFazenda';
 
 const RESPOSTA = {
   ok: true, matricula_ha: 1056.2, valorizacao_anual_pct: 6, valorizacao_definida_em: '2026-02-20', ano_atual: 2026,
@@ -57,5 +58,15 @@ describe('VALOR-TERRA-01 · a aba', () => {
     fireEvent.click(screen.getByTestId('terra-form-previa-btn'));
     await waitFor(() => expect(screen.getByTestId('terra-form-previa').textContent).toMatch(/^Diga a base/));
     expect(screen.queryByTestId('terra-form-gravar')).toBeNull();
+  });
+});
+
+describe('VALOR-TERRA-01 · a frase do erro (BUG 03/12 Pureza)', () => {
+  it('nunca a frase genérica: P0001 inteira; sem acesso; o resto diz a ação e o código', () => {
+    expect(fraseDoErro({ code: 'P0001', message: 'Diga a base.' })).toBe('Diga a base.');
+    expect(fraseDoErro({ code: '42501', message: 'x' })).toBe('Sem acesso a esta fazenda.');
+    expect(fraseDoErro({ code: '22007', message: 'invalid input syntax for type date' }, 'prévia'))
+      .toBe('O banco recusou a prévia (código 22007). Nada foi gravado — avise o suporte com este código.');
+    expect(fraseDoErro(null)).not.toMatch(/Não consegui gravar/);
   });
 });

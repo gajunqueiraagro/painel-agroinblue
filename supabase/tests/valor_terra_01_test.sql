@@ -15,6 +15,10 @@ begin
   insert into fazenda_cadastros (fazenda_id, cliente_id, area_total_ha) values (fz, T, 1000.00)
   on conflict (cliente_id, fazenda_id) do update set area_total_ha = 1000.00;
   ano := extract(year from _fn_patrimonio_hoje())::int;
+  -- V0 (BUG 03/12, Pureza): o 'em uso desde' preenchido como TEXTO 'AAAA-MM' não pode derrubar a prévia nem o gravar
+  perform set_config('app.em_uso_escritor', '1', true);   -- só a fixture (a trava do 'em uso desde' aceita o escritor marcado)
+  update fazenda_cadastros set em_uso_desde = '2020-01' where fazenda_id = fz;
+  perform set_config('app.em_uso_escritor', '', true);
 
   -- V1 sem acesso recusa (42501)
   perform set_config('request.jwt.claims', json_build_object('sub', L, 'role', 'authenticated')::text, true);
@@ -42,6 +46,7 @@ begin
   perform fn_terra_avaliacao_gravar(fz, format('{"data":"%s-03-10","valor_ha":21500,"fonte_tipo":"pesquisa_regional","base":"terra_formada"}', ano - 2)::jsonb, false);
   perform fn_terra_avaliacao_gravar(fz, format('{"data":"%s-02-20","valor_ha":24000,"fonte_tipo":"estimativa_consultor","base":"terra_formada"}', ano)::jsonb, false);
   bem := _fn_terra_bem_da_fazenda(fz);
+  if (select em_uso_desde from patrimonio_bens where id = bem) is distinct from '2020-01-01'::date then raise exception 'V0 (em uso desde da terra)'; end if;
   select count(*) into n from patrimonio_bens b join patrimonio_categorias c on c.id = b.categoria_id where b.fazenda_id = fz and c.codigo = 'terra';
   if bem is null or n <> 1 then raise exception 'V4a (% bens terra)', n; end if;
   if (select area_ha from patrimonio_avaliacoes where bem_id = bem and data = '2022-06-15') is distinct from 1000
