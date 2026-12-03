@@ -27,6 +27,15 @@ export function AnexoDoDono({ clienteId, dono, linhas, onAnexar }: {
   clienteId: string | null; dono: DonoDosAnexos; linhas: readonly LinhaDeDocumento[] | undefined; onAnexar?: () => void;
 }) {
   const qtd = linhas?.length ?? 0;
+  /* Chat 12:25: "vazio = '—' com clique para anexar" — o "—" no MESMO lugar do clipe (o grupo de 31 px do Financeiro), e o clique abre o
+     fluxo de anexo do dono (a aba Documentos do contrato); sem fluxo (o seguro, por ora) fica o "—" do Financeiro */
+  if (qtd === 0 && onAnexar && linhas) return (
+    <button type="button" data-testid="anexo-vazio-anexar" title="Sem documento · clique para anexar" aria-label="Anexar documento"
+      onClick={(e) => { e.stopPropagation(); onAnexar(); }} onKeyDown={(e) => e.stopPropagation()}
+      className="inline-flex h-[15px] w-[31px] items-center rounded text-muted-foreground/60 hover:bg-[#e7eef8] hover:text-primary">
+      <span className="inline-flex w-[11px] flex-none items-center justify-center">—</span>
+    </button>
+  );
   return (
     <ClipeDaLinha clienteId={clienteId} lancamentoId={dono.id} qtd={qtd} resumo={resumoDosAnexos(linhas ?? [])} onAnexar={onAnexar}
       ler={async (): Promise<Consulta<LinhaDeDocumento[]>> => {
