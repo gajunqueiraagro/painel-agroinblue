@@ -9,7 +9,7 @@ import { render as renderCru, screen, within, waitFor } from '@testing-library/r
 import type { ReactElement } from 'react';
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
 import { SegurosTela } from './SegurosTela';
-import { apoliceComEndosso, bemSegurado, cabecalhoDosSeguros, pagasDoTotal, pendenciaCurta, type SeguroDaLista } from '@/lib/seguros/listaDeSeguros';
+import { apoliceComEndosso, bemSegurado, cabecalhoDosSeguros, contagemDosSeguros, pagasDoTotal, pendenciaCurta, type SeguroDaLista } from '@/lib/seguros/listaDeSeguros';
 
 /* a coluna Anexo lê pelo react-query (sem cliente de verdade: a leitura não dispara sem documentos a contar — fica "—") */
 const render = (ui: ReactElement) => renderCru(<QueryClientProvider client={new QueryClient({ defaultOptions: { queries: { retry: false } } })}>{ui}</QueryClientProvider>);
@@ -41,6 +41,10 @@ describe('a regra da aba Seguros (pura)', () => {
     expect(bemSegurado({ ...vida, pessoas: vida.pessoas?.slice(0, 1) })).toEqual({ texto: 'Produtor Exemplo', mais: 0, title: 'Produtor Exemplo' });
     expect(bemSegurado({ ...LISTA[0], pessoas: vida.pessoas }).texto).toBe('IMP-041 Vagão misturador');
   });
+  it('a contagem da aba: vigentes e encerrados', () => {
+    expect(contagemDosSeguros([...LISTA, seg({ id: 'z', situacao: 'encerrado' }), seg({ id: 'w', situacao: 'encerrado' })])).toBe('3 vigentes · 2 encerrados');
+    expect(contagemDosSeguros([LISTA[0]])).toBe('1 vigente');
+  });
   it('S2 o cabeçalho soma só o que o banco deu', () => {
     expect(cabecalhoDosSeguros(LISTA)).toEqual({ premio: 958.41 + 11811.24 + 100, aPagar: 479.21 * 2, comParcelas: 2, foraDoSistema: 1, pendencias: 2 });
   });
@@ -55,8 +59,9 @@ describe('SegurosTela', () => {
     expect(tds).toEqual(['Seguradora Exemplo S.A.', '0500000127030 · end. 1', 'Rural', '—', '02/10/2026', '02/10/2027', '11.811,24', '—', '—', '—', '']);
     const c = linhas[0].querySelectorAll('td');
     expect(c[6].className).toContain('text-[#b91c1c]');
-    expect(c[4].className).toContain('text-[9px]');
-    expect(c[0].className).toContain('h-[24px]');
+    expect(c[4].className).toContain('celula-data');
+    expect(screen.getByTestId('seguros-tabela').className).toContain('table-financeiro');
+    expect(c[0].className).toContain('h-[19.5px]');
     const ths = [...screen.getByTestId('seguros-tabela').querySelectorAll('th')];
     const alinha = (e: Element) => (e.className.match(/text-(left|center|right)\b/) ?? [])[1] ?? 'left';
     expect(ths.map(alinha)).toEqual([...c].map(alinha));

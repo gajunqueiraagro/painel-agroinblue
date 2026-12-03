@@ -50,7 +50,8 @@ export const LINHA_LANC = 'h-[19px]';
 /* a célula da lista na régua única */
 const TD_LISTA = `${REGUA_FIN.linha} px-[3px] py-0 align-middle ${REGUA_FIN.td} whitespace-nowrap`;
 const NUM = `${TD_LISTA} text-right font-semibold tabular-nums`;
-const DATA = `${TD_LISTA} tabular-nums`;
+/* `fin-data-parc`: só a régua do Parcelamentos (`.regua-fin-parcelamentos`) a usa — a data 8, menor que o texto; fora de lá não faz nada */
+const DATA = `${TD_LISTA} tabular-nums fin-data-parc`;
 /** a Descrição: a única célula da lista que quebra a linha (texto livre; Chat 18:00). Abaixo de 1.350px vai a 2 linhas (Chat 18:35); só a maior
  *  descrição real (43 letras) a 1.126 precisa de uma 3ª — nunca "…" (dado não se corta) */
 const TD_DESCRICAO = `${REGUA_FIN.linha} px-[3px] py-[2px] align-middle ${REGUA_FIN.td} whitespace-normal break-words leading-[1.25]`;
@@ -214,7 +215,7 @@ export function ListaDeFinanciamentos({ contratos, encerradosAbertos, aoAlternar
 
   return (
     /* FIN-FINANC-LAYOUT-03 (Chat 18:35): abaixo de 1.310px a lista desce para 10/9 (`regua-fin-lista`, reguaDoFinanciamento.css) */
-    <div className="regua-fin-lista flex h-full min-h-0 flex-col" data-testid="lista-de-financiamentos">
+    <div className={`regua-fin-lista ${comAnexo ? 'regua-fin-parcelamentos' : ''} flex h-full min-h-0 flex-col`} data-testid="lista-de-financiamentos">
       <div className={`mb-2 grid shrink-0 gap-2 ${cards.length === 5 ? 'grid-cols-5' : 'grid-cols-4'}`} data-testid="lista-fin-cards">
         {cards.map((c) => (
           <div key={c.rotulo} className="h-[40px] rounded-md border border-l-[3px] border-l-primary bg-card px-3 py-1 shadow-[0_1px_2px_0_rgb(0_0_0/0.05)]">
@@ -255,7 +256,7 @@ export function ListaDeFinanciamentos({ contratos, encerradosAbertos, aoAlternar
               <ThOrdenavel col="liberado" direita {...th}>Liberado</ThOrdenavel>
               <ThOrdenavel col="amortizado" direita {...th}>Amortizado</ThOrdenavel>
               <ThOrdenavel col="saldo" direita {...th}>Saldo devedor</ThOrdenavel>
-              {comAnexo && <th className="whitespace-nowrap px-1 text-center font-medium">Anexo</th>}
+              {comAnexo && <th className={`${TH_LISTA} text-center`}>Anexo</th>}
               {/* FIN-FINANC-LAYOUT-03 (Chat 22:00): toda coluna ordena (Próx. venc. e Pendência também); o rótulo "Próx. / venc." em 2 linhas
                   (o Chat permitiu encurtar SÓ rótulo de cabeçalho) — a coluna fica com a largura da data e a sobra vai para a Descrição */}
               <ThOrdenavel col="proxVencimento" direita {...th} title="Próximo vencimento">

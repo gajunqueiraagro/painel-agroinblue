@@ -79,3 +79,10 @@ export function cabecalhoDosSeguros(lista: readonly SeguroDaLista[]): { premio: 
     pendencias: lista.filter((s) => s.pendencias.length > 0).length,
   };
 }
+
+/** "14 vigentes · 2 encerrados" (a aba mostra só os vigentes; Chat 13:10: dizer na tela). Pura. */
+export function contagemDosSeguros(lista: readonly Pick<SeguroDaLista, 'situacao'>[]): string {
+  const vig = lista.filter((s) => (s.situacao ?? 'vigente') === 'vigente').length;
+  const enc = lista.length - vig;
+  return `${vig} ${vig === 1 ? 'vigente' : 'vigentes'}${enc ? ` · ${enc} ${enc === 1 ? 'encerrado' : 'encerrados'}` : ''}`;
+}

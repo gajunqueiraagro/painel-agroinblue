@@ -15,15 +15,17 @@ import {
 
 const fmt = (v: number) => v.toLocaleString('pt-BR', { minimumFractionDigits: 2, maximumFractionDigits: 2 });
 const dataBr = (iso: string | null) => (iso ? `${iso.slice(8, 10)}/${iso.slice(5, 7)}/${iso.slice(0, 4)}` : '—');
-const TH = 'h-[22px] px-1 text-[9.5px] font-medium text-primary-foreground whitespace-nowrap';
-const TD = 'h-[24px] px-1 text-[10px] leading-none';
+/* PARCELAMENTOS-01 v3 (Gabriel 13:10, D1 = b / D2): o CORPO na régua de Financeiro › Lançamentos (`table-financeiro`: texto 9, data 8, linha
+   19,5), as 3 abas iguais; o CABEÇALHO 9,5/500 sem caixa alta (o `.table-financeiro th` força 8 em caixa alta: a variante sobe a especificidade) */
+const TH = 'h-[22px] px-1 [.table-financeiro_&]:!py-0 [.table-financeiro_&]:!text-[9.5px] font-medium !normal-case !tracking-normal text-primary-foreground whitespace-nowrap';
+const TD = 'h-[19.5px] px-1 leading-none';
 const TD_TEXTO = cn(TD, 'truncate');
 const TD_NUM = cn(TD, 'text-right tabular-nums whitespace-nowrap');
-const TD_DATA = cn(TD, 'text-center tabular-nums whitespace-nowrap text-[9px] text-muted-foreground');
+const TD_DATA = cn(TD, 'celula-data text-center tabular-nums whitespace-nowrap text-muted-foreground');
 /** a régua (px) medida no proto (NJ, 14 apólices; tela real a 1124). v2 (Gabriel 12:04): a SEGURADORA não corta — fica com a sobra; a APÓLICE
  *  (identificador) também não: "0531 20 4510560 · end. item 19" 168. Datas a 9 px "25/08/2026" 50 → 56 · a Seguradora mais longa ("Porto Seguro Companhia de Seguros Gerais") pede ~235 a 10 px · Ramo no nome curto ("Máquinas", "Rural")
  *  76 · o Bem cede (inteiro no title) · "11.811,24" 56 · "apólice não anexada" 104 */
-export const REGUA_SEGUROS = { apolice: 172, ramo: 76, bem: 80, inicio: 56, fim: 56, premio: 68, pagas: 36, prox: 56, pendencia: 106 } as const;
+export const REGUA_SEGUROS = { apolice: 172, ramo: 76, bem: 120, inicio: 56, fim: 56, premio: 68, pagas: 36, prox: 56, pendencia: 106 } as const;
 
 export function SegurosTela({ clienteId, ler = lerSeguros, lista: listaDeFora }: { clienteId: string | null; ler?: (cliente: string) => Promise<SeguroDaLista[] | null>;
   /** a lista já lida por quem hospeda (a tela Parcelamentos lê uma vez: a mesma serve para tirar as compras de seguro da aba Compras); ausente = esta lê */
@@ -61,7 +63,7 @@ export function SegurosTela({ clienteId, ler = lerSeguros, lista: listaDeFora }:
         ))}
       </div>
       <div className="min-h-0 flex-1 overflow-y-auto overflow-x-hidden rounded-lg border bg-card" data-testid="seguros-quadro">
-        <table className="w-full table-fixed border-collapse" data-testid="seguros-tabela">
+        <table className="table-financeiro w-full table-fixed border-collapse" data-testid="seguros-tabela">
           <colgroup><col /><col style={{ width: REGUA_SEGUROS.apolice }} /><col style={{ width: REGUA_SEGUROS.ramo }} /><col style={{ width: REGUA_SEGUROS.bem }} />
             <col style={{ width: REGUA_SEGUROS.inicio }} /><col style={{ width: REGUA_SEGUROS.fim }} /><col style={{ width: REGUA_SEGUROS.premio }} /><col style={{ width: LARGURA_DA_COLUNA_ANEXO }} />
             <col style={{ width: REGUA_SEGUROS.pagas }} /><col style={{ width: REGUA_SEGUROS.prox }} /><col style={{ width: REGUA_SEGUROS.pendencia }} /></colgroup>

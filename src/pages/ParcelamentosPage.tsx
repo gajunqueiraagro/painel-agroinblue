@@ -8,7 +8,7 @@ import { Segmentado } from '@/components/ui/segmentado';
 import { useCliente } from '@/contexts/ClienteContext';
 import FinanciamentosListaPage from '@/pages/FinanciamentosListaPage';
 import { SegurosTela, lerSeguros } from '@/components/parcelamentos/SegurosTela';
-import type { SeguroDaLista } from '@/lib/seguros/listaDeSeguros';
+import { contagemDosSeguros, type SeguroDaLista } from '@/lib/seguros/listaDeSeguros';
 
 export type AbaDosParcelamentos = 'parcelas' | 'consorcios' | 'seguros';
 
@@ -34,7 +34,12 @@ export default function ParcelamentosPage({ onDetalhe, abaInicial = 'parcelas' }
     <div className="flex h-full min-h-0 flex-col" data-testid="parcelamentos-page">
       {aba === 'seguros' ? (
         <div className="flex min-h-0 flex-1 flex-col gap-2 px-1 pb-1 pt-1">
-          <div className="flex h-7 flex-none items-center" data-testid="parcelamentos-abas">{barra}</div>
+          <div className="flex h-7 flex-none items-center gap-3" data-testid="parcelamentos-abas">{barra}
+            {/* Chat 13:10: a aba mostra os VIGENTES — dizer na tela quantos são e quantos encerrados ficaram fora (lugar fixo, sem deslocar) */}
+            <span className="min-w-0 truncate text-[10px] tabular-nums text-muted-foreground" data-testid="seguros-contagem"
+              title="A aba mostra os seguros vigentes; os encerrados (a apólice do ano anterior) ficam fora da lista e dos cards.">
+              {Array.isArray(seguros) ? contagemDosSeguros(seguros) : ''}</span>
+          </div>
           <SegurosTela clienteId={clienteId} lista={seguros} />
         </div>
       ) : <FinanciamentosListaPage key={aba} abaFixa={aba} barraDeAbas={barra} onDetalhe={onDetalhe} excluirCompras={comprasDeSeguro} />}
