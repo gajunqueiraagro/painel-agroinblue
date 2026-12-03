@@ -1,0 +1,131 @@
+/**
+ * OF-TECNOSPEED-F3 — a borda TecnoSpeed (pagador → conta → link → estado) com o provedor e o banco FALSOS; dados SINTÉTICOS.
+ *   B1 só o admin, e só com o ambiente configurado · B2 pagador: prévia não chama a TecnoSpeed nem grava; gravar = POST /api/v1/payer SEM
+ *   pagador (management) e só depois o banco; recusa do provedor = nada gravado · B3 já cadastrado = nada sai · B4 conta: sem a chave do
+ *   pagador = recusa antes da saída; POST /api/v1/account COM a chave interna; o link volta à tela e NUNCA vai ao banco · B5 resposta sem
+ *   accountHash = nada gravado · B6 estado pelo GET da conta grava só o estado · B7 nenhuma resposta leva CPF inteiro, agência/conta ou corpo
+ */
+import { describe, expect, it } from 'vitest';
+import { cadastrarPagador, chaveInternaDoPagador, criarConta, estadoDaConta, lerContaDaTecnoSpeed, type PecasTecnoSpeed, type PagadorDoBanco } from '../../../supabase/functions/_shared/of/tecnospeed';
+import { FalhaDaSaida } from '../../../supabase/functions/_shared/of/clienteSaida';
+
+const CLI = '43f32d07-dba8-4670-900c-bf645440c04a';
+const CONTA_SIS = '11111111-2222-3333-4444-555555555555';
+const PERM = '99999999-8888-7777-6666-555555555555';
+const DOC = '12345678901';
+const END = { rua: 'Rua Sintética', numero: '10', bairro: 'Centro', cidade: 'Cidade Teste', uf: 'mg', cep: '38.000-000' };
+
+function pecas(o: { admin?: boolean; ambiente?: 'producao' | 'homologacao' | null; pagador?: PagadorDoBanco | null; resposta?: { status: number; corpo: string }; falha?: string } = {}) {
+  const saidas: Array<{ metodo: string; caminho: string; corpo?: string; pagador?: string }> = [];
+  const rpcs: Array<{ nome: string; args: Record<string, unknown> }> = [];
+  const p: PecasTecnoSpeed = {
+    autorDoToken: async () => 'u-admin',
+    ehAdmin: async () => o.admin ?? true,
+    ambiente: o.ambiente === undefined ? 'homologacao' : o.ambiente,
+    saida: async (x) => {
+      saidas.push(x);
+      if (o.falha) throw new FalhaDaSaida(o.falha);
+      return o.resposta ?? { status: 201, corpo: '{}' };
+    },
+    rpc: async (nome, args) => { rpcs.push({ nome, args }); return { data: { ok: true, id: PERM }, error: null }; },
+    pagadorVivo: async () => (o.pagador === undefined ? null : o.pagador),
+    contaPermitida: async () => ({ id: PERM, cliente_id: CLI, account_id: 'hashSint1', tipo: 'BANK', pagador_id: 'pag-1', provedor: 'tecnospeed' }),
+  };
+  return { p, saidas, rpcs };
+}
+const PAG: PagadorDoBanco = { id: 'pag-1', chave_interna: chaveInternaDoPagador(CLI, 'homologacao'), ambiente: 'homologacao', operational_cadastrada_em: '2026-12-03T20:00:00Z' };
+
+describe('OF-TECNOSPEED-F3 — a borda TecnoSpeed', () => {
+  it('B1 só o admin, só com o ambiente configurado; a chave interna é determinística e sem dado pessoal', async () => {
+    expect((await cadastrarPagador({ token: 't', clienteId: CLI, nome: 'X', documento: DOC, endereco: END }, pecas({ admin: false }).p)).status).toBe(403);
+    expect((await cadastrarPagador({ token: 't', clienteId: CLI, nome: 'X', documento: DOC, endereco: END }, pecas({ ambiente: null }).p)).status).toBe(503);
+    expect((await cadastrarPagador({ token: null, clienteId: CLI, nome: 'X', documento: DOC, endereco: END }, pecas().p)).status).toBe(401);
+    expect(chaveInternaDoPagador(CLI, 'producao')).toBe('c43f32d07dba8-prod');
+    expect(chaveInternaDoPagador(CLI, 'homologacao')).toMatch(/^[A-Za-z0-9_-]{1,64}$/);
+  });
+
+  it('B2 pagador: a prévia não sai; gravar = POST /api/v1/payer pela MANAGEMENT (sem pagador) e só depois o banco; recusa = nada gravado', async () => {
+    const a = pecas();
+    const previa = await cadastrarPagador({ token: 't', clienteId: CLI, nome: 'Fazenda Sintética', documento: DOC, endereco: END, simular: true }, a.p);
+    expect(previa.corpo).toMatchObject({ ok: true, simulado: true });
+    expect(a.saidas).toHaveLength(0);
+    expect(a.rpcs.map((r) => r.args.p_simular)).toEqual([true]);
+    const b = pecas();
+    const g = await cadastrarPagador({ token: 't', clienteId: CLI, nome: 'Fazenda Sintética', documento: DOC, endereco: END }, b.p);
+    expect(g.corpo).toMatchObject({ ok: true, novo: true, chave_interna: 'c43f32d07dba8-homolog' });
+    expect(b.saidas).toHaveLength(1);
+    expect(b.saidas[0]).toMatchObject({ metodo: 'POST', caminho: '/api/v1/payer' });
+    expect(b.saidas[0].pagador).toBeUndefined();
+    expect(JSON.parse(b.saidas[0].corpo ?? '{}')).toMatchObject({ cpfCnpj: DOC, statementActived: true, address: { state: 'MG', zipCode: '38000000' } });
+    expect(b.rpcs.map((r) => r.args.p_simular)).toEqual([true, false]);
+    expect(b.rpcs[1].args.p_documento_final4).toBe('8901');
+    const c = pecas({ resposta: { status: 422, corpo: '{"erro":"cpf sintético"}' } });
+    const rec = await cadastrarPagador({ token: 't', clienteId: CLI, nome: 'Fazenda Sintética', documento: DOC, endereco: END }, c.p);
+    expect(rec.corpo.ok).toBe(false);
+    expect(c.rpcs.map((r) => r.args.p_simular)).toEqual([true]);
+    expect(JSON.stringify(rec)).not.toContain('cpf sintético');
+    const d = pecas({ falha: 'credencial' });
+    expect((await cadastrarPagador({ token: 't', clienteId: CLI, nome: 'F', documento: DOC, endereco: END }, d.p)).corpo.frase).toContain('recusou a chave');
+    expect((await cadastrarPagador({ token: 't', clienteId: CLI, nome: 'F', documento: '123', endereco: END }, pecas().p)).status).toBe(400);
+    expect((await cadastrarPagador({ token: 't', clienteId: CLI, nome: 'F', documento: DOC, endereco: { ...END, cep: '1' } }, pecas().p)).status).toBe(400);
+  });
+
+  it('B3 pagador já cadastrado neste ambiente: nada sai, nada se grava', async () => {
+    const a = pecas({ pagador: PAG });
+    const r = await cadastrarPagador({ token: 't', clienteId: CLI, nome: 'F', documento: DOC, endereco: END }, a.p);
+    expect(r.corpo).toMatchObject({ ok: true, novo: false });
+    expect(a.saidas).toHaveLength(0);
+    expect(a.rpcs).toHaveLength(0);
+  });
+
+  it('B4 conta: sem pagador ou sem a chave dele = recusa ANTES da saída; com ela, POST /api/v1/account com a chave interna; o link volta à tela e nunca ao banco', async () => {
+    const pedido = { token: 't', clienteId: CLI, banco: '341', agencia: '0001', conta: '12345-6', contaBancariaId: CONTA_SIS, rotulo: 'Itaú · cc' };
+    const sem = pecas();
+    expect((await criarConta(pedido, sem.p)).status).toBe(409);
+    const semChave = pecas({ pagador: { ...PAG, operational_cadastrada_em: null } });
+    const r0 = await criarConta(pedido, semChave.p);
+    expect(r0.corpo.frase).toContain('chave da TecnoSpeed');
+    expect(semChave.saidas).toHaveLength(0);
+    const LINK = 'https://link.sintetico.exemplo/abc';
+    const a = pecas({ pagador: PAG, resposta: { status: 201, corpo: JSON.stringify({ accountHash: 'hashSint1', openfinanceLink: LINK, openfinance: { status: 'PENDING' } }) } });
+    const r = await criarConta(pedido, a.p);
+    expect(r.corpo).toMatchObject({ ok: true, link: LINK, status_of: 'PENDING', permitida_id: PERM });
+    expect(a.saidas[0]).toMatchObject({ metodo: 'POST', caminho: '/api/v1/account', pagador: PAG.chave_interna });
+    expect(JSON.parse(a.saidas[0].corpo ?? '{}')).toMatchObject({ bankCode: '341', agency: '0001', accountNumber: '123456', statementActived: true });
+    expect(a.rpcs).toHaveLength(1);
+    expect(a.rpcs[0].args).toMatchObject({ p_account_hash: 'hashSint1', p_tipo: 'BANK', p_link: true, p_status: 'PENDING', p_conta_bancaria: CONTA_SIS });
+    expect(JSON.stringify(a.rpcs)).not.toContain(LINK);
+    const prev = pecas({ pagador: PAG });
+    expect((await criarConta({ ...pedido, simular: true }, prev.p)).corpo.frase).toContain('final 3456');
+    expect(prev.saidas).toHaveLength(0);
+  });
+
+  it('B5 resposta sem accountHash: nada gravado; a leitura aceita a variante openFinanceLink e o hash dentro de data', async () => {
+    const a = pecas({ pagador: PAG, resposta: { status: 200, corpo: '{"ok":true}' } });
+    const r = await criarConta({ token: 't', clienteId: CLI, banco: '341', agencia: '1', conta: '2', contaBancariaId: CONTA_SIS, rotulo: 'x' }, a.p);
+    expect(r.corpo.ok).toBe(false);
+    expect(a.rpcs).toHaveLength(0);
+    expect(lerContaDaTecnoSpeed('{"data":{"accountHash":"h2","openFinanceLink":"https://x.exemplo/1","status":"ACTIVE"}}')).toEqual({ hash: 'h2', link: 'https://x.exemplo/1', status: 'ACTIVE' });
+    expect(lerContaDaTecnoSpeed('{"accountHash":"h 3"}')).toBeNull();
+    expect(lerContaDaTecnoSpeed('{"accountHash":"h4","openfinanceLink":"javascript:x"}')?.link).toBeNull();
+  });
+
+  it('B6 estado: GET /api/v1/account/{hash} com a chave interna; grava só o estado; hash diferente = não grava', async () => {
+    const a = pecas({ pagador: PAG, resposta: { status: 200, corpo: '{"accountHash":"hashSint1","openfinance":{"status":"ACTIVE"}}' } });
+    const r = await estadoDaConta({ token: 't', permitidaId: PERM }, a.p);
+    expect(r.corpo).toMatchObject({ ok: true, status_of: 'ACTIVE' });
+    expect(a.saidas[0]).toMatchObject({ metodo: 'GET', caminho: '/api/v1/account/hashSint1', pagador: PAG.chave_interna });
+    expect(a.rpcs[0].args).toMatchObject({ p_status: 'ACTIVE', p_link: false, p_simular: false });
+    const b = pecas({ pagador: PAG, resposta: { status: 200, corpo: '{"accountHash":"outro","status":"ACTIVE"}' } });
+    expect((await estadoDaConta({ token: 't', permitidaId: PERM }, b.p)).corpo.ok).toBe(false);
+    expect(b.rpcs).toHaveLength(0);
+  });
+
+  it('B7 nenhuma resposta da borda leva o CPF inteiro, a agência/conta inteira ou o corpo do provedor', async () => {
+    const a = pecas({ pagador: PAG, resposta: { status: 500, corpo: '{"segredo":"corpo-do-provedor-sintetico"}' } });
+    const r1 = await criarConta({ token: 't', clienteId: CLI, banco: '341', agencia: '0001', conta: '987654', contaBancariaId: CONTA_SIS, rotulo: 'x' }, a.p);
+    const r2 = await cadastrarPagador({ token: 't', clienteId: CLI, nome: 'F', documento: DOC, endereco: END, simular: true }, pecas().p);
+    const tudo = JSON.stringify([r1, r2]);
+    for (const proibido of [DOC, '987654', 'corpo-do-provedor-sintetico']) expect(tudo).not.toContain(proibido);
+  });
+});
