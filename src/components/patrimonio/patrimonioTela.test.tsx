@@ -247,7 +247,8 @@ describe('PATR-01 · PR B — a tela de Patrimônio', () => {
     await waitFor(() => expect(salvarBem).toHaveBeenCalled());
     const enviado = payloadDoBem(salvarBem.mock.calls[0][0]);
     expect('identificacao' in enviado).toBe(false);
-    expect(enviado).toMatchObject({ chassi: '9bw zzz', placa: null, renavam: null, numero_serie: null, numero_proprio: null });
+    /* VEICULO-OBRIGACOES-01: o chassi entra na máscara (maiúsculas, só letras e números) */
+    expect(enviado).toMatchObject({ chassi: '9BWZZZ', placa: null, renavam: null, numero_serie: null, numero_proprio: null });
     fireEvent.click(screen.getByRole('button', { name: 'Fechar' }));
     /* o bem novo: "gerado ao salvar" */
     fireEvent.click(screen.getByTestId('patrimonio-novo'));

@@ -41,6 +41,7 @@ import {
   abasDoBem, brl, dataBR, jaDeprecia, mesBR, mostraIdentificacaoAntiga, mostraPlacaRenavam, ROTULO_SITUACAO, versaoAdotada, type AbaBem, type BemDaLista, type CategoriaBem,
 } from '@/lib/patrimonio/patrimonio';
 import type { FormBem, PastoLigado } from '@/lib/patrimonio/patrimonioApi';
+import { avisoDoCampo, chassiLimpo, pendenciaDoVeiculo, placaLimpa, placaOficial, renavamLimpo } from '@/lib/patrimonio/veiculo';
 import { AbaLancamentos } from './AbaLancamentos';
 import { AbaPastos } from './AbaPastos';
 import { AbaDepreciacao } from './AbaDepreciacao';
@@ -175,6 +176,8 @@ export function BemDialog({ bemId, clienteId, posicao, linha, aoFechar, aoCriar,
   };
 
   /* Chat 14:08: o bem que deprecia e não tem compra ligada (nenhum lançamento, valor 0, nem "valor sem lançamento") mostra a PENDÊNCIA no próprio bem */
+  /* Chat 14:50: veículo (ou máquina emplacada) sem placa/RENAVAM = pendência âmbar (não trava o Salvar) */
+  const pendenciaVeiculo = salvo ? pendenciaDoVeiculo({ categoriaCodigo: categoria?.codigo, placa: form.placa, renavam: form.renavam }) : null;
   const semValorDeAquisicao = !!linha && form.origem_valor === 'lancamentos' && lancamentos.length === 0 && !(linha.aquisicao > 0);
   const titulo = form.id ? [form.codigo, form.descricao || 'Bem'].filter(Boolean).join(' · ') : 'Novo bem';
   const resumo: Array<{ rotulo: string; valor: string; cor?: string }> = [
@@ -222,7 +225,9 @@ export function BemDialog({ bemId, clienteId, posicao, linha, aoFechar, aoCriar,
         {/* o miolo de cada aba troca de propósito (outros blocos): `data-desloca-livre`, como no ContaBancariaModal; título, resumo, abas e rodapé ficam medidos */}
         <div className="flex min-h-0 flex-1 flex-col bg-muted p-2" data-testid={`bem-aba-${aba}`} data-desloca-livre="">
           {aba === 'dados' && (
-            <div className="grid min-h-0 flex-1 grid-cols-2 gap-1.5">
+            /* Chat 14:50: Identificação MAIS LARGA (descrição inteira), Uso mais estreita; o Seguro numa faixa embaixo, uma linha por apólice */
+            <div className="flex min-h-0 flex-1 flex-col gap-1.5">
+            <div className="grid min-h-0 flex-1 grid-cols-[minmax(0,1.5fr)_minmax(0,1fr)] gap-1.5">
               <BlocoFormulario titulo="Identificação" className="min-h-0">
                 {/* PATR-BEM-MODAL-02 (1): Código e Nº próprio sobem para a linha da Categoria/Fazenda, e a DESCRIÇÃO fica com a linha INTEIRA (nada cortado) */}
                 <div className={cn(GRADE_FORMULARIO, 'grid-cols-[64px_minmax(0,1fr)_minmax(0,1fr)_76px]')}>
@@ -278,12 +283,17 @@ export function BemDialog({ bemId, clienteId, posicao, linha, aoFechar, aoCriar,
                     Renavam só em Veículos (ou com valor): fora disso o lugar fica reservado, invisível */}
                 <div className={cn(GRADE_FORMULARIO, 'mt-1 grid-cols-[minmax(0,1fr)_96px_120px]', tipoDaLinha !== 'bem' && 'invisible')} data-testid="bem-linha-identificacao"
                   aria-hidden={tipoDaLinha !== 'bem' || undefined}>
-                  <div><Rotulo className={ROT} texto="Chassi" /><Input value={form.chassi} onChange={e => set('chassi', e.target.value)} className={CAMPO} data-testid="bem-chassi" /></div>
+                  <div><Rotulo className={cn(ROT, avisoDoCampo('chassi', form.chassi) && 'text-[#b45309]')} texto={avisoDoCampo('chassi', form.chassi) ? `Chassi — ${avisoDoCampo('chassi', form.chassi)}` : 'Chassi'} />
+                    <Input value={form.chassi} onChange={e => set('chassi', chassiLimpo(e.target.value))} maxLength={17} className={cn(CAMPO, 'uppercase tabular-nums', avisoDoCampo('chassi', form.chassi) && 'border-[#E08A00]')} data-testid="bem-chassi" /></div>
                   <div className={cn(!placaRenavam && 'invisible')} aria-hidden={!placaRenavam || undefined}>
-                    <Rotulo className={ROT} texto="Placa" /><Input value={form.placa} onChange={e => set('placa', e.target.value)} className={CAMPO} data-testid="bem-placa" />
+                    <Rotulo className={cn(ROT, avisoDoCampo('placa', form.placa) && 'text-[#b45309]')} texto={avisoDoCampo('placa', form.placa) ? 'Placa — inválida' : 'Placa'} />
+                    <Input value={form.placa} onChange={e => set('placa', placaLimpa(e.target.value).slice(0, 7))} onBlur={() => set('placa', placaOficial(form.placa))}
+                      title={avisoDoCampo('placa', form.placa) ?? 'antigo AAA-0000 ou Mercosul AAA0A00'} className={cn(CAMPO, 'uppercase tabular-nums', avisoDoCampo('placa', form.placa) && 'border-[#E08A00]')} data-testid="bem-placa" />
                   </div>
                   <div className={cn(!placaRenavam && 'invisible')} aria-hidden={!placaRenavam || undefined}>
-                    <Rotulo className={ROT} texto="Renavam" /><Input inputMode="numeric" value={form.renavam} onChange={e => set('renavam', e.target.value)} className={cn(CAMPO, 'tabular-nums')} data-testid="bem-renavam" />
+                    <Rotulo className={cn(ROT, avisoDoCampo('renavam', form.renavam) && 'text-[#b45309]')} texto={avisoDoCampo('renavam', form.renavam) ? 'RENAVAM — inválido' : 'RENAVAM'} />
+                    <Input inputMode="numeric" value={form.renavam} onChange={e => set('renavam', renavamLimpo(e.target.value).slice(0, 11))} maxLength={11}
+                      title={avisoDoCampo('renavam', form.renavam) ?? '11 dígitos (o último é o verificador)'} className={cn(CAMPO, 'tabular-nums', avisoDoCampo('renavam', form.renavam) && 'border-[#E08A00]')} data-testid="bem-renavam" />
                   </div>
                 </div>
                 {/* A IDENTIFICAÇÃO ANTIGA (só leitura) — o lugar fica reservado; aparece só quando o bem gravado tem o campo de antes do B2 e
@@ -330,9 +340,11 @@ export function BemDialog({ bemId, clienteId, posicao, linha, aoFechar, aoCriar,
                     </div>
                   </div>
                 </BlocoFormulario>
+              </div>
+            </div>
                 {/* PATR-BEM-MODAL-02 (Chat 14:08): o SEGURO é da aba Seguros (dono único) — o bloco LÊ as apólices ligadas ao bem; sem campo próprio */}
-                <BlocoFormulario titulo="Seguro" dica="da aba Seguros">
-                  <div className="flex h-[48px] flex-col justify-center gap-0.5 text-[10px]" data-testid="bem-seguros">
+                <BlocoFormulario titulo="Seguro" dica="da aba Seguros" className="shrink-0">
+                  <div className="flex min-h-[38px] flex-col justify-center gap-0.5 text-[10px]" data-testid="bem-seguros">
                     {segurosDoBem.isError ? <span className="text-destructive">Não consegui ler os seguros agora.</span>
                       : !segurosDoBem.data ? <span className="text-muted-foreground">—</span>
                       : segurosDoBem.data.length === 0 ? (
@@ -341,7 +353,7 @@ export function BemDialog({ bemId, clienteId, posicao, linha, aoFechar, aoCriar,
                       ) : segurosDoBem.data.slice(0, 2).map(s => (
                         <button key={s.seguro_id} type="button" disabled={!aoAbrirSeguros} onClick={aoAbrirSeguros} data-testid="bem-seguro"
                           title={`${s.seguradora ?? '—'} · apólice ${s.apolice ?? '—'}${s.endosso ? ` · end. ${s.endosso}` : ''} · abre Parcelamentos › Seguros`}
-                          className="grid h-[19px] grid-cols-[minmax(0,1fr)_max-content_max-content_76px] items-center gap-3 rounded px-1 text-left hover:bg-muted disabled:hover:bg-transparent">
+                          className="grid h-[19px] grid-cols-[minmax(0,1fr)_160px_150px_96px] items-center gap-3 rounded px-1 text-left hover:bg-muted disabled:hover:bg-transparent">
                           <span className="truncate" title={s.seguradora ?? undefined}>{s.seguradora ?? '—'}</span>
                           <span className="whitespace-nowrap tabular-nums">{s.apolice ?? '—'}{s.endosso ? ` · end. ${s.endosso}` : ''}</span>
                           <span className={cn('whitespace-nowrap text-[9px] tabular-nums', s.vigente_hoje ? 'text-muted-foreground' : 'text-[#b45309]')}>
@@ -352,7 +364,6 @@ export function BemDialog({ bemId, clienteId, posicao, linha, aoFechar, aoCriar,
                     {(segurosDoBem.data?.length ?? 0) > 2 && <span className="text-[9px] text-muted-foreground">+{(segurosDoBem.data?.length ?? 0) - 2} na aba Seguros</span>}
                   </div>
                 </BlocoFormulario>
-              </div>
             </div>
           )}
           {aba === 'lancamentos' && (
@@ -374,8 +385,9 @@ export function BemDialog({ bemId, clienteId, posicao, linha, aoFechar, aoCriar,
 
         {/* O RODAPÉ — a frase da pendência/recusa à esquerda (lugar reservado), Fechar e Salvar à direita */}
         <div className="flex h-[40px] shrink-0 items-center gap-2 border-t bg-card px-3">
-          <p className={cn('min-w-0 flex-1 truncate text-[10px]', rodape ? 'text-destructive' : 'text-muted-foreground')} title={rodape ?? undefined} data-testid="bem-rodape">
-            {rodape ?? (pastosDirty ? 'pastos marcados ainda não gravados — Salvar grava' : '')}
+          <p className={cn('min-w-0 flex-1 truncate text-[10px]', rodape ? 'text-destructive' : pendenciaVeiculo && !pastosDirty ? 'font-semibold text-[#b45309]' : 'text-muted-foreground')}
+            title={rodape ?? pendenciaVeiculo ?? undefined} data-testid="bem-rodape">
+            {rodape ?? (pastosDirty ? 'pastos marcados ainda não gravados — Salvar grava' : pendenciaVeiculo ? `⚠ ${pendenciaVeiculo}` : '')}
           </p>
           <Button variant="outline" size="sm" className="h-6 text-[10px]" onClick={aoFechar}>Fechar</Button>
           <Button size="sm" className="h-6 w-[72px] text-[10px]" disabled={salvando || (bemId != null && !carregado)} onClick={() => void salvar()} data-testid="bem-salvar">
