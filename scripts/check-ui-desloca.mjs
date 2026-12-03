@@ -1209,11 +1209,13 @@ const CENARIOS = [
   /* NOTA-IGNORAR-01 — trocar de aba na lista da Receita (A lançar → Ignoradas → Todas) não mexe no cabeçalho do modal, nas abas, na
      barra de filtros, no cabeçalho das colunas nem no rodapé (contagens com lugar reservado; régua fixa) */
   /* os MESMOS tamanhos do gate de cortes desta tela (de 918 para cima: a tabela tem 982px de régua fixa e o modal não é medido abaixo) */
+  /* ABAS-PADRAO-01: a 918 a fileira das 9 abas ROLA no lugar; o `click()` do Playwright rolaria a aba meio escondida para a vista antes de
+     clicar (gesto que a pessoa não faz: ela clica na parte que vê, e o componente não rola no clique) — o clique vai pelo evento, sem rolar */
   { nome: 'notas-receita-abas', url: 'tela=notas-receita', tamanhos: [[918, 600], [1000, 600], [1126, 579], [1366, 768], [1440, 800]],
     presos: '[data-testid="receita-relogio"], [data-testid="receita-so-vencidas"], [data-testid="receita-busca"], [data-testid="quadro-da-receita"] thead th, [data-testid="receita-rodape"]',
-    estados: [['a lançar', async (p) => { await p.locator('[data-testid="notas-da-receita"] button', { hasText: /^A lançar/ }).first().click(); await espera(p); }],
-      ['ignoradas', async (p) => { await p.locator('[data-testid="notas-da-receita"] button', { hasText: /^Ignoradas/ }).first().click(); await espera(p); }],
-      ['todas', async (p) => { await p.locator('[data-testid="notas-da-receita"] button', { hasText: /^Todas/ }).first().click(); await espera(p); }]] },
+    estados: [['a lançar', async (p) => { await p.locator('[data-testid="notas-da-receita"] [role="tab"]', { hasText: /^A lançar/ }).first().dispatchEvent('click'); await espera(p); }],
+      ['ignoradas', async (p) => { await p.locator('[data-testid="notas-da-receita"] [role="tab"]', { hasText: /^Ignoradas/ }).first().dispatchEvent('click'); await espera(p); }],
+      ['todas', async (p) => { await p.locator('[data-testid="notas-da-receita"] [role="tab"]', { hasText: /^Todas/ }).first().dispatchEvent('click'); await espera(p); }]] },
   /* P153 — procurar no histórico não mexe em nada fora do quadro: o botão, a contagem e a linha do banco ficam onde estão (a frase é linha do quadro) */
   { nome: 'casar-sugestoes-procurar', url: 'tela=sugestoes-casar', tamanhos: TAMANHOS_DO_P92,
     presos: '[data-testid="linha-do-banco"], [data-testid="procurar-historico-botao"], [data-testid="procurar-historico-contagem"]',
