@@ -8,7 +8,7 @@ import { COMBOBOX_CONTENT } from '@/components/ui/command';
 import { casaPorPalavras, normalizarParaBusca } from '@/lib/texto/busca';
 import { CLASSE_DO_INEXISTENTE, FRASE_VALOR_INEXISTENTE } from '@/components/shared/ValorInexistente';
 import {
-  MENU_BUSCA, MENU_ITEM, MENU_REALCE, MENU_REALCE_HOVER, MENU_SECUNDARIO, MENU_VAZIO,
+  ALTURA_DA_LISTA, MENU_BUSCA, MENU_ITEM, MENU_REALCE, MENU_REALCE_HOVER, MENU_SECUNDARIO, MENU_VAZIO,
 } from '@/components/ui/menuPadrao';
 
 export interface OpcaoSearchable {
@@ -500,7 +500,8 @@ export function SearchableSelect({
             />
           </div>
           {/* A23 — 224px no modo denso: com 300px a lista passava da dobra em tela baixa. */}
-          <div ref={listRef} className={cn('overflow-y-auto', dense ? 'max-h-56 px-1 pb-1' : 'max-h-[120px] px-0.5 pb-0.5')}>
+          {/* UI-DROPDOWN-PADRAO-02 — os DOIS modos com a mesma lista: ≥ 12 itens (era 120px no padrão = ~5 itens: a Morte › Categoria) */}
+          <div ref={listRef} className={cn('overflow-y-auto', ALTURA_DA_LISTA, dense ? 'px-1 pb-1' : 'px-0.5 pb-0.5')}>
             {selectableItems.map((o, idx) => (
               <React.Fragment key={o.value}>
               {'grupo' in o && o.grupo && (idx === 0 || !('grupo' in selectableItems[idx - 1]) || selectableItems[idx - 1].grupo !== o.grupo) ? (

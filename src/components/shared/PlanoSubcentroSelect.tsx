@@ -16,7 +16,7 @@ import { casaNaBusca } from '@/lib/texto/busca';
 import { Segmentado } from '@/components/ui/segmentado';
 import { ATIVIDADES, type Atividade } from '@/lib/financeiro/ultimaAtividade';
 import {
-  MENU_BUSCA, MENU_ESCOLHIDO, MENU_SEGMENTADO, MENU_ITEM, MENU_REALCE, MENU_REALCE_HOVER, MENU_SECUNDARIO, MENU_VAZIO,
+  ALTURA_DA_LISTA, MENU_BUSCA, MENU_ESCOLHIDO, MENU_SEGMENTADO, MENU_ITEM, MENU_REALCE, MENU_REALCE_HOVER, MENU_SECUNDARIO, MENU_VAZIO,
 } from '@/components/ui/menuPadrao';
 
 export interface PlanoSubcentroSelectProps {
@@ -273,7 +273,7 @@ export function PlanoSubcentroSelect({
             <Search className="mr-2 h-3.5 w-3.5 shrink-0 opacity-50" />
             <input
               ref={searchInputRef}
-              className={cn("my-1 flex h-6 w-full rounded px-1.5 outline-none", MENU_BUSCA)}
+              className={cn("my-1 flex h-7 w-full rounded px-1.5 outline-none", MENU_BUSCA)}
               placeholder="Buscar subcentro..."
               value={search}
               onChange={e => { onSearchChange(e.target.value); setHighlight(0); }}
@@ -283,7 +283,7 @@ export function PlanoSubcentroSelect({
           </div>
           {/* com a barra: ALTURA (nunca so' o maximo) — 14rem, ou o que cabe do lado em que a lista abriu (a 750x483 ela abre para cima e a
               barra saia da tela); o espaco do lado nao muda ao trocar a atividade, entao a lista nao anda */}
-          <div className={cn(atividadeNaLista ? 'h-[min(14rem,calc(var(--radix-popover-content-available-height)_-_68px))]' : 'max-h-56', 'overflow-y-auto p-1')} data-testid={atividadeNaLista ? 'conta-lista' : undefined}
+          <div className={cn(atividadeNaLista ? 'h-[min(296px,calc(var(--radix-popover-content-available-height)_-_68px))]' : ALTURA_DA_LISTA, 'overflow-y-auto p-1')} data-testid={atividadeNaLista ? 'conta-lista' : undefined}
             data-desloca={atividadeNaLista ? 'lista-de-contas' : undefined}>
             {/* ⚠ "NENHUM ENCONTRADO" SÓ QUANDO NÃO HÁ MESMO. Havendo do outro
                 lado, a mensagem diz quantos e oferece a porta — dizer "nenhum"

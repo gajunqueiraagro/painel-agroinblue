@@ -6,7 +6,7 @@ import { Search } from "lucide-react";
 import { cn } from "@/lib/utils";
 import { Dialog, DialogContent } from "@/components/ui/dialog";
 import {
-  MENU_BUSCA, MENU_ITEM, MENU_PALETA, MENU_REALCE_SELECIONADO, MENU_SECUNDARIO, MENU_VAZIO,
+  ALTURA_DA_LISTA, MENU_BUSCA, MENU_ITEM, MENU_PALETA, MENU_REALCE_SELECIONADO, MENU_SECUNDARIO, MENU_VAZIO,
 } from "@/components/ui/menuPadrao";
 
 const Command = React.forwardRef<
@@ -77,7 +77,7 @@ const CommandList = React.forwardRef<
     ref={ref}
     /* ⚠ `max-h-56` (224px) E A ROLAGEM SÓ AQUI — A23. Com 300px a lista passava da dobra
        em tela baixa e o rodapé do formulário sumia atrás dela. */
-    className={cn("max-h-56 overflow-y-auto overflow-x-hidden", className)}
+    className={cn(ALTURA_DA_LISTA, "overflow-y-auto overflow-x-hidden", className)}
     {...props}
   />
 ));
