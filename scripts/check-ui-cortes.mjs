@@ -1440,6 +1440,12 @@ const CENARIOS = [
             await pronta('[data-testid="cadastro-tres-medidas"]')(p); await p.locator(`[data-testid="cadastro-aba-${aba}"]`).click(); await pronta(`[data-testid="${miolo}"]`)(p); } })),
       /* CADASTRO-PASTOS-LAYOUT (Gabriel 01/12 13:38) — a aba Pastos DENTRO da ficha (a barra pelo portal): a barra ao lado das abas passava
          da área útil e a página rolava para o lado. A cena recusa: o "+ Novo pasto" fora da janela, ou qualquer rolagem lateral na casca. */
+      /* VALOR-TERRA-01 — a aba Valor da terra (série + gráfico) e o formulário da Nova avaliação aberto (prévia antes de gravar) */
+      { nome: 'fazenda-aba-terra', url: 'tela=fazendas&f=cadastro', tamanhos: [...TAM, [1168, 640]], regiao: '[data-testid="cadastro-valor-da-terra"]',
+        antes: async (p) => { await p.locator('[data-testid="cadastro-aba-terra"]').click(); await p.locator('[data-testid="terra-linha"]').first().waitFor({ timeout: 8000 }); } },
+      { nome: 'fazenda-aba-terra-nova', url: 'tela=fazendas&f=cadastro', tamanhos: [...TAM, [1168, 640]], regiao: '[data-testid="cadastro-valor-da-terra"]',
+        antes: async (p) => { await p.locator('[data-testid="cadastro-aba-terra"]').click(); await p.locator('[data-testid="terra-nova"]').click();
+          await p.locator('[data-testid="terra-form-nova"]').waitFor({ timeout: 8000 }); } },
       { nome: 'fazenda-aba-pastos', url: 'tela=fazendas&f=cadastro', tamanhos: [...TAM, [1168, 640]], regiao: '[data-testid="pastos-barra"]',
         antes: async (p) => {
           await pronta('[data-testid="cadastro-tres-medidas"]')(p); await p.locator('[data-testid="cadastro-aba-pastos"]').click();

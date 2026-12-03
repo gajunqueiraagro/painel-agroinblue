@@ -164,10 +164,11 @@ export function AbaValorDaTerra({ terra, carregando, erro, avaliar, definirPct }
       <div className="grid grid-cols-4 gap-2">
         <Numero testid="terra-hoje" rotulo="Valor da terra hoje" valor={milhoes(v?.valorTotal ?? null)}
           nota={v ? `${brl(v.valorHa)}/ha × ${formatNum(v.areaHa ?? 0, 2)} ha da matrícula` : 'nenhuma avaliação'} />
-        <Numero testid="terra-ultima" rotulo="Última avaliação" valor={v ? dataBR(v.data) : '—'}
-          nota={v ? `${rotuloDaFonte(v.fonteTipo)} · ${rotuloDaBase(v.base)}${v.fonte ? ` · ${v.fonte}` : ''}` : '—'} />
+        {/* a data não vai no número grande (régua: data até 10) — o R$/ha vigente; a data, a fonte e a base na nota */}
+        <Numero testid="terra-ultima" rotulo="Última avaliação" valor={v ? `${brl(v.valorHa)}/ha` : '—'}
+          nota={v ? `${dataBR(v.data)} · ${rotuloDaFonte(v.fonteTipo)}` : '—'} />
         <Numero testid="terra-valorizacao" rotulo="Valorização projetada" valor={pct(terra?.valorizacaoPct ?? null)}
-          nota={terra?.valorizacaoDefinidaEm ? `referência do consultor · definida em ${dataBR(terra.valorizacaoDefinidaEm)}` : 'referência do consultor · não definida'} />
+          nota={terra?.valorizacaoDefinidaEm ? `do consultor · ${dataBR(terra.valorizacaoDefinidaEm)}` : 'do consultor · não definida'} />
         <Numero testid="terra-em-5" rotulo={`Em ${em5?.ano ?? '—'} (projeção)`} valor={milhoes(em5?.valorTotal ?? null)}
           nota={em5?.valorHa != null ? `${brl(em5.valorHa)}/ha · estimado, não é avaliação` : 'sem % definido'} />
       </div>
@@ -222,7 +223,8 @@ export function AbaValorDaTerra({ terra, carregando, erro, avaliar, definirPct }
           <div className={RODAPE_REGUA} style={{ scrollbarGutter: 'stable' }}>
             <table className="w-full table-fixed border-collapse"><tbody>
               <tr className="h-[24px] [&>td]:text-[11px] [&>td]:font-bold" data-testid="terra-rodape">
-                <td className={TD_REGUA_TEXTO}>{ordenadas.length} avaliaç{ordenadas.length === 1 ? 'ão' : 'ões'} · vigente: {v ? dataBR(v.data) : '—'}</td>
+                <td className={TD_REGUA_TEXTO}>{ordenadas.length} avaliaç{ordenadas.length === 1 ? 'ão' : 'ões'} · vigente desde{' '}
+                  <span className="text-[10px] font-normal tabular-nums">{v ? dataBR(v.data) : '—'}</span></td>
               </tr>
             </tbody></table>
           </div>
