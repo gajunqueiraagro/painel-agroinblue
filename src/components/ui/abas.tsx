@@ -11,6 +11,7 @@
 import type { KeyboardEvent, ReactNode } from 'react';
 import { useRef } from 'react';
 import { cn } from '@/lib/utils';
+import { CLASSE_REGUA, REGUA } from '@/lib/ui/regua';
 
 export interface OpcaoDeAba<T extends string> {
   valor: T;
@@ -21,7 +22,8 @@ export interface OpcaoDeAba<T extends string> {
   desabilitada?: boolean;
 }
 
-export const ALTURA_DAS_ABAS = 26;
+/** a altura e a fonte vêm da RÉGUA ÚNICA (`regua.json`: aba 26, texto 10) — o check:regua lê o mesmo número */
+export const ALTURA_DAS_ABAS = REGUA.aba;
 
 export function Abas<T extends string>({ valor, onEscolher, opcoes, className, testId = 'abas', rotuloDaLista }: {
   valor: T;
@@ -52,7 +54,7 @@ export function Abas<T extends string>({ valor, onEscolher, opcoes, className, t
           <button key={o.valor} ref={(el) => { refs.current[i] = el; }} type="button" role="tab" aria-selected={ativa} tabIndex={ativa ? 0 : -1}
             disabled={o.desabilitada} title={o.title} data-testid={`${testId}-${o.valor}`}
             onClick={() => { if (!o.desabilitada && !ativa) onEscolher(o.valor); }}
-            className={cn('-mb-px inline-flex h-[26px] items-center gap-[5px] whitespace-nowrap rounded-t-md border px-3 text-[10px] leading-[12px]',
+            className={cn('-mb-px inline-flex items-center gap-[5px] whitespace-nowrap rounded-t-md border px-3 leading-[12px]', CLASSE_REGUA.aba,
               'focus-visible:outline focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-navy',
               ativa ? 'cursor-default border-slate-400 border-b-white bg-white font-semibold text-navy shadow-[inset_0_2px_0_#1e3a5f]'
                 : 'cursor-pointer border-slate-300 border-b-slate-400 bg-[#e8edf3] font-medium text-slate-600 hover:bg-slate-50 hover:text-navy',
