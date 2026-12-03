@@ -160,7 +160,7 @@ export function ResolverVencidosDialog({ clienteId, aberto, aoFechar, nomeDaCont
     <Dialog open={aberto} onOpenChange={(o) => { if (!o && !gravando) aoFechar(); }}>
       <DialogContent className="flex h-[min(640px,92vh)] max-w-[1200px] flex-col gap-2 p-3 [&>button]:hidden" data-testid="vencidos-dialogo">
         <DialogHeader className="flex-none space-y-0.5">
-          <DialogTitle className="text-[14px] font-semibold">Resolver vencidos</DialogTitle>
+          <DialogTitle className="text-[13px] font-semibold">Resolver vencidos</DialogTitle>
           <DialogDescription className="text-[11px]">O sistema propõe, com a prova; nada grava sem o seu clique. Cada ação usa o gravador de sempre e se desfaz.</DialogDescription>
         </DialogHeader>
         <div className="flex h-[30px] flex-none items-center gap-2">
@@ -203,7 +203,7 @@ export function ResolverVencidosDialog({ clienteId, aberto, aoFechar, nomeDaCont
                   const recusa = recusas.get(v.id);
                   const acao = acaoDoVencido(v, nomeDaConta, frasesCartao.get(v.id));
                   return [sep, (
-                    <tr key={v.id} className="h-[24px] border-b border-border/50" data-testid="vencidos-linha" data-caso={v.caso}>
+                    <tr key={v.id} className="h-[24px] [&>td]:shadow-[inset_0_-1px_0_hsl(var(--border)/0.5)]" data-testid="vencidos-linha" data-caso={v.caso}>
                       <td className="px-1"><Checkbox checked={marcados.has(v.id)} disabled={!resolveEmLote(v) || gravando} aria-label="Selecionar"
                         title={resolveEmLote(v) ? 'Entra no "Resolver selecionadas"' : 'Este caso se resolve um a um'}
                         onCheckedChange={(c) => setMarcados((m) => { const n = new Set(m); if (c === true) n.add(v.id); else n.delete(v.id); return n; })} /></td>
@@ -242,7 +242,7 @@ export function ResolverVencidosDialog({ clienteId, aberto, aoFechar, nomeDaCont
         {casando && (
           <Dialog open onOpenChange={(o) => { if (!o && !gravando) setCasando(null); }}>
             <DialogContent className="flex h-[min(300px,90vh)] max-w-[640px] flex-col [&>button]:hidden" data-testid="vencidos-casar">
-              <DialogHeader className="flex-none"><DialogTitle className="text-[14px] font-semibold">Casar o vencido com o movimento do banco</DialogTitle>
+              <DialogHeader className="flex-none"><DialogTitle className="text-[13px] font-semibold">Casar o vencido com o movimento do banco</DialogTitle>
                 <DialogDescription className="text-[11px]">O vínculo dá a baixa: o lançamento fica realizado na data do banco e conciliado.</DialogDescription></DialogHeader>
               <table className="w-full table-fixed border-collapse text-[10px]">
                 <colgroup><col style={{ width: 90 }} /><col /><col /></colgroup>
@@ -276,7 +276,7 @@ export function ResolverVencidosDialog({ clienteId, aberto, aoFechar, nomeDaCont
         {previaLote && (
           <Dialog open onOpenChange={(o) => { if (!o && !gravando) setPreviaLote(false); }}>
             <DialogContent className="flex h-[min(360px,90vh)] max-w-[640px] flex-col [&>button]:hidden" data-testid="vencidos-lote">
-              <DialogHeader className="flex-none"><DialogTitle className="text-[14px] font-semibold">Resolver {selecionados.length} {selecionados.length === 1 ? 'vencido' : 'vencidos'}</DialogTitle>
+              <DialogHeader className="flex-none"><DialogTitle className="text-[13px] font-semibold">Resolver {selecionados.length} {selecionados.length === 1 ? 'vencido' : 'vencidos'}</DialogTitle>
                 <DialogDescription className="text-[11px]">Um a um, pelo gravador de sempre; o que o banco recusar fica marcado na lista com a frase dele.</DialogDescription></DialogHeader>
               <div className="min-h-0 flex-1 overflow-auto rounded border border-border">
                 <table className="w-full table-fixed border-collapse text-[10px]">
