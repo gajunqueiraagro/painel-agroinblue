@@ -7,7 +7,7 @@ import { act, renderHook } from '@testing-library/react';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import type { Session } from '@supabase/supabase-js';
 
-const signOut = vi.fn(async () => ({ error: null }));
+const signOut = vi.fn(async (..._a: unknown[]) => ({ error: null }));
 let perfis: { perfil: string }[] = [{ perfil: 'financeiro' }];
 vi.mock('@/integrations/supabase/client', () => ({
   supabase: {
