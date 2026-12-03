@@ -10,6 +10,7 @@ import type { ModoSemCaixa, NivelClassificacao } from '@/lib/financeiro/colunasD
 import { reservaDeNumero } from '@/components/ui/regua-tabela';
 import { lerResumoPronto, type FiltroPronto, type ResumoPronto } from '@/lib/financeiro/prontoParaPagar';
 import type { FiltroDoLivro } from '@/lib/financeiro/livroCaixa';
+import { ehLista, listaDoValor } from '@/lib/filtros/selecaoMultipla';
 
 /** O estado dos filtros da tela, como ela o guarda (sentinela `__all__` = Todos). */
 export interface FiltrosDaTelaV2 {
@@ -40,7 +41,16 @@ export function filtrosDaPaginaV2(f: FiltrosDaTelaV2): Record<string, unknown> {
     ['fornecedor_id', valor(f.fornecedor)],
     ['produto', f.produto.trim() ? f.produto : undefined], ['documento', f.documento.trim() ? f.documento : undefined],
   ];
-  for (const [k, v] of por) if (v !== undefined) out[k] = v;
+  /* FIN-FILTROS-03 (3, lote 115700) — 2+ escolhidos vão como LISTA (`fazenda_ids`, `macros`…, que mandam no banco); um = o campo de sempre */
+  const LISTA: Readonly<Record<string, string>> = { fazenda_id: 'fazenda_ids', tipo_operacao: 'tipos', conta_origem: 'conta_origem_ids',
+    conta_destino: 'conta_destino_ids', macro: 'macros', grupo: 'grupos', centro: 'centros', subcentro: 'subcentros', safra: 'safras',
+    cultura: 'culturas', atividade: 'atividades' };
+  for (const [k, v] of por) {
+    if (v === undefined) continue;
+    const chaveLista = LISTA[k];
+    if (chaveLista && ehLista(v)) out[chaveLista] = listaDoValor(v);
+    else out[k] = v;
+  }
   const anos = inteiros(f.anos); const meses = inteiros(f.meses);
   if (f.periodo) { out.de = f.periodo.de; out.ate = f.periodo.ate; }
   else {
