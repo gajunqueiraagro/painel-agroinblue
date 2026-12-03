@@ -300,6 +300,15 @@ export function chaveEmGrupos<T extends ItemDoDanfe & { pagina: number }>(itens:
   }
   return null;
 }
+/**
+ * XML-PRIMEIRO-LOCAL (Gabriel 02/12 17:15) — SÓ a chave do PDF, em qualquer layout (o item de 44 dígitos, com rótulo/máscara, ou picada em
+ * grupos), sempre com o DV certo — nunca adivinha. É o que todo DANFE tem: com ela se procura o XML que já temos antes de ler o resto do PDF.
+ */
+export function chaveDasPaginas(paginas: readonly ItemDoDanfe[][]): string | null {
+  const itens = paginas.flatMap((p, i) => p.filter((it) => it.str.trim() !== '').map((it) => ({ ...it, pagina: i + 1 })));
+  for (const it of itens) { const c = chaveDoItem(it.str); if (c) return c; }
+  return chaveEmGrupos(itens)?.chave ?? null;
+}
 /** O numero do protocolo de autorizacao (15 digitos), corrido ou com pontos ("135.264.453.322.786" — NF-LEITOR-LAYOUTS-01). */
 export function numeroDoProtocolo(s: string | null | undefined): string | null {
   const corrido = /(\d{15})/.exec(s ?? '');
@@ -332,7 +341,11 @@ export function notaDoDanfe(paginas: readonly ItemDoDanfe[][]): ResultadoDoDanfe
     ?? d.rotulos('DESTINATARIO', true).find((r) => r.pagina === pg);
   const yDest = rotDest?.y ?? 0;
   const rotFatura = d.rotulos('FATURA', true).find((r) => r.pagina === pg && r.y < yDest);
-  const rotImposto = d.rotulos('CALCULO DO IMPOSTO', true).find((r) => r.pagina === pg) ?? d.rotulos('CALCULO DE IMPOSTO', true).find((r) => r.pagina === pg);
+  /* NOTA-PDF-IBS-CBS-01 (Gabriel 02/12 11:45, NF 86.106 Inpasa): o DANFE da REFORMA (blocos IBS/CBS) troca o "CÁLCULO DO IMPOSTO" por
+     "TOTAL DOS PRODUTOS E TOTAL DA NOTA" (e põe "TOTAL DO IBS / CBS / IS" e "TOTAL DO ICMS / IPI" abaixo) — sem o título, a faixa dos totais
+     ficava vazia e a nota caía em "Nota sem valor total" */
+  const rotImposto = d.rotulos('CALCULO DO IMPOSTO', true).find((r) => r.pagina === pg) ?? d.rotulos('CALCULO DE IMPOSTO', true).find((r) => r.pagina === pg)
+    ?? d.rotulos('TOTAL DOS PRODUTOS E TOTAL DA NOTA', true).find((r) => r.pagina === pg);
   const yImposto = rotImposto?.y ?? 0;
   const yFimDest = rotFatura?.y ?? yImposto;
   const rotProdutos = d.rotulos('DADOS DO PRODUTO', true).find((r) => r.pagina === pg) ?? d.rotulos('DADOS DOS PRODUTOS', true).find((r) => r.pagina === pg)
@@ -508,15 +521,20 @@ export function notaDoDanfe(paginas: readonly ItemDoDanfe[][]): ResultadoDoDanfe
   /* TOTAIS (o quadro do calculo do imposto). */
   const faixaImp = { abaixoDe: yImposto + 1, acimaDe: yProdutos };
   /* NOTA-LEITURA-PRINT-01 — e o "VALOR TOTAL DOS PRODUTOS/SERVIÇOS" */
-  const itProdutos = d.campo('VALOR TOTAL DOS PRODUTOS', faixaImp) ?? d.campo('VALOR TOTAL DOS PRODUTOS/SERVICOS', faixaImp) ?? d.campo('VALOR TOTAL PRODUTOS', faixaImp) ?? d.campo('VLR TOTAL PRODUTOS', faixaImp) ?? d.campo('VALOR PRODUTOS', faixaImp);
-  const itFrete = d.campo('VALOR DO FRETE', faixaImp);
-  const itDesconto = d.campo('DESCONTO', faixaImp) ?? d.campo('VALOR DO DESCONTO', faixaImp);
-  const itTotal = d.campo('VALOR TOTAL DA NOTA', faixaImp) ?? d.campo('VLR TOTAL NOTA', faixaImp) ?? d.campo('VALOR TOTAL', faixaImp);
+  /* NOTA-PDF-LAYOUT-02 (Gabriel 02/12 17:11, NF 53.463 Jere/Vera) — o DANFE do "DANFE View" escreve os rótulos SEM o "VALOR"/"DO" ("TOTAL DOS
+     PRODUTOS", "TOTAL DA NOTA", "VALOR FRETE", "VALOR SEGURO", "VALOR DESCONTO", "OUTRAS DESP", "VALOR IPI", "VALOR ICMS ST"), cada valor na
+     linha de baixo: sem os sinônimos a nota caía em "Nota sem valor total". Os sinônimos vêm DEPOIS dos de sempre (nada muda nos outros layouts). */
+  const itProdutos = d.campo('VALOR TOTAL DOS PRODUTOS', faixaImp) ?? d.campo('VALOR TOTAL DOS PRODUTOS/SERVICOS', faixaImp) ?? d.campo('VALOR TOTAL PRODUTOS', faixaImp) ?? d.campo('VLR TOTAL PRODUTOS', faixaImp) ?? d.campo('VALOR PRODUTOS', faixaImp)
+    ?? d.campo('TOTAL DOS PRODUTOS', faixaImp);
+  const itFrete = d.campo('VALOR DO FRETE', faixaImp) ?? d.campo('VALOR FRETE', faixaImp);
+  const itDesconto = d.campo('DESCONTO', faixaImp) ?? d.campo('VALOR DO DESCONTO', faixaImp) ?? d.campo('VALOR DESCONTO', faixaImp);
+  const itTotal = d.campo('VALOR TOTAL DA NOTA', faixaImp) ?? d.campo('VLR TOTAL NOTA', faixaImp) ?? d.campo('VALOR TOTAL', faixaImp)
+    ?? d.campo('TOTAL DA NOTA', faixaImp);
   const extras: TotaisExtrasDoDanfe = {
-    seguroCent: centavosBr(d.campo('VALOR DO SEGURO', faixaImp)?.str) ?? 0,
-    outrasCent: centavosBr(d.campo('OUTRAS DESPESAS', faixaImp, true)?.str) ?? 0,
-    ipiCent: centavosBr(d.campo('VALOR DO IPI', faixaImp)?.str) ?? 0,
-    stCent: centavosBr(d.campo('VALOR DO ICMS ST', faixaImp)?.str ?? d.campo('VALOR DO ICMS SUBST', faixaImp, true)?.str) ?? 0,
+    seguroCent: centavosBr(d.campo('VALOR DO SEGURO', faixaImp)?.str ?? d.campo('VALOR SEGURO', faixaImp)?.str) ?? 0,
+    outrasCent: centavosBr(d.campo('OUTRAS DESPESAS', faixaImp, true)?.str ?? d.campo('OUTRAS DESP', faixaImp)?.str) ?? 0,
+    ipiCent: centavosBr(d.campo('VALOR DO IPI', faixaImp)?.str ?? d.campo('VALOR IPI', faixaImp)?.str) ?? 0,
+    stCent: centavosBr(d.campo('VALOR DO ICMS ST', faixaImp)?.str ?? d.campo('VALOR DO ICMS SUBST', faixaImp, true)?.str ?? d.campo('VALOR ICMS ST', faixaImp)?.str) ?? 0,
     tributosAproxCent: centavosBr(d.campo('VALOR APROX', faixaImp, true)?.str ?? d.campo('V. TOT. TRIB', faixaImp, true)?.str),
   };
   d.marcar('produtos', itProdutos); d.marcar('desconto', itDesconto); d.marcar('valor_nota', itTotal);
@@ -531,9 +549,12 @@ export function notaDoDanfe(paginas: readonly ItemDoDanfe[][]): ResultadoDoDanfe
     let itensNestaFolha = 0;
     const folha = tabela.pagina; const rotTabela = tabela.rot;
     const rotDescr = rotTabela ? d.itens.find((it) => it.pagina === folha && it.y < rotTabela.y && it.y > rotTabela.y - 20 && normalizar(it.str).startsWith('DESCRICAO')) ?? null : null;
-    /* NF-LEITOR-LAYOUTS-01 — o cabecalho em ate' 3 linhas ("VALOR" / "TOTAL"): os pedacos da mesma coluna (x sobreposto) viram um rotulo, de cima para baixo */
+    /* NF-LEITOR-LAYOUTS-01 — o cabecalho em ate' 3 linhas ("VALOR" / "TOTAL"): os pedacos da mesma coluna (x sobreposto) viram um rotulo, de cima para baixo.
+       LEITOR-DANFE-VIEW-ITENS-01 (Gabriel 03/12 10:57, NF 53.463 Jere/Vera): no "DANFE View" a 2a linha do cabecalho ("UNIT", "TOTAL", "ICMS")
+       fica a 7,1pt da 1a — com o teto de 7 ela saia, a coluna "VALOR TOTAL" nao existia e a nota vinha com 0 itens. O teto vai a 7,5 (o 1o item
+       dessa nota esta' a 17,6pt do cabecalho; nos outros layouts, a mais de 9). */
     const pedacosCab = rotTabela && rotDescr
-      ? d.itens.filter((o) => o.pagina === folha && Math.abs(o.y - rotDescr.y) <= 7 && o.y < rotTabela.y - 2).sort((a, b) => b.y - a.y) : [];
+      ? d.itens.filter((o) => o.pagina === folha && Math.abs(o.y - rotDescr.y) <= 7.5 && o.y < rotTabela.y - 2).sort((a, b) => b.y - a.y) : [];
     const grupos: ItemNaPagina[][] = [];
     for (const o of pedacosCab) {
       const g = grupos.find((x) => x.some((p) => o.x < p.x + p.w - 0.5 && p.x < o.x + o.w - 0.5 && p.y !== o.y));
@@ -576,7 +597,9 @@ export function notaDoDanfe(paginas: readonly ItemDoDanfe[][]): ResultadoDoDanfe
     const cUn = col((n) => n === 'UN.' || n === 'UN' || n === 'UND' || n.startsWith('UNID'));
     const cQtd = col((n) => n.startsWith('QTD') || n.startsWith('QUANT'));
     const cUnit = col((n) => n.startsWith('V.UNIT') || n.startsWith('VALOR UNIT') || n.startsWith('VLR. UNIT') || n.startsWith('VLR UNIT') || n.startsWith('V. UNIT') || n === 'PRECO');
-    const cTotal = col((n) => n.startsWith('V.TOTAL') || n.startsWith('VALOR TOTAL') || n.startsWith('VLR. TOTAL') || n.startsWith('V. TOTAL') || n === 'PRECO TOTAL');
+    /* NOTA-PDF-IBS-CBS-02 (Gabriel 02/12 12:41): o DANFE da reforma escreve "VLR TOTAL" (sem o ponto) — sem ele a coluna do total não
+       existia e a nota vinha com 0 itens */
+    const cTotal = col((n) => n.startsWith('V.TOTAL') || n.startsWith('VALOR TOTAL') || n.startsWith('VLR. TOTAL') || n.startsWith('VLR TOTAL') || n.startsWith('V. TOTAL') || n === 'PRECO TOTAL');
     /* ITENS-NOTA-01 — as colunas fiscais do item, quando o DANFE as tem */
     const cCod = col((n) => n.startsWith('CODIGO') || n.startsWith('COD.') || n.startsWith('COD PROD'));
     const cNcm = col((n) => n.startsWith('NCM'));

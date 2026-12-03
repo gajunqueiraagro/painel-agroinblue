@@ -103,16 +103,14 @@ describe('FAZENDA-CADASTRO-01 · lista de fazendas', () => {
     const linhas = await screen.findAllByTestId('fazenda-linha');
     expect(linhas).toHaveLength(2);
     const scl = linhas.find(l => l.textContent?.includes('Santa Clara'))!;
-    await waitFor(() => expect(within(scl).getByText('500')).toBeTruthy());
     const cel = within(scl).getAllByRole('cell').map(c => c.textContent);
-    /* matrícula 300 · pastos 300 (pai 100 + lavoura 200; os piquetes 50+50 ficam fora) · diferença 0 · 2 pastos · 1 no mapa · 500 cab
-       · no ano ▲ 20 (contra o saldo inicial de jan 480) · 0,80 */
-    expect(cel.slice(5, 13)).toEqual(['300,00', '300,00', '0,00', '2', '1', '500', '▲ 20 · 4,2%', '0,80']);
-    expect(within(scl).getByTestId('fazenda-no-ano').getAttribute('title')).toBe('▲ 20 cab. · ▲ 4,2% no ano (saldo inicial 480)');
-    expect(within(scl).getByTestId('fazenda-no-ano').className).toContain('text-emerald-700');
-    expect(screen.getByTestId('kpi-rebanho-no-ano').textContent).toBe('▲ 20 cab. · ▲ 4,2% no ano');
-    expect(cel[4]).toBe('Cria · Agricultura');
-    expect(cel[13]).toBe('CAR · roteiro');
+    /* CAD-FAZENDAS-02 — tela de CADASTRO: Fazenda · Cód. · Município/UF · Situação · Atividades · Matrícula · Mapeado (pai 100 + lavoura 200; os
+       piquetes 50+50 ficam fora) · Diferença · CAR · IE · KMZ · Pendências; saíram Pastos, No mapa, Rebanho, No ano e UA/ha */
+    expect(cel).toEqual(['Santa Clara', 'SCL', 'Coxim · MS', 'Ativa', 'Cria · Agricultura', '300,00', '300,00', '0,00', '✕', '28', '✕', 'falta 4']);
+    expect(within(scl).getByTestId('fazenda-pendencias').getAttribute('title')).toBe('falta: CAR · roteiro · CCIR · KMZ');
+    expect(screen.queryByTestId('fazenda-no-ano')).toBeNull();
+    expect(screen.queryByTestId('kpi-rebanho')).toBeNull();
+    expect(screen.getByTestId('kpi-documentacao-valor').textContent).toBe('0 de 2');
     const lgs = linhas.find(l => l.textContent?.includes('Lagoa Seca'))!;
     expect(within(lgs).getAllByRole('cell').map(c => c.textContent).slice(5, 8)).toEqual(['—', '—', '—']);
     expect(screen.getByTestId('fazenda-administrativa').textContent).toContain('Administrativo (ADM)');

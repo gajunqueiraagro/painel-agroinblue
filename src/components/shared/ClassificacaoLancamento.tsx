@@ -37,7 +37,7 @@
  * chamam `escopoDoSubcentro`, a função pura da casa, que saiu do modal justamente para a Mesa
  * reusá-la. O pai precisa dela para o payload (`safraParaGravar`) e para travar a Fazenda.
  */
-import React, { useMemo, useState } from 'react';
+import React, { useEffect, useMemo, useState } from 'react';
 import { Label } from '@/components/ui/label';
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@/components/ui/select';
 import { cn } from '@/lib/utils';
@@ -46,6 +46,8 @@ import { REGUA_ROTULO } from '@/components/ui/bloco-formulario';
 import { PlanoSubcentroSelect } from '@/components/shared/PlanoSubcentroSelect';
 import { ATIVIDADES, lembrarAtividade, type Atividade } from '@/lib/financeiro/ultimaAtividade';
 import { useSafraDaCompetencia } from '@/hooks/useSafraDaCompetencia';
+import { useFaseSugerida } from '@/hooks/useFaseSugerida';
+import { fraseDaFaseSugerida, proximaFase, type ItemParaFase } from '@/lib/financeiro/faseSugerida';
 import { escopoDoSubcentro, AVISO_ADMIN_SEM_SAFRA, AVISO_ADMIN_SAFRA_SAI } from '@/lib/financeiro/escopoDoSubcentro';
 import { CULTURAS_LANCAMENTO, FASES, SEM_CULTURA } from '@/lib/agri/rateioLancamento';
 import type { ClassificacaoItem, Safra } from '@/hooks/useFinanceiroV2';
@@ -80,6 +82,7 @@ export function ClassificacaoLancamento({
   value, onChange, classificacoes, safras, dataCompetencia,
   culturasDaSafra = [], subcentroDesabilitado = false, tipoOperacao, travado = false, motivoTravado, motivoSubcentroDesabilitado, erroSubcentro = null,
   ocultarCulturaFase = false, ocultarLinhaDaSafra = false, regua, novo = true, clienteId = null,
+  favorecidoId = null, itensDaNota = null,
 }: {
   value: ClassificacaoValor;
   /**
@@ -146,6 +149,9 @@ export function ClassificacaoLancamento({
   novo?: boolean;
   /** P138 — o cliente para perguntar ao banco a safra da competência; sem ele, nada se mostra (e o banco ainda grava na criação). */
   clienteId?: string | null;
+  /** FASE-SUGERIDA-01 — o fornecedor e os itens da nota (o produto) para a fase sugerida no NOVO lançamento de pecuária. */
+  favorecidoId?: string | null;
+  itensDaNota?: readonly ItemParaFase[] | null;
 }) {
   /* ⚠ O ADAPTADOR QUE FEZ ESTE PR SER UM *MOVE*: com `setClassificacao` aqui e os campos
      desestruturados com os nomes antigos, os handlers e o JSX abaixo entraram VERBATIM, sem uma
@@ -259,6 +265,35 @@ export function ClassificacaoLancamento({
      embaixo — na criação, "ao salvar: <safra>" (o banco a grava); na edição, "sugestão: <safra> · Usar". */
   const safraDaCompetencia = useSafraDaCompetencia(clienteId, atividade, dataCompetencia, !ocultarLinhaDaSafra && !ehAdministrativo && !safraId);
   const sugeridaNoCampo = !!novo && !safraId && !!safraDaCompetencia && !ehAdministrativo;
+  /* SAFRA-NAO-PASSA-01 (C) (Gabriel 01/12 10:34: "a sugestão passa despercebida e não salva") — na EDIÇÃO também: campo vazio + a safra da
+     competência → o campo RECEBE a sugerida (âmbar + selo "sugerida", o mesmo do novo) e o Salvar a grava (na edição quem grava é a tela; o
+     gatilho do banco só age na criação). Trocar = vale a escolha. Com a classificação presa (`travado`: OC/transferência) nada é escrito.
+     Antes era "sugestão: … · Usar" embaixo — o operador não via e salvava sem safra. */
+  const [safraAplicada, setSafraAplicada] = useState<string | null>(null);
+  /* o operador tocou no campo Safra (inclusive para "Sem safra"): a sugestão NUNCA mais escreve nesta abertura — vale a escolha */
+  const [safraTocada, setSafraTocada] = useState(false);
+  useEffect(() => {
+    if (novo || travado || ocultarLinhaDaSafra || ehAdministrativo || safraTocada || safraId || !safraDaCompetencia) return;
+    setSafraAplicada(safraDaCompetencia);
+    setClassificacao((c) => (c.safra_id ? c : { ...c, safra_id: safraDaCompetencia }));
+  }, [safraDaCompetencia]); // eslint-disable-line react-hooks/exhaustive-deps -- só a RESPOSTA nova escreve; a escolha do operador não
+  const sugeridaNaEdicao = !novo && !!safraId && safraId === safraAplicada && !ehAdministrativo;
+
+  /* FASE-SUGERIDA-01 (Gabriel 01/12 08:30; D1–D4) — no NOVO de pecuária, a fase do último lançamento COM fase do mesmo produto → fornecedor +
+     subcentro → fornecedor (`fn_fase_sugerida`, 24 meses). D3: o sugerido ENTRA no campo (o banco não tem fase padrão) e grava ao Salvar, com
+     o selo enquanto for dele; o que o operador (ou a nota) escolheu nunca é trocado (`proximaFase`). Sem resposta = "Todas (rateia)". */
+  /* só com o campo NA TELA: `ocultarLinhaDaSafra` tira a linha inteira (Safra · Fase) — nunca escrever num campo que o operador não vê */
+  const pedeFase = !!novo && atividade === 'pecuaria' && !ocultarCulturaFase && !ocultarLinhaDaSafra && !travado;
+  const faseSugerida = useFaseSugerida(clienteId, favorecidoId, value.plano_conta_id, itensDaNota, pedeFase);
+  const [faseAplicada, setFaseAplicada] = useState<string | null>(null);
+  useEffect(() => {
+    if (!pedeFase) return;
+    const r = proximaFase(fase, faseAplicada, faseSugerida);
+    if (r.aplicada !== faseAplicada) setFaseAplicada(r.aplicada);
+    if (r.fase !== fase) setClassificacao((c) => (c.fase === fase ? { ...c, fase: r.fase } : c));
+  }, [faseSugerida, pedeFase]); // eslint-disable-line react-hooks/exhaustive-deps -- só a RESPOSTA nova move o campo; a escolha do operador não
+  const faseSugeridaNoCampo = pedeFase && !!faseSugerida && !!fase && fase === faseAplicada;
+  const fraseDaFase = faseSugeridaNoCampo && faseSugerida ? fraseDaFaseSugerida(faseSugerida) : null;
   return (
     <>
             {/* ── LINHA 4 — Classificação INCORPORADA: Safra + Subcentro ──
@@ -416,7 +451,7 @@ export function ClassificacaoLancamento({
                 <Select
                   value={safraId || '__none_safra__'}
                   disabled={ehAdministrativo}
-                  onValueChange={v => { setClassificacao((c) => ({ ...c, safra_id: v === '__none_safra__' ? '' : v })); }}
+                  onValueChange={v => { setSafraTocada(true); setClassificacao((c) => ({ ...c, safra_id: v === '__none_safra__' ? '' : v })); }}
                 >
                   {/* ⚠ 12px E `truncate` COM `title` — o nome inteiro cabe nesta largura
                       (medido: "Safra 26/27 Amendoim" pede 132,9px e a coluna dá 216,7),
@@ -424,16 +459,17 @@ export function ClassificacaoLancamento({
                   {/* RESUMO-LANC-02 (D1, Gabriel 30/11) — no NOVO com o campo vazio, a safra da competência aparece NO CAMPO (fundo âmbar + "sugerida"):
                       é o que o banco grava ao salvar (P138: o estado segue vazio; a tela só mostra). Escolher outra vale a escolhida. */}
                   <SelectTrigger
-                    title={safraId ? safraNome(safraId) : sugeridaNoCampo ? `${safraNome(safraDaCompetencia)} · sugerida pela competência` : undefined}
-                    data-sugerida={sugeridaNoCampo || undefined}
-                    className={cn(alturaCampo, '[&>span]:truncate', fieldBg, sugeridaNoCampo && 'border-[#e8cf8a] bg-[#fdf3dc] [&>span]:text-foreground',
+                    title={sugeridaNaEdicao ? `${safraNome(safraId)} · sugerida pela competência (grava ao salvar)`
+                      : safraId ? safraNome(safraId) : sugeridaNoCampo ? `${safraNome(safraDaCompetencia)} · sugerida pela competência` : undefined}
+                    data-sugerida={sugeridaNoCampo || sugeridaNaEdicao || undefined}
+                    className={cn(alturaCampo, '[&>span]:truncate', fieldBg, (sugeridaNoCampo || sugeridaNaEdicao) && 'border-[#e8cf8a] bg-[#fdf3dc] [&>span]:text-foreground',
                       /* ⚠ RISCADO SÓ QUANDO HÁ O QUE RISCAR. O traço diz "este valor não vai
                          sobreviver ao save"; num campo vazio ele não diria nada. */
                       ehAdministrativo && safraId && 'line-through opacity-60')}>
                     {/* o estado é o item "Sem safra": o nome sugerido entra no lugar do SelectValue (só o que se VÊ muda) */}
                     {sugeridaNoCampo ? <span className="min-w-0 truncate" data-testid="safra-sugerida-nome">{safraNome(safraDaCompetencia)}</span>
                       : <SelectValue placeholder="Sem safra" />}
-                    {sugeridaNoCampo && <span className="ml-auto mr-1 shrink-0 rounded-[7px] bg-[#f6e3b0] px-1.5 text-[9.5px] font-semibold leading-[14px] text-[#7a5a06]"
+                    {(sugeridaNoCampo || sugeridaNaEdicao) && <span className="ml-auto mr-1 shrink-0 rounded-[7px] bg-[#f6e3b0] px-1.5 text-[9.5px] font-semibold leading-[14px] text-[#7a5a06]"
                       data-testid="safra-selo-sugerida">sugerida</span>}
                   </SelectTrigger>
                   <SelectContent>
@@ -457,6 +493,12 @@ export function ClassificacaoLancamento({
                 </Select>
                 {/* P138 — A DA COMPETÊNCIA SE MOSTRA, NÃO SE PREENCHE. Campo vazio + a safra que o banco dá para a competência: na criação o
                     banco a grava ("ao salvar"); na edição ela só é gravada se o operador clicar "Usar". */}
+                {/* SAFRA-NAO-PASSA-01 (C) — a sugerida já no campo, na edição: a linha diz que ela GRAVA */}
+                {sugeridaNaEdicao && (
+                  <div data-testid="safra-da-competencia" className="mt-0.5 text-[10px] leading-snug text-muted-foreground">
+                    pela competência · grava ao salvar
+                  </div>
+                )}
                 {!safraId && safraDaCompetencia && !ehAdministrativo && (novo ? (
                   <div data-testid="safra-da-competencia" className="mt-0.5 text-[10px] leading-snug text-muted-foreground">
                     pela competência · troque se quiser
@@ -530,9 +572,15 @@ export function ClassificacaoLancamento({
                 <div className="col-span-4">
                   <Label className={rotuloCls}>Fase</Label>
                   <Select value={fase || SEM_CULTURA}
-                    onValueChange={v => setClassificacao((c) => ({ ...c, fase: v === SEM_CULTURA ? '' : v }))}>
-                    <SelectTrigger className={cn(alturaCampo, '[&>span]:truncate', fieldBg)}>
+                    onValueChange={v => { setFaseAplicada(null); setClassificacao((c) => ({ ...c, fase: v === SEM_CULTURA ? '' : v })); }}>
+                    {/* FASE-SUGERIDA-01 — a sugerida: o MESMO âmbar e o MESMO selo da safra sugerida (RESUMO-LANC-02 D1) */}
+                    <SelectTrigger className={cn(alturaCampo, '[&>span]:truncate', fieldBg,
+                      faseSugeridaNoCampo && 'border-[#e8cf8a] bg-[#fdf3dc] [&>span]:text-foreground')}
+                      title={faseSugeridaNoCampo && fraseDaFase ? `${FASES.find((f) => f.valor === fase)?.label ?? fase} · sugerida: ${fraseDaFase}` : undefined}
+                      data-sugerida={faseSugeridaNoCampo || undefined}>
                       <SelectValue />
+                      {faseSugeridaNoCampo && <span className="ml-auto mr-1 shrink-0 rounded-[7px] bg-[#f6e3b0] px-1.5 text-[9.5px] font-semibold leading-[14px] text-[#7a5a06]"
+                        data-testid="fase-selo-sugerida">sugerida</span>}
                     </SelectTrigger>
                     <SelectContent>
                       <SelectItem value={SEM_CULTURA}>Todas (rateia)</SelectItem>
@@ -541,6 +589,15 @@ export function ClassificacaoLancamento({
                       ))}
                     </SelectContent>
                   </Select>
+                  {/* FASE-SUGERIDA-01 — a linha embaixo, como a da safra ("pela competência · troque se quiser"): curta, com a frase inteira no
+                      title. LUGAR RESERVADO no NOVO de pecuária (a resposta chega depois: nada se desloca). Medido 01/12: a frase inteira na faixa do
+                      aviso quebrava em 2–3 linhas (fornecedor longo, produto de 120 letras da nota) e empurrava a tela. */}
+                  {pedeFase && (
+                    <div className="mt-0.5 h-[14px] whitespace-nowrap text-[10px] leading-[14px] text-muted-foreground" data-testid="fase-de-onde"
+                      title={fraseDaFase ?? undefined}>
+                      {fraseDaFase && faseSugerida ? `pelo histórico (${faseSugerida.data.split('-').reverse().join('/')}) · troque se quiser` : ' '}
+                    </div>
+                  )}
                 </div>
               )}
             </div>

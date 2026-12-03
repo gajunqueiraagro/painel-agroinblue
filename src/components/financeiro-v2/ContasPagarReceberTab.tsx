@@ -16,6 +16,7 @@
  *
  * Frontend puro: sem RPC, sem migration, sem tabela nova.
  */
+import { apelidoDaConta } from '@/lib/financeiro/apelidoDaConta';
 import { motivoDaFalhaDoPdf } from '@/lib/pdf/cpr/falhaDoPdf';
 import { importarDoApp } from '@/lib/app/falhaDeVersao';
 import { Fragment, useEffect, useMemo, useRef, useState, type CSSProperties, type ReactNode } from 'react';
@@ -31,13 +32,12 @@ import { PainelDeDecisao } from '@/components/financeiro-v2/PainelDeDecisao';
 import { Checkbox } from '@/components/ui/checkbox';
 import { useLarguraDaJanela } from '@/hooks/useLarguraDaJanela';
 import { useAprovacaoDaCpr } from '@/hooks/useAprovacaoDaCpr';
-import { chipDaAprovacao, contarEtapas, entraNaEtapa, lancadoPorTexto, motivoSemSelecao, type EtapaCpr, type TomDoChip } from '@/lib/financeiro/aprovacaoNaCpr';
+import { chipDaAprovacao, seloCurtoDaAprovacao, contarEtapas, entraNaEtapa, lancadoPorTexto, motivoSemSelecao, type EtapaCpr, type TomDoChip } from '@/lib/financeiro/aprovacaoNaCpr';
 import { supabase } from '@/integrations/supabase/client';
 import { notificarLancamentosMudaram, useFinanceiroV2, type LancamentoV2 } from '@/hooks/useFinanceiroV2';
 import { LancamentoV2Dialog } from '@/components/financeiro-v2/LancamentoV2Dialog';
-import { PageHeader } from '@/components/ui/page-header';
+import { CabecalhoDaTela } from '@/components/ui/cabecalho-da-tela';
 import { Segmentado } from '@/components/ui/segmentado';
-import { TextoReservado, reservaDeNumero } from '@/components/ui/regua-tabela';
 import { ChipsDeStatus, STATUS_DISPONIVEIS, STATUS_INICIAIS, alternarNaLista, pilulasDosStatus } from '@/components/financeiro-v2/ChipsDeStatus';
 import { CprFluxoPrevisto } from '@/components/financeiro-v2/CprFluxoPrevisto';
 import { esperarGraficoNoDom, AVISO_PDF_SEM_GRAFICO, TAMANHO_DO_GRAFICO_NO_PDF } from '@/lib/pdf/cpr/graficoDoDom';
@@ -49,7 +49,7 @@ import { dataCurta, type AtividadeDaSafra } from '@/lib/periodo/intervaloDeDatas
 const AS_DUAS_ATIVIDADES: readonly AtividadeDaSafra[] = ['pecuaria', 'agricultura'];
 import {
   ATALHOS_CPR, periodoDoAtalho, recortarCpr, ramoDaConsultaCpr, doSegmentoCpr, contaEmAberto,
-  ehReceberCpr, contaDaConta, resumoPorContaCpr, contasDaFaixaCpr, SEM_CONTA, ehTransferenciaCpr, chaveDaLinhaCpr, type ContaCpr,
+  ehReceberCpr, contaDaConta, resumoPorContaCpr, SEM_CONTA, ehTransferenciaCpr, chaveDaLinhaCpr, type ContaCpr,
   ancorasDoCaixaCpr, serieDoSaldoCpr, realizadoComCartoesCpr, ordenarDoDiaCpr, totaisDeHojeCpr, linhasDoSaldoCpr, resumoPorSemanaCpr, saldoPorContaCpr, contaEstimadaCpr, somarDiasIso,
   rodapeDoPeriodoCpr, contagemDoRodapeCpr, diaDaLinhaCpr,
   type AtalhoCpr, type PeriodoCpr, type FiltroContaCpr,
@@ -69,7 +69,7 @@ import { useNomesDeFornecedores } from '@/hooks/useNomesDeFornecedores';
 import { ChevronDown, Maximize2, Minimize2 } from 'lucide-react';
 import { DropdownMenu, DropdownMenuCheckboxItem, DropdownMenuContent, DropdownMenuItem, DropdownMenuLabel, DropdownMenuSeparator, DropdownMenuTrigger } from '@/components/ui/dropdown-menu';
 import {
-  GRUPOS_DO_FILTRO_CPR, ROTULO_DO_GRUPO_CPR, SEM_FILTROS_CPR, algumFiltroCpr, alternarFiltroCpr, apelidoCurtoDaContaCpr, chipsDosFiltrosCpr,
+  GRUPOS_DO_FILTRO_CPR, ROTULO_DO_GRUPO_CPR, SEM_FILTROS_CPR, algumFiltroCpr, alternarFiltroCpr, chipsDosFiltrosCpr,
   fraseDosFiltrosCpr, marcadoNoFiltroCpr, opcoesDoGrupoCpr, passaNosFiltrosCpr, prontaDoCodigoCpr, type FiltrosCpr, type GrupoDoFiltroCpr,
 } from '@/lib/financeiro/cprFiltros';
 import { montarModeloCpr, nomeDoArquivoCpr, type EntradaDoModelo } from '@/lib/pdf/cpr/modeloCpr';
@@ -80,9 +80,12 @@ import { triggerXlsxDownload } from '@/lib/xlsxDownload';
 import { COR_SINAL } from '@/lib/oc/contaCorrente';
 import { STATUS_FILTRO_COR, STATUS_FILTRO_LABEL } from '@/lib/financeiro/statusFinanceiro';
 import { formatMoeda } from '@/lib/calculos/formatters';
-import { larguraMinimaCpr, maiorValorCpr, reguaDaCpr, FORNECEDOR_MAXIMO_CPR, SUBCENTRO_MAXIMO_CPR, type Regua } from '@/lib/financeiro/cprLargura';
+import { PontoProntoPagar } from '@/components/financeiro-v2/PontoProntoPagar';
+import { codigoProntoDaLinha, corProntoDaLinha, formaEfetivaDaLinha, semNfDaLinha } from '@/lib/financeiro/prontoParaPagar';
+import { larguraMinimaCpr, maiorValorCpr, reguaDaCpr, RECUO_DA_DATA_CPR, FORNECEDOR_MAXIMO_CPR, SUBCENTRO_MAXIMO_CPR, type Regua } from '@/lib/financeiro/cprLargura';
 import { ORDEM_PADRAO_CPR, ROTULO_DA_COLUNA_CPR, faixaDosVencidosCpr, numeroCurtoDoDocCpr, ordenarLinhasCpr, proximaOrdemCpr, saldoPorLinhaCpr, saldoAntesDoGrupoCpr, type ChavesDaLinhaCpr, type ColunaCpr, type OrdemCpr } from '@/lib/financeiro/cprOrdem';
 import { CprVencidosDialog } from '@/components/financeiro-v2/CprVencidosDialog';
+import { ResolverVencidosDialog } from '@/components/financeiro-v2/ResolverVencidosDialog';
 import { MOTIVO_NAO_VAI_ACONTECER_CPR, MOTIVO_NAO_VAI_DESLIGADO, formDoNovoVencimentoCpr } from '@/lib/financeiro/cprConfirmarVencido';
 import { hojeLocal as hojeNoClique } from '@/lib/datas/hojeLocal';
 import { cn } from '@/lib/utils';
@@ -93,6 +96,7 @@ import { vinculosDaLinha } from '@/lib/financeiro/colunasDaListaV2';
 import { consumirRetornoCpr, guardarRetornoCpr } from '@/lib/financeiro/cprRetorno';
 
 import { SearchableSelect } from '@/components/ui/searchable-select';
+import { conciliacaoDoCaixaInicial } from '@/lib/financeiro/caixaInicialConciliado';
 // ─────────────────────────────────────────────────────────────────────────────
 // Vocabulário da tela
 // ─────────────────────────────────────────────────────────────────────────────
@@ -202,19 +206,22 @@ const MOTIVO_SALDO_DOIS_LADOS = 'saldo considera a pagar e a receber';
  * ⚠ NENHUMA OUTRA CÉLULA DESCE. Se algo novo não couber em 10px, a saída é a largura da
  * coluna, nunca a fonte — e se a largura não houver, reporta-se.
  */
-/** CPR-CONTA-01: quantas contas a faixa do resumo desenha antes do "+N" — MEDIDO a 1.126px (ver CLAUDE.md). */
-const MAX_CONTAS_NA_FAIXA = 4;
-/* P80 (Gabriel 23/10) — o valor de cada conta da faixa "A pagar por conta" ocupa SEMPRE a largura do maior valor possível (até
-   R$ 9.999.999.999,99): trocar o período ("Mês atual") mudava o valor e a largura do botão, e os vizinhos andavam (ui-desloca). */
-const RESERVA_DO_VALOR_NA_FAIXA = `R$\u00a0${reservaDeNumero(10)},99`;
 /* CPR-LAYOUT-03 (mock aprovado 15/11 11:25) — a régua tipográfica do mock: a linha a 12px; DATAS a 10,5px e a NF a 10px (ponto 1); o
    status a 10,5px; a linha do dia e o fim do período a 12px negrito (ponto 7), nada maior. Safra e Faz. (ampliado) com as datas. */
 /* CPR-LAYOUT-04 (Gabriel 24/11 07:28) — a linha a 11px e 22px de altura; as DATAS a 10px cinza; o cabeçalho a 10,5; as faixas seguem a
    12px negrito. O status a 10px (abaixo da linha, como as datas). */
-const FONTE_LINHA = 'text-[11px]';
-const FONTE_STATUS = 'text-[10px]';
-const FONTE_DATA = 'text-[10px]';
-const FONTE_NF = 'text-[10px]';
+/* CPR-REGUA-01 (UI-FONTES-REGUA-01): o texto da linha a 10,5 (era 11) */
+/* HOTFIX CPR-REGUA (02/12; regra do Gabriel: cabeçalho NUNCA em 2 linhas — abrevia, o inteiro no title "Ordenar por …"): as colunas de 56px */
+const CABECALHO_CURTO_CPR: Partial<Record<ColunaCpr, string>> = { aprovacao: 'Aprov.', lancado: 'Lanç. por' };
+/* CPR-REGUA-03 (Gabriel 02/12 17:55, homologação NJ/Agnaldo): (3) TODAS as fontes da tabela descem PROPORCIONALMENTE — a linha 10,5 → 10, o
+   cabeçalho 10,5 → 9,5, as faixas 12 → 11 negrito; (2) a DATA menor que o texto (9, cinza); (6) Subcentro, Banco e NF a 9 (secundários) */
+const FONTE_LINHA = 'text-[10px]';
+const FONTE_STATUS = 'text-[9.5px]';
+/* CPR-REGUA-04 (3) (Gabriel 06:03: "Status e Aprov. com fonte AINDA MENOR") — o SELO das duas colunas: 9px, 16px de altura, 4px de lado */
+const SELO_CPR = 'inline-block h-4 whitespace-nowrap px-1 text-[9px] leading-[16px]';
+const FONTE_DATA = 'text-[9px]';
+const FONTE_NF = 'text-[9px]';
+const FONTE_SECUNDARIA = 'text-[9px]';
 const FONTE_FINA = FONTE_DATA;
 const FONTE_QUANDO = 'text-[10.5px]';
 /** CPR-LAYOUT-03 (ponto 8) — a Descrição fica com a sobra: o dobro do Fornecedor e do Subcentro, que param no tamanho do mock. */
@@ -370,10 +377,12 @@ export function ContasPagarReceberTab({ onIntensiveToggle, onAbrirFinanciamento,
   const [filtros, setFiltros] = useState<FiltrosCpr>(SEM_FILTROS_CPR);
   /** CPR-LAYOUT-03 (pontos 2–3) — a lista dos vencidos, aberta pelo "Ver e confirmar" da faixa. */
   const [vencidosAbertos, setVencidosAbertos] = useState(false);
+  /** VENCIDOS-RESOLVER-01 — a lista de resolver (a mesma da Conferência e dos Lançamentos) */
+  const [resolverAberto, setResolverAberto] = useState(false);
   const [statusLigados, setStatusLigados] = useState<string[]>(retorno?.statusLigados ?? STATUS_INICIAIS);
   const [lancEdicao, setLancEdicao] = useState<LancamentoV2 | null>(null);
   /* P152 — o "NF nnnn" abre o lançamento direto na aba Documentos (a regra de abrir a nota mora lá) */
-  const [abaDoModal, setAbaDoModal] = useState<'documentos' | undefined>(undefined);
+  const [abaDoModal, setAbaDoModal] = useState<'documentos' | 'pagamento' | undefined>(undefined);
   const [abrindo, setAbrindo] = useState(false);
   /* Ampliar/Recolher — estado LOCAL; sair da tela desliga (o shell volta a mostrar a lateral). */
   const [ampliado, setAmpliado] = useState(retorno?.ampliado ?? false);
@@ -644,21 +653,27 @@ export function ContasPagarReceberTab({ onIntensiveToggle, onAbrirFinanciamento,
   /* CPR-LAYOUT-04 — o filtro Pagamento (Prontos · Faltando) lê a regra do banco (FIN-PRONTO-PAGAR-02: `fn_pronto_para_pagar_estado`, a MESMA
      regra da lista — o documento entra, o previsto não é pronto nem faltando), SÓ com o filtro ligado e
      sobre os ids já visíveis (uma ida por leva). Ainda não lido = não filtra; falhou = não filtra e o chip DIZ (P146). */
+  /* CPR-REGUA-01 (adendo Chat 20:25, Gabriel 17:23: "falta o campo informando que tem boleto, pix… prontos para pagar") — a MESMA leitura
+     agora vale SEMPRE (não só com o filtro): a coluna Forma desenha o ponto + a sigla pela linha do banco (pronto_pagar · pronto_cor ·
+     forma_efetiva), com os MESMOS leitores da lista de Lançamentos (`codigoProntoDaLinha` & cia.). Nenhum cálculo novo. */
   const comPagamento = filtros.pagamento.length > 0;
-  const { data: prontaPorId, isError: prontoFalhou } = useQuery({
+  const { data: prontoDoBanco, isError: prontoFalhou } = useQuery({
     queryKey: ['cpr-pronto', clienteId, idsVisiveis.length, idsVisiveis[0] ?? ''],
-    enabled: !!clienteId && idsVisiveis.length > 0 && comPagamento,
-    queryFn: async (): Promise<Map<string, boolean | null>> => {
-      const mapa = new Map<string, boolean | null>();
+    enabled: !!clienteId && idsVisiveis.length > 0,
+    queryFn: async (): Promise<Map<string, object>> => {
+      const mapa = new Map<string, object>();
       for (let i = 0; i < idsVisiveis.length; i += 500) {
         const { data, error } = await (supabase as any).rpc('fn_pronto_para_pagar_estado', { p_ids: idsVisiveis.slice(i, i + 500) });
         if (error) throw error;
-        const leva: { lancamento_id: string; pronto_pagar: string | null }[] = data ?? [];
-        for (const r of leva) mapa.set(r.lancamento_id, prontaDoCodigoCpr(r.pronto_pagar));
+        const leva: { lancamento_id: string; pronto_pagar: string | null; pronto_cor: string | null; forma_efetiva: string | null }[] = data ?? [];
+        for (const r of leva) mapa.set(r.lancamento_id, r);
       }
       return mapa;
     },
   });
+  const prontaPorId = useMemo(() => (prontoDoBanco
+    ? new Map([...prontoDoBanco].map(([id, r]): [string, boolean | null] => [id, prontaDoCodigoCpr(codigoProntoDaLinha(r))]))
+    : undefined), [prontoDoBanco]);
   /* CPR-LAYOUT-04 — O FILTRO CORTA AS LINHAS ANTES DO RECORTE: cartões, lista, PDF e Excel leem o mesmo resultado. Com filtro, o saldo
      corrido fica vazio (ele é do caixa inteiro, não das contas filtradas) e o motivo vai no `title`. */
   const filtroLigado = algumFiltroCpr(filtros);
@@ -718,7 +733,6 @@ export function ContasPagarReceberTab({ onIntensiveToggle, onAbrirFinanciamento,
     () => resumoPorContaCpr(linhas, { periodo, hoje: hojeIso, contaEscolhida: contaSel, comRealizado }),
     [linhas, periodo, hojeIso, contaSel, comRealizado]);
   /* a faixa só desenha conta com a pagar > 0 (do dono); o seletor segue com todas */
-  const contasNaFaixa = useMemo(() => contasDaFaixaCpr(resumoContas), [resumoContas]);
   /* o que a lista desenha por dia: o período em aberto + as pagas do período (pílula Realizado), que nunca somam */
   const doPeriodoNaLista = useMemo(
     /* CPR-AJUSTES-20-10b: só as pagas que vencem DENTRO do período (num período futuro, a paga de hoje abria um dia "hoje") */
@@ -740,7 +754,14 @@ export function ContasPagarReceberTab({ onIntensiveToggle, onAbrirFinanciamento,
     tetoDoValor.current = { chave, valor };
     return valor;
   }, [clienteId, periodo.de, periodo.ate, contaSel, recorte, serie]);
-  const regua = useMemo(() => reguaDaCpr(ampliado, maiorValor, aprovacao.ligado), [ampliado, maiorValor, aprovacao.ligado]);
+  /* CPR-REGUA-01 — com UMA conta escolhida, a coluna Banco SOME (todas as linhas diriam a mesma conta; ela já está escrita no cabeçalho) */
+  const regua = useMemo(() => {
+    const r0 = reguaDaCpr(ampliado, maiorValor, aprovacao.ligado);
+    /* CPR-REGUA-04 (2) — a coluna da caixa de seleção SÓ em "Para aprovar" (é a única etapa que marca): fora dela os 20px + o vão empurravam a
+       data para longe da borda em toda linha (o print do Gabriel 06:03, NJ com a aprovação ligada) */
+    const r = etapaAtiva && etapa === 'aprovar' ? r0 : { ...r0, sel: undefined };
+    return contaSel != null ? { ...r, banco: 0 } : r;
+  }, [ampliado, maiorValor, aprovacao.ligado, contaSel, etapaAtiva, etapa]);
 
   /**
    * Os grupos de vencimento.
@@ -790,11 +811,14 @@ export function ContasPagarReceberTab({ onIntensiveToggle, onAbrirFinanciamento,
     const a = aprovacao.estados.get(id);
     return lancadoPorTexto(a?.lancadoPor ? aprovacao.nomes.get(a.lancadoPor) ?? null : null, a?.lancadoEm ?? null);
   };
-  /* CPR-LAYOUT-04 — a coluna Banco: o apelido curto da conta da linha (`apelidoCurtoDaContaCpr`), o nome inteiro no `title` */
+  /* CPR-LAYOUT-04 — a coluna Banco: o apelido curto da conta da linha, o nome inteiro no `title` */
   const bancoDaLinha = (l: LinhaCpr): { curto: string; inteiro: string } => {
     const id = contaDaConta(l);
     const c = id ? fin.contasBancarias.find((x) => x.id === id) : undefined;
-    return { curto: (c && apelidoCurtoDaContaCpr(c.nome_exibicao || c.nome_conta)) || '—', inteiro: nomeConta(id) };
+    /* FIN-LISTA-CONTA-01 D3 (Gabriel 02/12 10:06) — o MESMO apelido da lista de Lançamentos (`apelidoDaConta`: o do cadastro, ou a sigla
+       automática), uma regra só para as listas irmãs */
+    return { curto: c ? apelidoDaConta({ nome: c.nome_exibicao || c.nome_conta, tipo: c.tipo_conta, banco: c.banco, numero: c.numero_conta, apelido: c.apelido ?? null }) : '—',
+      inteiro: nomeConta(id) };
   };
   const chavesDaLinha = (l: LinhaCpr): ChavesDaLinhaCpr => {
     const st = (l.status_transacao ?? '').toLowerCase();
@@ -921,7 +945,7 @@ export function ContasPagarReceberTab({ onIntensiveToggle, onAbrirFinanciamento,
    * entregaria um objeto parecido e incompleto. `buscarLancamentoPorId` é o mesmo
    * `select('*').eq('id',…)` que o Extrato Gerencial faz, já dentro do hook.
    */
-  const abrir = async (id: string, aba?: 'documentos') => {
+  const abrir = async (id: string, aba?: 'documentos' | 'pagamento') => {
     if (!catalogosProntos) return;
     setAbaDoModal(aba);
     setAbrindo(true);
@@ -1028,7 +1052,6 @@ export function ContasPagarReceberTab({ onIntensiveToggle, onAbrirFinanciamento,
     });
   };
 
-  const alternarConta = (conta: string) => setContaSel((atual) => (atual === conta ? null : conta));
 
   /* sem o Caixa inicial COM saldo em caixa hoje: a véspera do período cai antes dos realizados carregados (a janela do cartão Caixa) */
   const foraDaJanela = serie.inicial == null && serie.hoje != null;
@@ -1366,13 +1389,26 @@ export function ContasPagarReceberTab({ onIntensiveToggle, onAbrirFinanciamento,
         title={`Ordenar por ${rotulo}${ativa ? (ordem.sentido === 'asc' ? ' (crescente — clique para decrescente)' : ' (decrescente — clique para crescente)') : ''}`}
         className={cn('flex h-full min-w-0 items-center gap-0.5 whitespace-nowrap hover:underline',
           alinhar === 'right' ? 'justify-end' : alinhar === 'center' ? 'justify-center' : 'justify-start')}>
-        <span className="whitespace-nowrap">{rotulo}</span>
+        <span className="whitespace-nowrap">{CABECALHO_CURTO_CPR[coluna] ?? rotulo}</span>
         <span className="inline-block w-[8px] shrink-0 text-[8px] leading-none" aria-hidden>{ativa ? (ordem.sentido === 'asc' ? '▲' : '▼') : ''}</span>
       </button>
     );
   };
+  /* CPR-REGUA-03 (4) — o caixa inicial diz se está CONCILIADO (a âncora de cada conta, a mesma da Conciliação): verde "✓ conciliado até",
+     âmbar "N contas sem conciliar" com o ⓘ conta a conta. Uma conta escolhida = só ela. */
+  const conciliacaoInicial = caixa ? conciliacaoDoCaixaInicial(
+    serie.inicial?.data ?? somarDiasIso(periodo.de, -1), somarDiasIso(hojeIso, -1),
+    (caixaTodas?.argumentos.contas ?? []).filter((c) => !caixaDeUmaConta || c.id === contaSel).map((c) => ({ id: c.id, nome: c.nome })),
+    caixa.ancoraPorConta, caixa.semAncora) : null;
   const linhaDoCaixaInicial = (
   <Faixa
+    selo={conciliacaoInicial && conciliacaoInicial.tipo !== 'sem_dado' ? (
+      <span data-testid="cpr-caixa-inicial-conciliado" data-tipo={conciliacaoInicial.tipo} title={conciliacaoInicial.dica}
+        className={cn('shrink-0 cursor-help whitespace-nowrap rounded px-1 text-[9.5px] leading-[15px]',
+          conciliacaoInicial.tipo === 'conciliado' ? 'text-success' : 'bg-amber-100 text-amber-800')}>
+        {conciliacaoInicial.frase}{conciliacaoInicial.tipo === 'pendente' ? ' ⓘ' : ''}
+      </span>
+    ) : undefined}
     testId="cpr-caixa-inicial" regua={regua}
     className={cn('sticky top-[22px] z-20 h-[20px] border-b bg-card text-muted-foreground', FONTE_LINHA)}
     titulo={`Caixa inicial · ${format(parseISO(serie.inicial?.data ?? somarDiasIso(periodo.de, -1)), 'dd/MM/yyyy')} · ${caixaDeUmaConta ? nomeConta(contaSel) : 'todas as contas'}`}
@@ -1391,7 +1427,9 @@ export function ContasPagarReceberTab({ onIntensiveToggle, onAbrirFinanciamento,
   const ehSaidaAprovavel = (l: Pick<LinhaCpr, 'tipo_operacao'>) => l.tipo_operacao === '2-Saídas';
   const chipDaLinha = (id: string): ReactNode => {
     const c = chipDaAprovacao(aprovacao.estados.get(id));
-    return <span className={cn('inline-block whitespace-nowrap rounded-full px-1.5 text-[10px] font-semibold leading-[15px]', COR_DO_CHIP[c.tom])} title={c.titulo}>{c.texto}</span>;
+    /* HOTFIX CPR-REGUA (02/12) — o selo curto (56px); o texto inteiro e o motivo no title */
+    return <span className={cn(SELO_CPR, 'rounded-full font-semibold', COR_DO_CHIP[c.tom])}
+      title={c.texto === '—' ? c.titulo : `${c.texto} · ${c.titulo}`}>{seloCurtoDaAprovacao(c.texto)}</span>;
   };
   const MOTIVO_SALDO_NA_ETAPA = 'numa etapa o saldo fica vazio: o saldo corrido é do grupo inteiro (volte a "Tudo")';
   /* CPR-LAYOUT-04 — com filtro, o saldo corrido fica vazio: ele é do caixa inteiro, não só das contas filtradas */
@@ -1427,7 +1465,7 @@ export function ContasPagarReceberTab({ onIntensiveToggle, onAbrirFinanciamento,
         />
       )}
       {g.frase && (
-        <div data-testid="cpr-frase-do-grupo" className="flex h-[18px] shrink-0 items-center border-b border-l-[3px] border-l-transparent px-3 text-[10px] text-muted-foreground">
+        <div data-testid="cpr-frase-do-grupo" className="flex h-[18px] shrink-0 items-center border-b border-l-[3px] border-l-transparent px-1.5 text-[10px] text-muted-foreground">
           <span className="uma-linha-que-rola min-w-0 flex-1" title={g.frase}>{g.frase}</span>
         </div>
       )}
@@ -1448,7 +1486,7 @@ export function ContasPagarReceberTab({ onIntensiveToggle, onAbrirFinanciamento,
             onClick={() => setVencidosAbertos(true)}
             onKeyDown={(e) => { if (e.key === 'Enter' || e.key === ' ') { e.preventDefault(); setVencidosAbertos(true); } }}
             title="Os vencidos em aberto contam no saldo de hoje. Clique para ver a lista."
-            className={cn('flex h-[22px] w-full shrink-0 cursor-pointer items-center gap-1 border-b border-l-[3px] border-l-[#b91c1c]/60 px-3 hover:bg-muted/50', FONTE_LINHA)}>
+            className={cn('flex h-[22px] w-full shrink-0 cursor-pointer items-center gap-1 border-b border-l-[3px] border-l-[#b91c1c]/60 px-1.5 hover:bg-muted/50', FONTE_LINHA)}>
             <span className={cn('min-w-0 flex-1 truncate', COR_SINAL.neg)} title={textoDosVencidosNoDia(g.vencidosHoje.contas)} data-reticencias-com-title="">
               {textoDosVencidosNoDia(g.vencidosHoje.contas)}
             </span>
@@ -1529,7 +1567,7 @@ export function ContasPagarReceberTab({ onIntensiveToggle, onAbrirFinanciamento,
             onKeyDown={(e) => { if ((e.key === 'Enter' || e.key === ' ') && catalogosProntos && !abrindo) { e.preventDefault(); abrirNaEtapa(l.id); } }}
             title={catalogosProntos ? (paga && l.data_pagamento ? `Abrir o lançamento · pago em ${format(parseISO(l.data_pagamento), 'dd/MM/yyyy')}` : 'Abrir o lançamento') : 'Carregando os catálogos…'}
             className={cn(
-              'flex h-[22px] w-full shrink-0 cursor-pointer items-center gap-1 border-b px-3 text-left', FONTE_LINHA,
+              'flex h-[22px] w-full shrink-0 cursor-pointer items-center gap-1 border-b px-1.5 text-left', FONTE_LINHA,
               'transition-colors hover:bg-muted/50 aria-disabled:cursor-default',
               /* A faixa de 3px do destaque: `border-l-[3px]` em TODAS as linhas, transparente nas comuns (A27). */
               'border-l-[3px]',
@@ -1551,7 +1589,7 @@ export function ContasPagarReceberTab({ onIntensiveToggle, onAbrirFinanciamento,
             )}
             {/* P152 — as datas em dd/mm/aa; Venc. em vermelho no vencido. CPR-LAYOUT-03 (ponto 1): 10,5px; a coluna Pgto. saiu (a data
                 do pagamento vai no `title` da linha paga, que já está no dia do pagamento) */}
-            <span style={larg(regua.comp)} className={cn(FONTE_DATA, 'whitespace-nowrap tabular-nums text-muted-foreground')} data-celula-data>
+            <span style={{ ...larg(regua.comp), paddingLeft: RECUO_DA_DATA_CPR }} className={cn(FONTE_DATA, 'whitespace-nowrap tabular-nums text-muted-foreground')} data-celula-data>
               {l.data_competencia ? format(parseISO(l.data_competencia), 'dd/MM/yy') : '—'}
             </span>
             {/* CPR-LAYOUT-04 — a coluna Venc. SAI (a data está na faixa do dia): só desenha com largura na régua */}
@@ -1587,7 +1625,7 @@ export function ContasPagarReceberTab({ onIntensiveToggle, onAbrirFinanciamento,
             <span style={ESTICA_FORNECEDOR} className="truncate text-foreground" title={fornecedor} data-reticencias-com-title="">
               {fornecedor}
             </span>
-            <span style={ESTICA_SUBCENTRO} className="truncate text-foreground" title={l.subcentro || '—'} data-reticencias-com-title="">
+            <span style={ESTICA_SUBCENTRO} className={cn(FONTE_SECUNDARIA, 'truncate text-foreground')} title={l.subcentro || '—'} data-reticencias-com-title="">
               {l.subcentro || '—'}
             </span>
             {regua.safra > 0 && (
@@ -1604,7 +1642,7 @@ export function ContasPagarReceberTab({ onIntensiveToggle, onAbrirFinanciamento,
             {regua.banco > 0 && (() => {
               const b = bancoDaLinha(l);
               return (
-                <span style={larg(regua.banco)} data-celula-banco className="truncate text-muted-foreground" title={b.inteiro} data-reticencias-com-title="">
+                <span style={larg(regua.banco)} data-celula-banco className={cn(FONTE_SECUNDARIA, 'truncate text-muted-foreground')} title={b.inteiro} data-reticencias-com-title="">
                   {b.curto}
                 </span>
               );
@@ -1622,10 +1660,24 @@ export function ContasPagarReceberTab({ onIntensiveToggle, onAbrirFinanciamento,
                 <span data-testid="cpr-nf-texto" title={docDaLinhaCpr.titulo || doc}>{nfCurta}</span>
               ))}
             </span>
+            {/* CPR-REGUA-01 — a coluna FORMA (a MESMA da lista de Lançamentos: o ponto do pronto para pagar + a sigla; o clique abre o lançamento
+                na aba que resolve). Sem leitura ainda = a sigla sem ponto (o lugar do ponto reservado). */}
+            <span style={larg(regua.forma)} className={cn(FONTE_STATUS, 'whitespace-nowrap')} data-celula-forma onClick={(e) => e.stopPropagation()}>
+              {(() => {
+                const r = prontoDoBanco?.get(l.id);
+                return (
+                  <PontoProntoPagar codigo={r ? codigoProntoDaLinha(r) : null} cor={r ? corProntoDaLinha(r) : null}
+                    forma={(r ? formaEfetivaDaLinha(r) : null) ?? l.forma_pagamento ?? null}
+                    vencimento={l.data_vencimento ?? null} status={l.status_transacao ?? null} semNfMotivo={semNfDaLinha(l)}
+                    clienteId={clienteId ?? null} lancamentoId={l.id} descricao={l.descricao ?? ''}
+                    onAbrir={(aba) => { void abrir(l.id, aba); }} />
+                );
+              })()}
+            </span>
             {/* ⚠ PÍLULA SEM BORDA (FIN-LISTA-VISUAL-01): o mapa de COR marca o status; a palavra nunca corta. */}
             <span style={larg(regua.status)} className="text-center" data-celula-status>
               <span className={cn(
-                'inline-block px-0.5 whitespace-nowrap', FONTE_STATUS,
+                SELO_CPR,
                 STATUS_FILTRO_COR[status] ?? 'text-muted-foreground',
               )}>
                 {STATUS_FILTRO_LABEL[status] ?? (status || '—')}
@@ -1638,8 +1690,10 @@ export function ContasPagarReceberTab({ onIntensiveToggle, onAbrirFinanciamento,
               </span>
             )}
             {regua.lancado != null && (
-              <span data-celula-lancado style={larg(regua.lancado)} className={cn(FONTE_FINA, 'truncate text-muted-foreground')} title={lancadoTxt} data-reticencias-com-title="">
-                {lancadoTxt}
+              /* HOTFIX CPR-REGUA (02/12) — o nome cede com "…"; a data dd/mm nunca corta */
+              <span data-celula-lancado style={larg(regua.lancado)} className={cn(FONTE_FINA, 'flex min-w-0 items-center gap-[2px] text-muted-foreground')} title={lancadoTxt}>
+                <span className="min-w-0 truncate" title={lancadoTxt} data-reticencias-com-title="">{lancadoTxt.split(' · ')[0]}</span>
+                {lancadoTxt.includes(' · ') && <span className="shrink-0 tabular-nums">{lancadoTxt.split(' · ')[1]}</span>}
               </span>
             )}
             {celValor}
@@ -1655,7 +1709,7 @@ export function ContasPagarReceberTab({ onIntensiveToggle, onAbrirFinanciamento,
       {g.tipo === 'dia' && (
         <Faixa
           testId={g.hoje ? 'cpr-saldo-do-dia-hoje' : 'cpr-saldo-do-dia'} regua={regua}
-          className={cn('h-[22px] border-b-[1.5px] border-b-primary/50 text-[12px] font-bold text-primary', FUNDO_DIA)}
+          className={cn('h-[22px] border-b-[1.5px] border-b-primary/50 text-[11px] font-bold text-primary', FUNDO_DIA)}
           titulo={`Saldo em ${format(parseISO(g.chave), 'dd/MM/yyyy')}`}
           dica={g.hoje ? 'hoje: o realizado de hoje (já no caixa), os vencidos (contam no saldo de hoje) e o que vence hoje' : undefined}
           valor={etapaAtiva ? somaDaEtapa(g.linhas) : g.receber - g.pagar} saldo={semSaldo ? undefined : g.saldo}
@@ -1751,24 +1805,24 @@ export function ContasPagarReceberTab({ onIntensiveToggle, onAbrirFinanciamento,
       )}
 
       {/* ── CABEÇALHO CONGELADO (A21 + A3 + A26) — `shrink-0`, fora do scrollport ── */}
-      {!ampliado && (
-      <div className="shrink-0 px-4 pt-2 pb-2 space-y-2">
-        <div className="flex items-start justify-between gap-3">
-          <PageHeader
-            titulo="Contas a Pagar e Receber"
-            subtitulo="O que vence, quando, somando todas as contas — pelo vencimento, não pelo pagamento"
-          />
-          <div className="flex shrink-0 items-center gap-2">
-            {isFetching && <span className="text-[10px] text-muted-foreground">carregando…</span>}
-            {/* a conta escolhida fica escrita no cabeçalho enquanto o filtro estiver ligado ("se escolher banco, tem que aparecer ali") */}
-            {contaSel != null && (
-              <span data-testid="cpr-conta-no-cabecalho" title={nomeConta(contaSel)}
-                className="uma-linha-que-rola max-w-[260px] rounded-md bg-primary px-2 py-[2px] text-[11px] font-medium text-primary-foreground">
-                Conta: {nomeConta(contaSel)}
-              </span>
-            )}
-          </div>
-        </div>
+      {!ampliado && (<>
+      {/* CPR-REGUA-01 (Gabriel 01/12 17:16) — o cabeçalho NAVY padrão (`CabecalhoDaTela`, o mesmo de Lançamentos): uma linha de 40px; o
+          subtítulo explicativo vai no ⓘ (title), não ocupa linha. A conta escolhida e o "carregando…" à direita, na mesma linha. */}
+      <CabecalhoDaTela testId="cpr-cabecalho-navy"
+        titulo={<span className="inline-flex items-center gap-1.5">Contas a pagar/receber
+          <span className="cursor-help text-[10px] font-normal text-[#9FB0C8]" data-testid="cpr-como-ler"
+            title="O que vence, quando, somando todas as contas — pelo vencimento, não pelo pagamento">ⓘ</span></span>}
+        acoes={<>
+          {isFetching && <span className="text-[10px] text-[#9FB0C8]">carregando…</span>}
+          {/* a conta escolhida fica escrita no cabeçalho enquanto o filtro estiver ligado ("se escolher banco, tem que aparecer ali") */}
+          {contaSel != null && (
+            <span data-testid="cpr-conta-no-cabecalho" title={nomeConta(contaSel)}
+              className="uma-linha-que-rola max-w-[260px] rounded-md bg-white/15 px-2 py-[2px] text-[11px] font-medium text-white">
+              Conta: {nomeConta(contaSel)}
+            </span>
+          )}
+        </>} />
+      <div className="shrink-0 px-4 pt-1.5 pb-1.5 space-y-1.5">
 
         {/* BARRA 1 — UMA linha, sem quebra: visão · período (atalho + as duas datas) · conta. */}
         <div className="flex flex-nowrap items-center gap-2 whitespace-nowrap" data-testid="cpr-barra-periodo">
@@ -1848,26 +1902,7 @@ export function ContasPagarReceberTab({ onIntensiveToggle, onAbrirFinanciamento,
           />
         </div>
 
-        {/* RESUMO POR CONTA — CPR-CONTA-01: UMA linha de altura fixa, que existe mesmo vazia. As contas em ordem de valor a pagar
-            (do dono); clicar filtra, clicar de novo volta a "Todas". O valor nunca corta; o que não cabe vira "+N". */}
-        <div data-testid="cpr-resumo-contas" className="flex h-[18px] flex-nowrap items-center gap-1 overflow-hidden whitespace-nowrap text-[10px]">
-          <span className="shrink-0 text-muted-foreground">A pagar por conta</span>
-          {contasNaFaixa.slice(0, MAX_CONTAS_NA_FAIXA).map((c) => (
-            <button key={c.conta} type="button" data-testid={`cpr-resumo-conta-${c.conta}`} aria-pressed={contaSel === c.conta}
-              onClick={() => alternarConta(c.conta)} title={`${nomeConta(c.conta)} · ${formatMoeda(c.pagar.valor)} · ${contas(c.pagar.contas)}`}
-              className={cn('flex h-[16px] shrink-0 items-center gap-1 rounded px-1.5 transition-colors',
-                contaSel === c.conta ? 'bg-primary text-primary-foreground' : 'text-foreground hover:bg-muted')}>
-              <span className="uma-linha-que-rola max-w-[96px]">{nomeConta(c.conta)}</span>
-              <TextoReservado texto={formatMoeda(c.pagar.valor)} reserva={RESERVA_DO_VALOR_NA_FAIXA} alinhar="direita" testid="valor-da-faixa" />
-            </button>
-          ))}
-          {contasNaFaixa.length > MAX_CONTAS_NA_FAIXA && (
-            <span className="shrink-0 text-muted-foreground" data-testid="cpr-resumo-mais"
-              title={contasNaFaixa.slice(MAX_CONTAS_NA_FAIXA).map((c) => `${nomeConta(c.conta)} · ${formatMoeda(c.pagar.valor)} · ${contas(c.pagar.contas)}`).join('\n')}>
-              +{contasNaFaixa.length - MAX_CONTAS_NA_FAIXA}
-            </span>
-          )}
-        </div>
+        {/* CPR-REGUA-04 (1) (Gabriel 06:03) — a faixa "A pagar por conta" SAIU: o saldo por conta vive no ⓘ/Saldos e o filtro de conta no seletor */}
 
         {/* BARRA 2 — SEGMENTO + STATUS + AMPLIAR + AGRUPAMENTO */}
         <div className="flex flex-wrap items-center gap-2">
@@ -1900,7 +1935,7 @@ export function ContasPagarReceberTab({ onIntensiveToggle, onAbrirFinanciamento,
         </div>
         {ctlEtapas}
       </div>
-      )}
+      </>)}
 
       {/* ── CORPO — Lista ou Fluxo, no mesmo cartão e na mesma caixa ──
           ⚠ O CARTÃO É O MESMO PARA AS DUAS VISÕES, de propósito: trocar de visão não pode
@@ -1952,6 +1987,9 @@ export function ContasPagarReceberTab({ onIntensiveToggle, onAbrirFinanciamento,
                 {' · contam no saldo de hoje'}
                 {faixaDosVencidos.foraDoExtrato > 0 && <span className="text-muted-foreground">{` · ${faixaDosVencidos.foraDoExtrato} fora do extrato conciliado`}</span>}
               </span>
+              {/* VENCIDOS-RESOLVER-01 — a lista que propõe a baixa de cada vencido (extrato, duplicado, cartão, contrato, sem pista) */}
+              <button type="button" data-testid="cpr-resolver-vencidos" onClick={() => setResolverAberto(true)}
+                className="flex h-[22px] shrink-0 items-center rounded-md border border-primary bg-primary px-2.5 text-[11px] text-primary-foreground hover:bg-primary/90">Resolver vencidos ▸</button>
               <button type="button" data-testid="cpr-ver-vencidos" onClick={() => setVencidosAbertos(true)}
                 className="flex h-[22px] shrink-0 items-center rounded-md border px-2.5 text-[12px] hover:bg-muted">Ver e confirmar ▸</button>
             </div>
@@ -1975,8 +2013,8 @@ export function ContasPagarReceberTab({ onIntensiveToggle, onAbrirFinanciamento,
 
               {/* CABEÇALHO DE COLUNA — navy, 22px, a régua do modo. */}
               <div data-testid="cpr-cabecalho" className={cn(
-                'sticky top-0 z-20 flex h-[22px] shrink-0 items-center gap-1 px-3',
-                'text-[10.5px] font-semibold bg-primary text-primary-foreground',
+                'sticky top-0 z-20 flex h-[22px] shrink-0 items-center gap-1 px-1.5',
+                'text-[9.5px] font-semibold bg-primary text-primary-foreground',
                 'border-l-[3px] border-l-transparent',
               )}>
                 {/* CPR-LAYOUT-03 — TODA coluna ordena (clique; de novo inverte); padrão: Venc. crescente. O Saldo corre na ordem desenhada. */}
@@ -1990,7 +2028,7 @@ export function ContasPagarReceberTab({ onIntensiveToggle, onAbrirFinanciamento,
                     })()}
                   </span>
                 )}
-                {cabecalhoOrdenavel('comp', larg(regua.comp))}
+                {cabecalhoOrdenavel('comp', { ...larg(regua.comp), paddingLeft: RECUO_DA_DATA_CPR })}
                 {regua.venc > 0 && cabecalhoOrdenavel('venc', larg(regua.venc))}
                 {cabecalhoOrdenavel('descricao', ESTICA_DESCRICAO)}
                 {cabecalhoOrdenavel('fornecedor', ESTICA_FORNECEDOR)}
@@ -1999,6 +2037,7 @@ export function ContasPagarReceberTab({ onIntensiveToggle, onAbrirFinanciamento,
                 {regua.faz > 0 && <span style={larg(regua.faz)}>Faz.</span>}
                 {regua.banco > 0 && cabecalhoOrdenavel('banco', larg(regua.banco))}
                 {cabecalhoOrdenavel('nf', larg(regua.nf))}
+                <span style={larg(regua.forma)} title="A forma de pagamento e o ponto do pronto para pagar (verde pronto · âmbar falta algo · vermelho falta e vence em até 2 dias · cinza previsão)">Forma</span>
                 {cabecalhoOrdenavel('status', larg(regua.status), 'center')}
                 {regua.aprov != null && cabecalhoOrdenavel('aprovacao', larg(regua.aprov), 'center')}
                 {regua.lancado != null && cabecalhoOrdenavel('lancado', larg(regua.lancado))}
@@ -2025,7 +2064,7 @@ export function ContasPagarReceberTab({ onIntensiveToggle, onAbrirFinanciamento,
               ) : (
               <Faixa
                 testId="cpr-total" regua={regua}
-                className={cn('sticky bottom-0 z-20 h-[24px] border-t-2 border-t-primary text-[12px] font-bold text-primary', FUNDO_FIM)}
+                className={cn('sticky bottom-0 z-20 h-[24px] border-t-2 border-t-primary text-[11px] font-bold text-primary', FUNDO_FIM)}
                 titulo={`Fim do período · ${format(parseISO(periodo.ate), 'dd/MM/yyyy')} · ${contagemDoRodapeCpr(fimDoPeriodo)}`}
                 dica={rodape.realizado ? 'período encerrado: o que saiu e o que entrou no período (realizado) e o saldo no fim dele'
                   : 'o que vem depois do Caixa inicial: Caixa inicial + a receber − a pagar = saldo no fim'}
@@ -2043,6 +2082,9 @@ export function ContasPagarReceberTab({ onIntensiveToggle, onAbrirFinanciamento,
         </div>
       </div>
 
+      <ResolverVencidosDialog clienteId={clienteId} aberto={resolverAberto} aoFechar={() => { setResolverAberto(false); void invalidarTela(); }}
+        nomeDaConta={(id) => { const c = fin.contasBancarias.find((x) => x.id === id); return c ? (c.nome_exibicao || c.nome_conta) : null; }}
+        abrirLancamento={(id) => { setResolverAberto(false); void abrir(id); }} />
       <CprVencidosDialog<LinhaCpr>
         aberto={vencidosAbertos}
         aoFechar={() => setVencidosAbertos(false)}
@@ -2124,13 +2166,13 @@ function CardResumo({ rotulo, contagem, classeContagem, titulo, valor, classeVal
   return (
     <div data-testid={testId} className={cn('flex min-w-0 h-[40px] items-center gap-1 rounded-md border border-l-[3px] px-1 py-[3px]', borda)}>
       <div className="min-w-0 flex-1">
-        <div className="flex text-[10px] leading-[12px] text-muted-foreground" title={titulo ?? rotulo}
+        <div className="flex text-[9.5px] leading-[12px] text-muted-foreground" title={titulo ?? rotulo}
           data-testid={testId ? `${testId}-rotulo` : undefined}>
           <span className="uma-linha-que-rola min-w-0">{rotulo}</span>
           {contagem && <span className={cn('shrink-0 whitespace-pre tabular-nums', classeContagem)} data-testid={testId ? `${testId}-contagem` : undefined}>{' '}{contagem}</span>}
         </div>
         <div data-testid={testId ? `${testId}-valor` : undefined} data-valor-do-cartao
-          className={cn('whitespace-nowrap text-[12px] font-medium leading-[18px] tabular-nums', classeValor)}>
+          className={cn('whitespace-nowrap text-[15px] font-semibold leading-[20px] tabular-nums', classeValor)}>
           {valor}
         </div>
       </div>
@@ -2157,16 +2199,18 @@ function CardResumo({ rotulo, contagem, classeContagem, titulo, valor, classeVal
 const COR_ESTIMADO = 'text-amber-600';
 const AVISO_ESTIMADAS_INCOMPLETO = 'leitura incompleta: há mais ocorrências de recorrência a confirmar do que a tela lê de uma vez — pode haver conta estimada sem o selo';
 
+/* CPR-REGUA-03 (8) — a coluna SALDO com fundo um pouco mais escuro (a altura inteira da linha, pr de 4px): separa o saldo do valor */
+const FUNDO_SALDO = 'self-stretch flex items-center justify-end bg-slate-500/[0.08] pr-1';
 function CelValor({ largura, tipo, valor, motivoSemSaldo }: {
   largura: number; tipo: 'valor' | 'saldo'; valor: number | null | undefined; motivoSemSaldo?: string;
 }) {
-  if (valor === undefined) return <span style={larg(largura)} aria-hidden />;
-  if (valor === null) return <span style={larg(largura)} className="text-right font-normal opacity-70" title={motivoSemSaldo} data-celula-valor={tipo}>—</span>;
+  if (valor === undefined) return <span style={larg(largura)} className={cn(tipo === 'saldo' && FUNDO_SALDO)} aria-hidden />;
+  if (valor === null) return <span style={larg(largura)} className={cn('text-right font-normal opacity-70', tipo === 'saldo' && FUNDO_SALDO)} title={motivoSemSaldo} data-celula-valor={tipo}>—</span>;
   /* CPR-LAYOUT-03 — Valor: "+" verde / "−" vermelho (zero apagado); Saldo: verde ≥ 0, vermelho < 0 (ponto 5) — sem seta e sem "R$" */
   const zero = tipo === 'valor' && valor === 0;
   return (
     <span style={larg(largura)} data-celula-valor={tipo} data-valor={valor}
-      className={cn('whitespace-nowrap text-right tabular-nums', zero ? 'font-normal opacity-70' : tipo === 'saldo' ? corDoSaldo(valor) : valor < 0 ? COR_SINAL.neg : COR_SINAL.pos)}>
+      className={cn('whitespace-nowrap text-right tabular-nums', tipo === 'saldo' && FUNDO_SALDO, zero ? 'font-normal opacity-70' : tipo === 'saldo' ? corDoSaldo(valor) : valor < 0 ? COR_SINAL.neg : COR_SINAL.pos)}>
       {tipo === 'saldo' ? saldoSemMoeda(valor) : valorComSinal(valor)}
     </span>
   );
@@ -2181,7 +2225,7 @@ function FaixaDoDia({ titulo, quando, hoje }: { titulo: string; quando: string; 
   /* CPR-LAYOUT-03 (ponto 7) — o título do dia a 12px negrito, como no mock; o aviso dos vencidos saiu daqui (mora na faixa do topo) */
   return (
     <div data-faixa data-testid={hoje ? 'cpr-faixa-hoje' : 'cpr-faixa-dia'}
-      className={cn('sticky top-[42px] z-10 flex h-[22px] shrink-0 items-end border-b border-l-[3px] border-l-transparent bg-card px-3 pb-[2px] text-[12px] font-bold text-primary',
+      className={cn('sticky top-[42px] z-10 flex h-[22px] shrink-0 items-end border-b border-l-[3px] border-l-transparent bg-card px-1.5 pb-[2px] text-[11px] font-bold text-primary',
         hoje && 'border-l-primary')}>
       <span className="uma-linha-que-rola min-w-0 flex-1" title={[titulo, quando].filter(Boolean).join(' · ')}>
         <span>{titulo}</span>
@@ -2193,16 +2237,19 @@ function FaixaDoDia({ titulo, quando, hoje }: { titulo: string; quando: string; 
 
 /** UMA FAIXA DA LISTA (Caixa inicial, blocos, "Saldo em", fim do período): título à esquerda (texto: corta, inteiro no `title`) + a coluna
  *  Valor (o líquido: a receber − a pagar) e a Saldo — a MESMA régua das linhas (CPR-LAYOUT-03). */
-function Faixa({ regua, className, titulo, quando, dica, valor, saldo, motivoSemSaldo, testId }: {
+function Faixa({ regua, className, titulo, quando, dica, valor, saldo, motivoSemSaldo, testId, selo }: {
   regua: Regua; className: string; titulo: string; quando?: string; dica?: string;
   valor: number | undefined; saldo: number | null | undefined; motivoSemSaldo?: string; testId?: string;
+  /** CPR-REGUA-03 (4) — o selo depois do título (o "conciliado" do caixa inicial); nunca corta */
+  selo?: ReactNode;
 }): ReactNode {
   return (
-    <div data-testid={testId} data-faixa className={cn('flex shrink-0 items-center gap-1 px-3 text-[12px] border-l-[3px] border-l-transparent', className)}>
+    <div data-testid={testId} data-faixa className={cn('flex shrink-0 items-center gap-1 px-1.5 text-[11px] border-l-[3px] border-l-transparent', className)}>
       <span className="uma-linha-que-rola min-w-0 flex-1" title={dica ? `${titulo}\n${dica}` : titulo}>
         {titulo}
         {quando && <span className={cn(FONTE_QUANDO, 'ml-1 font-normal opacity-80')}>· {quando}</span>}
       </span>
+      {selo}
       <CelValor largura={regua.valor} tipo="valor" valor={valor} />
       <CelValor largura={regua.saldo} tipo="saldo" valor={saldo} motivoSemSaldo={motivoSemSaldo} />
     </div>

@@ -47,6 +47,9 @@ export interface ValidacaoModalInput {
    *  nem no pago por terceiro): vem da nota, da sugestão ou do operador. Ausente = como sempre (não cobra). */
   formaObrigatoria?: boolean;
   formaPagamento?: string;
+  /** FIN-PRONTO-PAGAR-03 × FIN-REGRA-VARIAVEL-FAZENDA-01 (Chat 02/12 07:40) — a frase da regra fazenda × conta do banco (`fn_regra_fazenda_da_conta`)
+   *  quando a fazenda escolhida não serve para a conta; entra na MESMA lista do Salvar, do Ver pendência e do Resumo. Ausente/nulo = nada. */
+  regraFazenda?: string | null;
 }
 
 export interface ValidacaoModalResult {
@@ -153,7 +156,7 @@ export function computeValidacaoModal(v: ValidacaoModalInput): ValidacaoModalRes
   //   Previsto/agendado/programado salvam com data_pagamento vazia (null).
   const dataPagamentoOk = v.statusTransacao === 'realizado' ? !!v.dataPagamento : true;
   const geralValida =
-    !!v.fazendaId &&
+    !!v.fazendaId && !v.regraFazenda &&
     !!v.dataCompetencia &&
     dataPagamentoOk &&
     !!v.descricao &&
@@ -190,14 +193,17 @@ export function computeValidacaoModal(v: ValidacaoModalInput): ValidacaoModalRes
   /* a ORDEM DA TELA (a do Ver pendência do CLASSIFICAR-ITENS): Fazenda, competência, data de pagamento, descrição, valor, contas; depois tipo,
      status, subcentro e parcelas */
   const vazios: [CampoFaltando, boolean][] = [
-    ['fazenda', !v.fazendaId], ['competencia', !v.dataCompetencia], ['pagamento', !dataPagamentoOk], ['descricao', !v.descricao],
+    ['fazenda', !v.fazendaId || !!v.regraFazenda], ['competencia', !v.dataCompetencia], ['pagamento', !dataPagamentoOk], ['descricao', !v.descricao],
     ['valor', !(v.valorNum > 0)],
     ['conta_origem', (isTransferencia || !isEntrada) && !contaSelecionada(v.contaOrigemId)],
     ['conta_destino', (isTransferencia || isEntrada) && !contaSelecionada(v.contaDestinoId)],
     ['tipo', !v.tipoOperacao], ['status', !v.statusTransacao], ['subcentro', !v.subcentro], ['parcelas', !parceladaValid],
     ['forma', faltaForma],
   ];
-  const faltando = vazios.filter(([, falta]) => falta).map(([campo]) => ({ campo, ...PENDENTE[campo] }));
+  /* a fazenda ESCOLHIDA que a regra recusa: a frase é a do banco (a mesma do rodapé), no lugar do "escolha a fazenda" */
+  const faltando = vazios.filter(([, falta]) => falta).map(([campo]) => (campo === 'fazenda' && v.fazendaId && v.regraFazenda
+    ? { campo, ...PENDENTE.fazenda, frase: v.regraFazenda }
+    : { campo, ...PENDENTE[campo] }));
 
   return {
     geralValida,

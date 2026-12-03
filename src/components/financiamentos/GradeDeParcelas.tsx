@@ -20,7 +20,7 @@ import { FRASE_DA_CONTA, calcularConta, contaOk, ehConta } from '@/lib/calculos/
 import {
   acrescentarParcela, brCentavos, deOndeVeio, editarValor, editarVencimento, fraseSomaNaoFecha, houveEdicao,
   indiceQueRecebeADiferenca, motivoDaPaga, mudancaDaParcela, porDiferencaNaUltima, resumoDasParcelas, retirarParcela,
-  type ParcelaLivre,
+  fraseDoRedistribuir, porNaUltimaCabe, redistribuirIgual, type ParcelaLivre,
 } from '@/lib/financiamentos/parcelasLivres';
 
 export type ModoDasParcelas = 'mensal' | 'livres';
@@ -123,6 +123,11 @@ export function GradeDeParcelas({
   const editada = livres && !!base && houveEdicao(parcelas, base);
   const iUltima = indiceQueRecebeADiferenca(parcelas);
   const comDiferenca = porDiferencaNaUltima(parcelas, compraCent);
+  /* PARCELA-LEVAR-ALTERACAO-01 (08:18) — o gesto PADRÃO quando o total muda: redistribuir igual (a grade fica em âmbar até o Salvar);
+     o "Pôr na última" só para centavos (≤ R$ 1,00) */
+  const redistribuida = redistribuirIgual(parcelas, compraCent);
+  const fraseRedistribuir = fraseDoRedistribuir(parcelas, compraCent);
+  const centavosNaUltima = porNaUltimaCabe(r.diferencaCent);
 
   const pedirModo = (m: ModoDasParcelas) => {
     if (!onModo || m === modo) return;
@@ -248,6 +253,15 @@ export function GradeDeParcelas({
             <span className="min-w-0 truncate font-medium text-destructive" title={fraseSomaNaoFecha(oQue.frase)} data-testid="frase-nao-fecha">{fraseSomaNaoFecha(oQue.frase)}</span>
             {livres && !travado && (
               <>
+                <button type="button" disabled={!redistribuida}
+                  title={redistribuida ? 'As parcelas em aberto dividem o que falta da compra; o centavo vai na última. Nada é gravado antes do Salvar.'
+                    : 'não há parcela em aberto, ou o que falta não chega a R$ 0,01 por parcela'}
+                  onClick={() => { if (redistribuida) onParcelas(redistribuida); }}
+                  className="shrink-0 whitespace-nowrap rounded-[3px] bg-primary px-1.5 font-medium leading-[16px] text-primary-foreground disabled:cursor-default disabled:bg-muted disabled:text-muted-foreground"
+                  data-testid="redistribuir-igual">
+                  {fraseRedistribuir ?? 'Redistribuir igual'}
+                </button>
+                {centavosNaUltima && (
                 <button type="button" disabled={!comDiferenca}
                   title={comDiferenca ? undefined : iUltima < 0 ? 'não há parcela em aberto para receber a diferença' : 'a parcela ficaria zerada ou negativa'}
                   onClick={() => { if (comDiferenca) onParcelas(comDiferenca); }}
@@ -255,6 +269,7 @@ export function GradeDeParcelas({
                   data-testid="por-na-ultima">
                   Pôr {r.diferencaCent > 0 ? '−' : '+'}{brCentavos(Math.abs(r.diferencaCent))} na parcela {iUltima >= 0 ? iUltima + 1 : '—'}
                 </button>
+                )}
                 <button type="button" disabled={!onCompraVale || !(r.somaCent > 0)}
                   title={onCompraVale ? undefined : 'o valor total não se altera por aqui'}
                   onClick={() => onCompraVale?.(r.somaCent)}

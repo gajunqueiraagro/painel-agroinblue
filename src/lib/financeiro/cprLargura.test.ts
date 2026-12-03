@@ -6,7 +6,7 @@ import { describe, it, expect } from 'vitest';
 import { readFileSync } from 'node:fs';
 import { resolve } from 'node:path';
 import {
-  degrauDosAlgarismos, larguraDoValorCpr, larguraDosValoresCpr, larguraMinimaCpr, maiorValorCpr, reguaDaCpr,
+  degrauDosAlgarismos, larguraDoValorCpr, larguraDosValoresCpr, larguraMinimaCpr, maiorValorCpr, reguaDaCpr, FORNECEDOR_MAXIMO_CPR, SUBCENTRO_MAXIMO_CPR, RECUO_DA_DATA_CPR,
 } from '@/lib/financeiro/cprLargura';
 
 /** A lista a 1.280px de janela (barra lateral e margens fora), medida na bancada: 1.094px. */
@@ -40,9 +40,17 @@ describe('a lista cabe a 1.280px', () => {
       expect(larguraMinimaCpr(reguaDaCpr(ampliado, v)), `${ampliado ? 'ampliado' : 'normal'} ${v}`).toBeLessThanOrEqual(LISTA_A_1280);
     }
     /* CPR-LAYOUT-04 — a conta: 27 de moldura + as colunas (Comp. 46 + Banco 70 + NF 72 + Status 70 + 118 + 118; Venc. saiu) + 3 × 95 +
-       4px por vão (6 colunas + as 3 de texto = 8 vãos) */
-    expect(larguraMinimaCpr(reguaDaCpr(false, 0))).toBe(27 + (46 + 70 + 72 + 70 + 118 + 118) + 3 * 95 + 4 * 8);
-    expect(reguaDaCpr(false, 0)).toMatchObject({ comp: 46, venc: 0, banco: 70 });
+       4px por vão. CPR-REGUA-01: + a Forma (40) e o vão dela (7 colunas + as 3 de texto = 9 vãos) */
+    /* HOTFIX CPR-REGUA (02/12): Banco 56, NF 62, texto mínimo 75 */
+    /* CPR-REGUA-03: moldura 15 (px-1.5), Comp. 44, Banco 60, NF 58, Status 62 */
+    /* CPR-REGUA-04: Comp. 44 + 8 de recuo da data, Status 66 (o selo a 9 com 4px de lado) */
+    expect(larguraMinimaCpr(reguaDaCpr(false, 0))).toBe(15 + (52 + 60 + 58 + 40 + 66 + 118 + 118) + 3 * 75 + 4 * 9);
+    expect(reguaDaCpr(false, 0)).toMatchObject({ comp: 52, venc: 0, banco: 60 });
+  });
+  /* HOTFIX CPR-REGUA (Gabriel 02/12 14:21, a tela dele: 1168 com a barra lateral ABERTA — a lista tem 990px; com a aprovação pedia 1.146) */
+  it('a 1168 com a barra aberta (990px de lista): cabe COM a aprovação, até 99.999.999,99', () => {
+    for (const v of [0, 113386.53, 99999999.99]) expect(larguraMinimaCpr(reguaDaCpr(false, v, true)), `aprovação ${v}`).toBeLessThanOrEqual(990);
+    expect(reguaDaCpr(false, 0, true)).toMatchObject({ sel: 20, aprov: 56, lancado: 56 });
   });
 });
 
@@ -59,23 +67,54 @@ describe('a tela (lida da fonte)', () => {
   const cab = tela.slice(tela.indexOf('data-testid="cpr-cabecalho"'), tela.indexOf('{/* CAIXA INICIAL'));
   const linha = tela.slice(tela.indexOf('            key={chaveDaLinhaCpr(l)}'), tela.indexOf('{/* CPR-AJUSTES-20-10 — a ÚLTIMA linha do dia'));
 
-  it('CPR-LAYOUT-03 (ponto 8): a Descrição fica com a sobra (o dobro), Fornecedor e Subcentro param no tamanho do mock (200 / 170)', () => {
+  it('CPR-LAYOUT-03 (ponto 8): a Descrição fica com a sobra (o dobro), Fornecedor e Subcentro param no tamanho (CPR-REGUA-03: 240 / 210)', () => {
     expect(tela).toContain("const ESTICA_DESCRICAO: CSSProperties = { flex: '2 1 0', minWidth: 0 };");
     expect(tela).toContain("const ESTICA_FORNECEDOR: CSSProperties = { flex: '1 1 0', minWidth: 0, maxWidth: FORNECEDOR_MAXIMO_CPR };");
     expect(tela).toContain("const ESTICA_SUBCENTRO: CSSProperties = { flex: '1 1 0', minWidth: 0, maxWidth: SUBCENTRO_MAXIMO_CPR };");
     expect(cab).toContain("cabecalhoOrdenavel('fornecedor', ESTICA_FORNECEDOR)");
     expect(cab).toContain("cabecalhoOrdenavel('subcentro', ESTICA_SUBCENTRO)");
     expect(linha).toContain('<span style={ESTICA_FORNECEDOR} className="truncate text-foreground" title={fornecedor}');
-    expect(linha).toContain("<span style={ESTICA_SUBCENTRO} className=\"truncate text-foreground\" title={l.subcentro || '—'}");
+    /* CPR-REGUA-03 (6): o Subcentro a 9px (secundário) */
+    expect(linha).toContain("<span style={ESTICA_SUBCENTRO} className={cn(FONTE_SECUNDARIA, 'truncate text-foreground')} title={l.subcentro || '—'}");
   });
 
   it('a régua vem do maior valor do período (recorte e série) e a largura mínima é a dela; o teto só cresce no mesmo cliente/período/conta', () => {
-    expect(tela).toContain('const regua = useMemo(() => reguaDaCpr(ampliado, maiorValor, aprovacao.ligado), [ampliado, maiorValor, aprovacao.ligado]);');
+    expect(tela).toContain('const r0 = reguaDaCpr(ampliado, maiorValor, aprovacao.ligado);');
     expect(tela).toContain('const agora = maiorValorCpr(recorte, serie);');
     /* as pílulas filtram na consulta: desligar uma nunca estreita a régua */
     expect(tela).toContain('const valor = tetoDoValor.current.chave === chave ? Math.max(tetoDoValor.current.valor, agora) : agora;');
     expect(tela).toContain("const chave = `${clienteId ?? ''}|${periodo.de}|${periodo.ate}|${contaSel ?? ''}`;");
     expect(tela).toContain('style={{ minWidth: larguraMinimaCpr(regua) }}');
     expect(tela).not.toContain('LARGURA_MINIMA_NORMAL');
+  });
+});
+
+describe('CPR-REGUA-03 (Gabriel 02/12 17:55) — a régua da homologação', () => {
+  it('Fornecedor e Subcentro mais largos; recuo menor; Status estreito; ainda cabe a 1168 com a barra aberta COM a aprovação', () => {
+    expect(FORNECEDOR_MAXIMO_CPR).toBe(240);
+    expect(SUBCENTRO_MAXIMO_CPR).toBe(210);
+    const r = reguaDaCpr(false, 0, true);
+    expect(r.status).toBe(66);
+    expect(larguraMinimaCpr(r)).toBeLessThanOrEqual(990);
+    /* o recuo: a lista sem aprovação no mínimo = 15 de moldura (px-1.5 + o filete) */
+    expect(larguraMinimaCpr(reguaDaCpr(false, 0)) - (52 + 60 + 58 + 40 + 66 + 118 + 118) - 3 * 75 - 4 * 9).toBe(15);
+  });
+});
+
+describe('CPR-REGUA-04 (Gabriel 03/12 06:03 / 06:14) — o recuo da data e os selos', () => {
+  const tela = readFileSync(resolve(__dirname, '../../components/financeiro-v2/ContasPagarReceberTab.tsx'), 'utf8');
+  it('(2) a data começa 8px depois do texto da linha do dia: o recuo mora DENTRO da Comp. (célula e cabeçalho)', () => {
+    expect(RECUO_DA_DATA_CPR).toBe(8);
+    expect(reguaDaCpr(false, 0).comp).toBe(44 + RECUO_DA_DATA_CPR);
+    expect(tela).toContain('<span style={{ ...larg(regua.comp), paddingLeft: RECUO_DA_DATA_CPR }}');
+    expect(tela).toContain("{cabecalhoOrdenavel('comp', { ...larg(regua.comp), paddingLeft: RECUO_DA_DATA_CPR })}");
+  });
+  it('(2) a coluna da caixa de seleção só em "Para aprovar" (fora dela os 20px empurravam a data)', () => {
+    expect(tela).toContain("const r = etapaAtiva && etapa === 'aprovar' ? r0 : { ...r0, sel: undefined };");
+  });
+  it('(3) Status e Aprov.: o selo a 9px, 16px de altura, 4px de lado', () => {
+    expect(tela).toContain("const SELO_CPR = 'inline-block h-4 whitespace-nowrap px-1 text-[9px] leading-[16px]';");
+    expect(tela).toContain("return <span className={cn(SELO_CPR, 'rounded-full font-semibold', COR_DO_CHIP[c.tom])}");
+    expect(tela).toMatch(/SELO_CPR,\n\s+STATUS_FILTRO_COR\[status\]/);
   });
 });

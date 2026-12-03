@@ -123,9 +123,11 @@ describe('o rodapé diz a origem curta, nunca a descrição do contrato', () => 
   });
   it('o botão do rodapé usa a origem curta e não corta (lido da fonte), e o modal passa a posição da parcela', () => {
     const peca = readFileSync(resolve(__dirname, '../financiamentos/FinanciamentoDoLancamento.tsx'), 'utf8');
-    expect(peca).toMatch(/↔ \{origemCurtaDoLancamento\(a, parcelaDaCompra\)\}/);
+    /* RODAPE-MODAL-01 (30/11): a parcela de compra é um CHIP "Parcela k/N" (a origem inteira no title); o resto, "↔ origem curta" */
+    expect(peca).toMatch(/`↔ \$\{origemCurtaDoLancamento\(a, parcelaDaCompra\)\}`/);
+    expect(peca).toMatch(/`Parcela \$\{parcelaDaCompra\.numero\}\/\$\{parcelaDaCompra\.total\}`/);
     const botao = peca.slice(peca.indexOf('data-testid="abrir-contrato-do-lancamento"') - 600, peca.indexOf('data-testid="abrir-contrato-do-lancamento"'));
-    expect(botao).toMatch(/className="shrink-0 whitespace-nowrap/);
+    expect(botao).toMatch(/shrink-0 whitespace-nowrap/);
     expect(botao).not.toMatch(/truncate/);
     expect(readFileSync(resolve(__dirname, 'LancamentoV2Dialog.tsx'), 'utf8')).toMatch(/<FinanciamentoDoLancamento [^>]*parcelaDaCompra=\{parcelaDaCompra\}/);
   });

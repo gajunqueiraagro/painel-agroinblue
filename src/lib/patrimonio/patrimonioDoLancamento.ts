@@ -28,6 +28,13 @@ const SUBCENTROS_DE_FINANCIAMENTO = ['Juros de Financiamento', 'Amortização Fi
 export const contaPedeFinanciamento = (subcentro: string | null | undefined): boolean =>
   !!subcentro && SUBCENTROS_DE_FINANCIAMENTO.some((s) => subcentro.startsWith(s));
 
+/** RODAPE-MODAL-01 (Gabriel 30/11 09:28) — as contas em que "ligar a um funcionário" aparece: as de MÃO DE OBRA de uma pessoa (salários e
+ *  encargos, rescisões, benefícios, diaristas — os subcentros do plano global; o sufixo da atividade varia). Alimentação e Cantina é da mão de obra
+ *  mas não é de UMA pessoa: fica fora. Cada atalho do rodapé segue a conta (o Financiamento, o Patrimônio, o Funcionário). */
+const SUBCENTROS_DE_FUNCIONARIO = ['Salários e Encargos', 'Rescisões e Acertos', 'Benefícios e Premiações', 'Diaristas e Empreita'];
+export const contaPedeFuncionario = (subcentro: string | null | undefined): boolean =>
+  !!subcentro && SUBCENTROS_DE_FUNCIONARIO.some((s) => subcentro.startsWith(s));
+
 /** Uma parte do lançamento (a `vw_fin_classificacao_por_parte`): sem divisão, uma só (ordem 1). */
 export interface ParteDoLancamento {
   parte_ordem: number; partes_total: number; valor: number; plano_conta_id: string | null; macro_custo: string | null; centro_custo: string | null;
@@ -70,9 +77,15 @@ export const tituloDoSemBem = (contribuinte = true): string => contribuinte
 /** D2 — por que o Ligar/Criar fica parado: previsto/agendado que não é parcela de contrato. */
 export const FRASE_LIGA_QUANDO_PAGO = 'Liga quando for pago.';
 export function motivoDoPrevisto(partes: readonly ParteDoLancamento[]): string | null {
-  const pago = (s: string | null) => s === 'realizado' || s === 'conciliado';
-  return partes.some((p) => !pago(p.status_transacao) && !p.de_contrato) ? FRASE_LIGA_QUANDO_PAGO : null;
+  const p = partes.find((x) => !estaPago(x.status_transacao) && !x.de_contrato);
+  /* LANC-BEM-01 hotfix (c) (Gabriel 03/12 07:48: "R$ 0,00 · Liga quando for pago" confunde) — diz o STATUS de hoje: o valor do bem é a soma do
+     que já foi PAGO, por isso ainda zero */
+  return p ? `${FRASE_LIGA_QUANDO_PAGO.slice(0, -1)} (hoje ${ROTULO_DO_STATUS[p.status_transacao ?? ''] ?? 'em aberto'}): o valor entra no bem no pagamento.` : null;
 }
+const estaPago = (s: string | null) => s === 'realizado' || s === 'conciliado';
+const ROTULO_DO_STATUS: Readonly<Record<string, string>> = { previsto: 'previsto', programado: 'programado', agendado: 'agendado' };
+/** (c) o valor de aquisição enquanto não pago: o do lançamento, com a nota de que entra no pagamento (nunca "R$ 0,00" sem explicar) */
+export const NOTA_VALOR_A_PAGAR = 'entra no bem quando for pago';
 
 /** A categoria sugerida pela conta (`contas_sugeridas` da categoria): nunca chutada — sem sugestão, nula. */
 export function categoriaSugerida(categorias: readonly CategoriaComContas[], planoContaId: string | null): CategoriaComContas | null {

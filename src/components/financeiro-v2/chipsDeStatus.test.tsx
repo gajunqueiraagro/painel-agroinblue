@@ -43,9 +43,10 @@ describe('ChipsDeStatus', () => {
     expect([...STATUS_DISPONIVEIS]).toEqual(['previsto', 'programado', 'agendado', 'realizado']);
   });
 
-  it('C4 P80: o valor da faixa "A pagar por conta" tem a largura reservada', () => {
+  it('C4 CPR-REGUA-04 (1): a faixa "A pagar por conta" SAIU da CPR (o saldo por conta vive no ⓘ/Saldos)', () => {
     const tela = readFileSync(resolve(__dirname, 'ContasPagarReceberTab.tsx'), 'utf8');
-    expect(tela).toContain('const RESERVA_DO_VALOR_NA_FAIXA = `R$\\u00a0${reservaDeNumero(10)},99`;');
-    expect(tela).toContain('<TextoReservado texto={formatMoeda(c.pagar.valor)} reserva={RESERVA_DO_VALOR_NA_FAIXA} alinhar="direita" testid="valor-da-faixa" />');
+    expect(tela).not.toContain('data-testid="cpr-resumo-contas"');
+    expect(tela).not.toContain('>A pagar por conta</span>');
+    expect(tela).not.toContain('RESERVA_DO_VALOR_NA_FAIXA');
   });
 });

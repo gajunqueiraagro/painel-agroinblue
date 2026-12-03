@@ -10,6 +10,7 @@
  */
 import type { FaturaLida } from './lerFaturaOurocard';
 import type { LinhaDoGrupo } from './gruposDaFatura';
+import { parcelaDaDescricao as parcelaDoTexto, type LancamentoNoCartao } from './linhasDaFatura';
 
 export type Situacao = 'ja_lancado' | 'mover' | 'ajustar' | 'lancar' | 'anulam' | 'pagamento';
 /** os chips do mock, na ordem: "Todas" e um por situação (o anulam conta em "encargos") */
@@ -48,6 +49,10 @@ export function contagemDosChips(linhas: readonly LinhaDoGrupo[]): Record<Chip, 
 
 /** a frase do ⓘ (o mock D: uma frase por situação, com a data e o cartão) */
 export function fraseDaLinha(x: LinhaDoGrupo, vencimento: string | null, nomeDaConta: (id: string) => string): string {
+  const base = fraseSemAviso(x, vencimento, nomeDaConta);
+  return x.avisos?.length ? `${base} Aviso: ${x.avisos.join(' · ')}.` : base;
+}
+function fraseSemAviso(x: LinhaDoGrupo, vencimento: string | null, nomeDaConta: (id: string) => string): string {
   const s = situacaoDaLinha(x);
   const venc = ddmmaaaa(vencimento);
   const e = x.existente;
@@ -133,4 +138,95 @@ export function rodapeDaTabela(linhas: readonly LinhaDoGrupo[]): string {
   const c = contagemDosChips(linhas);
   const falta = [c.lancar ? `${c.lancar} lançar` : null, c.ajustar ? `${c.ajustar} ajustar` : null, c.mover ? `${c.mover} mover` : null].filter(Boolean);
   return `${c.todas} linhas · ✓ ${c.ja_lancado} · ${falta.length ? `faltam ${falta.join(' · ')}` : 'nada a fazer'}`;
+}
+
+/**
+ * CARTAO-FATURA-04 (mock v2 aprovado 01/12 16:00 + a regra do Chat): o "Aplicar os N ajustes" — a LISTA antes de gravar (lançamento ·
+ * campo · hoje · fica · por quê). Entra só o Δ ajustar NESTE cartão cuja diferença de valor é ≤ 10% do valor da fatura; acima disso, o
+ * "já paga em outra fatura" e o favorecido diferente vão como CONFIRA (o operador decide no detalhe, com os dois lados à vista).
+ */
+export const LIMITE_DO_LOTE = 0.1;
+export interface AjusteDoLote { ordem: number; lancamentoId: string; campo: 'valor' | 'vencimento'; hoje: string; fica: string; porque: string }
+export interface LoteDeAjustes { vao: AjusteDoLote[]; confira: { ordem: number; porque: string }[] }
+
+export function loteDeAjustes(linhas: readonly LinhaDoGrupo[], contaDoCartao: string, vencimento: string | null,
+  avisosDe: (x: LinhaDoGrupo) => readonly string[] = (x) => x.avisos ?? []): LoteDeAjustes {
+  const vao: AjusteDoLote[] = []; const confira: { ordem: number; porque: string }[] = [];
+  for (const x of linhas) {
+    if (situacaoDaLinha(x) !== 'ajustar' || !x.existente) continue;
+    const e = x.existente; const o = x.linha.ordem;
+    const fatura = Math.abs(x.linha.valorCent);
+    const delta = fatura - e.valorCent;
+    if (e.contaId !== contaDoCartao) { confira.push({ ordem: o, porque: 'está em outra conta' }); continue; }
+    if (delta !== 0 && Math.abs(delta) > LIMITE_DO_LOTE * fatura) {
+      confira.push({ ordem: o, porque: `diferença de ${reais(Math.abs(delta))} (${Math.round((Math.abs(delta) / fatura) * 100)}% do valor) — acima de 10%, confira` });
+      continue;
+    }
+    const pedeConfira = [...avisosDe(x), ...x.oQueFaz.split(' · ')].find((t) => /confira/.test(t));
+    if (pedeConfira) { confira.push({ ordem: o, porque: pedeConfira }); continue; }
+    if (delta !== 0) vao.push({ ordem: o, lancamentoId: e.id, campo: 'valor', hoje: reais(e.valorCent), fica: reais(fatura), porque: 'o valor da fatura' });
+    if (vencimento && e.vencimento !== vencimento) {
+      vao.push({ ordem: o, lancamentoId: e.id, campo: 'vencimento', hoje: ddmmaaaa(e.vencimento), fica: ddmmaaaa(vencimento), porque: 'o vencimento desta fatura' });
+    }
+  }
+  return { vao, confira };
+}
+
+/* ═══ CARTAO-FATURA-04 · a tabela v2 e o DETALHE (Campo · Fatura · Sistema · ✓/≠) ═══ */
+
+/** a descrição CURTA do lançamento na tabela: sem o "NF 10.025 · " da frente e o " · 6 itens 1/6" do fim (o inteiro vai no title) */
+export function descricaoCurta(d: string): string {
+  const s = d.replace(/^NF\s+[\d.]+\s*·\s*/i, '').replace(/\s*·\s*\d+\s+itens?\b.*$/i, '').trim();
+  return s || d;
+}
+/** a coluna Δ: o valor com sinal (fatura − sistema), ou "venc." quando só o vencimento difere; nada quando bate */
+export function deltaDaLinha(x: LinhaDoGrupo, vencimento: string | null): string {
+  const e = x.existente;
+  if (!e) return '';
+  const d = Math.abs(x.linha.valorCent) - e.valorCent;
+  if (d !== 0) return `${d > 0 ? '+' : '−'}${reais(Math.abs(d))}`;
+  return vencimento && e.vencimento !== vencimento && situacaoDaLinha(x) !== 'ja_lancado' ? 'venc.' : '';
+}
+/** a ordem padrão: o que falta fazer primeiro (Δ · ⇄ · +), depois o resto na ordem da fatura */
+const PESO: Record<Situacao, number> = { ajustar: 0, mover: 1, lancar: 2, ja_lancado: 3, anulam: 4, pagamento: 5 };
+export function emOrdemDeFazer<T extends LinhaDoGrupo>(linhas: readonly T[]): T[] {
+  return [...linhas].sort((a, b) => PESO[situacaoDaLinha(a)] - PESO[situacaoDaLinha(b)] || a.linha.ordem - b.linha.ordem);
+}
+
+export type Marca = 'igual' | 'difere' | 'sem';
+export interface CampoDoDetalhe { campo: string; fatura: string; sistema: string; marca: Marca; nota?: string }
+export function camposDoDetalhe(x: LinhaDoGrupo, f: { vencimento: string | null; produto: string | null; finalCartao: string | null }, o: {
+  nomeDaConta: (id: string) => string; nomeDoPlano: (id: string) => string | null; nomeDaFazenda: (id: string) => string | null; nf: (s: string) => string;
+}): CampoDoDetalhe[] {
+  const l = x.linha; const e = x.existente;
+  const par = (a: string, b: string): Marca => (!e ? 'sem' : a === b ? 'igual' : 'difere');
+  const pf = l.parcela ? `${l.parcela.k}/${l.parcela.n}` : '—';
+  const qs = e ? (e.parcela ?? parcelaDoTexto(e.descricao)) : null;
+  const ps = qs ? `${qs.k}/${qs.n}` : e ? '—' : '';
+  const vf = reais(Math.abs(l.valorCent)); const vs = e ? reais(e.valorCent) : '';
+  const d = e ? Math.abs(l.valorCent) - e.valorCent : 0;
+  return [
+    { campo: 'Data / competência', fatura: ddmmaaaa(l.dataCompra), sistema: e ? ddmmaaaa(e.competencia) : '', marca: par(l.dataCompra, e?.competencia ?? '') },
+    { campo: 'Descrição', fatura: l.descricao, sistema: e?.descricao ?? '', marca: 'sem' },
+    { campo: 'Fornecedor', fatura: '—', sistema: e ? e.fornecedor ?? '—' : '', marca: 'sem' },
+    { campo: 'NF', fatura: '—', sistema: e?.nf ? o.nf(e.nf) : e ? '—' : '', marca: 'sem' },
+    { campo: 'Parcela', fatura: pf, sistema: ps, marca: l.parcela ? par(pf, ps) : 'sem' },
+    { campo: 'Cartão', fatura: [f.produto, f.finalCartao ? `final ${f.finalCartao}` : null].filter(Boolean).join(' ') || '—', sistema: e ? o.nomeDaConta(e.contaId) : '', marca: 'sem' },
+    { campo: 'Vencimento', fatura: ddmmaaaa(f.vencimento), sistema: e ? ddmmaaaa(e.vencimento) : '', marca: par(f.vencimento ?? '', e?.vencimento ?? '') },
+    { campo: 'Valor', fatura: vf, sistema: vs, marca: par(vf, vs), ...(d !== 0 && e ? { nota: `${d > 0 ? '+' : '−'}${reais(Math.abs(d))}` } : {}) },
+    { campo: 'Conta', fatura: '—', sistema: e?.planoContaId ? o.nomeDoPlano(e.planoContaId) ?? '—' : e ? '—' : '', marca: 'sem' },
+    { campo: 'Fazenda', fatura: '—', sistema: e?.fazendaId ? o.nomeDaFazenda(e.fazendaId) ?? '—' : e ? '—' : '', marca: 'sem' },
+  ];
+}
+/** "Escolher outro…": os lançamentos que podem ser o desta linha (o mesmo valor, ou a mesma compra), fora o já escolhido; os deste cartão
+ *  e do venc. desta fatura primeiro. Escolher um = abri-lo no MODAL PADRÃO com o cartão, o venc. e o valor da fatura. */
+export function outrosCandidatos(x: LinhaDoGrupo, existentes: readonly LancamentoNoCartao[], contaDoCartao: string, vencimento: string | null,
+  limite = 8): LancamentoNoCartao[] {
+  const v = Math.abs(x.linha.valorCent);
+  const palavras = x.linha.descricao.toLowerCase().split(/[^a-z0-9]+/).filter((p) => p.length >= 4);
+  const parecido = (e: LancamentoNoCartao) => palavras.some((p) => `${e.descricao} ${e.fornecedor ?? ''}`.toLowerCase().includes(p));
+  return existentes.filter((e) => e.id !== x.existente?.id && (e.valorCent === v || parecido(e)))
+    .sort((a, b) => Number(b.contaId === contaDoCartao) - Number(a.contaId === contaDoCartao)
+      || Number(b.vencimento === vencimento) - Number(a.vencimento === vencimento) || Number(b.valorCent === v) - Number(a.valorCent === v))
+    .slice(0, limite);
 }

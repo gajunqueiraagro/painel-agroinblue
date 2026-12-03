@@ -23,8 +23,10 @@ import { fraseDaPreviaLigar } from '@/lib/folha/folhaTela';
 
 export const SEM_FUNCIONARIO = '__sem__';
 
-export function FuncionarioDoLancamento({ lancamentoId, clienteId, onAntesDeSair, onAbrirFuncionario }: {
+export function FuncionarioDoLancamento({ lancamentoId, clienteId, onAntesDeSair, onAbrirFuncionario, podeLigar = true }: {
   lancamentoId: string; clienteId: string;
+  /** RODAPE-MODAL-01 — o "ligar a um funcionário…" só nas contas de mão de obra (`contaPedeFuncionario`); o funcionário JÁ ligado aparece sempre */
+  podeLigar?: boolean;
   /** fecha o Editar lançamento antes de ir à Folha */
   onAntesDeSair?: () => void;
   /** dentro da Folha: troca a pessoa no Histórico em vez de navegar */
@@ -35,6 +37,7 @@ export function FuncionarioDoLancamento({ lancamentoId, clienteId, onAntesDeSair
   const navigate = useNavigate();
   const [aberto, setAberto] = useState(false);
   if (ok.data !== true) return null;
+  if (!atual && !podeLigar) return null;
 
   const irPara = (id: string) => {
     if (onAbrirFuncionario) { onAbrirFuncionario(id); return; }
@@ -105,12 +108,12 @@ function LigarFuncionario({ lancamentoId, clienteId, atual, aoFechar }: {
             <SearchableSelect value={escolhido} onValueChange={v => { setEscolhido(v); setPrevia(null); setErro(null); }} semTodos allLabel="escolha o funcionário" allValue=""
               options={opcoes} triggerClassName={REGUA_CAMPO} /></div>
           <div><Rotulo texto="Motivo (opcional)" /><Input value={motivo} onChange={e => { setMotivo(e.target.value); setPrevia(null); }} className={REGUA_CAMPO} /></div>
-          <p className={cn('mt-auto h-[24px] truncate rounded px-2 text-[10.5px] leading-[24px]', previa ? 'bg-sky-50 text-sky-900' : 'text-transparent')} title={previa ?? undefined}>{previa ?? '·'}</p>
+          <p className={cn('mt-auto h-[24px] truncate rounded px-2 text-[10px] leading-[24px]', previa ? 'bg-sky-50 text-sky-900' : 'text-transparent')} title={previa ?? undefined}>{previa ?? '·'}</p>
         </div>
         <div className="flex h-[40px] shrink-0 items-center gap-2 border-t bg-card px-3">
           <p className="min-w-0 flex-1 truncate text-[10px] text-destructive" title={erro ?? undefined}>{erro ?? ''}</p>
-          <Button variant="outline" size="sm" className="h-[26px] text-[11px]" onClick={aoFechar}>Voltar</Button>
-          <Button size="sm" className="h-[26px] w-[96px] text-[11px]" disabled={indo} onClick={() => void (previa ? confirmar() : conferir())} data-testid="lanc-funcionario-confirmar">
+          <Button variant="outline" size="sm" className="h-[24px] text-[10px]" onClick={aoFechar}>Voltar</Button>
+          <Button size="sm" className="h-[24px] w-[96px] text-[10px]" disabled={indo} onClick={() => void (previa ? confirmar() : conferir())} data-testid="lanc-funcionario-confirmar">
             {indo ? 'Indo…' : previa ? 'Confirmar' : 'Conferir'}
           </Button>
         </div>

@@ -27,9 +27,15 @@ function larguras(modo: Modo, comLivro = false): number[] {
     let m: RegExpMatchArray | null;
     if ((m = l.match(/^\.\.\.\(modoIntensivo && contasAmpliado \? \[(\d+)\] : \[\]\),$/))) { if (modo === 'amp') out.push(Number(m[1])); continue; }
     if ((m = l.match(/^\.\.\.\(comLivro \? \[(\d+)\] : \[\]\),$/))) { if (comLivro) out.push(Number(m[1])); continue; }
-    const menos = l.match(/ - \(comLivro \? (\d+) : 0\),$/);
-    const desconto = menos && comLivro ? Number(menos[1]) : 0;
-    const corpo = menos ? l.replace(/ - \(comLivro \? \d+ : 0\),$/, ',').replace(/^\((.*)\),$/, '$1,') : l;
+    /* FIN-LISTA-CONTA-01 — a coluna Conta (fora só no Ampliado com as contas) e o desconto dela em Produto/Fornecedor/Classificação */
+    const comConta = modo !== 'amp';
+    if ((m = l.match(/^\.\.\.\(comConta \? \[(\d+)\] : \[\]\),$/))) { if (comConta) out.push(Number(m[1])); continue; }
+    const menosConta = l.match(/ - \(comConta \? (\d+) : 0\),$/);
+    const descontoConta = menosConta && comConta ? Number(menosConta[1]) : 0;
+    const semConta = menosConta ? l.replace(/ - \(comConta \? \d+ : 0\),$/, ',') : l;
+    const menos = semConta.match(/ - \(comLivro \? (\d+) : 0\),$/);
+    const desconto = (menos && comLivro ? Number(menos[1]) : 0) + descontoConta;
+    const corpo = menos ? semConta.replace(/ - \(comLivro \? \d+ : 0\),$/, ',').replace(/^\((.*)\),$/, '$1,') : semConta;
     if ((m = corpo.match(/^modoIntensivo \? \(contasAmpliado \? (\d+) : (\d+)\) : (\d+),$/))) out.push(Number(modo === 'normal' ? m[3] : modo === 'amp' ? m[1] : m[2]) - desconto);
     else if ((m = corpo.match(/^modoIntensivo \? (\d+) : (\d+),$/))) out.push(Number(modo === 'normal' ? m[2] : m[1]) - desconto);
     else if ((m = corpo.match(/^(\d+),$/))) out.push(Number(m[1]) - desconto);
@@ -80,25 +86,28 @@ describe('as larguras (FIN-V2-COLUNAS-02)', () => {
   /* ⚠ CONTRATO MUDOU NO FIN-PRONTO-PAGAR-01 PR B (Gabriel 24/11 09:01): a coluna FORMA (52px, ponto + sigla) entre Doc. e Status; os 52px
      saem de Produto (−18), Fornecedor (−17) e Classificação (−17) — as três que cortam com o `title`; a soma segue 916 (e 1.088 no Ampliado) */
   /* FIN-PRONTO-PAGAR-02 (Gabriel 08:27): Forma 52→40; os 12px vão para Produto +6 e Fornecedor +6 (a soma não muda) */
-  it('normal: datas 46 · Vínc 36 · Produto 103 · Fornecedor 99 · Classificação 96 · Faz 30 · Safra 50 · Valor 94 · Anexo 36 · Doc 78 · Forma 40 · Status 60 = 916', () => {
+  /* ⚠ CONTRATO MUDOU NO FIN-LISTA-CONTA-01 (opção A, Gabriel 02/12 10:06): a coluna CONTA (56) entre Doc. e Forma; os 56px saem de Produto
+     (−19), Fornecedor (−19) e Classificação (−18) — as três que cortam com o `title`; a soma segue 916 (e 1.088 no Ampliado sem as contas;
+     com as contas ligadas a Conta não aparece, a mesma informação já está em C. Origem / C. Destino) */
+  it('normal: datas 46 · Vínc 36 · Produto 84 · Fornecedor 80 · Classificação 78 · Faz 30 · Safra 50 · Valor 94 · Anexo 36 · Doc 78 · Conta 56 · Forma 40 · Status 60 = 916', () => {
     const n = larguras('normal');
-    expect(n).toEqual([28, 46, 46, 46, 36, 103, 99, 96, 30, 50, 94, 36, 78, 40, 60, 28]);
+    expect(n).toEqual([28, 46, 46, 46, 36, 84, 80, 78, 30, 50, 94, 36, 78, 56, 40, 60, 28]);
     expect(soma(n)).toBe(916);
   });
   it('Ampliado com e sem as contas: a mesma soma (1.088); desligadas, os 184px vão para Produto, Fornecedor e Classificação', () => {
     const a = larguras('amp'); const s = larguras('ampSem');
     expect(a).toEqual([28, 46, 46, 46, 36, 108, 86, 92, 30, 50, 92, 92, 94, 36, 78, 40, 60, 28]);
-    expect(s).toEqual([28, 46, 46, 46, 36, 170, 147, 153, 30, 50, 94, 36, 78, 40, 60, 28]);
+    expect(s).toEqual([28, 46, 46, 46, 36, 151, 128, 135, 30, 50, 94, 36, 78, 56, 40, 60, 28]);
     expect(soma(a)).toBe(1088); expect(soma(s)).toBe(1088);
-    expect((s[5] - a[5]) + (s[6] - a[6]) + (s[7] - a[7])).toBe(92 + 92);
-    expect(tela).toContain('<td colSpan={(modoIntensivo && contasAmpliado ? 18 : 16) + (comLivro ? 1 : 0)}');
+    expect((s[5] - a[5]) + (s[6] - a[6]) + (s[7] - a[7])).toBe(92 + 92 - 56);
+    expect(tela).toContain('<td colSpan={(modoIntensivo && contasAmpliado ? 18 : 17) + (comLivro ? 1 : 0)}');
   });
   /* LIVRO CAIXA F1 (L1 = (a), Gabriel 25/11; mock livro-caixa-selo-lista-v2) — com produtor rural, a coluna LC (22px) logo depois do Valor;
      Produto −8, Fornecedor −7, Classificação −7: as somas NÃO mudam (916 e 1.088), nos três modos */
   it('com produtor rural: a LC (22) depois do Valor e as mesmas somas', () => {
-    expect(larguras('normal', true)).toEqual([28, 46, 46, 46, 36, 95, 92, 89, 30, 50, 94, 22, 36, 78, 40, 60, 28]);
+    expect(larguras('normal', true)).toEqual([28, 46, 46, 46, 36, 76, 73, 71, 30, 50, 94, 22, 36, 78, 56, 40, 60, 28]);
     expect(larguras('amp', true)).toEqual([28, 46, 46, 46, 36, 100, 79, 85, 30, 50, 92, 92, 94, 22, 36, 78, 40, 60, 28]);
-    expect(larguras('ampSem', true)).toEqual([28, 46, 46, 46, 36, 162, 140, 146, 30, 50, 94, 22, 36, 78, 40, 60, 28]);
+    expect(larguras('ampSem', true)).toEqual([28, 46, 46, 46, 36, 143, 121, 128, 30, 50, 94, 22, 36, 78, 56, 40, 60, 28]);
     expect(soma(larguras('normal', true))).toBe(916);
     expect(soma(larguras('amp', true))).toBe(1088); expect(soma(larguras('ampSem', true))).toBe(1088);
   });
@@ -146,7 +155,8 @@ describe('passo 3 — clipe, Doc. e origem (lidos da fonte da lista)', () => {
     expect(thDoc).toBeGreaterThan(thClipe);
     for (const modo of ['normal', 'amp', 'ampSem'] as const) {
       const n = larguras(modo);
-      expect(n.slice(-6)).toEqual([94, 36, 78, 40, 60, 28]);  /* FIN-PRONTO-PAGAR-02: Forma 52→40 */               // Valor 94, Anexo 36 (DOC-ANEXO F2), Doc 78, Status 60
+      /* FIN-LISTA-CONTA-01: a Conta (56) entre Doc. e Forma, fora do Ampliado com as contas */
+      expect(n.slice(-6)).toEqual(modo === 'amp' ? [94, 36, 78, 40, 60, 28] : [36, 78, 56, 40, 60, 28]);  /* FIN-PRONTO-PAGAR-02: Forma 52→40 */               // Valor 94, Anexo 36 (DOC-ANEXO F2), Doc 78, Status 60
       expect(n[1]).toBe(46);
     }
   });

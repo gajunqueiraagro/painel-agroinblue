@@ -222,8 +222,8 @@ describe('CPR-CONTA-01 — filtro e resumo por conta, no mesmo dono', () => {
     expect(r.find(x => x.conta === 'R')).toMatchObject({ pagar: { valor: 0, contas: 0 }, receber: { valor: 900, contas: 1 } });
     expect(contasDaFaixaCpr(r).map(x => x.conta)).toEqual([SEM_CONTA, 'A', 'B']);
     expect(contasDaFaixaCpr(r).every(x => x.pagar.valor > 0)).toBe(true);
-    expect(tela2).toContain('{contasNaFaixa.slice(0, MAX_CONTAS_NA_FAIXA).map((c) => (');
-    expect(tela2).toContain('+{contasNaFaixa.length - MAX_CONTAS_NA_FAIXA}');
+    /* CPR-REGUA-04 (1): a faixa "A pagar por conta" SAIU da tela (a regra `contasDaFaixaCpr` fica, sem tela) */
+    expect(tela2).not.toContain('contasNaFaixa');
     /* PASSO 8 do FIN-FINANC-28: o seletor e' o da casa COM BUSCA — as opcoes sao o resumo do dono, uma por conta */
     expect(tela2).toContain('...resumoContas.map((c) => ({ value: c.conta, label: nomeConta(c.conta), hint: `${formatMoeda(c.pagar.valor)} · ${c.pagar.contas}` }))');
   });
@@ -264,7 +264,7 @@ describe('a tela só renderiza o dono (lido da fonte)', () => {
     expect(tela.indexOf('testId="cpr-total"')).toBeGreaterThan(tela.indexOf('overflow-auto rolagem-fina'));
     /* o rodapé é navy, 26px e `sticky bottom-0` DENTRO do scrollport (as colunas de valor alinham com as linhas) */
     /* CPR-LAYOUT-03 (ponto 7): o fim do período a 12px negrito, fundo azul claro e filete navy em cima (a cor do saldo lê nele) */
-    expect(tela).toMatch(/testId="cpr-total" regua=\{regua\}\s+className=\{cn\('sticky bottom-0 z-20 h-\[24px\] border-t-2 border-t-primary text-\[12px\] font-bold text-primary', FUNDO_FIM\)\}/);
+    expect(tela).toMatch(/testId="cpr-total" regua=\{regua\}\s+className=\{cn\('sticky bottom-0 z-20 h-\[24px\] border-t-2 border-t-primary text-\[11px\] font-bold text-primary', FUNDO_FIM\)\}/);
     /* CPR-SEM-CORTE-01: UM scrollport só — a lista rola nos dois eixos (overflow-auto), nenhum outro rola na vertical */
     expect(Array.from(tela.matchAll(/overflow-y-auto/g)).length).toBe(0);
     expect(Array.from(tela.matchAll(/overflow-auto rolagem-fina/g)).length).toBe(1);
@@ -281,11 +281,8 @@ describe('a tela só renderiza o dono (lido da fonte)', () => {
     expect(tela).toContain("rotulo={caixaDeUmaConta ? `Caixa · ${nomeConta(contaSel)}` : contaSel === SEM_CONTA ? 'Caixa · todas as contas' : 'Caixa'}");
     /* o nome da conta no cabeçalho enquanto o filtro está ligado */
     expect(tela).toMatch(/\{contaSel != null && \(\s*<span data-testid="cpr-conta-no-cabecalho"/);
-    /* clicar no resumo filtra; clicar de novo volta a Todas */
-    expect(tela).toContain('const alternarConta = (conta: string) => setContaSel((atual) => (atual === conta ? null : conta));');
-    expect(tela).toContain('onClick={() => alternarConta(c.conta)}');
-    /* a faixa existe mesmo vazia, com altura fixa; a coluna Conta lê a conta pela direção */
-    expect(tela).toMatch(/data-testid="cpr-resumo-contas" className="flex h-\[18px\] flex-nowrap/);
+    /* CPR-REGUA-04 (1): a faixa do resumo por conta SAIU (o filtro de conta é o seletor); a coluna Conta lê a conta pela direção */
+    expect(tela).not.toContain('data-testid="cpr-resumo-contas"');
     expect(tela).toContain('conta: ${nomeConta(contaDaConta(l))}');   // a Conta saiu da grade: mora no `title` da Descrição
     expect(tela).not.toContain('nomeConta(l.conta_bancaria_id)');
     /* nenhuma consulta nova: a tela continua com as mesmas três chaves de cache */
@@ -304,7 +301,8 @@ describe('a tela só renderiza o dono (lido da fonte)', () => {
     expect(tela).toContain("'flex min-w-0 h-[40px] items-center gap-1 rounded-md border border-l-[3px] px-1 py-[3px]'");
     /* NENHUM VALOR CORTA NEM FICA SÓ EM `title`: todo valor é `whitespace-nowrap`, sem `truncate`; 12px e a grade são os medidos a
        1.126px com "−R$ 99.999.999,99" nos OITO valores (cinco totais, o "a receber" dos vencidos e as duas linhas do caixa) */
-    expect(tela).toMatch(/data-valor-do-cartao\n\s+className=\{cn\('whitespace-nowrap text-\[12px\] font-medium leading-\[18px\] tabular-nums', classeValor\)\}/);
+    /* CPR-REGUA-01 (UI-FONTES-REGUA-01): o valor do cartão a 15 (era 12); o gate de tela mede o pior valor a 1.126 */
+    expect(tela).toMatch(/data-valor-do-cartao\n\s+className=\{cn\('whitespace-nowrap text-\[15px\] font-semibold leading-\[20px\] tabular-nums', classeValor\)\}/);
     expect(tela).toContain('grid grid-cols-[1.75fr_1fr_1fr_1fr_1.94fr] gap-1.5');
     /* rótulos curtos, que não cortam; o período fica só na barra 1 e o nome completo no `title` */
     for (const r of ['rotulo="Vencidos"', 'rotulo="A pagar"', 'rotulo="A receber"', 'rotulo="Mínimo"']) expect(tela, r).toContain(r);
@@ -498,7 +496,9 @@ describe('CPR-SALDO-DIA-01 — a tela só renderiza (lido da fonte)', () => {
     expect(tela).not.toMatch(/text-destructive'? : 'text-success|text-success' : 'text-destructive/);
   });
   it('uma régua por modo (do dono, pelo maior valor do período); CPR-LAYOUT-03: UMA coluna Valor e a Saldo, nas linhas, nas faixas e no cabeçalho', () => {
-    expect(tela).toContain('const regua = useMemo(() => reguaDaCpr(ampliado, maiorValor, aprovacao.ligado), [ampliado, maiorValor, aprovacao.ligado]);');
+    /* CPR-REGUA-01: a mesma régua do dono; com uma conta só, a coluna Banco some */
+    expect(tela).toContain('const r0 = reguaDaCpr(ampliado, maiorValor, aprovacao.ligado);');
+    expect(tela).toContain('return contaSel != null ? { ...r, banco: 0 } : r;');
     expect(tela).not.toMatch(/regua\.(pagar|receber)\b/);
     /* valor: cabeçalho, a célula da linha, a linha-resumo dos vencidos e a Faixa · saldo: cabeçalho, linha, linha-resumo e Faixa */
     for (const [col, n] of [['regua.valor', 4], ['regua.saldo', 4]] as const) expect(Array.from(tela.matchAll(new RegExp(`larg(?:ura=\\{|\\()${col.replace('.', '\\.')}`, 'g'))).length, col).toBe(n);
@@ -558,7 +558,9 @@ describe('CPR-SALDO-DIA-01 (G/H) — saldo do gráfico sem segmento; Ampliado co
     for (const ctl of ['{ctlVisao}', '{ctlDatas}', '{ctlConta}', '{ctlAtalho}', '{ctlSegmento}', 'data-testid="cpr-recolher"']) expect(barra, ctl).toContain(ctl);
     /* tela normal e Ampliado são alternativas: os dois cabeçalhos nunca se montam juntos */
     expect(tela).toMatch(/\{ampliado && \(\s*<div className="shrink-0 space-y-1 px-4 pb-1 pt-1">/);
-    expect(tela).toMatch(/\{!ampliado && \(\s*<div className="shrink-0 px-4 pt-2 pb-2 space-y-2">/);
+    /* CPR-REGUA-01: a tela normal abre com o cabeçalho NAVY da casa e, embaixo, o bloco dos controles (mais baixo: pt/pb 1,5 e vão 1,5) */
+    expect(tela).toMatch(/\{!ampliado && \(<>\s*\{\/\*[\s\S]*?\*\/\}\s*<CabecalhoDaTela testId="cpr-cabecalho-navy"/);
+    expect(tela).toContain('<div className="shrink-0 px-4 pt-1.5 pb-1.5 space-y-1.5">');
     /* o corpo (Lista ou Fluxo) é o mesmo nos dois modos: trocar a visão não mexe no Ampliado */
     expect(Array.from(tela.matchAll(/<CprFluxoPrevisto/g)).length).toBe(1);
     expect(tela).not.toMatch(/setVisao\([^)]*\)[^\n]*setAmpliado|setAmpliado\(false\)[^\n]*setVisao/);

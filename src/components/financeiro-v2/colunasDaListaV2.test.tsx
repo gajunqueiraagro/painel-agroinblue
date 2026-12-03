@@ -60,7 +60,8 @@ describe('Sem caixa em três posições', () => {
     expect(tela).toContain("const totalSaidas = modoSemCaixa === 'so_dre' ? totais.saidasSemCaixa : totais.saidas;");
     /* ⚠ CONTRATO MUDOU NO FIN-V2-DESEMPENHO-01b: a grade por modo é feita no BANCO (`fn_fin_v2_lista_pagina`, `modo_sem_caixa`);
        a tela manda o modo e lê os totais do recorte inteiro */
-    expect(tela).toContain('fornecedor: fornecedorFiltro, fornecedores: conjuntoDoFornecedor, modoSemCaixa,');
+    /* FIN-FILTROS-02: o 1 escolhido vai como `fornecedor` (`fornecedorUnico`); vários, pelo conjunto (`fornecedor_ids`) */
+    expect(tela).toContain('fornecedor: fornecedorUnico, fornecedores: conjuntoDoFornecedor, modoSemCaixa,');
     expect(tela).toContain('const totais = paginaDaLista?.totais ?? TOTAIS_VAZIOS;');
     expect(tela).not.toContain('Mostrar lançamentos sem caixa (entregas, barter, consumo)');
   });
@@ -139,7 +140,8 @@ describe('o Ampliado com e sem as contas, e as preferências', () => {
     /* FIN-PRONTO-PAGAR-01 PR B: a coluna Forma (52px) tirou 18px do Produto nos três modos */
     /* FIN-PRONTO-PAGAR-02 (Gabriel 08:27): Forma 52→40, +6 para o Produto nos três modos */
     /* LIVRO CAIXA F1: com a coluna LC (só com produtor rural) o Produto cede mais 8 (colunaLivroCaixa.test.tsx) */
-    expect(tela).toContain('(modoIntensivo ? (contasAmpliado ? 108 : 170) : 103) - (comLivro ? 8 : 0),');
+    /* FIN-LISTA-CONTA-01: a coluna Conta (56) tirou 19 do Produto fora do Ampliado com as contas */
+    expect(tela).toContain('(modoIntensivo ? (contasAmpliado ? 108 : 170) : 103) - (comLivro ? 8 : 0) - (comConta ? 19 : 0),');
   });
   it('a escolha é lembrada; valor desconhecido = o padrão', () => {
     instalarStorage();

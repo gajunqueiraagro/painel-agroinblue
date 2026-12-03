@@ -21,5 +21,7 @@ export const LANCAMENTOS = ids.map((fid: string, i: number) => {
     conta_bancaria_id: 'bb', conta_destino_id: null, sem_movimentacao_caixa: false, compoe_dre: true, created_at: '2026-10-01T12:00:00Z',
     /* FIN-V2-DESEMPENHO-01b — a Safra com o selo (PEC | LAV) e a 2ª linha (fase/cultura), e o "sem safra" */
     safra_id: ['s-pec', 's-lav', null][i % 3], fase: i % 3 === 0 ? 'recria' : null, cultura: i % 3 === 1 ? 'mandioca' : null,
+    /* VENC-ESTIMADO-FATURA-01 — 1 a cada 4 com o vencimento estimado pela fatura (o ponto âmbar na célula Venc.) */
+    vencimento_origem: i % 4 === 1 ? 'estimado' : null,
   };
 });

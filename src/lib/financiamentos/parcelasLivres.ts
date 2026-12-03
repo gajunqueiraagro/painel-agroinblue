@@ -138,6 +138,56 @@ export function porDiferencaNaUltima(parcelas: readonly ParcelaLivre[], compraCe
   return parcelas.map((p, k) => (k === i ? { ...p, valorCent: novo } : p));
 }
 
+/**
+ * PARCELA-LEVAR-ALTERACAO-01 (Chat 02/12 08:18, a Belpremium: total 1.560,06 com a grade em 6 × 708,26) — o "Pôr na última" só faz
+ * sentido para CENTAVOS de arredondamento: acima de R$ 1,00 ele não é oferecido (a sugestão "Pôr −2.689,50 na parcela 6" era absurda).
+ */
+export const LIMITE_POR_NA_ULTIMA_CENT = 100;
+export const porNaUltimaCabe = (diferencaCent: number): boolean => diferencaCent !== 0 && Math.abs(diferencaCent) <= LIMITE_POR_NA_ULTIMA_CENT;
+
+/**
+ * "Redistribuir igual": as NÃO pagas dividem o que falta (compra − pagas) em partes iguais; o centavo da diferença vai na última não
+ * paga. Vencimentos ficam. `null` quando não há parcela em aberto ou o que falta não dá ao menos R$ 0,01 a cada uma.
+ */
+export function redistribuirIgual(parcelas: readonly ParcelaLivre[], compraCent: number): ParcelaLivre[] | null {
+  const abertas = parcelas.filter((p) => !p.paga).length;
+  if (abertas === 0) return null;
+  let pagasCent = 0;
+  for (const p of parcelas) if (p.paga) pagasCent += p.valorCent;
+  const faltaCent = compraCent - pagasCent;
+  const cada = Math.floor(faltaCent / abertas);
+  if (!(cada > 0)) return null;
+  const iUltima = indiceQueRecebeADiferenca(parcelas);
+  const resto = faltaCent - cada * abertas;
+  return parcelas.map((p, i) => (p.paga ? p : { ...p, valorCent: i === iUltima ? cada + resto : cada }));
+}
+
+/** "Redistribuir igual: 6 × 260,01" (o valor das não pagas, sem a última quando ela leva o centavo). Nulo = o gesto não vale. */
+export function fraseDoRedistribuir(parcelas: readonly ParcelaLivre[], compraCent: number): string | null {
+  const nova = redistribuirIgual(parcelas, compraCent);
+  if (!nova) return null;
+  const abertas = nova.filter((p) => !p.paga);
+  return `Redistribuir igual: ${abertas.length} × ${brCentavos(abertas[0].valorCent)}`;
+}
+
+/**
+ * O Nº de parcelas mudado no "da lista": acrescenta no fim (SEM vencimento — o sistema não fixa dia, a regra do "+ Parcela") ou tira
+ * do fim só as NÃO pagas; depois redistribui igual. `null` = não dá (menos que as pagas, menos que 1, ou o redistribuir não vale).
+ */
+export function mudarQuantidade(parcelas: readonly ParcelaLivre[], n: number, compraCent: number, chave: () => string = novaChave): ParcelaLivre[] | null {
+  if (!Number.isInteger(n) || n < 1) return null;
+  /* menos que as pagas: o laço abaixo não acha não paga para tirar e devolve nulo */
+  let lista = [...parcelas];
+  while (lista.length < n) lista = acrescentarParcela(lista, chave());
+  while (lista.length > n) {
+    let i = lista.length - 1;
+    while (i >= 0 && lista[i].paga) i -= 1;
+    if (i < 0) return null;
+    lista = lista.filter((_, k) => k !== i);
+  }
+  return redistribuirIgual(lista, compraCent);
+}
+
 /** Houve edição em relação ao ponto de partida? (para perguntar antes de voltar ao "Igual todo mês"). */
 export function houveEdicao(parcelas: readonly ParcelaLivre[], base: readonly ParcelaLivre[]): boolean {
   if (parcelas.length !== base.length) return true;

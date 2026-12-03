@@ -1,7 +1,7 @@
 import { describe, expect, it, vi } from 'vitest';
 import { readFileSync } from 'node:fs';
 import { resolve } from 'node:path';
-import { fireEvent, render, screen } from '@testing-library/react';
+import { cleanup, fireEvent, render, screen } from '@testing-library/react';
 import { atalhosDoPeriodo, type SafraDoCadastro } from '@/lib/periodo/intervaloDeDatas';
 
 /* UI-PERIODO-01b (Gabriel 04/11 18:03) — o calendário compacto (modelo AgriWebb) e o "Esta safra · Última safra" onde a tela tem safra. */
@@ -11,8 +11,9 @@ const S = (id: string, atividade: SafraDoCadastro['atividade'], a: number, mesIn
 });
 const IGUAIS = [S('p27', 'pecuaria', 2026), S('p26', 'pecuaria', 2025), S('l27', 'agricultura', 2026), S('l26', 'agricultura', 2025)];
 vi.mock('@/contexts/ClienteContext', () => ({ useCliente: () => ({ clienteAtual: { id: 'cli' } }) }));
-vi.mock('@/hooks/useSafrasDoCliente', () => ({ useSafrasDoCliente: () => ({ safras: IGUAIS, carregando: false }) }));
-const { SeletorDePeriodo } = await import('./seletor-de-periodo');
+let mockSafras: SafraDoCadastro[] = IGUAIS;
+vi.mock('@/hooks/useSafrasDoCliente', () => ({ useSafrasDoCliente: () => ({ safras: mockSafras, carregando: false }) }));
+const { SeletorDePeriodo, rotuloCompacto } = await import('./seletor-de-periodo');
 const HOJE = '2026-11-04';
 const safra = (l: ReturnType<typeof atalhosDoPeriodo>) => l.filter((a) => a.id.includes('safra')).map((a) => `${a.rotulo} = ${a.intervalo.nome}`);
 
@@ -30,9 +31,11 @@ describe('os atalhos de safra com as duas atividades', () => {
     const lav = [S('l27', 'agricultura', 2026), S('l26', 'agricultura', 2025, '09')];
     expect(safra(atalhosDoPeriodo({ hoje: HOJE, modo: 'datas', safras: [...IGUAIS.slice(0, 2), ...lav], atividades: ['pecuaria', 'agricultura'] }))).toHaveLength(2);
   });
-  it('duas atividades e só uma com safra: o atalho diz de qual é', () => {
+  /* HOTFIX 02/12 (Gabriel 14:16, Vera): o RÓTULO é "Safra" (fixo, não depende do cadastro: "Safra · Pecuária" tirava o "Todos" da caixa);
+     a atividade fica no nome/title */
+  it('duas atividades e só uma com safra: o rótulo é "Safra"; o nome diz de qual é', () => {
     expect(safra(atalhosDoPeriodo({ hoje: HOJE, modo: 'datas', safras: IGUAIS.slice(0, 2), atividades: ['pecuaria', 'agricultura'] }))[0])
-      .toBe('Safra · Pecuária = Safra 26/27 · jul/26–jun/27 · Pecuária');
+      .toBe('Safra = Safra 26/27 · jul/26–jun/27 · Pecuária');
   });
 });
 
@@ -65,8 +68,8 @@ describe('o popup compacto', () => {
     expect(dia?.parentElement?.className).toContain('grid-cols-[repeat(7,26px)]');
     const chips = [...screen.getByTestId('seletor-de-periodo-atalhos').querySelectorAll('[data-atalho]')];
     expect(chips[0].parentElement?.className).toContain('flex-nowrap');
-    expect(chips.map((b) => b.textContent)).toEqual(['Este mês', 'Próx. mês', 'Mês pass.', 'Este ano', 'Ano pass.', '12 meses', 'Safra', 'Todos']);
-    expect(chips.map((b) => b.getAttribute('title'))).toEqual([null, 'Próximo mês', 'Mês passado', null, 'Ano passado', 'Últimos 12 meses',
+    expect(chips.map((b) => b.textContent)).toEqual(['Mês pass.', 'Este mês', 'Próx. mês', 'Ano pass.', 'Este ano', 'Próx. ano', 'Safra', 'Todos']);
+    expect(chips.map((b) => b.getAttribute('title'))).toEqual(['Mês passado', null, 'Próximo mês', 'Ano passado', null, 'Próximo ano',
       'Safra 26/27 · jul/26–jun/27', 'Todos os períodos: sem filtro de data']);
     expect(chips[0].className).toContain('text-[9.5px]');
     expect(screen.getByTestId('seletor-de-periodo-aplicar').parentElement?.className).toContain('h-[26px]');
@@ -78,7 +81,7 @@ describe('o popup compacto', () => {
     const pop = screen.getByTestId('seletor-de-periodo-popup');
     expect([...pop.querySelectorAll('[data-vista]')].map((b) => b.textContent)).toEqual(['Meses', 'Anos', 'Safras']);
     expect([...screen.getByTestId('seletor-de-periodo-atalhos').querySelectorAll('[data-atalho]')].map((b) => b.textContent))
-      .toEqual(['Este ano', 'Ano pass.', '12 meses', 'Safra']);
+      .toEqual(['Ano pass.', 'Este ano', 'Próx. ano', 'Safra']);
   });
   it('a DRE pecuária usa o compacto; o Financeiro não', () => {
     const ler = (f: string) => readFileSync(resolve(__dirname, '../..', f), 'utf8');
@@ -105,5 +108,58 @@ describe('as telas com safra', () => {
       expect(usa).toContain('atividades={AS_DUAS_ATIVIDADES}');
     }
     expect(ler('pages/AgriDreLavouraTab.tsx')).toContain('atividades={ATIVIDADE_PEC}');
+  });
+});
+
+/* HOTFIX 02/12 (Gabriel 14:16, print VERA › Lançamentos › Período, modo Dias): o "Todos" saía da caixa porque o atalho da safra era
+   "Safra · Pecuária" (só a Vera tem safra só da pecuária). O rótulo do compacto é FIXO — a fileira é a MESMA em todo cliente. */
+describe('HOTFIX 02/12 — os atalhos do compacto não dependem do cadastro', () => {
+  const rotulos = () => {
+    render(<SeletorDePeriodo hoje={HOJE} valor={{ de: '2026-10-01', ate: '2026-10-31' }} onChange={vi.fn()} compacto todos={{ ativo: false, aoEscolher: vi.fn() }}
+      atividades={['pecuaria', 'agricultura']} />);
+    fireEvent.click(screen.getByTestId('seletor-de-periodo'));
+    const fila = screen.getByTestId('seletor-de-periodo-atalhos');
+    return Array.from(fila.querySelectorAll('button')).map((b) => `${b.textContent}|${b.getAttribute('title') ?? ''}`);
+  };
+  it('Vera (safra só da pecuária) = NJ (as duas iguais): os mesmos 8 rótulos, "Safra" com a atividade no title', () => {
+    mockSafras = IGUAIS.filter((x) => x.atividade === 'pecuaria');
+    const vera = rotulos();
+    cleanup();
+    mockSafras = IGUAIS;
+    const nj = rotulos();
+    expect(vera.map((r) => r.split('|')[0])).toEqual(['Mês pass.', 'Este mês', 'Próx. mês', 'Ano pass.', 'Este ano', 'Próx. ano', 'Safra', 'Todos']);
+    expect(nj.map((r) => r.split('|')[0])).toEqual(vera.map((r) => r.split('|')[0]));
+    expect(vera[6]).toBe('Safra|Safra 26/27 · jul/26–jun/27 · Pecuária');
+  });
+  it('duas safras de datas diferentes: "Safra Pec." e "Safra Lav." (curtos e fixos)', () => {
+    expect(rotuloCompacto('esta-safra-pecuaria', 'Safra · Pecuária')).toBe('Safra Pec.');
+    expect(rotuloCompacto('esta-safra-agricultura', 'Safra · Lavoura')).toBe('Safra Lav.');
+    expect(rotuloCompacto('esta-safra-pecuaria', 'Safra')).toBe('Safra');
+    expect(rotuloCompacto('proximo-ano', 'Próximo ano')).toBe('Próx. ano');
+  });
+});
+
+describe('PERIODO-POPUP-VISUAL-01 (Chat 02/12 14:40) — faixa navy nas abas, atalhos em fundo próprio, "Este mês"/"Este ano" mais escuros', () => {
+  it('a faixa das vistas é navy com o Segmentado claro; a fileira dos atalhos tem fundo; Este mês/Este ano desligados em cinza escuro', () => {
+    render(<SeletorDePeriodo hoje={HOJE} valor={{ de: '2026-09-01', ate: '2026-09-30' }} onChange={vi.fn()} compacto todos={{ ativo: false, aoEscolher: vi.fn() }}
+      atividades={['pecuaria']} />);
+    fireEvent.click(screen.getByTestId('seletor-de-periodo'));
+    const faixa = screen.getByTestId('seletor-de-periodo-faixa-vistas');
+    expect(faixa.className).toContain('bg-navy');
+    const vistaLigada = faixa.querySelector('[data-vista="dias"]')?.parentElement;
+    expect(vistaLigada?.className).toContain('bg-white');
+    expect(vistaLigada?.className).toContain('text-navy');
+    const fila = screen.getByTestId('seletor-de-periodo-atalhos');
+    expect(fila.className).toContain('bg-muted/70');
+    const chip = (id: string) => fila.querySelector(`[data-atalho="${id}"]`)?.className ?? '';
+    expect(chip('este-mes')).toContain('bg-zinc-200');
+    expect(chip('este-ano')).toContain('bg-zinc-200');
+    expect(chip('mes-passado')).not.toContain('bg-zinc-200');
+    /* ligado: o escolhido é navy, nunca o cinza */
+    const esteMes = fila.querySelector('[data-atalho="este-mes"]');
+    expect(esteMes).not.toBeNull();
+    if (esteMes) fireEvent.click(esteMes);
+    expect(chip('este-mes')).toContain('bg-primary');
+    expect(chip('este-mes')).not.toContain('bg-zinc-200');
   });
 });

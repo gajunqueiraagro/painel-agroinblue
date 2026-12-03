@@ -11,6 +11,8 @@ export interface FiltroDaCaixa {
   /** o valor como o campo o mostra */
   texto: string;
   ativo: boolean;
+  /** FIN-FILTROS-02 — o `title` do chip quando o texto é um resumo ("Fornecedor: 3" → os nomes) */
+  titulo?: string;
 }
 
 export const MAXIMO_DE_CHIPS = 3;

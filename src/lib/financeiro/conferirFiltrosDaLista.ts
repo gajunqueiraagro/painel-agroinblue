@@ -12,6 +12,7 @@
  *   · o fornecedor INATIVO fica (ele existe; o seletor o mostra com o selo "inativo").
  */
 import { fimDaCadeia, type CadastroDaCadeia } from '@/lib/fornecedores/donoDoMesclado';
+import { filtroDaLista, listaDoFiltro } from '@/lib/filtros/selecaoMultipla';
 
 export const TODOS = '__all__';
 
@@ -69,8 +70,12 @@ export function camposForaDasOpcoes(f: FiltrosDeCadastro, o: OpcoesDoCliente): C
     const v = f[campo];
     if (sentinelas.has(v)) continue;
     if (campo === 'fornecedorFiltro') {
-      const forn = o.fornecedores.find((x) => x.id === v);
-      if (!forn || forn.fundido_em_id) fora.push(campo);
+      /* FIN-FILTROS-02: o filtro pode ter VÁRIOS ids (`listaDoFiltro`); basta um fora (ou mesclado) para o campo dizer "inexistente" */
+      const fora1 = listaDoFiltro(v).some((id) => {
+        const forn = o.fornecedores.find((x) => x.id === id);
+        return !forn || !!forn.fundido_em_id;
+      });
+      if (fora1) fora.push(campo);
       continue;
     }
     if (!s[campo].has(v)) fora.push(campo);
@@ -83,11 +88,21 @@ export function conferirFiltrosDaLista(f: FiltrosDeCadastro, o: OpcoesDoCliente)
   const avisos: string[] = [];
   for (const campo of camposForaDasOpcoes(f, o)) {
     if (campo === 'fornecedorFiltro') {
+      /* cada escolhido: o mesclado vira o destino; o que não existe sai (com o aviso). Sobrou algum = a lista que sobrou, sem aviso
+         quando todos foram trocados pelo destino (o caso de sempre, de um só) */
       const conhecidos = new Map<string, CadastroDaCadeia>(o.fornecedores.map((x) => [x.id, { id: x.id, nome: x.nome, fundido_em_id: x.fundido_em_id ?? null }]));
-      const de = conhecidos.get(f.fornecedorFiltro);
-      const dono = de?.fundido_em_id ? fimDaCadeia(conhecidos, de.id) : null;
-      if (de && dono) {
-        trocas.fornecedorFiltro = dono.id;
+      const ficam: string[] = [];
+      let saiu = false;
+      for (const id of listaDoFiltro(f.fornecedorFiltro)) {
+        const de = conhecidos.get(id);
+        const dono = de?.fundido_em_id ? fimDaCadeia(conhecidos, de.id) : null;
+        if (de && dono) ficam.push(dono.id);
+        else if (de && !de.fundido_em_id) ficam.push(id);
+        else saiu = true;
+      }
+      if (ficam.length > 0) {
+        trocas.fornecedorFiltro = filtroDaLista(ficam);
+        if (saiu) avisos.push(fraseDoRemovido(campo));
         continue;
       }
     }

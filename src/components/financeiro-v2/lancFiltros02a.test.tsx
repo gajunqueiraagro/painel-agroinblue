@@ -72,12 +72,12 @@ describe('o resumo: Caixa × A pagar, números do banco', () => {
   it('Saídas negativas, Resultado = Entradas − Saídas; sem resposta = nulo', () => {
     expect(caixaDoResumo({ entradas: 100, saidas: 250.5, transferencias: 40 })).toEqual({ entradas: 100, saidas: -250.5, transferencias: 40, resultado: -150.5 });
     expect(caixaDoResumo(null)).toBeNull();
-    expect(aPagarDoResumo({ prontos: 3, prontosValor: 10, faltando: 1, faltandoValor: 3163 })).toMatchObject({ prontos: 3, total: 4, faltando: 1, fracaoPronta: 0.75 });
+    expect(aPagarDoResumo({ prontos: 3, prontosValor: 10, faltando: 1, faltandoValor: 3163, previsao: null, previsaoValor: null })).toMatchObject({ prontos: 3, total: 4, faltando: 1, fracaoPronta: 0.75 });
     expect(moedaComSinal(-15684.46)).toMatch(/^−R\$\s15\.684,46$/);
   });
   it('desenha os 7 cards; sem a resposta, "—"; sem BPO, "sem BPO"', () => {
     const { rerender } = render(<ResumoDaListaV2 totais={{ entradas: 0, saidas: 15684.46, transferencias: 0 }}
-      pronto={{ prontos: 0, prontosValor: 0, faltando: 1, faltandoValor: 3163 }} bpoAtivo={false} peloExtrato={null} />);
+      pronto={{ prontos: 0, prontosValor: 0, faltando: 1, faltandoValor: 3163, previsao: null, previsaoValor: null }} bpoAtivo={false} peloExtrato={null} />);
     expect(screen.getByTestId('resumo-saidas-valor').textContent).toMatch(/^−R\$\s15\.684,46$/);
     expect(screen.getByTestId('resumo-saidas-valor').className).toContain('text-[#c03030]');
     expect(screen.getByTestId('resumo-resultado-valor').textContent).toMatch(/^−R\$/);
@@ -97,13 +97,16 @@ describe('o resumo: Caixa × A pagar, números do banco', () => {
 });
 
 describe('a tela: a ligação (lida da fonte)', () => {
-  it('a grade de 6 colunas na ordem de hoje', () => {
+  it('a grade de 6 colunas na ordem de hoje (FIN-FILTROS-LAYOUT-01, mock aprovado 01/12 10:21)', () => {
     const grade = tela.slice(tela.indexOf('data-testid="grade-dos-filtros"'));
     const rotulos = [...grade.matchAll(/<label className=\{LBL\}>([^<]+)<\/label>/g)].map((m) => m[1]).slice(0, 17);
-    expect(rotulos).toEqual(['Período', 'Data por', 'Tipo', 'Status', 'Fazenda', 'Atividade', 'Safra', 'Cultura', 'Conta origem', 'Conta destino',
-      'Documento', 'Macro', 'Grupo', 'Centro', 'Subcentro', 'Produto', 'Fornecedor']);
+    expect(rotulos).toEqual(['Período', 'Atividade', 'Data por', 'Tipo', 'Status', 'Fazenda', 'Safra', 'Cultura', 'Conta origem', 'Conta destino',
+      'Documento', 'Produto', 'Macro', 'Grupo', 'Centro', 'Subcentro', 'Fornecedor']);
+    /* FIN-FILTROS-02 (1): a grade mais baixa — 3px entre as linhas (era 4) */
     expect(tela).toContain('<div className="mt-1 grid grid-cols-6 items-start gap-x-2 gap-y-1" data-testid="grade-dos-filtros">');
-    expect(tela).toContain('<div className="col-span-2 min-w-0" data-testid="filtro-periodo">');
+    /* o Período ocupa 1 coluna; o Fornecedor, a sobra da 3ª linha (2 colunas) */
+    expect(tela).toContain('<div className="min-w-0" data-testid="filtro-periodo">');
+    expect(tela).toContain('<div className="col-span-2 min-w-0" data-testid="filtro-fornecedor-largo">');
   });
   it('o Período é o SeletorDePeriodo compacto do DRE, com todos os atalhos (PERIODO-MESES-ANOS-01) e o "Todos" = todos os anos e meses', () => {
     expect(tela).toMatch(/<SeletorDePeriodo testid="lanc-periodo" compacto valor=\{valorDoPeriodo\} onChange=\{setPeriodo\}/);
@@ -120,7 +123,10 @@ describe('a tela: a ligação (lida da fonte)', () => {
     expect(tela).toContain('periodo: periodo ? [periodo.de, periodo.ate] : [],');
   });
   it('o topo do desktop: só "Lançamentos" e o "+ Novo"; o resumo no lugar da faixa (a faixa fica só no mobile)', () => {
-    expect(tela).toContain(': <CabecalhoDaTela className="-mx-2.5" titulo="Lançamentos" acoes={menuNovo()} />');
+    /* VENCIDOS-RESOLVER-01 (Gabriel 02/12 12:22): o topo ganhou o "Vencidos ▸" (a lista Resolver) ao lado do "+ Novo" — e só eles */
+    expect(tela).toContain(': <CabecalhoDaTela className="-mx-2.5" titulo="Lançamentos" acoes={<span className="flex items-center gap-1">');
+    expect(tela).toContain('data-testid="lanc-resolver-vencidos"');
+    expect(tela).toContain('{menuNovo()}</span>} />');
     expect(tela).toContain("{mode === 'list' && !isMobile && (\n        <ResumoDaListaV2");
     expect(tela).toContain("{mode === 'list' && isMobile && (");
   });

@@ -20,6 +20,8 @@ export interface LinhaDaParcela {
   valorCent: number;
   situacao: SituacaoDaParcela;
   conta: string | null;
+  /** PARCELA-LEVAR-ALTERACAO-01 (2) — a prévia: o Salvar muda o valor/vencimento desta linha (âmbar na tabela) */
+  muda?: boolean;
 }
 
 export interface TotaisDaCompra { qtd: number; totalCent: number; pagasQtd: number; pagasCent: number; aPagarQtd: number; aPagarCent: number }
@@ -33,7 +35,9 @@ export function linhasDoContrato(s: SituacaoDoContrato): LinhaDaParcela[] {
     .sort((a, b) => (a.numero ?? 0) - (b.numero ?? 0))
     .map((p, i) => ({
       lancamentoId: p.lancamentoId, numero: p.numero ?? i + 1, total, vencimento: p.dataVencimento, pagamento: p.pagoEm,
-      valorCent: cent(p.valorTotal), situacao: p.situacao, conta: p.detalhe?.contaNome ?? null,
+      /* RODAPE-MODAL-01 — a PAGA mostra o que o lançamento pagou (o valor do lançamento manda na parcela; a 4/4 da NF 8.658 pagou 1.199,06 e a
+         tabela dizia o previsto 1.199,05); a que falta, o previsto */
+      valorCent: p.situacao === 'paga' && p.valorPago > 0 ? cent(p.valorPago) : cent(p.valorTotal), situacao: p.situacao, conta: p.detalhe?.contaNome ?? null,
     }));
 }
 
@@ -41,9 +45,12 @@ export function linhasDoContrato(s: SituacaoDoContrato): LinhaDaParcela[] {
  *  (a vencer + vencido + adiado); a quantidade, as contagens do banco quando ele as manda. */
 export function totaisDoContrato(c: CartoesDoContrato): TotaisDaCompra {
   const qtdDoBanco = c.detalhe ? c.detalhe.aVencerQtde + c.detalhe.vencidoQtde + c.adiadoQtde : null;
+  /* RODAPE-MODAL-01 — UMA fonte para os três números: o total = pago + a pagar (do banco). O `valor_contrato` guardado podia diferir em
+     centavos do que os lançamentos pagaram ("4 parcelas · R$ 4.796,20 / pagas 4 · R$ 4.796,21") */
+  const aPagarCent = cent(c.aVencer) + cent(c.vencido) + cent(c.adiado);
   return {
-    qtd: c.parcelas, totalCent: cent(c.valorContrato), pagasQtd: c.pagas, pagasCent: cent(c.pago),
-    aPagarQtd: qtdDoBanco ?? Math.max(0, c.parcelas - c.pagas), aPagarCent: cent(c.aVencer) + cent(c.vencido) + cent(c.adiado),
+    qtd: c.parcelas, totalCent: cent(c.pago) + aPagarCent, pagasQtd: c.pagas, pagasCent: cent(c.pago),
+    aPagarQtd: qtdDoBanco ?? Math.max(0, c.parcelas - c.pagas), aPagarCent,
   };
 }
 

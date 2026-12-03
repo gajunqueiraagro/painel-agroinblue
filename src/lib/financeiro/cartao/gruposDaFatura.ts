@@ -25,6 +25,8 @@ export type GestoDaLinha = 'nada' | 'lancar' | 'mover' | 'ajustar' | 'transferen
 export interface Sugestao { planoContaId: string; rotulo: string; /** D1 (CARTAO-FATURA-GRAVAR): a fazenda da maioria dos mesmos casos */ fazendaId?: string | null }
 export interface LinhaDoGrupo {
   grupo: GrupoDaFatura; linha: LinhaDaFatura; existente: LancamentoNoCartao | null; sugestao: Sugestao | null; contaSugerida: string; oQueFaz: string; gesto: GestoDaLinha;
+  /** CARTAO-FATURA-04 (R2/R4): o que não pede gesto, só se diz (k/N do sistema, parcela solta, favorecido diferente) */
+  avisos?: readonly string[];
 }
 export interface GruposDaFatura {
   linhas: LinhaDoGrupo[]; contagem: Record<GrupoDaFatura, number>;
@@ -39,7 +41,7 @@ const ENCARGO = /\b(JUROS|ENCARGOS?|MULTA|IOF)\b/i;
 function umaLinha(p: LinhaDaPrevia, contaDaFatura: string, nomeDaConta: (id: string) => string, sugestao: Sugestao | null, anuladas: ReadonlySet<number>,
   contaDosEncargos: Sugestao | null): LinhaDoGrupo {
   const { linha: l, existente: e } = p;
-  const base = { linha: l, existente: e, sugestao: null, contaSugerida: '—' };
+  const base = { linha: l, existente: e, sugestao: null, contaSugerida: '—', avisos: p.avisos ?? [] };
   if (p.decisao === 'transferencia') {
     if (l.tipo === 'pagamento') return { ...base, grupo: 'pagamento', oQueFaz: 'transferência · casa com o débito no banco', gesto: 'transferencia' };
     return { ...base, grupo: 'nova_classificar', oQueFaz: 'crédito na fatura (estorno) · escolher a conta da entrada', gesto: 'lancar' };

@@ -106,9 +106,10 @@ describe('FIN-V2-FILTRO-FORNECEDOR-01 — a lista do filtro de fornecedor', () =
   });
   it('na tela: a lista vem do servidor, sem o selo "N iguais", e o uso só aparece com a página lida', () => {
     const tela = readFileSync(resolve(__dirname, '../../pages/FinanceiroV2Tab.tsx'), 'utf8');
-    expect(tela).toContain('const fornecedoresDoFiltro = useMemo(() => fornecedoresDoFiltroV2(hook.fornecedores, paginaDaLista?.usoPorFornecedor ?? null, fornecedorFiltro),');
-    /* FORN-CAMPO-01: o do desktop sem `nomeInteiro` ("…" + title) */
-    expect(tela.match(/situacao="todos"( nomeInteiro)? mostrarUso=\{!!paginaDaLista\} mostrarIguais=\{false\}/g)).toHaveLength(2);
+    expect(tela).toContain('const fornecedoresDoFiltro = useMemo(() => fornecedoresDoFiltroV2(hook.fornecedores, paginaDaLista?.usoPorFornecedor ?? null, fornecedoresEscolhidos),');
+    /* FIN-FILTROS-02: o celular segue no `FavorecidoSelect`; o computador é o `SelectMultiplo` com o uso do servidor no `hint` ("12 lanç.") */
+    expect(tela.match(/situacao="todos"( nomeInteiro)? mostrarUso=\{!!paginaDaLista\} mostrarIguais=\{false\}/g)).toHaveLength(1);
+    expect(tela).toContain("hint: f.ativo === false ? 'inativo' : f.uso != null ? `${f.uso.toLocaleString('pt-BR')} lanç.` : undefined,");
   });
 });
 
@@ -192,8 +193,12 @@ describe('a ligação na tela (lida da fonte)', () => {
     const chamadas = tela.match(/size="compact" triggerClassName="[^"]*"/g) ?? [];
     expect(chamadas).toHaveLength(1);   // o celular; o computador usa o campo da régua (LANC-FILTROS-02a)
     for (const c of chamadas) expect(c).toContain('h-6');
-    expect(tela).toContain("size=\"compact\" triggerClassName={cn(campoCls(fornecedorFiltro !== '__all__'), '!text-[10.5px]')}");
-    expect(tela).toContain("const campoCls = (ativo: boolean) => cn('h-6 w-full rounded-md border");
+    /* FIN-FILTROS-02: no computador o Fornecedor é o `SelectMultiplo`, no MESMO campo da régua (24px) */
+    expect(tela).toContain("triggerClassName={cn(campoCls(fornecedoresEscolhidos.length > 0), '!text-[10px]')}");   // FIN-FILTROS-03: a régua do CPR (10)
+    /* OC-LISTA-LAYOUT-01: a régua do campo mora na caixa de filtros da casa (a mesma das Operações Comerciais) */
+    expect(tela).toContain('const campoCls = campoDoFiltro;');
+    expect(readFileSync(resolve(__dirname, '../../components/filtros/CaixaDeFiltros.tsx'), 'utf8'))
+      .toContain("export const campoDoFiltro = (ativo: boolean) => cn('h-6 w-full rounded-md border");
     expect(tela).not.toContain('!text-[8px]');
     expect(tela).not.toContain('placeholder:!text-[9px]');
   });

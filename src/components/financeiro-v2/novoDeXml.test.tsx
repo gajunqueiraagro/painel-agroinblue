@@ -137,6 +137,14 @@ beforeEach(() => {
   consultas.cadastroParaComparar.mockImplementation(async () => ({ nome: 'Agropecuaria Exemplo', cpf_cnpj: null }));
 });
 
+/* UI-MODAL-AVISOS-01 (Gabriel 10:29) — as faixas da leitura da nota moram na lista da linha "N avisos": abre a lista (se há a linha e ela
+   está fechada) e devolve o `screen` — os textos, os gestos e os testids das faixas são os de sempre */
+function naLista() {
+  const linha = screen.queryByTestId('xml-avisos-linha');
+  if (linha && !screen.queryByTestId('xml-avisos-lista')) fireEvent.click(linha);
+  return screen;
+}
+
 function montarModal(props: Partial<React.ComponentProps<typeof LancamentoV2Dialog>>, fornecedores: FornecedorV2[] = [AGRO]) {
   definirFornecedoresDoLeitor(fornecedores);   /* FORN-SELETOR-PADRAO-01: o seletor lê do leitor único */
   const onSave = vi.fn(async (_form: LancamentoV2Form, _id?: string): Promise<boolean | string> => 'lanc-novo');
@@ -331,10 +339,15 @@ describe('tela B — o Novo lançamento preenchido pela nota', () => {
     expect(screen.getByText('Fazenda * · IE 289876543')).toBeTruthy();
     /* NOTA-PDF-REGRESSAO-01 (12/11): a descrição nasce sugerida pelo 1º item, com a origem como os outros campos (antes, 30/10, vazia) */
     expect(screen.getByText('Produto / descrição * · do XML')).toBeTruthy();
-    expect(screen.getByTestId('origem-xml-subcentro').textContent).toBe('Classificação sugerida: Nutrição Engorda · último · 14/08/26 deste fornecedor');
+    /* UI-MODAL-AVISOS-01 — UMA linha de 24 px no lugar das faixas; o informativo não "pede você" e só aparece na lista */
+    const linhaAvisos = screen.getByTestId('xml-avisos-linha');
+    expect(linhaAvisos.textContent).toBe('⚠1 aviso da leitura da notaver ▾');
+    expect(linhaAvisos.className).toMatch(/\bh-6\b/);
+    expect(screen.queryByTestId('origem-xml-subcentro')).toBeNull();
+    expect(naLista().getByTestId('origem-xml-subcentro').textContent).toBe('Classificação sugerida: Nutrição Engorda · último · 14/08/26 deste fornecedor');
     /* fornecedor achado pelo documento, unico e ativo: nenhuma faixa de fornecedor, nenhum aviso */
-    expect(screen.queryByTestId('xml-faixa-fornecedor')).toBeNull();
-    expect(screen.queryByTestId('xml-aviso')).toBeNull();
+    expect(naLista().queryByTestId('xml-faixa-fornecedor')).toBeNull();
+    expect(naLista().queryByTestId('xml-aviso')).toBeNull();
   });
 
   it('editar um campo tira o ambar DELE (e so dele); voltar ao valor da nota o devolve', async () => {
@@ -437,7 +450,7 @@ describe('tela B — o Novo lançamento preenchido pela nota', () => {
     const d = doXmlDe({ duplicatas: null }, [AGRO]);
     const m = montarModal({ prefill: comConta(d) });
     await screen.findByDisplayValue('16.238,00');
-    expect(screen.getByTestId('xml-aviso').textContent).toBe(FRASE_SEM_DUPLICATAS);
+    expect(naLista().getByTestId('xml-aviso').textContent).toBe(FRASE_SEM_DUPLICATAS);
     expect(botaoSalvar().textContent).toBe('Criar Lançamento');
     banco.rpc.mockImplementation(async (nome: unknown) => (nome === 'fin_documento_registrar' ? { data: { documento_id: 'doc-1' }, error: null } : { data: null, error: null }));
     /* CRIAR-DO-EXTRATO-01 — sem vencimento o Salvar não grava: o rótulo diz por quê; o operador informa e grava */
@@ -490,7 +503,63 @@ describe('tela B — o Novo lançamento preenchido pela nota', () => {
     fireEvent.click(within(marca).getByTestId('conta-sugerida-porque'));
     const tabela = await screen.findByTestId('conta-sugerida-tabela');
     expect(within(tabela).getAllByRole('row').slice(1).map((r) => r.textContent)).toEqual([
-      'Cartão X - Ouro Visa✓ Visa (pelo nome)––30 de 331º', 'Cartão X - Visa Premium✓ Visa (pelo nome)––3 de 332º', 'Cartão Coop Lavoura–––0 de 333º']);
+      'Cartão X - Ouro Visa✓ Visa (pelo nome)––30/331º', 'Cartão X - Visa Premium✓ Visa (pelo nome)––3/332º', 'Cartão Coop Lavoura–––0/333º']);
+    /* Gabriel 02/12 11:13: o cabeçalho em UMA linha — rótulos curtos, o inteiro no title; a última coluna se chama "Ordem" */
+    expect(within(tabela).getAllByRole('columnheader').map((h) => h.textContent)).toEqual(['Conta', 'Bandeira', 'Forn. 12m', 'Titular', 'Ativid.', 'Ordem']);
+    expect(within(tabela).getAllByRole('columnheader').every((h) => h.className.includes('whitespace-nowrap'))).toBe(true);
+    /* HOTFIX 18:50 — o título alinhado como o dado (números à direita), régua do CPR (texto 10 · cabeçalho 9,5 · linha 24) e o popover
+       com largura fixa que cabe no modal a 1168 */
+    const alinhaDe = (e: Element) => (e.className.match(/text-(left|center|right)\b/) ?? [])[1] ?? 'left';
+    const ths = within(tabela).getAllByRole('columnheader');
+    const tds = [...within(tabela).getAllByRole('row')[1].querySelectorAll('td')];
+    expect(ths.map(alinhaDe)).toEqual(['left', 'left', 'right', 'center', 'right', 'right']);
+    expect(tds.map(alinhaDe)).toEqual(ths.map(alinhaDe));
+    expect(ths.every((h) => h.className.includes('text-[9.5px]'))).toBe(true);
+    expect(within(tabela).getAllByRole('row')[1].className).toContain('h-[24px]');
+    expect(tabela.className).toContain('w-[520px]');
+    banco.rpc.mockImplementation(async () => ({ data: null, error: null }));
+  });
+
+  /* ── NF-CARTAO-SUGERE-02 (Gabriel 13:41 regra · 13:56 print no modal real) ──────────────────────────────────────────── */
+  it('NF-CARTAO-SUGERE-02: o cadastro SEM CNPJ (a nota não o acha) — o histórico lê o fornecedor DO FORMULÁRIO, a conta vem "sugerido · histórico", os chips sob "Conta origem" trocam a conta e o ⓘ lista as últimas', async () => {
+    const cartao = (id: string, nome: string): ContaBancariaV2 => ({ ...CONTAS[0], id, nome_conta: nome, nome_exibicao: nome, tipo_conta: 'cartao' });
+    const contas = [...CONTAS, cartao('ouro', 'Cartão X - Ouro Visa'), cartao('lav', 'Cartão Coop Lavoura')];
+    banco.rpc.mockImplementation(async (nome: unknown, args: unknown) => (nome === 'fn_conta_sugerida_historico'
+      ? { data: (args as { p_favorecido_id: string | null }).p_favorecido_id === 'agro'
+          ? { meses: 12, fornecedor: [{ conta_id: 'ouro', n: 22, ultimo: '2026-11-24' }, { conta_id: CONTAS[0].id, n: 3, ultimo: '2026-06-08' }, { conta_id: 'lav', n: 1, ultimo: '2026-01-10' }],
+              atividade: [], ultimas: [{ id: 'u1', data: '2026-11-24', conta_id: 'ouro', valor: 471.8, status: 'programado', nf: '000.090.485', loja: '307' },
+                { id: 'u2', data: '2026-11-17', conta_id: 'ouro', valor: 4158.67, status: 'realizado', nf: null, loja: '80' }] }
+          : { fornecedor: [], atividade: [] }, error: null }
+      : { data: null, error: null }));
+    const bytes = utf8(montarNFe().replace(/<tPag>15<\/tPag>/, '<tPag>03</tPag>'));
+    const lido = lerNFe(bytes); if (lido.ok === false) throw new Error(lido.motivo);
+    /* a nota NÃO acha o cadastro (sem CNPJ): a proposta sai sem fornecedor */
+    const resolucao = resolverEmitente(lido.nota.emitente, [], null);
+    const p = proporLancamento({ nota: lido.nota, avisosDoLeitor: lido.avisos, fazendas: FAZ_IE, emitente: resolucao, favorecidoId: null, ultima: ULTIMA });
+    if (p.ok === false) throw new Error(p.frase);
+    expect(p.proposta.favorecidoId).toBeNull();
+    const doXml: DoXml = { proposta: p.proposta, emitenteNome: lido.nota.emitente.nome, emitenteDocumento: lido.nota.emitente.documento, emitente: lido.nota.emitente,
+      resolucao, ocorrencias: [], arquivo: arquivoXmlDaNota(bytes, 'NFe-sem-cnpj.XML') };
+    /* o operador escolheu o fornecedor (achado pelo nome entre os sem documento) → está no FORMULÁRIO */
+    montarModal({ prefill: { ...prefillDaNota(doXml), favorecido_id: 'agro' }, contas });
+    const marca = await screen.findByTestId('conta-sugerida');
+    expect(banco.rpc.mock.calls.some((c) => c[0] === 'fn_conta_sugerida_historico' && (c[1] as { p_favorecido_id: string }).p_favorecido_id === 'agro')).toBe(true);
+    expect(within(marca).getByText('sugerido · histórico')).toBeTruthy();
+    expect(screen.getAllByText('Cartão X - Ouro Visa').length).toBeGreaterThan(0);
+    /* os chips: na ordem do banco, nome · vezes · data (cada um no seu segmento) */
+    const linha = screen.getByTestId('ultimas-compras');
+    const chips = within(linha).getAllByRole('button').filter((b) => b.dataset.testid?.startsWith('ultimas-compras-chip-'));
+    expect(chips.map((c) => [...c.children].map((x) => x.textContent))).toEqual([
+      ['💳 Cartão X - Ouro Visa', '22×', '24/11/2026'], [`🏦 ${CONTAS[0].nome_exibicao || CONTAS[0].nome_conta}`, '3×', '08/06/2026'], ['💳 Cartão Coop Lavoura', '1×', '10/01/2026']]);
+    expect(chips[0].getAttribute('aria-pressed')).toBe('true');
+    /* um clique = a conta */
+    fireEvent.click(chips[2]);
+    await waitFor(() => expect(screen.getByTestId('ultimas-compras-chip-lav').getAttribute('aria-pressed')).toBe('true'));
+    /* o ⓘ: as últimas compras */
+    fireEvent.click(within(linha).getByTestId('ultimas-compras-info'));
+    const tab = await screen.findByTestId('ultimas-compras-tabela');
+    expect(within(tab).getAllByRole('row').slice(1).map((r) => [...r.children].map((x) => x.textContent))).toEqual([
+      ['24/11/2026', '307', '000.090.485', 'Cartão X - Ouro Visa', '471,80', 'Programado'], ['17/11/2026', '80', '—', 'Cartão X - Ouro Visa', '4.158,67', 'Realizado']]);
     banco.rpc.mockImplementation(async () => ({ data: null, error: null }));
   });
 
@@ -564,7 +633,7 @@ describe('tela B — o Novo lançamento preenchido pela nota', () => {
     await screen.findByDisplayValue('16.238,00');
     expect(combo('Faz. Sto. Expedito')).toBe(false);
     expect(screen.getByText('Selecione a fazenda do lançamento.')).toBeTruthy();
-    expect(screen.getByTestId('xml-aviso').textContent).toBe('Fazenda não identificada pela inscrição estadual.');
+    expect(naLista().getByTestId('xml-aviso').textContent).toBe('Fazenda não identificada pela inscrição estadual.');
     expect(screen.getByText('Fazenda *')).toBeTruthy();
   });
 
@@ -594,17 +663,19 @@ describe('tela B — o Novo lançamento preenchido pela nota', () => {
     montarModal({ prefill: prefillDaNota(d) });
     await screen.findByDisplayValue('16.238,00');
     await waitFor(() => expect(botaoSalvar().textContent).toBe('Criar 2 Parcelas'));
-    expect(screen.queryByTestId('xml-aviso')).toBeNull();
+    expect(naLista().queryByTestId('xml-aviso')).toBeNull();
   });
 
   it('nota ja registrada: AVISA, diz onde, e "seguir mesmo assim" tira o aviso — o Salvar nunca fica bloqueado', async () => {
     const oc: OcorrenciaDaNota = { origem: 'lancamento', documentoId: 'd1', lancamentoId: 'l1', operacaoId: null, operacaoTipo: null, numero: '12345', descricao: 'Sal mineral', data: '2026-09-30', valor: 16238 };
     montarModal({ prefill: comConta(doXmlDe({}, [AGRO], { ocorrencias: [oc] })) });
     await screen.findByDisplayValue('16.238,00');
-    expect(screen.getByTestId('xml-aviso-registrada').textContent).toBe('Nota já registrada. NF 000.012.345 · Sal mineral · 30/09/26abrir|seguir mesmo assim');
+    expect(screen.getByTestId('xml-avisos-linha').textContent).toMatch(/avisos? da leitura da nota· 1 pede vocêver ▾$/);
+    expect(naLista().getByTestId('xml-aviso-registrada').textContent).toBe('Nota já registrada. NF 000.012.345 · Sal mineral · 30/09/26abrir|seguir mesmo assim');
     expect(botaoSalvar().hasAttribute('disabled')).toBe(false);
-    fireEvent.click(screen.getByTestId('xml-seguir-mesmo-assim'));
-    expect(screen.queryByTestId('xml-aviso-registrada')).toBeNull();
+    fireEvent.click(naLista().getByTestId('xml-seguir-mesmo-assim'));
+    expect(naLista().queryByTestId('xml-aviso-registrada')).toBeNull();
+    expect(screen.getByTestId('xml-avisos-linha').textContent).not.toContain('pede você');
   });
 });
 
@@ -612,12 +683,14 @@ describe('tela B — a faixa do fornecedor', () => {
   it('achado pelo NOME, cadastro sem CNPJ: a faixa, "comparar e atualizar o cadastro" (sem caixa que grava ao salvar) e "trocar fornecedor"', async () => {
     montarModal({ prefill: prefillDaNota(doXmlDe({}, [AGRO_SEM_DOC], { idPeloNome: 'agro' })) }, [AGRO_SEM_DOC]);
     await screen.findByDisplayValue('16.238,00');
-    expect(screen.getByTestId('xml-faixa-fornecedor').textContent).toBe('Fornecedor achado pelo nome · "Agropecuaria Exemplo" · cadastro sem CNPJ · o XML traz 11.222.333/0001-81comparar e atualizar o cadastrotrocar fornecedor');
-    expect(screen.queryByTestId('xml-gravar-documento')).toBeNull();
-    expect(screen.getByTestId('xml-faixa-fornecedor').querySelector('input[type="checkbox"]')).toBeNull();
-    expect(screen.getByText('Fornecedor * · pelo nome')).toBeTruthy();
-    fireEvent.click(screen.getByTestId('xml-trocar-fornecedor'));
-    expect(screen.queryByTestId('xml-faixa-fornecedor')).toBeNull();
+    /* UI-MODAL-AVISOS-01 — a decisão pedida mora no CAMPO: âmbar e uma frase no rótulo; o gesto fica na lista de avisos */
+    expect(screen.getByTestId('xml-avisos-linha').textContent).toContain('1 pede você');
+    expect(naLista().getByTestId('xml-faixa-fornecedor').textContent).toBe('Fornecedor achado pelo nome · "Agropecuaria Exemplo" · cadastro sem CNPJ · o XML traz 11.222.333/0001-81comparar e atualizar o cadastrotrocar fornecedor');
+    expect(naLista().queryByTestId('xml-gravar-documento')).toBeNull();
+    expect(naLista().getByTestId('xml-faixa-fornecedor').querySelector('input[type="checkbox"]')).toBeNull();
+    expect(screen.getByText('Fornecedor * · pelo nome · decida no aviso ↑')).toBeTruthy();
+    fireEvent.click(naLista().getByTestId('xml-trocar-fornecedor'));
+    expect(naLista().queryByTestId('xml-faixa-fornecedor')).toBeNull();
   });
   it('razao social MUITO longa: a faixa nao alarga o modal — o nome encolhe (inteiro no title), a caixa e "trocar" ficam, resumo e rodape seguem na grade', async () => {
     /* ⚠ O jsdom NAO MEDE: o que prende e' o CONTRATO de largura (medido na bancada a 1.000, 1.126 e 1.440: faixa de 750px e 24px, resumo
@@ -626,17 +699,17 @@ describe('tela B — a faixa do fornecedor', () => {
     const longo = forn('agro', LONGO, null);
     montarModal({ prefill: comConta(doXmlDe({ nomeEmitente: LONGO, duplicatas: [['001', '2026-10-30', '8119.00'], ['002', '2026-11-29', '8119.00']] }, [longo], { idPeloNome: 'agro' })) }, [longo]);
     await screen.findByDisplayValue('16.238,00');
-    const faixa = screen.getByTestId('xml-faixa-fornecedor');
+    const faixa = naLista().getByTestId('xml-faixa-fornecedor');
     /* a frase inteira continua sendo o texto e o title da faixa */
     expect(faixa.getAttribute('title')).toBe(`Fornecedor achado pelo nome · "${LONGO}" · cadastro sem CNPJ · o XML traz 11.222.333/0001-81`);
     for (const c of ['h-6', 'min-w-0', 'overflow-hidden']) expect(faixa.className.split(' ')).toContain(c);
-    const nome = screen.getByTestId('xml-nome-do-fornecedor');
+    const nome = naLista().getByTestId('xml-nome-do-fornecedor');
     expect(nome.getAttribute('title')).toBe(LONGO);
     expect(nome.className).toMatch(/\btruncate\b/);
     expect(nome.className).toMatch(/shrink-\[10\]/);
     /* os gestos nao encolhem: sempre a' vista, a' direita */
-    expect(screen.getByTestId('xml-comparar-cadastro').parentElement!.className).toMatch(/\bshrink-0\b/);
-    expect(screen.getByTestId('xml-trocar-fornecedor').className).toMatch(/\bshrink-0\b/);
+    expect(naLista().getByTestId('xml-comparar-cadastro').parentElement!.className).toMatch(/\bshrink-0\b/);
+    expect(naLista().getByTestId('xml-trocar-fornecedor').className).toMatch(/\bshrink-0\b/);
     /* a raiz: a coluna principal da grade tem minimo ZERO, e a coluna do corpo tambem */
     const dialogo = screen.getByRole('dialog');
     expect(dialogo.className).toContain('grid-cols-[minmax(0,1fr)_240px]');
@@ -647,7 +720,7 @@ describe('tela B — a faixa do fornecedor', () => {
     expect(dialogo.querySelector('aside')).not.toBeNull();
     expect(botaoSalvar().textContent).toBe('Criar 2 Parcelas');
     /* a "Classificação sugerida" tem o mesmo cuidado */
-    const cls = screen.getByTestId('origem-xml-subcentro');
+    const cls = naLista().getByTestId('origem-xml-subcentro');
     for (const c of ['h-6', 'min-w-0', 'overflow-hidden']) expect(cls.className.split(' ')).toContain(c);
   });
 
@@ -664,7 +737,7 @@ describe('tela B — a faixa do fornecedor', () => {
   it('"comparar e atualizar o cadastro": abre o MESMO modal da previa (hoje x da nota), o CNPJ vazio vem marcado e so grava ao confirmar', async () => {
     montarModal({ prefill: prefillDaNota(doXmlDe({}, [AGRO_SEM_DOC], { idPeloNome: 'agro' })) }, [AGRO_SEM_DOC]);
     await screen.findByDisplayValue('16.238,00');
-    fireEvent.click(screen.getByTestId('xml-comparar-cadastro'));
+    fireEvent.click(naLista().getByTestId('xml-comparar-cadastro'));
     const modal = await screen.findByTestId('comparar-cadastro');
     expect(consultas.fornecedorPeloDocumento).toHaveBeenCalledWith('cli', EMITENTE_CNPJ);
     expect(consultas.cadastroParaComparar).toHaveBeenCalledWith('cli', 'agro');
@@ -680,15 +753,15 @@ describe('tela B — a faixa do fornecedor', () => {
     expect(campos).toMatchObject({ cpf_cnpj: '11.222.333/0001-81' });
     expect(campos).not.toHaveProperty('nome');
     await waitFor(() => expect(screen.queryByTestId('comparar-cadastro')).toBeNull());
-    expect(screen.getByTestId('xml-cadastro-atualizado').textContent).toBe('cadastro atualizado');
+    expect(naLista().getByTestId('xml-cadastro-atualizado').textContent).toBe('cadastro atualizado');
   });
 
   it('o CNPJ ja e de OUTRO cadastro: a comparacao nem abre — a faixa do conflito oferece "usar este"', async () => {
     consultas.fornecedorPeloDocumento.mockResolvedValueOnce({ ok: true, valor: { id: 'outro', nome: 'Agro Outro', ativo: true } });
     montarModal({ prefill: prefillDaNota(doXmlDe({}, [AGRO_SEM_DOC], { idPeloNome: 'agro' })) }, [AGRO_SEM_DOC]);
     await screen.findByDisplayValue('16.238,00');
-    fireEvent.click(screen.getByTestId('xml-comparar-cadastro'));
-    await screen.findByTestId('xml-conflito');
+    fireEvent.click(naLista().getByTestId('xml-comparar-cadastro'));
+    await waitFor(() => naLista().getByTestId('xml-conflito'));
     expect(screen.queryByTestId('comparar-cadastro')).toBeNull();
     expect(consultas.cadastroParaComparar).not.toHaveBeenCalled();
   });
@@ -701,7 +774,7 @@ describe('tela B — a faixa do fornecedor', () => {
     consultas.cadastroParaComparar.mockResolvedValue(cadastroIgualANota(d, { municipio: 'Outra Cidade' }));
     const m = montarModal({ prefill: { ...comConta(d), data_vencimento: '2026-10-30' } }, [AGRO]);
     await screen.findByDisplayValue('16.238,00');
-    await waitFor(() => expect(screen.getByTestId('xml-faixa-fornecedor').textContent).toBe('Fornecedor achado pelo CNPJ · "Agropecuaria Exemplo" · a nota traz 1 dado novo para o cadastrocomparar e atualizar o cadastro'));
+    await waitFor(() => expect(naLista().getByTestId('xml-faixa-fornecedor').textContent).toBe('Fornecedor achado pelo CNPJ · "Agropecuaria Exemplo" · a nota traz 1 dado novo para o cadastrocomparar e atualizar o cadastro'));
     fireEvent.click(botaoSalvar());
     await waitFor(() => expect(m.onLancamentoCriado).toHaveBeenCalledTimes(1));
     expect(consultas.completarCadastroPeloXml).not.toHaveBeenCalled();
@@ -714,40 +787,40 @@ describe('tela B — a faixa do fornecedor', () => {
     await screen.findByDisplayValue('16.238,00');
     await waitFor(() => expect(consultas.cadastroParaComparar).toHaveBeenCalledWith('cli', 'agro'));
     await new Promise((r) => setTimeout(r, 30));
-    expect(screen.queryByTestId('xml-faixa-fornecedor')).toBeNull();
+    expect(naLista().queryByTestId('xml-faixa-fornecedor')).toBeNull();
   });
 
   it('DOIS cadastros ativos com o mesmo CNPJ: o operador escolhe na faixa', async () => {
     const b = forn('agro2', 'Agro Exemplo Filial', '11222333000181');
     montarModal({ prefill: prefillDaNota(doXmlDe({}, [AGRO, b], { ultima: null })) }, [AGRO, b]);
     await screen.findByDisplayValue('16.238,00');
-    expect(screen.getByTestId('xml-faixa-fornecedor').textContent).toBe('Dois cadastros com o CNPJ 11.222.333/0001-81 · escolha:Agropecuaria ExemploAgro Exemplo Filial');
+    expect(naLista().getByTestId('xml-faixa-fornecedor').textContent).toBe('Dois cadastros com o CNPJ 11.222.333/0001-81 · escolha:Agropecuaria ExemploAgro Exemplo Filial');
     expect(combo('Agro Exemplo Filial')).toBe(false);
-    fireEvent.click(screen.getByTestId('xml-escolher-agro2'));
+    fireEvent.click(naLista().getByTestId('xml-escolher-agro2'));
     expect(combo('Agro Exemplo Filial')).toBe(true);
-    expect(screen.queryByTestId('xml-faixa-fornecedor')).toBeNull();
+    expect(naLista().queryByTestId('xml-faixa-fornecedor')).toBeNull();
   });
 
   it('so INATIVO: propoe e avisa', async () => {
     const inativo = forn('agro', 'Agropecuaria Exemplo', '11.222.333/0001-81', false);
     montarModal({ prefill: prefillDaNota(doXmlDe({}, [inativo])) }, [inativo]);
     await screen.findByDisplayValue('16.238,00');
-    expect(screen.getByTestId('xml-faixa-fornecedor').textContent).toBe('Fornecedor "Agropecuaria Exemplo" está inativo no cadastro · achado pelo CNPJtrocar fornecedor');
+    expect(naLista().getByTestId('xml-faixa-fornecedor').textContent).toBe('Fornecedor "Agropecuaria Exemplo" está inativo no cadastro · achado pelo CNPJtrocar fornecedor');
   });
 
   it('NAO encontrado: oferece criar com o nome e o CNPJ do XML (formato dos cadastros)', async () => {
     const m = montarModal({ prefill: prefillDaNota(doXmlDe({}, [], { ultima: null })) }, []);
     await screen.findByDisplayValue('16.238,00');
-    expect(screen.getByTestId('xml-faixa-fornecedor').textContent).toBe('Fornecedor não encontrado no cadastro · "AGROPECUARIA EXEMPLO LTDA" · CNPJ 11.222.333/0001-81criar fornecedor com estes dados');
-    fireEvent.click(screen.getByTestId('xml-criar-fornecedor'));
+    expect(naLista().getByTestId('xml-faixa-fornecedor').textContent).toBe('Fornecedor não encontrado no cadastro · "AGROPECUARIA EXEMPLO LTDA" · CNPJ 11.222.333/0001-81criar fornecedor com estes dados');
+    fireEvent.click(naLista().getByTestId('xml-criar-fornecedor'));
     await waitFor(() => expect(m.onCriarFornecedor).toHaveBeenCalledWith('AGROPECUARIA EXEMPLO LTDA', 'f-pur', '11.222.333/0001-81'));
   });
   it('FORN-CRIAR-DA-NOTA-ERRO (NF 39.814) — sem fazenda identificada cria SEM fazenda (nunca o "" do campo vazio: o banco recusava, 22P02) e o nome vem sem o código "1 - " do emissor', async () => {
     const d = doXmlDe({ nomeEmitente: '1 - AGROPECUARIA EXEMPLO LTDA' }, [], { ultima: null });
     const m = montarModal({ prefill: prefillDaNota({ ...d, proposta: { ...d.proposta, fazendaId: null } }) }, []);
     await screen.findByDisplayValue('16.238,00');
-    expect(screen.getByTestId('xml-faixa-fornecedor').textContent).toContain('"AGROPECUARIA EXEMPLO LTDA"');
-    fireEvent.click(screen.getByTestId('xml-criar-fornecedor'));
+    expect(naLista().getByTestId('xml-faixa-fornecedor').textContent).toContain('"AGROPECUARIA EXEMPLO LTDA"');
+    fireEvent.click(naLista().getByTestId('xml-criar-fornecedor'));
     await waitFor(() => expect(m.onCriarFornecedor).toHaveBeenCalledWith('AGROPECUARIA EXEMPLO LTDA', null, '11.222.333/0001-81'));
   });
   /* FORN-NOTA-ATUALIZAR-01 (Gabriel 28/11 07:00) — achado pelo nome, SEM CNPJ: o comparar mostra SEMPRE o CNPJ/razão; o mesmo endereço e a mesma
@@ -757,7 +830,7 @@ describe('tela B — a faixa do fornecedor', () => {
     consultas.cadastroParaComparar.mockResolvedValue(cadastroIgualANota(d, { nome: 'Agro e Pecuaria Exemplo', cpf_cnpj: null, inscricao_estadual: null }));
     montarModal({ prefill: prefillDaNota(d) }, [AGRO_SEM_DOC]);
     await screen.findByDisplayValue('16.238,00');
-    fireEvent.click(screen.getByTestId('xml-comparar-cadastro'));
+    fireEvent.click(naLista().getByTestId('xml-comparar-cadastro'));
     const modal = await screen.findByTestId('comparar-cadastro');
     expect(within(modal).getByTestId('comparar-aviso').getAttribute('data-situacao')).toBe('provavel');
     expect(within(modal).getByTestId('comparar-aviso').textContent).toContain('completar o CNPJ');
@@ -773,7 +846,7 @@ describe('tela B — a faixa do fornecedor', () => {
     consultas.cadastroParaComparar.mockResolvedValue({ nome: 'Posto Qualquer Combustiveis', cpf_cnpj: null, municipio: 'Outra Cidade', uf: 'MS' });
     const m = montarModal({ prefill: prefillDaNota(doXmlDe({}, [AGRO_SEM_DOC], { idPeloNome: 'agro' })) }, [AGRO_SEM_DOC]);
     await screen.findByDisplayValue('16.238,00');
-    fireEvent.click(screen.getByTestId('xml-comparar-cadastro'));
+    fireEvent.click(naLista().getByTestId('xml-comparar-cadastro'));
     const modal = await screen.findByTestId('comparar-cadastro');
     expect(within(modal).getByTestId('comparar-aviso').getAttribute('data-situacao')).toBe('outro');
     expect(within(modal).getAllByTestId('comparar-linha').map((l) => l.firstElementChild?.textContent)).toContain('CNPJ/CPF');
@@ -789,20 +862,20 @@ describe('tela B — a faixa do fornecedor', () => {
       .mockResolvedValueOnce({ ok: true, valor: { id: 'agro-ja', nome: 'Agropecuaria Exemplo (cadastro antigo)', ativo: true } });
     const m = montarModal({ prefill: prefillDaNota(doXmlDe({}, [AGRO_SEM_DOC], { idPeloNome: 'agro' })) }, [AGRO_SEM_DOC]);
     await screen.findByDisplayValue('16.238,00');
-    fireEvent.click(screen.getByTestId('xml-comparar-cadastro'));
+    fireEvent.click(naLista().getByTestId('xml-comparar-cadastro'));
     fireEvent.click(within(await screen.findByTestId('comparar-cadastro')).getByTestId('comparar-cadastrar-novo'));
-    expect((await screen.findByTestId('xml-conflito')).textContent).toContain('Nada foi criado');
+    expect((await waitFor(() => naLista().getByTestId('xml-conflito'))).textContent).toContain('Nada foi criado');
     expect(m.onCriarFornecedor).not.toHaveBeenCalled();
   });
   it('NOTA-FORNECEDOR-DUPLICA-01 — o CNPJ ja\' e\' de um cadastro (conferido no banco antes): a frase pronta, nada criado, e "usar este"', async () => {
     consultas.fornecedorPeloDocumento.mockResolvedValueOnce({ ok: true, valor: { id: 'agro-ja', nome: 'Agropecuaria Exemplo (cadastro antigo)', ativo: true } });
     const m = montarModal({ prefill: prefillDaNota(doXmlDe({}, [], { ultima: null })) }, []);
     await screen.findByDisplayValue('16.238,00');
-    fireEvent.click(screen.getByTestId('xml-criar-fornecedor'));
-    expect((await screen.findByTestId('xml-conflito')).textContent).toBe('Este CNPJ já é de "Agropecuaria Exemplo (cadastro antigo)" (ativo). Nada foi criado.');
+    fireEvent.click(naLista().getByTestId('xml-criar-fornecedor'));
+    expect((await waitFor(() => naLista().getByTestId('xml-conflito'))).textContent).toBe('Este CNPJ já é de "Agropecuaria Exemplo (cadastro antigo)" (ativo). Nada foi criado.');
     expect(m.onCriarFornecedor).not.toHaveBeenCalled();
-    fireEvent.click(screen.getByTestId('xml-usar-este'));
-    await waitFor(() => expect(screen.queryByTestId('xml-faixa-fornecedor')).toBeNull());
+    fireEvent.click(naLista().getByTestId('xml-usar-este'));
+    await waitFor(() => expect(naLista().queryByTestId('xml-faixa-fornecedor')).toBeNull());
   });
 });
 
@@ -1043,10 +1116,10 @@ describe('A — dividir pelos itens no NOVO lançamento', () => {
     await screen.findByDisplayValue('16.238,00');
     /* a conta chegou só com o id: o resto da linha do plano vem do plano carregado */
     await waitFor(() => expect(combo('Nutrição Engorda')).toBe(true));
-    const faixa = await screen.findByTestId('origem-xml-subcentro');
+    const faixa = await waitFor(() => naLista().getByTestId('origem-xml-subcentro'));
     expect(faixa.textContent).toBe('A nota tem 6 itens em 1 classificação (1 a decidir: obra ou manutenção)ver por item');
     await waitFor(() => expect(screen.getAllByRole('tab').some((t) => /Itens da nota/.test(t.textContent ?? ''))).toBe(true));
-    fireEvent.click(screen.getByTestId('ver-por-item'));
+    fireEvent.click(naLista().getByTestId('ver-por-item'));
     /* SUGESTAO-ITENS-02 — a aba mostra o resumo; a classificação mora no modal "Classificar itens" */
     expect((await screen.findByTestId('contas-frase')).textContent).toBe('6 itens em 1 conta · 1 sem conta');
     fireEvent.click(screen.getByTestId('classificar-itens'));
@@ -1195,6 +1268,19 @@ describe('NOTA-NOVA-MODAL-REAL D2 — o cartão em N× no Novo lançamento (o ca
     const payload = (banco.rpc.mock.calls.find((c) => c[0] === 'fn_parcelamento_cadastrar')?.[1] as { p_payload: Record<string, unknown> }).p_payload;
     expect(payload).toMatchObject({ valor_total: 16238, total_parcelas: 10, data_primeira_parcela: '2026-10-10', conta_bancaria_id: 'elo', descricao: DESCRICAO_DO_OPERADOR });
     await waitFor(() => expect(m.onLancamentoCriado).toHaveBeenCalledTimes(1));
+  });
+  it('VENC-ESTIMADO-FATURA-01 (caso Sendas, D1): nota sem duplicata à vista no cartão — o vencimento da fatura entra sozinho com "pela fatura · estimado" e o Criar grava vencimento_origem "estimado", programado', async () => {
+    Element.prototype.hasPointerCapture = () => false;
+    banco.rpc.mockImplementation(async (nome: unknown) => (nome === 'fin_documento_registrar' ? { data: { documento_id: 'doc-1' }, error: null } : { data: null, error: null }));
+    const m = montarModal({ contas: [...CONTAS, ELO], prefill: { ...prefillDaNota(doXmlDe({ duplicatas: null }, [AGRO])), conta_bancaria_id: 'elo', descricao: DESCRICAO_DO_OPERADOR } });
+    await screen.findByDisplayValue('16.238,00');
+    const rot = await screen.findByTestId('vencimento-da-fatura');
+    expect(rot.textContent).toBe('Venc. * · estimado ⓘ');
+    fireEvent.click(botaoSalvar());
+    await waitFor(() => expect(m.onSave).toHaveBeenCalledTimes(1));
+    expect(m.onSave.mock.calls[0][0]).toMatchObject({ conta_bancaria_id: 'elo', data_vencimento: '2026-10-10', status_transacao: 'programado', vencimento_origem: 'estimado' });
+    /* a conta veio do formulário (não da sugestão): a origem da conta não vai — o gatilho decide */
+    expect('conta_origem' in m.onSave.mock.calls[0][0]).toBe(false);
   });
   it('conta que NÃO é cartão: nada é sugerido (o 1º vencimento é do operador)', async () => {
     Element.prototype.hasPointerCapture = () => false;

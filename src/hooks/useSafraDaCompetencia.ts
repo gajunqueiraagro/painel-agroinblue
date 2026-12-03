@@ -14,6 +14,14 @@ const respostas = new Map<string, string | null>();
 export function useSafraDaCompetencia(
   clienteId: string | null | undefined, escopo: string | null | undefined, dataISO: string | null | undefined, ligado = true,
 ): string | null {
+  return useSafraDaCompetenciaRespondida(clienteId, escopo, dataISO, ligado).id;
+}
+
+/** SAFRA-NAO-PASSA-01 (C) — a mesma pergunta, dizendo também se o banco JÁ respondeu: o aviso "sem safra — escolha" só aparece com a resposta
+ *  "nenhuma" (nunca enquanto pergunta — não pisca). Fora de pecuária/lavoura não há pergunta: respondido = true, id = null. */
+export function useSafraDaCompetenciaRespondida(
+  clienteId: string | null | undefined, escopo: string | null | undefined, dataISO: string | null | undefined, ligado = true,
+): { id: string | null; respondido: boolean } {
   const data = dataISO && /^\d{4}-\d{2}-\d{2}/.test(dataISO) ? dataISO.slice(0, 10) : null;
   const pergunta = ligado && !!clienteId && !!data && (escopo === 'pecuaria' || escopo === 'agricultura');
   const chave = pergunta ? `${clienteId}|${escopo}|${data}` : '';
@@ -34,5 +42,6 @@ export function useSafraDaCompetencia(
     void perguntar();
     return () => { vivo = false; };
   }, [chave, clienteId, escopo, data]);
-  return chave && resposta.chave === chave ? resposta.id : null;
+  if (!chave) return { id: null, respondido: true };
+  return resposta.chave === chave ? { id: resposta.id, respondido: true } : { id: null, respondido: false };
 }

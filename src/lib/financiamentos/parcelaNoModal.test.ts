@@ -73,7 +73,8 @@ describe('edicaoDaParcela', () => {
 describe('o modal do lançamento, lido da FONTE', () => {
   const modal = readFileSync(resolve(__dirname, '../../components/financeiro-v2/LancamentoV2Dialog.tsx'), 'utf8');
   it('a gravação da parcela vai ANTES do gravador de sempre, só na edição e só quando mudou; a recusa para tudo', () => {
-    const i = modal.indexOf('const recusa = await gravarParcelaDoModal(contratoDaParcela.financiamentoId, edicaoParcela.lista, edicaoParcela.totalDepoisCent, clienteAtual?.id);');
+    /* PARCELA-LEVAR-ALTERACAO-01 (3): a lista é a de "só esta" ou a de "todas as não pagas", escolhida no diálogo */
+    const i = modal.indexOf('const recusa = await gravarParcelaDoModal(contratoDaParcela.financiamentoId, todas ? todas.lista : edicaoParcela.lista,');
     const j = modal.indexOf('const ok = await onSave(form, currentEditId || undefined,');
     expect(i).toBeGreaterThan(0);
     expect(i).toBeLessThan(j);
@@ -84,10 +85,11 @@ describe('o modal do lançamento, lido da FONTE', () => {
     expect(modal).toContain("disabled={lockedFields?.includes('valor') || isOCTitulo || parcelaPaga || travaCasado.valor}");
     /* OC-CORRECOES-01 C1: o titulo de OC em aberto ajusta o vencimento (a OC acompanha); a parcela paga segue travada */
     expect(modal).toContain('disabled={(isOCTitulo && !ocAjustavel) || parcelaPaga}');
-    expect(modal).toContain('{edicaoParcela.paga ? MOTIVO_PARCELA_PAGA : edicaoParcela.frase}');
+    /* RODAPE-MODAL-01 (30/11): a parcela paga é um dos motivos do 🔒 do rodapé (a frase no ⓘ); o "total novo" segue em texto */
+    expect(modal).toContain('{edicaoParcela?.paga && <span className="block" data-testid="parcela-do-contrato" data-estado="paga">{MOTIVO_PARCELA_PAGA}</span>}');
   });
   it('lançamento comum não consulta contrato nenhum (o prefiltro) e não ganha nó novo no HTML', () => {
     expect(modal).toContain('const idDaPossivelParcela = open && lancamento?.id && podeSerParcelaDeContrato(lancamento) ? lancamento.id : null;');
-    expect(modal).toContain('{edicaoParcela && (edicaoParcela.paga || edicaoParcela.frase) && (');
+    expect(modal).toContain('{edicaoParcela && !edicaoParcela.paga && edicaoParcela.frase && (');
   });
 });

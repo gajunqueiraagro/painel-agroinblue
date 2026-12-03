@@ -6,11 +6,12 @@ import { AbrindoANota } from '@/components/financeiro-v2/AbrindoANota';
 import { usePermissions } from '@/hooks/usePermissions';
 import { CabecalhoDaTela } from '@/components/ui/cabecalho-da-tela';
 import { SeletorDePeriodo } from '@/components/ui/seletor-de-periodo';
+import { CaixaDeFiltros, LBL_DO_FILTRO, campoDoFiltro } from '@/components/filtros/CaixaDeFiltros';
 import { rotuloDoIntervalo, type AtividadeDaSafra, type Intervalo } from '@/lib/periodo/intervaloDeDatas';
 import { useBpoAtivo } from '@/hooks/useBpoAtivo';
 import { moedaComSinal, ResumoDaListaV2 } from '@/components/financeiro-v2/ResumoDaListaV2';
 import { CarregandoMini, VeuDoCarregando } from '@/components/marca/Atualizando';
-import { chipsDosFiltros, periodoDosAnosEMeses, textoDosAnosEMeses, textoDosAtivos, type FiltroDaCaixa } from '@/lib/financeiro/filtrosAtivosDaLista';
+import { chipsDosFiltros, periodoDosAnosEMeses, textoDosAnosEMeses, type FiltroDaCaixa } from '@/lib/financeiro/filtrosAtivosDaLista';
 import type { ErroDeFormato } from '@/lib/financeiro/formatoDoLancamento';
 import { useState, useEffect, useCallback, useMemo, useRef } from 'react';
 import { formatMoeda } from '@/lib/calculos/formatters';
@@ -42,6 +43,11 @@ import { useContratosDoCliente } from '@/hooks/useContratosDoCliente';
 import { nomeEParcela } from '@/lib/financiamentos/nomeDaParcela';
 import { docDaLinha, documentoCasaComFiltro, PLACEHOLDER_FILTRO_DOCUMENTO } from '@/lib/financeiro/documentoHelper';
 import { quantasLinhasDoClipe } from '@/lib/financeiro/notaDosDocumentos';
+import { JuntarLancamentosDialog } from '@/components/financeiro-v2/JuntarLancamentosDialog';
+import { lerLancamentoDaLinha } from '@/lib/financeiro/partesDaClassificacao';
+import { ResolverVencidosDialog } from '@/components/financeiro-v2/ResolverVencidosDialog';
+import { useDuplicatasDaPagina } from '@/hooks/useDuplicatasDaPrevia';
+import { fraseDoPar, quemFica, type ParDuplicata } from '@/lib/financeiro/duplicata';
 import { ClipeDaLinha } from '@/components/financeiro-v2/ClipeDaLinha';
 import { fraseDoLote } from '@/lib/financiamentos/cancelarParcela';
 import { fraseDoLoteDeSplit } from '@/lib/conciliacao/cancelarFilhoDeSplit';
@@ -55,6 +61,8 @@ import { toast } from 'sonner';
 import { cn } from '@/lib/utils';
 import { SearchableSelect, limparBuscasLembradas } from '@/components/ui/searchable-select';
 import { FavorecidoSelect } from '@/components/shared/FavorecidoSelect';
+import { SelectMultiplo } from '@/components/ui/select-multiplo';
+import { conjuntoDosFornecedores, filtroDaLista, linhaSobOsEscolhidos, listaDoFiltro, tituloDoCampoMultiplo } from '@/lib/filtros/selecaoMultipla';
 import { apenasAtivos, guardarFiltros, lerFiltros, esquecerFiltros, chaveDoCliente } from '@/lib/financeiro/filtrosPersistidos';
 import { CHAVE_RETORNO_OC, chaveRetornoOC, chipsVindosDaOC, extrasDoRetornoOC, type ExtrasRetornoOC } from '@/lib/financeiro/retornoOC';
 import { camposForaDasOpcoes, type CampoDeCadastro, type Conferencia, type FiltrosDeCadastro, type OpcoesDoCliente } from '@/lib/financeiro/conferirFiltrosDaLista';
@@ -108,7 +116,7 @@ import { CorrecaoTransferenciasBanner } from '@/components/financeiro-v2/Correca
 import { SeloRegraFazenda } from '@/components/financeiro-v2/CorrecaoRegraFazenda';
 import { format, parseISO } from 'date-fns';
 import { supabase } from '@/integrations/supabase/client';
-import { rotulosDosFornecedores } from '@/lib/fornecedores/fornecedorTexto';
+import { casaComABusca, linhaDoDocumento as linhaDoDocumentoDoFornecedor, montarOpcoes, rotulosDosFornecedores } from '@/lib/fornecedores/fornecedorTexto';
 import { filiaisDoFornecedor } from '@/lib/fornecedores/filiaisDoFornecedor';
 import { normalizarAtividade, casaTipoOperacao, textoDeFiltroDoOperador } from '@/lib/financeiro/filtrosListaV2';
 import { temFiltroLimitante, FRASE_SEM_FILTRO, SEM_SAFRA, SEM_CULTURA } from '@/lib/financeiro/filtroLimitante';
@@ -127,7 +135,7 @@ import { leitorDeFornecedores } from '@/hooks/useFornecedoresDoCliente';
 import {
   filtrosDaPaginaV2, ordemDaPaginaV2, intervaloDaPaginaV2, paginasDaListaV2, reservasDaPaginaV2,
   lerPorPaginaV2, guardarPorPaginaV2, POR_PAGINA_V2, TOTAIS_VAZIOS, porPaginaV2DoTexto, textoDoPorPaginaV2, type PorPaginaV2, type PorPaginaV2Texto,
-  fornecedoresDoFiltroV2,
+  fornecedoresDoFiltroV2, ordemDoFiltroDeFornecedor,
 } from '@/lib/financeiro/listaPaginaV2';
 import { codigoProntoDaLinha, corProntoDaLinha, faltaDoDocumentoDaLinha, formaEfetivaDaLinha, semNfDaLinha, type FiltroPronto } from '@/lib/financeiro/prontoParaPagar';
 import { temProdutorRural, type FiltroDoLivro } from '@/lib/financeiro/livroCaixa';
@@ -135,15 +143,16 @@ import { CelulaDoLivro } from '@/components/financeiro-v2/MarcaDoLivroCaixa';
 import { PontoProntoPagar } from '@/components/financeiro-v2/PontoProntoPagar';
 import { FormaPeloExtratoDialog } from '@/components/financeiro-v2/FormaPeloExtratoDialog';
 import { RODAPE_REGUA, TextoReservado, reservaDeNumero } from '@/components/ui/regua-tabela';
+import { apelidoDaConta } from '@/lib/financeiro/apelidoDaConta';
 /* a volta do financiamento (ano, meses, contas) — P94: guardada POR CLIENTE (`chaveDoCliente`) */
 const CHAVE_ESTADO_FIN = 'financeiro_v2_state';
 
 /* a reserva dos totais do topo: o maior valor que a faixa mostra (dezenas de milhões) */
 const RESERVA_TOTAL = 'R$ 00.000.000,00';
-/* LANC-FILTROS-02a — a régua da caixa de filtros (UI-FONTES-REGUA-01): rótulo 9,5 · campo 24px a 10,5; no padrão cinza, ativo azul claro */
-const LBL = 'mb-px block text-[9.5px] leading-[11px] text-[#5b6577]';
-const campoCls = (ativo: boolean) => cn('h-6 w-full rounded-md border px-[7px] text-[10.5px] font-normal',
-  ativo ? 'border-[#9fb3d6] bg-[#eef3fb] text-[#1a2742]' : 'border-[#c5cdd9] bg-[#eef1f6]');
+/* LANC-FILTROS-02a — a régua da caixa de filtros (UI-FONTES-REGUA-01): rótulo 9,5 · campo 24px a 10,5; no padrão cinza, ativo azul claro.
+   OC-LISTA-LAYOUT-01: a régua e a caixa moram em `components/filtros/CaixaDeFiltros` (a mesma nas Operações Comerciais) */
+const LBL = LBL_DO_FILTRO;
+const campoCls = campoDoFiltro;
 const AS_DUAS_ATIVIDADES: readonly AtividadeDaSafra[] = ['pecuaria', 'agricultura'];
 const ROTULO_DATA_POR: Readonly<Record<string, string>> = { financeira: 'Financeira', competencia: 'Competência', vencimento: 'Vencimento', pagamento: 'Pagamento' };
 const ROTULO_TIPO: Readonly<Record<string, string>> = { '1-Entradas': 'Entradas', '2-Saídas': 'Saídas', '3-Transferências': 'Transferências' };
@@ -492,9 +501,16 @@ export function FinanceiroV2Tab({ onBack, filtroAnoInicial, filtroMesInicial, on
      escolhido (o filtro de sempre). */
   const [soOEscolhido, setSoOEscolhido] = useState(false);
   useEffect(() => { setSoOEscolhido(false); }, [fornecedorFiltro]);
-  const filiaisDoEscolhido = useMemo(() => (fornecedorFiltro === '__all__' ? [] : filiaisDoFornecedor(hook.fornecedores, fornecedorFiltro)),
-    [hook.fornecedores, fornecedorFiltro]);
-  const conjuntoDoFornecedor = !soOEscolhido && filiaisDoEscolhido.length > 1 ? filiaisDoEscolhido : null;
+  /* FIN-FILTROS-02 (adendo 12:58, Gabriel: "como escolho MAIS DE UM fornecedor?") — o `fornecedorFiltro` guardado continua TEXTO: os ids
+     separados por vírgula (`listaDoFiltro`/`filtroDaLista`); o salvo/URL/sessão de antes (um id) abre como lista de 1. Um só escolhido =
+     `fornecedorUnico` (o caminho de sempre: `fornecedor_id`); dois ou mais vão como `fornecedor_ids` (a RPC já os lê — o "+ filiais"). */
+  const fornecedoresEscolhidos = useMemo(() => listaDoFiltro(fornecedorFiltro), [fornecedorFiltro]);
+  const fornecedorUnico = fornecedoresEscolhidos.length === 1 ? fornecedoresEscolhidos[0] : '__all__';
+  const filiaisDoEscolhido = useMemo(() => (fornecedorUnico === '__all__' ? [] : filiaisDoFornecedor(hook.fornecedores, fornecedorUnico)),
+    [hook.fornecedores, fornecedorUnico]);
+  /* com "+ filiais" marcada, cada escolhido leva as filiais dele (a união); um só sem filial = nulo (o filtro de sempre) */
+  const conjuntoDoFornecedor = useMemo(() => conjuntoDosFornecedores(fornecedoresEscolhidos, (id) => filiaisDoFornecedor(hook.fornecedores, id), soOEscolhido),
+    [fornecedoresEscolhidos, hook.fornecedores, soOEscolhido]);
   const [atividadeFiltro, setAtividadeFiltro] = useState(defaults.atividadeFiltro);
   /**
    * O filtro de Safra — FIN-LISTA-FILTROS-01b.
@@ -1077,14 +1093,14 @@ export function FinanceiroV2Tab({ onBack, filtroAnoInicial, filtroMesInicial, on
        a maioria da base e mandá-lo não pouparia uma linha.
        ⚠ E OS TRÊS CONTINUAM SENDO RECONFERIDOS EM MEMÓRIA, como todos os outros — é a mesma
        simetria do `casaTipoOperacao`: o servidor recorta, a tela confere. */
-    lista_fornecedor_id: fornecedorFiltro !== '__all__' ? fornecedorFiltro : undefined,
+    lista_fornecedor_id: fornecedorUnico !== '__all__' ? fornecedorUnico : undefined,
     lista_produto: produtoFiltro.trim() || undefined,
     safra_id: (safraFiltro !== '__all__' && safraFiltro !== SEM_SAFRA) ? safraFiltro : undefined,
     /* ⚠ MESMA REGRA DA SAFRA: só o valor vai ao servidor; "Sem cultura" (`IS NULL`) é a base
        inteira hoje e fica peneirado em memória. */
     cultura: (culturaFiltro !== '__all__' && culturaFiltro !== SEM_CULTURA) ? culturaFiltro : undefined,
     dimensao: dataPor,   // PR-FIN-GRADE-DATAS-03 — dimensão temporal soberana (default 'financeira')
-  }), [fazendaId, ano, anosSelecionados, mesesSelecionados, periodo, contaOrigem, contaDestino, tipoOperacao, statusParaBanco, macroFiltro, grupoFiltro, centroFiltro, subcentroFiltro, fornecedorFiltro, produtoFiltro, safraFiltro, culturaFiltro, dataPor]);
+  }), [fazendaId, ano, anosSelecionados, mesesSelecionados, periodo, contaOrigem, contaDestino, tipoOperacao, statusParaBanco, macroFiltro, grupoFiltro, centroFiltro, subcentroFiltro, fornecedorUnico, produtoFiltro, safraFiltro, culturaFiltro, dataPor]);
 
   /**
    * ⚠ A CONSULTA QUE NINGUÉM PEDE NÃO ACONTECE — FIN-LISTA-PERF-01.
@@ -1264,6 +1280,15 @@ export function FinanceiroV2Tab({ onBack, filtroAnoInicial, filtroMesInicial, on
      do catálogo já carregado, resolvido no render. */
   /* CONTA-INATIVAR-DATA-01 — o nome vem de TODAS as contas (o lançamento de uma conta inativa mostra o nome dela, não "—"); os filtros e o
      Novo seguem oferecendo só as ativas (`hook.contasBancarias`) */
+  /* FIN-LISTA-CONTA-01 — a coluna Conta: o apelido (≤ 8) e o nome inteiro de TODAS as contas (a inativa também). No Ampliado com as
+     colunas de origem/destino ligadas ela some (seria a mesma informação duas vezes). */
+  const contaDaColuna = useMemo(
+    () => new Map((hook.todasAsContas ?? hook.contasBancarias ?? []).map(c => {
+      const nome = c.nome_exibicao || c.nome_conta;
+      return [c.id, { nome, apelido: apelidoDaConta({ nome, tipo: c.tipo_conta, banco: c.banco, numero: c.numero_conta, apelido: c.apelido ?? null }) }];
+    })),
+    [hook.todasAsContas, hook.contasBancarias],
+  );
   const contaNomeMap = useMemo(
     () => new Map((hook.todasAsContas ?? hook.contasBancarias ?? []).map(c => [c.id, c.nome_exibicao || c.nome_conta])),
     [hook.todasAsContas, hook.contasBancarias],
@@ -1369,8 +1394,8 @@ export function FinanceiroV2Tab({ onBack, filtroAnoInicial, filtroMesInicial, on
     }
     if (conjuntoDoFornecedor) {
       items = items.filter(l => !!l.favorecido_id && conjuntoDoFornecedor.includes(l.favorecido_id));
-    } else if (fornecedorFiltro !== '__all__') {
-      items = items.filter(l => l.favorecido_id === fornecedorFiltro);
+    } else if (fornecedorUnico !== '__all__') {
+      items = items.filter(l => l.favorecido_id === fornecedorUnico);
     }
     /* ⚠ O TIPO PASSA A SER CONFERIDO AQUI TAMBÉM — FIN-LISTA-ORDENA-FILTRO-01. Ele era o
        ÚNICO filtro da barra aplicado só no servidor: conta, produto, documento, fornecedor,
@@ -1481,10 +1506,10 @@ export function FinanceiroV2Tab({ onBack, filtroAnoInicial, filtroMesInicial, on
     fazendaId, anos: anosSelecionados, meses: mesesSelecionados, periodo, dimensao: dataPor, tipoOperacao, status: statusSelecionados,
     contaOrigem, contaDestino, macro: macroFiltro, grupo: grupoFiltro, centro: centroFiltro, subcentro: subcentroFiltro,
     safra: safraFiltro, cultura: culturaFiltro, atividade: atividadeFiltro, produto: produtoFiltro, documento: documentoFiltro,
-    fornecedor: fornecedorFiltro, fornecedores: conjuntoDoFornecedor, modoSemCaixa, prontoPagar: prontoPagarFiltro,
+    fornecedor: fornecedorUnico, fornecedores: conjuntoDoFornecedor, modoSemCaixa, prontoPagar: prontoPagarFiltro,
     livro: comLivro ? livroFiltro : 'todos',
   }), [fazendaId, anosSelecionados, mesesSelecionados, periodo, dataPor, tipoOperacao, statusSelecionados, contaOrigem, contaDestino, macroFiltro,
-       grupoFiltro, centroFiltro, subcentroFiltro, safraFiltro, culturaFiltro, atividadeFiltro, produtoFiltro, documentoFiltro, fornecedorFiltro, conjuntoDoFornecedor, modoSemCaixa, prontoPagarFiltro, comLivro, livroFiltro]);
+       grupoFiltro, centroFiltro, subcentroFiltro, safraFiltro, culturaFiltro, atividadeFiltro, produtoFiltro, documentoFiltro, fornecedorUnico, conjuntoDoFornecedor, modoSemCaixa, prontoPagarFiltro, comLivro, livroFiltro]);
   const ordemV2 = useMemo(() => ordemDaPaginaV2(sortField, sortDir, nivelClassif), [sortField, sortDir, nivelClassif]);
   const chaveDoRecorte = JSON.stringify([filtrosV2, ordemV2, porPagina]);
   useEffect(() => { setPaginaV2(0); }, [chaveDoRecorte]);
@@ -1515,8 +1540,23 @@ export function FinanceiroV2Tab({ onBack, filtroAnoInicial, filtroMesInicial, on
   /* FORN-BUSCA-UNICA-01 — o filtro é o seletor padrão (`FavorecidoSelect`, a busca única). FIN-V2-FILTRO-FORNECEDOR-01: os ATIVOS; o
      inativo só com lançamento no recorte; o mesclado nunca (o nome antigo acha o destino pelos apelidos); o uso é o do SERVIDOR no
      recorte sem o filtro de fornecedor (`usoPorFornecedor`, na mesma ida da página) — a lista não encolhe ao escolher. */
-  const fornecedoresDoFiltro = useMemo(() => fornecedoresDoFiltroV2(hook.fornecedores, paginaDaLista?.usoPorFornecedor ?? null, fornecedorFiltro),
-    [hook.fornecedores, paginaDaLista, fornecedorFiltro]);
+  const fornecedoresDoFiltro = useMemo(() => fornecedoresDoFiltroV2(hook.fornecedores, paginaDaLista?.usoPorFornecedor ?? null, fornecedoresEscolhidos),
+    [hook.fornecedores, paginaDaLista, fornecedoresEscolhidos]);
+  /* FIN-FILTROS-02 — as opções do Fornecedor múltiplo: o nome; à direita o uso no recorte ("12 lanç.") ou "inativo"; no title CNPJ ·
+     cidade/UF; a busca acha também pelos dígitos do documento */
+  /* FIN-FILTROS-03 adendo (Chat 08:12) — UMA linha de 24px: o nome, logo depois "CNPJ · Cidade/UF" (9, apagado), "N lanç." à direita; e
+     quem tem lançamento nos filtros de agora PRIMEIRO (`ordemDoFiltroDeFornecedor`) — os de 0 lanç. vão para o fim */
+  const opcoesDoFiltroDeFornecedor = useMemo(() => ordemDoFiltroDeFornecedor(fornecedoresDoFiltro).map((f) => ({
+    value: f.id, label: f.nome, detalhe: linhaDoDocumentoDoFornecedor(f) || undefined,
+    hint: f.ativo === false ? 'inativo' : f.uso != null ? `${f.uso.toLocaleString('pt-BR')} lanç.` : undefined,
+    titulo: [f.nome, linhaDoDocumentoDoFornecedor(f)].filter(Boolean).join(' · '),
+  })), [fornecedoresDoFiltro]);
+  /* a busca do Fornecedor múltiplo é a ÚNICA do sistema (FORN-BUSCA-UNICA-01: razão social, fantasia, apelidos dos mesclados e, busca só
+     de número, o documento) — `montarOpcoes` + `casaComABusca`, as mesmas do `FavorecidoSelect` */
+  const buscaDoFornecedor = useMemo(() => {
+    const preparadas = new Map(montarOpcoes(fornecedoresDoFiltro, true).map((o) => [o.f.id, o]));
+    return (id: string, termo: string) => { const o = preparadas.get(id); return !!o && casaComABusca(o, termo); };
+  }, [fornecedoresDoFiltro]);
 
   /* ── P94 — FIN-V2-FILTRO-FANTASMA-01: A TELA NUNCA FILTRA O QUE NÃO MOSTRA ──────────────────────────────────────────────────────
      (1) o que volta (memória, instantâneo da OC, drill, troca de cliente) se confere UMA vez contra as opções do cliente, carregadas:
@@ -1581,12 +1621,18 @@ export function FinanceiroV2Tab({ onBack, filtroAnoInicial, filtroMesInicial, on
   const filtrosAplicados = useMemo(() => filtrosAplicadosDaLista(filtros, {
     contaOrigem, contaDestino,
     produto: produtoFiltro, documento: documentoFiltro,
-    fornecedor: fornecedorFiltro, fornecedores: conjuntoDoFornecedor, atividade: atividadeFiltro, grupo: grupoFiltro,
-  }), [filtros, contaOrigem, contaDestino, produtoFiltro, documentoFiltro, fornecedorFiltro, conjuntoDoFornecedor, atividadeFiltro, grupoFiltro]);
+    fornecedor: fornecedorUnico, fornecedores: conjuntoDoFornecedor, atividade: atividadeFiltro, grupo: grupoFiltro,
+  }), [filtros, contaOrigem, contaDestino, produtoFiltro, documentoFiltro, fornecedorUnico, conjuntoDoFornecedor, atividadeFiltro, grupoFiltro]);
   const incluirSemVencimentoAplicado = false;
 
   /* FIN-V2-DESEMPENHO-01b: a página do servidor (no máximo `porPagina` linhas, já filtradas e ordenadas no banco) */
   const linhasDaGrade = useMemo(() => paginaDaLista?.linhas ?? [], [paginaDaLista]);
+  /* LANC-DUPLICATA-01 — os pares "a mesma compra em outra conta" só da página (a regra do banco); o "2×" âmbar ao lado do clipe abre o Juntar */
+  const idsDuplicatas = useMemo(() => linhasDaGrade.map((l) => l.id), [linhasDaGrade]);
+  const duplicatasDaPagina = useDuplicatasDaPagina(clienteAtual?.id ?? null, idsDuplicatas);
+  const [juntandoDaLista, setJuntandoDaLista] = useState<{ linha: LancamentoV2; par: ParDuplicata } | null>(null);
+  /** VENCIDOS-RESOLVER-01 — a lista de resolver (o botão "Vencidos ▸" do cabeçalho) */
+  const [resolverVencidosAberto, setResolverVencidosAberto] = useState(false);
 
   // Busca o conjunto inteiro SO no clique de exportar. Nunca na renderizacao.
   const carregarConjuntoExportacao = useCallback(async (): Promise<LancamentoV2[]> => {
@@ -1946,6 +1992,8 @@ export function FinanceiroV2Tab({ onBack, filtroAnoInicial, filtroMesInicial, on
   ].filter(Boolean).length;
 
   const [modoIntensivo, setModoIntensivo] = useState(false);
+  /* FIN-LISTA-CONTA-01 (opção A) — a coluna Conta sempre, menos no Ampliado com C. Origem/C. Destino ligadas (a mesma informação) */
+  const comConta = !(modoIntensivo && contasAmpliado);
   const toggleIntensivo = useCallback((val?: boolean) => {
     const next = val !== undefined ? val : !modoIntensivo;
     setModoIntensivo(next);
@@ -2062,7 +2110,10 @@ export function FinanceiroV2Tab({ onBack, filtroAnoInicial, filtroMesInicial, on
     { campo: 'centro', rotulo: 'Centro', texto: centroFiltro, ativo: centroFiltro !== '__all__' },
     { campo: 'subcentro', rotulo: 'Subcentro', texto: subcentroFiltro, ativo: subcentroFiltro !== '__all__' },
     { campo: 'produto', rotulo: 'Produto', texto: produtoFiltro.trim(), ativo: produtoFiltro.trim() !== '' },
-    { campo: 'fornecedor', rotulo: 'Fornecedor', texto: fornecedoresMap.get(fornecedorFiltro) ?? '—', ativo: fornecedorFiltro !== '__all__' },
+    /* FIN-FILTROS-02: vários = "Fornecedor: 3", os nomes no title do chip */
+    { campo: 'fornecedor', rotulo: 'Fornecedor', ativo: fornecedoresEscolhidos.length > 0,
+      texto: fornecedoresEscolhidos.length > 1 ? String(fornecedoresEscolhidos.length) : (fornecedoresMap.get(fornecedorUnico) ?? '—'),
+      titulo: fornecedoresEscolhidos.length > 1 ? tituloDoCampoMultiplo(fornecedoresEscolhidos, fornecedoresEscolhidos.map(id => ({ value: id, label: fornecedoresMap.get(id) ?? '—' }))) : undefined },
   ];
   const chipsDaCaixa = chipsDosFiltros(filtrosDaCaixa);
   /* o ✕ do chip volta AQUELE filtro ao padrão (o mesmo valor do Limpar) */
@@ -2110,7 +2161,12 @@ export function FinanceiroV2Tab({ onBack, filtroAnoInicial, filtroMesInicial, on
         isMobile
           ? <CabecalhoDaTela className="-mx-2" titulo="Lançamentos financeiros" subtitulo="Previsto, programado e realizado" />
           /* LANC-FILTROS-02a — no desktop o topo navy é só o título e o "+ Novo" (o menu de hoje) */
-          : <CabecalhoDaTela className="-mx-2.5" titulo="Lançamentos" acoes={menuNovo()} />
+          /* VENCIDOS-RESOLVER-01 (Gabriel 12:22) — o "Vencidos ▸" (a mesma lista da CPR e da Conferência), em lugar fixo ao lado do "+ Novo" */
+          : <CabecalhoDaTela className="-mx-2.5" titulo="Lançamentos" acoes={<span className="flex items-center gap-1">
+              <button type="button" onClick={() => setResolverVencidosAberto(true)} data-testid="lanc-resolver-vencidos"
+                title="Resolver vencidos: o sistema propõe a baixa de cada um (extrato, duplicado, cartão, contrato, sem pista)"
+                className="h-6 w-[92px] flex-none whitespace-nowrap rounded-md border border-primary-foreground/40 px-2 text-[10.5px] font-medium text-primary-foreground hover:bg-primary-foreground/10">Vencidos ▸</button>
+              {menuNovo()}</span>} />
       )}
       {/* FILTERS */}
       {/* ⚠ CANTO RETO NOS DOIS CARDS — FIN-LISTA-VISUAL-05. O raio de 8px comia a largura
@@ -2302,10 +2358,11 @@ export function FinanceiroV2Tab({ onBack, filtroAnoInicial, filtroMesInicial, on
                     </label>
                   </div>
                   <FavorecidoSelect
-                    value={fornecedorFiltro === '__all__' ? '' : fornecedorFiltro}
+                    value={fornecedorUnico === '__all__' ? '' : fornecedorUnico}
                     onChange={(id) => setFornecedorFiltro(id || '__all__')}
                     fornecedores={fornecedoresDoFiltro}
-                    situacao="todos" nomeInteiro mostrarUso={!!paginaDaLista} mostrarIguais={false} limpavel rotuloDoVazio="Todos" placeholder="Todos"
+                    situacao="todos" nomeInteiro mostrarUso={!!paginaDaLista} mostrarIguais={false} limpavel
+                    rotuloDoVazio={fornecedoresEscolhidos.length > 1 ? `${fornecedoresEscolhidos.length} fornecedores` : 'Todos'} placeholder="Todos"
                     linhaDoDocumento={false} size="compact" triggerClassName="h-6 bg-white border-[#C9D4E2] !text-[10px]"
                     valorInexistente={inexistente('fornecedorFiltro')} marcarInativo
                   />
@@ -2445,20 +2502,12 @@ export function FinanceiroV2Tab({ onBack, filtroAnoInicial, filtroMesInicial, on
       </Card>
       ) : (
             /* LANC-FILTROS-02a (Gabriel 25/11, mock lancamentos-filtros-ref/mock-aprovado.html) — a CAIXA DE FILTROS do desktop: branca,
-               cantos de 10px, os MESMOS filtros na MESMA ordem de hoje numa grade de 6 colunas (campos de 24px a 10,5; rótulo 9,5 —
+               cantos de 10px, os MESMOS filtros na MESMA ordem de hoje numa grade de 6 colunas (campos de 24px a 10 — FIN-FILTROS-03, a régua do CPR; rótulo 9,5 —
                UI-FONTES-REGUA-01). Campo no padrão em cinza; filtro ativo em azul claro. O cabeçalho: "Filtros" · N ativos · Limpar · a faixa
                reservada dos avisos (P94: chips da OC, frases da conferência, os 2 avisos; recolhida, também os chips dos ativos) · recolher/abrir ·
                Exibir ▾ (Class., Sem caixa, Pagamento — D5) · Colunas (as contas do Ampliado) · Exportar · Ampliar. Período no lugar de Ano/Mês
                (o MESMO `SeletorDePeriodo compacto` do DRE; vai ao banco como `de`/`ate`, lote 118770). */
-            <div data-testid="filtros-da-lista" data-recolhida={filtrosRecolhidos ? 'sim' : 'nao'}
-              className="shrink-0 rounded-[10px] border border-[#c5cdd9] bg-white px-2.5 pb-1.5 pt-1">
-              <div className="flex h-[26px] min-w-0 items-center gap-2" data-testid="cabecalho-dos-filtros">
-                <b className="flex-none text-[11px] font-semibold text-[#1a2742]">Filtros</b>
-                <span className="w-[52px] flex-none rounded-[9px] bg-[#eef3fb] text-center text-[10px] leading-[15px] text-[#2d5fb8] tabular-nums" data-testid="filtros-ativos">
-                  {textoDosAtivos(chipsDaCaixa.ativos)}
-                </span>
-                <button type="button" onClick={handleLimparFiltros} data-testid="btn-limpar"
-                  className={cn('flex-none text-[10.5px] hover:underline', chipsDaCaixa.ativos > 0 ? 'text-[#2d5fb8]' : 'text-[#8b96aa]')}>Limpar</button>
+            <CaixaDeFiltros ativos={chipsDaCaixa.ativos} onLimpar={handleLimparFiltros} recolhida={filtrosRecolhidos} meio={<>
                 {/* P94 — O LUGAR DOS AVISOS DO FILTRO, RESERVADO (veio da faixa dos totais): sempre desenhado, com a largura que sobra; o aviso que
                     aparece ou some não move nada. Recolhida, os chips dos filtros ativos (até 3 e "+N") moram no começo dele. */}
                 <span data-testid="avisos-do-filtro" data-desloca className="flex h-5 min-w-0 flex-1 items-center"
@@ -2466,12 +2515,12 @@ export function FinanceiroV2Tab({ onBack, filtroAnoInicial, filtroMesInicial, on
                  <span data-desloca-livre className="uma-linha-que-rola flex min-w-0 flex-1 items-center gap-1">
                   {filtrosRecolhidos && chipsDaCaixa.chips.map(ch => (
                     <button key={ch.campo} type="button" data-testid="chip-do-filtro" onClick={() => limparFiltroDaCaixa(ch.campo)}
-                      title={`${ch.rotulo}: ${ch.texto} — clique para limpar`}
-                      className="inline-flex h-5 shrink-0 items-center gap-1 whitespace-nowrap rounded-full border border-[#9fb3d6] bg-[#eef3fb] px-2 text-[10.5px] text-[#1a2742]">
+                      title={`${ch.rotulo}: ${ch.titulo ?? ch.texto} — clique para limpar`}
+                      className="inline-flex h-5 shrink-0 items-center gap-1 whitespace-nowrap rounded-full border border-[#9fb3d6] bg-[#eef3fb] px-2 text-[10px] text-[#1a2742]">
                       {ch.rotulo}: {ch.texto} <X className="h-2.5 w-2.5 text-[#5b6577]" />
                     </button>
                   ))}
-                  {filtrosRecolhidos && chipsDaCaixa.mais > 0 && <span className="shrink-0 text-[10.5px] text-[#5b6577]" data-testid="chips-mais">+{chipsDaCaixa.mais}</span>}
+                  {filtrosRecolhidos && chipsDaCaixa.mais > 0 && <span className="shrink-0 text-[10px] text-[#5b6577]" data-testid="chips-mais">+{chipsDaCaixa.mais}</span>}
                   {podeConsultar && <CorrecaoTransferenciasBanner contas={hook.contasBancarias} onFixed={() => { void listaV2.recarregar(); }} />}
                   {podeConsultar && <SeloRegraFazenda clienteId={clienteAtual?.id} fazendas={fazendas} onCorrigido={() => { void listaV2.recarregar(); }}
                     contasAdm={contasAdministrativas}
@@ -2494,14 +2543,15 @@ export function FinanceiroV2Tab({ onBack, filtroAnoInicial, filtroMesInicial, on
                   ))}
                  </span>
                 </span>
+              </>} acoes={
                 <span className="flex flex-none items-center gap-1.5" data-testid="bloco-acoes">
                   <button type="button" data-testid="recolher-filtros" aria-expanded={!filtrosRecolhidos} onClick={() => setFiltrosRecolhidos(v => !v)}
-                    className="w-[58px] flex-none text-left text-[10.5px] text-[#2d5fb8] hover:underline">{filtrosRecolhidos ? '▾ abrir' : '▴ recolher'}</button>
+                    className="w-[58px] flex-none text-left text-[10px] text-[#2d5fb8] hover:underline">{filtrosRecolhidos ? '▾ abrir' : '▴ recolher'}</button>
                   <Popover>
                     <PopoverTrigger asChild>
-                      <Button size="sm" variant="outline" data-testid="btn-exibir" className="h-6 gap-0.5 px-2 text-[11px] font-normal">Exibir <ChevronDown className="h-3 w-3" /></Button>
+                      <Button size="sm" variant="outline" data-testid="btn-exibir" className="h-6 gap-0.5 px-2 text-[10px] font-normal">Exibir <ChevronDown className="h-3 w-3" /></Button>
                     </PopoverTrigger>
-                    <PopoverContent align="end" className="w-auto p-2 text-[10.5px]" data-testid="painel-exibir">
+                    <PopoverContent align="end" className="w-auto p-2 text-[10px]" data-testid="painel-exibir">
                       <div className="grid grid-cols-[auto_auto] items-center gap-x-2 gap-y-1.5">
                         <span className="text-muted-foreground" title="Classificação: o nível mostrado na coluna">Class.</span>
                         <Segmentado altura={20} valor={nivelClassif} onEscolher={setNivelClassif}
@@ -2542,7 +2592,7 @@ export function FinanceiroV2Tab({ onBack, filtroAnoInicial, filtroMesInicial, on
                   <Button size="sm" variant="outline" data-testid="chip-contas" aria-pressed={modoIntensivo && contasAmpliado} disabled={!modoIntensivo}
                     onClick={alternarContasAmpliado}
                     title={modoIntensivo ? 'Mostrar ou esconder as colunas C. Origem e C. Destino' : 'As colunas C. Origem e C. Destino: só no Ampliado'}
-                    className={cn('h-6 px-2 text-[11px] font-normal', modoIntensivo && contasAmpliado && 'border-primary bg-primary text-primary-foreground hover:bg-primary/90 hover:text-primary-foreground')}>
+                    className={cn('h-6 px-2 text-[10px] font-normal', modoIntensivo && contasAmpliado && 'border-primary bg-primary text-primary-foreground hover:bg-primary/90 hover:text-primary-foreground')}>
                     Colunas
                   </Button>
                   <FinanceiroV2ExportMenu
@@ -2558,32 +2608,45 @@ export function FinanceiroV2Tab({ onBack, filtroAnoInicial, filtroMesInicial, on
                     livroCaixa={comLivro}
                   />
                   <Button size="sm" variant={modoIntensivo ? 'default' : 'outline'} onClick={() => toggleIntensivo()}
-                    className={cn('h-6 w-[76px] gap-0.5 px-1.5 text-[11px] font-normal', modoIntensivo && 'bg-primary text-primary-foreground')}
+                    className={cn('h-6 w-[76px] gap-0.5 px-1.5 text-[10px] font-normal', modoIntensivo && 'bg-primary text-primary-foreground')}
                     title={modoIntensivo ? 'Retornar à lista normal' : 'Ampliar a lista (mais colunas)'}>
                     {modoIntensivo ? <Minimize2 className="h-3 w-3" /> : <Maximize2 className="h-3 w-3" />}
                     {modoIntensivo ? 'Retornar' : 'Ampliar'}
                   </Button>
                   {onBack && (
-                    <Button size="sm" variant="outline" onClick={onBack} data-testid="btn-voltar" className="h-6 gap-0.5 px-1.5 text-[11px] font-normal" title="Voltar">
+                    <Button size="sm" variant="outline" onClick={onBack} data-testid="btn-voltar" className="h-6 gap-0.5 px-1.5 text-[10px] font-normal" title="Voltar">
                       <ChevronLeft className="h-3 w-3" /> Voltar
                     </Button>
                   )}
                   {/* no Ampliado o cabeçalho navy não entra: o "+ Novo" mora aqui */}
                   {modoIntensivo && menuNovo()}
                 </span>
-              </div>
+              }>
 
-              {/* a grade: L1 Período (2) · Data por · Tipo · Status · Fazenda | L2 Atividade · Safra · Cultura · Conta origem · Conta destino ·
-                  Documento | L3 Macro · Grupo · Centro · Subcentro · Produto · Fornecedor (com a linha CNPJ · cidade/UF SEMPRE reservada).
+              {/* a grade (FIN-FILTROS-LAYOUT-01, Gabriel 01/12 09:44): L1 Período (1) · Atividade · Data por · Tipo · Status · Fazenda | L2 Safra ·
+                  Cultura · Conta origem · Conta destino · Documento · Produto | L3 Macro · Grupo · Centro · Subcentro · Fornecedor (2, com a linha
+                  CNPJ · cidade/UF SEMPRE reservada). Só a POSIÇÃO mudou: os blocos são os mesmos (filtros salvos/URL iguais).
                   `min-w-0` em cada célula: a faixa manda, o texto não empurra o vizinho (FIN-LISTA-LAYOUT-01). */}
               {!filtrosRecolhidos && (
               <div className="mt-1 grid grid-cols-6 items-start gap-x-2 gap-y-1" data-testid="grade-dos-filtros">
-                <div className="col-span-2 min-w-0" data-testid="filtro-periodo">
+                <div className="min-w-0" data-testid="filtro-periodo">
                   <label className={LBL}>Período</label>
                   <SeletorDePeriodo testid="lanc-periodo" compacto valor={valorDoPeriodo} onChange={setPeriodo}
                     rotuloVazio={textoDosAnosEMeses(anosSelecionados, mesesSelecionados)} atividades={AS_DUAS_ATIVIDADES}
                     anoMaisAntigo={anoMaisAntigoDaLista} todos={todosOsAnos}
-                    className={cn('w-full', periodoAtivo ? 'border-[#9fb3d6] bg-[#eef3fb]' : 'border-[#1a2742] bg-white', 'text-[10.5px] text-[#1a2742]')} />
+                    className={cn('w-full', periodoAtivo ? 'border-[#9fb3d6] bg-[#eef3fb]' : 'border-[#1a2742] bg-white', 'text-[10px] text-[#1a2742]')} />
+                </div>
+                <div className="min-w-0">
+                  <label className={LBL}>Atividade</label>
+                  <Select value={atividadeFiltro} onValueChange={setAtividadeFiltro}>
+                    <SelectTrigger className={cn(campoCls(atividadeFiltro !== '__all__'), inexistente('atividadeFiltro') && CLASSE_DO_INEXISTENTE)}><SelectValue>{inexistente('atividadeFiltro') ? <ValorInexistente onLimpar={() => setAtividadeFiltro('__all__')} /> : undefined}</SelectValue></SelectTrigger>
+                    <SelectContent>
+                      <SelectItem value="__all__">Todas</SelectItem>
+                      {ATIVIDADES.map((a) => (
+                        <SelectItem key={a.valor} value={a.valor}>{a.rotulo}</SelectItem>
+                      ))}
+                    </SelectContent>
+                  </Select>
                 </div>
                 <div className="min-w-0">
                   <label className={LBL}>Data por</label>
@@ -2611,28 +2674,11 @@ export function FinanceiroV2Tab({ onBack, filtroAnoInicial, filtroMesInicial, on
                 </div>
                 <div className="min-w-0">
                   <label className={LBL}>Status</label>
-                  <Popover open={statusPopoverOpen} onOpenChange={setStatusPopoverOpen}>
-                    <PopoverTrigger asChild>
-                      <Button variant="outline" className={cn(campoCls(statusSelecionados.length > 0), 'justify-between hover:bg-[#e6eaf1]')}>
-                        <span className="min-w-0 whitespace-nowrap">{statusLabel}</span>
-                        <ChevronsUpDown className="h-2.5 w-2.5 shrink-0 opacity-50" />
-                      </Button>
-                    </PopoverTrigger>
-                    <PopoverContent className="w-44 p-1.5" align="start">
-                      <div className="flex justify-between mb-0.5">
-                        <button className="text-[9.5px] text-primary hover:underline" onClick={() => setStatusSelecionados([])}>Todos</button>
-                        <button className="text-[9.5px] text-primary hover:underline" onClick={() => setStatusSelecionados(STATUS_FINANCEIRO_OPCOES_FILTRO.map(o => o.value))}>Marcar todos</button>
-                      </div>
-                      <div className="grid grid-cols-1 gap-0.5">
-                        {STATUS_FINANCEIRO_OPCOES_FILTRO.map(o => (
-                          <label key={o.value} className="flex items-center gap-0.5 text-[10px] cursor-pointer hover:bg-muted rounded px-0.5 py-0.5">
-                            <Checkbox checked={statusSelecionados.includes(o.value)} onCheckedChange={() => toggleStatus(o.value)} className="h-2.5 w-2.5" />
-                            {o.label}
-                          </label>
-                        ))}
-                      </div>
-                    </PopoverContent>
-                  </Popover>
+                  {/* FIN-FILTROS-02 (4): o Status no MESMO componente dos outros (campo, ⇅, painel escuro, caixinha + "Marcar todos"); [] = Todos */}
+                  <SelectMultiplo testid="filtro-status" valores={statusSelecionados} plural="selecionados"
+                    onValoresChange={(v) => setStatusSelecionados(v.filter(isStatusFiltroFinanceiro))}
+                    opcoes={STATUS_FINANCEIRO_OPCOES_FILTRO.map(o => ({ value: o.value, label: o.label }))} semBusca
+                    triggerClassName={cn(campoCls(statusSelecionados.length > 0), 'hover:bg-[#e6eaf1]')} />
                 </div>
                 <div className="min-w-0">
                   <label className={LBL}>Fazenda</label>
@@ -2640,18 +2686,6 @@ export function FinanceiroV2Tab({ onBack, filtroAnoInicial, filtroMesInicial, on
                     allValue="__all__" allLabel="Todas" placeholder="Buscar fazenda..." triggerClassName={campoCls(fazendaId !== '__all__')} />
                 </div>
 
-                <div className="min-w-0">
-                  <label className={LBL}>Atividade</label>
-                  <Select value={atividadeFiltro} onValueChange={setAtividadeFiltro}>
-                    <SelectTrigger className={cn(campoCls(atividadeFiltro !== '__all__'), inexistente('atividadeFiltro') && CLASSE_DO_INEXISTENTE)}><SelectValue>{inexistente('atividadeFiltro') ? <ValorInexistente onLimpar={() => setAtividadeFiltro('__all__')} /> : undefined}</SelectValue></SelectTrigger>
-                    <SelectContent>
-                      <SelectItem value="__all__">Todas</SelectItem>
-                      {ATIVIDADES.map((a) => (
-                        <SelectItem key={a.valor} value={a.valor}>{a.rotulo}</SelectItem>
-                      ))}
-                    </SelectContent>
-                  </Select>
-                </div>
                 <div className="min-w-0">
                   <label className={LBL}>Safra</label>
                   <Select value={safraFiltro} onValueChange={setSafraFiltro}>
@@ -2707,10 +2741,16 @@ export function FinanceiroV2Tab({ onBack, filtroAnoInicial, filtroMesInicial, on
                 <div className="min-w-0">
                   <label className={LBL}>Documento</label>
                   <Input value={documentoFiltro} onChange={e => setDocumentoFiltro(e.target.value)} name="filtro-documento" autoComplete="off" placeholder={PLACEHOLDER_FILTRO_DOCUMENTO}
-                    className={cn(campoCls(documentoFiltro.trim() !== ''), '!text-[10.5px] placeholder:!text-[10.5px] leading-tight', documentoFiltro.trim() === '' && 'bg-white')}
+                    className={cn(campoCls(documentoFiltro.trim() !== ''), '!text-[10px] placeholder:!text-[10px] leading-tight', documentoFiltro.trim() === '' && 'bg-white')}
                     autoCorrect="off" autoCapitalize="none" spellCheck={false} />
                 </div>
 
+                <div className="min-w-0">
+                  <label className={LBL}>Produto</label>
+                  <Input value={produtoFiltro} onChange={e => setProdutoFiltro(e.target.value)} name="filtro-produto" autoComplete="off" placeholder="Buscar..."
+                    className={cn(campoCls(produtoFiltro.trim() !== ''), '!text-[10px] placeholder:!text-[10px] leading-tight', produtoFiltro.trim() === '' && 'bg-white')}
+                    autoCorrect="off" autoCapitalize="none" spellCheck={false} />
+                </div>
                 <div className="min-w-0">
                   <label className={LBL}>Macro</label>
                   <SearchableSelect value={macroFiltro} valorInexistente={inexistente('macroFiltro')} persistKey={CHAVE_BUSCA_MACRO}
@@ -2735,28 +2775,25 @@ export function FinanceiroV2Tab({ onBack, filtroAnoInicial, filtroMesInicial, on
                     onValueChange={handleSubcentroChange} options={subcentrosUnicos.map(s => ({ value: s, label: s }))} placeholder="Buscar subcentro..."
                     triggerClassName={campoCls(subcentroFiltro !== '__all__')} />
                 </div>
-                <div className="min-w-0">
-                  <label className={LBL}>Produto</label>
-                  <Input value={produtoFiltro} onChange={e => setProdutoFiltro(e.target.value)} name="filtro-produto" autoComplete="off" placeholder="Buscar..."
-                    className={cn(campoCls(produtoFiltro.trim() !== ''), '!text-[10.5px] placeholder:!text-[10.5px] leading-tight', produtoFiltro.trim() === '' && 'bg-white')}
-                    autoCorrect="off" autoCapitalize="none" spellCheck={false} />
-                </div>
                 {/* FORN-CAMPO-01 — embaixo do Fornecedor, "CNPJ · Cidade/UF", linha SEMPRE presente (vazia com "Todos"): a grade não pula ao
                     escolher ou limpar o fornecedor. Nome longo: "…" e o inteiro no `title`. */}
-                <div className="min-w-0" data-testid="filtro-fornecedor-largo">
+                <div className="col-span-2 min-w-0" data-testid="filtro-fornecedor-largo">
                   <label className={LBL}>Fornecedor</label>
-                  <FavorecidoSelect
-                    value={fornecedorFiltro === '__all__' ? '' : fornecedorFiltro}
-                    onChange={(id) => setFornecedorFiltro(id || '__all__')}
-                    fornecedores={fornecedoresDoFiltro}
-                    situacao="todos" mostrarUso={!!paginaDaLista} mostrarIguais={false} limpavel rotuloDoVazio="Todos" placeholder="Todos"
-                    linhaDoDocumento linhaCompacta size="compact" triggerClassName={cn(campoCls(fornecedorFiltro !== '__all__'), '!text-[10.5px]')}
-                    valorInexistente={inexistente('fornecedorFiltro')} marcarInativo
-                  />
+                  {/* FIN-FILTROS-02 (adendo 12:58) — ESCOLHA MÚLTIPLA: o campo não cresce ("3 fornecedores", os nomes no title); a linha de
+                      baixo é a de sempre (FORN-CAMPO-01: 10px reservados) — "CNPJ · cidade/UF" com um, "N escolhidos" com vários */}
+                  <SelectMultiplo testid="filtro-fornecedor" valores={fornecedoresEscolhidos} plural="fornecedores" placeholder="Buscar nome ou CNPJ…"
+                    onValoresChange={(v) => setFornecedorFiltro(filtroDaLista(v))} opcoes={opcoesDoFiltroDeFornecedor} casa={buscaDoFornecedor}
+                    triggerClassName={cn(campoCls(fornecedoresEscolhidos.length > 0), '!text-[10px]')}
+                    valorInexistente={inexistente('fornecedorFiltro')} />
+                  <div data-testid="favorecido-documento" className="mt-px flex h-[10px] items-center overflow-hidden text-[8.5px] leading-[10px] text-muted-foreground">
+                    <span className="whitespace-nowrap tabular-nums" data-testid="favorecido-linha-texto">
+                      {linhaSobOsEscolhidos(fornecedoresEscolhidos, fornecedoresDoFiltro, linhaDoDocumentoDoFornecedor)}
+                    </span>
+                  </div>
                 </div>
               </div>
               )}
-            </div>
+            </CaixaDeFiltros>
       )}
 
       {/**
@@ -3027,16 +3064,18 @@ export function FinanceiroV2Tab({ onBack, filtroAnoInicial, filtroMesInicial, on
                     Classificação 124→120: a soma vai a 916, dentro dos 919 medidos na janela do Gabriel (nomes cortam com o `title`) */
                 /* FIN-PRONTO-PAGAR-02 (Gabriel 08:27): +6 da Forma (52→40), aqui e no Ampliado. */
                 /* LIVRO CAIXA F1 (mock v2): com a coluna LC (22px), Produto −8, Fornecedor −7 e Classificação −7 — a soma não muda */
-                (modoIntensivo ? (contasAmpliado ? 108 : 170) : 103) - (comLivro ? 8 : 0),
+                /* FIN-LISTA-CONTA-01 (opção A, Gabriel 02/12 10:06): com a coluna Conta (56), Produto −19, Fornecedor −19, Classificação −18 —
+                    a soma não muda; valor, datas, Doc., Forma e Status não perdem 1 px */
+                (modoIntensivo ? (contasAmpliado ? 108 : 170) : 103) - (comLivro ? 8 : 0) - (comConta ? 19 : 0),
                 /* Fornecedor 140→120 — FIN-LISTA-VISUAL-06; 120→100 no fix1. Trunca com o nome inteiro no `title`. */
                 /* ⚠ 100 → 124 — PARC-LIVRES-01 fechamento C (pedido do Gabriel: Fornecedor mais largo). Os 24px saem de Macro (49→33,
                     que já cortava em 5.250 de 5.251 linhas do NJ) e de Centro (49→41). Medido no NJ a 1.126. */
                 /* FIN-PRONTO-PAGAR-02 (Gabriel 08:27): +6 da Forma (52→40), aqui e no Ampliado. */
-                (modoIntensivo ? (contasAmpliado ? 86 : 147) : 99) - (comLivro ? 7 : 0),
+                (modoIntensivo ? (contasAmpliado ? 86 : 147) : 99) - (comLivro ? 7 : 0) - (comConta ? 19 : 0),
                 /* Macro e Centro 66→56, a 8,5px (`.celula-classe`, exceção ao piso só nesta lista): cortam com o texto inteiro no
                     `title`, como já cortavam — medido no NJ: 3 das 11 macros cabiam em 66 a 9px, e as mesmas 3 cabem em 56 a 8,5. */
                 /* FIN-V2-COLUNAS-02: Macro e Centro viram UMA coluna, a Classificação no nível escolhido. */
-                (modoIntensivo ? (contasAmpliado ? 92 : 153) : 96) - (comLivro ? 7 : 0),
+                (modoIntensivo ? (contasAmpliado ? 92 : 153) : 96) - (comLivro ? 7 : 0) - (comConta ? 18 : 0),
                 /* FIN-V2-HOMOLOG-FIX-01: a coluna OC (58px, do FIN-V2-SEM-CAIXA-01) SAIU — empurrava a tabela para a rolagem
                     horizontal e escondia o "…" (onde mora "Criar OC a partir deste lançamento"). A OC continua a um clique: o
                     icone ao lado do produto abre a operacao na aba Financeiro, e o "…" ganhou "Abrir OC". */
@@ -3095,6 +3134,8 @@ export function FinanceiroV2Tab({ onBack, filtroAnoInicial, filtroMesInicial, on
                     já cortavam e seguem cortando (dívida FIN-V2-DOC-CORTA-01). */
                 /* FIN-V2-COLUNAS-02: Doc. 90→78. */
                 78,
+                /* FIN-LISTA-CONTA-01 — a coluna Conta (o apelido ≤ 8, "SIC 3114" pede ~44px a 9px/600 + o padding), entre Doc. e Forma */
+                ...(comConta ? [56] : []),
                 /* FIN-PRONTO-PAGAR-01 PR B (Gabriel 24/11 09:01) — a coluna FORMA (ponto + sigla: Bol · Pix · DA · TED · Créd · Déb · Din · Out · —),
                     52px. A soma NÃO cresce: Produto −18, Fornecedor −17 e a Classificação −17 (as três cortam com o texto inteiro no `title`). */
                 /* FIN-PRONTO-PAGAR-02 (Gabriel 08:27: "Forma um pouco menor, o que sobrar para Produto e Fornecedor"): 52→40. O aviso foi para a
@@ -3152,6 +3193,7 @@ export function FinanceiroV2Tab({ onBack, filtroAnoInicial, filtroMesInicial, on
                       de grupo antes dela e antes do Status */}
                   <ThDaLista recuo="px-0.5" separador title="Documentos anexados: clique no clipe para abrir">Anexo</ThDaLista>
                   <ThDaLista recuo="px-1" ordenar={() => toggleSort('doc')}>Doc.<SortIndicator field="doc" /></ThDaLista>
+                  {comConta && <ThDaLista recuo="px-1" title="Conta do lançamento (o apelido do cadastro; o nome inteiro no mouse)" data-testid="th-conta">Conta</ThDaLista>}
                   <ThDaLista recuo="px-1" title="Forma de pagamento · ponto verde = pronto para pagar, laranja = falta algo (passe o mouse na linha: diz o quê)">Forma</ThDaLista>
                   <ThDaLista recuo="px-1" separador ordenar={() => toggleSort('status')}>Status<SortIndicator field="status" /></ThDaLista>
                   {/* ⚠ O "…" NÃO É FIXO — decisão soberana do Gabriel, 30/09 (PR-FIN-V2-STATUS-PGTO-01-fix1),
@@ -3162,13 +3204,13 @@ export function FinanceiroV2Tab({ onBack, filtroAnoInicial, filtroMesInicial, on
               </>} flexiveis={modoIntensivo ? undefined : COLUNAS_FLEXIVEIS_DA_LISTA}>
                 {/* FIN-MODAL-FAZENDA-TRAVA-01 — as linhas só se redesenham quando a CHAVE muda (dado, filtro, seleção); abrir o
                     modal ou mexer nele não as toca. As ações entram por referência estável (`acoesDaLista`). */}
-                <CorpoDaListaMemo chave={chaveDaLista} total={linhasDaGrade.length} colunas={(modoIntensivo && contasAmpliado ? 17 : 15) + (comLivro ? 1 : 0)}
+                <CorpoDaListaMemo chave={chaveDaLista} total={linhasDaGrade.length} colunas={(modoIntensivo && contasAmpliado ? 17 : 16) + (comLivro ? 1 : 0)}
                   rolagem={scrollContainerRef} desenhar={(inicio, fim) => {
                   const { openEdit, toggleSelect, handleDuplicate, abrirOCFinanceiro, abrirFinanciamentoDaParcela, recarregarVinculos } = acoesDaLista;
                   return (<>
                 {linhasDaGrade.length === 0 ? (
                   <tr className="border-b">
-                    <td colSpan={(modoIntensivo && contasAmpliado ? 18 : 16) + (comLivro ? 1 : 0)} className="text-center text-muted-foreground py-4 text-[10px]">
+                    <td colSpan={(modoIntensivo && contasAmpliado ? 18 : 17) + (comLivro ? 1 : 0)} className="text-center text-muted-foreground py-4 text-[10px]">
                       {paginaDaLista ? 'Nenhum lançamento neste filtro' : (listaV2.erro ?? ' ')}
                     </td>
                   </tr>
@@ -3237,7 +3279,7 @@ export function FinanceiroV2Tab({ onBack, filtroAnoInicial, filtroMesInicial, on
                         {/* PR-FIN-GRADE-DATAS-03 — VENC. e PGTO. em colunas separadas, cada uma a sua coluna real
                             (nunca fundidas, nunca a data financeira derivada). fmtDate(null) já rende o sentinela '-'.
                             VENC. permanece visível mesmo quando há PGTO. */}
-                        <CelulaData iso={l.data_vencimento} coluna="venc" vencido={vencido} />
+                        <CelulaData iso={l.data_vencimento} coluna="venc" vencido={vencido} estimado={l.vencimento_origem === 'estimado'} />
                         <CelulaData iso={l.data_pagamento} coluna="pgto" />
                         {/* FIN-V2-COLUNAS-OC-01 — A MARCA DA OC TEM COLUNA PRÓPRIA, antes do Produto (Gabriel, 05/10: "o ícone vem depois do
                             texto e some quando o texto é longo"). O bloco abaixo é o que estava no fim da célula do Produto, MOVIDO
@@ -3363,9 +3405,25 @@ export function FinanceiroV2Tab({ onBack, filtroAnoInicial, filtroMesInicial, on
                           <ClipeDaLinha clienteId={clienteAtual?.id ?? null} lancamentoId={l.id}
                             qtd={doc.clipe ? Math.max(1, quantasLinhasDoClipe(documentosPorLancamento?.get(l.id))) : 0} resumo={doc.resumo}
                             falta={faltaDoDocumentoDaLinha(l)} onAnexar={() => { setAbaDoLancamento('documentos'); openEdit(l); }} />
+                          {duplicatasDaPagina.get(l.id) && (() => {
+                            const par = duplicatasDaPagina.get(l.id);
+                            return par ? (
+                              <button type="button" className="ml-0.5 inline-flex h-[14px] items-center rounded-[3px] bg-[#fff1d6] px-[2px] text-[9px] font-bold leading-none text-[#8a5a00]"
+                                title={`Possível duplicata — ${fraseDoPar(par, (id) => contaNomeMap.get(id))}. Clique para ver o par e juntar.`}
+                                onClick={(ev) => { ev.stopPropagation(); setJuntandoDaLista({ linha: l, par }); }} data-testid="duplicata-2x">2×</button>
+                            ) : null;
+                          })()}
                         </td>
                         {/* Doc. à direita: é número, e número se lê alinhado pela unidade. */}
                         <CelulaDoc rotulo={doc.rotulo} titulo={doc.titulo} />
+                        {/* FIN-LISTA-CONTA-01 — a conta pelo APELIDO (≤ 8; sem cadastro, a sigla automática), o nome inteiro no `title` */}
+                        {comConta && (() => {
+                          const c = l.conta_bancaria_id ? contaDaColuna.get(l.conta_bancaria_id) : undefined;
+                          return (
+                            <td className="truncate whitespace-nowrap px-1 py-1 align-middle text-[9px] font-semibold tabular-nums text-foreground/80"
+                              title={c?.nome ?? 'sem conta'} data-testid="celula-conta">{c?.apelido ?? '—'}</td>
+                          );
+                        })()}
                         {/* FIN-PRONTO-PAGAR-01 PR B — a coluna Forma: o ponto do pronto para pagar + a sigla; o clique abre na aba Pagamento */}
                         <td className="px-1 py-1 align-middle text-[10px] leading-tight whitespace-nowrap" data-testid="celula-forma">
                           <PontoProntoPagar codigo={codigoProntoDaLinha(l)} cor={corProntoDaLinha(l)} forma={formaEfetivaDaLinha(l) ?? l.forma_pagamento ?? null}
@@ -3558,6 +3616,31 @@ export function FinanceiroV2Tab({ onBack, filtroAnoInicial, filtroMesInicial, on
           onTrocado={() => { setSelectedIds(new Set()); setTodosDoFiltro(false); void listaV2.recarregar(); }} />
       )}
 
+      <ResolverVencidosDialog clienteId={clienteAtual?.id ?? null} aberto={resolverVencidosAberto}
+        aoFechar={() => { setResolverVencidosAberto(false); if (clienteAtual?.id) notificarLancamentosMudaram(clienteAtual.id); }}
+        nomeDaConta={(id) => contaNomeMap.get(id)}
+        abrirLancamento={async (id) => {
+          setResolverVencidosAberto(false);
+          /* fora da página: lê o lançamento inteiro pelo leitor de sempre (o mesmo do Painel/Extrato) */
+          const l = linhasDaGrade.find((x) => x.id === id) ?? await lerLancamentoDaLinha<LancamentoV2>(id);
+          if (l) openEdit(l);
+        }} />
+      {/* LANC-DUPLICATA-01 — o "2×" da lista abre o par: fica o que tem o documento (D4), a prévia e o Juntar são do banco */}
+      {juntandoDaLista && clienteAtual?.id && (() => {
+        const { linha: l, par } = juntandoDaLista;
+        const docDaL = docDaLinha(lancamentoParaDoc(l), documentosPorLancamento?.get(l.id));
+        const temDoc = !!docDaL.rotulo || docDaL.clipe;
+        const q = quemFica(l.id, temDoc, par);
+        const daLinha = { id: l.id, descricao: l.descricao ?? null, fornecedor: par.fornecedor, valor: Math.abs(Number(l.valor) || 0),
+          documento: docDaL.rotulo || null, contaId: l.conta_bancaria_id ?? null, status: l.status_transacao ?? null, vencimento: l.data_vencimento ?? null };
+        const doPar = { id: par.parId, descricao: par.descricao, fornecedor: par.fornecedor, valor: par.valor,
+          documento: par.numeroDocumento ? `NF ${par.numeroDocumento}` : null, contaId: par.contaId, status: par.status, vencimento: par.vencimento };
+        return (
+          <JuntarLancamentosDialog fica={q.fica === l.id ? daLinha : doPar} sai={q.sai === l.id ? daLinha : doPar}
+            nomeDaConta={(id) => contaNomeMap.get(id)} aoFechar={() => setJuntandoDaLista(null)}
+            aoJuntou={() => { toast.success('Juntados: ficou um lançamento só.'); setJuntandoDaLista(null); notificarLancamentosMudaram(clienteAtual.id); }} />
+        );
+      })()}
       <LancamentoV2Dialog
         open={dialogOpen}
         abaInicial={abaDoLancamento}

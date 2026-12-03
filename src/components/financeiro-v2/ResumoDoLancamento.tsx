@@ -1,4 +1,5 @@
 import { siglaDaForma } from '@/lib/financeiro/aprovacaoV3';
+import { COR_DO_PONTO } from '@/components/financeiro-v2/PontoProntoPagar';
 import type { ReactNode } from 'react';
 import { Eye } from 'lucide-react';
 import { cn } from '@/lib/utils';
@@ -21,7 +22,7 @@ import type { BlocoDoResumo, CampoFaltando, CampoPendente } from './lancamentoDi
  * ⚠ SÓ APRESENTAÇÃO: tudo vem pronto por props — os mesmos valores que o diálogo já calculava. Nenhum estado, regra ou soma.
  *
  * RESUMO-LANC-02 (Gabriel 30/11 07:37, mock `ui-validar/resumo-lanc-02/mock-aprovado.html`: "bater o olho e saber se está tudo certo;
- *   reduzir fontes") — cada bloco diz no título ✓ ou "! falta X" e o cabeçalho soma ("✓ pronto" / "! N pendências"), pela MESMA lista do
+ *   reduzir fontes") — cada bloco diz no título ✓ ou "! falta X" e o cabeçalho soma ("✓ completo" — era "✓ pronto" até o FIN-PRONTO-PAGAR-03 G1 — / "! N pendências"), pela MESMA lista do
  *   Salvar e do "Ver pendência" (`computeValidacaoModal().faltando`); a falta aparece em âmbar na própria linha. Régua compacta: rótulo
  *   9,5 em 62px, valor 10,5; o Valor a 15px na linha dele; Subcentro "Centro › Subcentro" em até 2 linhas; o CNPJ · cidade na largura
  *   inteira. Safra vazia no lançamento NOVO: a da competência com o selo "sugerida" (o banco grava — P138; D1). Fase fora da lavoura:
@@ -52,7 +53,7 @@ export interface ResumoDoLancamentoProps {
   parcelas: string | null;
   /** P121b: o NÚMERO do documento ("NF 000.521.110", inteiro, logo depois do rótulo), o selo da origem ("da compra" · "ligado") e o
    *  `title` com tudo. Sem número: null ("—"). */
-  documento: { numero: string; selo: string | null; titulo: string } | null;
+  documento: { numero: string; selo: string | null; titulo: string; nota?: boolean } | null;
   /** BOLETO D1d D3 (+ Gabriel 18/11 14:40): o boleto VIVO ligado ("venc dd/mm/aaaa") e o 👁 que abre o PDF dele (null = sem PDF
    *  guardado: o 👁 apagado). Sem boleto: null ("—"). */
   boleto?: { selo: string; onVer: (() => void) | null } | null;
@@ -61,6 +62,8 @@ export interface ResumoDoLancamentoProps {
   entregas?: { compra: string | null; entregas: string } | null;
   /** RESUMO-LANC-02 (D2): o que falta, campo a campo — `computeValidacaoModal().faltando` (a MESMA lista do Salvar). Ausente = não marca. */
   faltando?: readonly CampoPendente[];
+  /** FIN-PRONTO-PAGAR-03 · G1: o ponto "pronto para pagar" da REGRA DO BANCO (o mesmo da lista e da CPR); nulo = sem ponto (novo, entrada, pago). */
+  pronto?: { cor: 'verde' | 'ambar' | 'vermelho' | 'cinza'; dica: string } | null;
   /** RESUMO-LANC-02 (D1): a safra da competência (`_fn_safra_da_competencia`) quando o campo está vazio no NOVO — mostrada "sugerida". */
   safraSugerida?: string | null;
   /** RESUMO-LANC-02 (D3): a fase só vale na PECUÁRIA (cria/recria/engorda); fora dela, "não se aplica". */
@@ -157,18 +160,37 @@ export function tituloDaNota(d: ResumoDoLancamentoProps['documento']): string | 
   return origem ? `${d.titulo} · ${origem}` : d.titulo;
 }
 
+/** RESUMO-LANC-02 (Chat 19:25): "Safra 26/27 Pecuária" → "26/27 Pecuária" no Resumo (o rótulo da linha já é "Safra"; o mock é assim). */
+export function semPrefixoDeSafra(nome: string): string {
+  const sem = nome.replace(/^\s*safra\s+/i, '');
+  return sem.trim() ? sem : nome;
+}
+/** RESUMO-LANC-02 (Chat 19:25): a Comp. no Resumo é o MÊS ("11/2026", como no mock), não o dia; 'aaaa-mm-dd' → 'mm/aaaa'. */
+export function mesDaCompetencia(data: string | null | undefined): string | null {
+  return data && /^\d{4}-\d{2}/.test(data) ? `${data.slice(5, 7)}/${data.slice(0, 4)}` : null;
+}
+
 export function ResumoDoLancamento(p: ResumoDoLancamentoProps) {
   const corValor = p.sentido === 'saida' ? 'text-destructive' : p.sentido === 'entrada' ? 'text-blue-600' : '';
   const f = p.faltando;
   return (
     <aside className="flex h-full flex-col overflow-hidden rounded-md border bg-card shadow-sm" data-testid="resumo-lancamento">
-      {/* a faixa de 18px de hoje + (RESUMO-LANC-02) o selo que soma: "✓ pronto" / "! N pendências" (a mesma lista do Salvar) */}
+      {/* a faixa de 18px de hoje + (RESUMO-LANC-02) o selo que soma: "✓ completo" / "! N pendências" (a mesma lista do Salvar) */}
       <div className="shrink-0 h-[18px] border-b border-border bg-accent/40 flex items-center justify-between gap-2 px-2.5 text-[11px] font-semibold leading-4 text-primary">
-        <span>Resumo do lançamento</span>
+        {/* UI-MODAL-AVISOS-01: o título NUNCA quebra (a quebra de 02/12 veio do ponto do G1 que entrou à direita sem reservar o espaço) */}
+        <span className="min-w-0 whitespace-nowrap">Resumo do lançamento</span>
+        {/* FIN-PRONTO-PAGAR-03 · G1: o ponto da regra do banco (a mesma da lista) + o selo do FORMULÁRIO, que agora se chama "completo"
+            (o "pronto" do formulário e o "pronto para pagar" eram duas regras com o mesmo nome — o caso do Rodrigo, 01/12) */}
+        <span className="flex flex-none items-center gap-1.5">
+        <span className={`inline-block h-2 w-2 flex-none rounded-full ${p.pronto ? COR_DO_PONTO[p.pronto.cor] : ''}`} data-testid="resumo-pronto-pagar"
+          role="img" data-cor={p.pronto?.cor ?? ''} aria-label={p.pronto ? `pagamento: ${p.pronto.dica}` : 'pagamento: sem ponto'}
+          title={p.pronto ? `Pagamento: ${p.pronto.dica}` : undefined} />
         {f && (f.length === 0
-          ? <span className="h-[14px] rounded-[7px] bg-[#e6f2ec] px-1.5 text-[9.5px] leading-[14px] text-[#1f6b43]" data-testid="resumo-selo">✓ pronto</span>
+          ? <span className="h-[14px] rounded-[7px] bg-[#e6f2ec] px-1.5 text-[9.5px] leading-[14px] text-[#1f6b43]" data-testid="resumo-selo"
+            title="O formulário está completo (o ponto ao lado diz se está pronto para pagar)">✓ completo</span>
           : <span className="h-[14px] whitespace-nowrap rounded-[7px] bg-[#fdf3dc] px-1.5 text-[9.5px] leading-[14px] text-[#7a5a06]" data-testid="resumo-selo"
             title={f.map((x) => x.frase).join(' · ')}>! {f.length} {f.length === 1 ? 'pendência' : 'pendências'}</span>)}
+        </span>
       </div>
       {/* ⚠ overflow-hidden, NUNCA auto: o resumo não rola (P121) — as alturas fixas dos blocos são a garantia de que cabe */}
       <div className="flex min-h-0 flex-1 flex-col gap-[2px] overflow-hidden px-2.5 pb-1">
@@ -205,34 +227,38 @@ export function ResumoDoLancamento(p: ResumoDoLancamentoProps) {
           ))}</Tabela>
         </Bloco>
 
-        <Bloco titulo="Classificação" altura="h-[96px]" testid="resumo-classificacao" estado={estadoDoBloco(f, 'classificacao')}>
+        <Bloco titulo="Classificação" altura="h-[84px]" testid="resumo-classificacao" estado={estadoDoBloco(f, 'classificacao')}>
           <Tabela>
             <Linha rotulo="Atividade" valor={p.atividade} />
             {/* D1: safra vazia no NOVO = a da competência com o selo "sugerida" (o banco grava a mesma; o operador troca no campo) */}
+            {/* RESUMO-LANC-02 (Chat 19:25, print do Gabriel × mock): a safra SEM o prefixo "Safra" (o rótulo já diz) e o selo "sugerida"
+                NUNCA cortado — largura fixa do selo; sem espaço, o NOME é que leva "…" com o inteiro no title */}
             {!p.safra && p.safraSugerida ? (
               <tr className="h-[16px] text-[10px] leading-[13px]">
                 <td className={ROTULO} title="Safra">Safra</td>
-                <td className="truncate align-middle" title={`${p.safraSugerida} · sugerida pela competência (o banco grava esta ao salvar)`} data-testid="resumo-safra">
-                  {p.safraSugerida}<span className="ml-1 rounded-[7px] bg-[#f6e3b0] px-1.5 text-[9.5px] font-semibold text-[#7a5a06]">sugerida</span>
+                <td className="align-middle" title={`${p.safraSugerida} · sugerida pela competência (o banco grava esta ao salvar)`} data-testid="resumo-safra">
+                  <span className="flex min-w-0 items-center gap-1">
+                    <span className="min-w-0 truncate">{semPrefixoDeSafra(p.safraSugerida)}</span>
+                    <span className="flex-none rounded-[7px] bg-[#f6e3b0] px-1.5 text-[9.5px] font-semibold text-[#7a5a06]" data-testid="resumo-safra-selo">sugerida</span>
+                  </span>
                 </td>
               </tr>
-            ) : <Linha rotulo="Safra" valor={p.safra} testid="resumo-safra" />}
+            ) : <Linha rotulo="Safra" valor={p.safra ? semPrefixoDeSafra(p.safra) : null} testid="resumo-safra" />}
             {/* D3: fora da lavoura a fase "não se aplica" (cinza claro), nunca "—" */}
             {p.faseNaoSeAplica && !p.fase
               ? <tr className="h-[16px] text-[10px] leading-[13px]"><td className={ROTULO} title="Fase">Fase</td>
                 <td className="truncate align-middle text-muted-foreground/70" data-testid="resumo-fase">não se aplica</td></tr>
               : <Linha rotulo="Fase" valor={p.fase} testid="resumo-fase" />}
-            {/* "Centro › Subcentro" em até 2 linhas: o centro cinza, o subcentro em negrito — o nome inteiro (o title, no pior caso) */}
-            <tr className="h-[28px] text-[10px] leading-[13px]">
-              <td className={cn(ROTULO, 'align-top pt-px')} title="Subcentro">Subcentro</td>
-              <td className="py-0 align-top" title={p.subcentro ? [p.centro, p.subcentro].filter(Boolean).join(' › ') : faltaDe(f, 'subcentro')?.frase}>
-                <div className="line-clamp-2 h-[26px] break-words">
-                  {p.subcentro ? (<>
-                    {p.centro && <span className="text-muted-foreground">{p.centro} › </span>}
-                    <span className="font-semibold" data-testid="resumo-subcentro" title={p.subcentro}>{p.subcentro}</span>
-                  </>) : <span className={cn('text-muted-foreground', faltaDe(f, 'subcentro') && COR_FALTA)} data-testid="resumo-subcentro">
+            {/* Gabriel 14:33 (trem 1): o Subcentro em UMA linha — só o subcentro, em negrito, "…" quando não cabe; o caminho inteiro
+                ("Centro › Subcentro") no title. Era "Centro › Subcentro" em até 2 linhas (28px); o bloco desceu 12px (96 → 84) */}
+            <tr className="h-[16px] text-[10px] leading-[13px]">
+              <td className={ROTULO} title="Subcentro">Subcentro</td>
+              <td className="truncate py-0 align-middle" title={p.subcentro ? [p.centro, p.subcentro].filter(Boolean).join(' › ') : faltaDe(f, 'subcentro')?.frase}
+                data-reticencias-com-title="">
+                {p.subcentro
+                  ? <span className="font-semibold" data-testid="resumo-subcentro" title={p.subcentro}>{p.subcentro}</span>
+                  : <span className={cn('text-muted-foreground', faltaDe(f, 'subcentro') && COR_FALTA)} data-testid="resumo-subcentro">
                     {faltaDe(f, 'subcentro')?.frase ?? '—'}</span>}
-                </div>
               </td>
             </tr>
           </Tabela>
@@ -272,8 +298,11 @@ export function ResumoDoLancamento(p: ResumoDoLancamentoProps) {
               </tr>
             </>) : (
             <tr className="h-[16px] text-[11px] leading-[14px]">
-              <td className={ROTULO} title="Nota">Nota</td>
-              <td className="align-middle" title={tituloDaNota(p.documento)}>
+              {/* Chat 02/12 07:55: "Nota" só com NF; o nº do extrato/boleto (a transferência casada com o banco) vai como "Doc." */}
+              {p.documento?.nota === false
+                ? <td className={ROTULO} title="Documento (não é nota fiscal)" data-testid="resumo-nota-rotulo">Doc.</td>
+                : <td className={ROTULO} title="Nota" data-testid="resumo-nota-rotulo">Nota</td>}
+              <td className="align-middle" title={p.documento?.nota === false ? `Documento (não é nota fiscal): ${tituloDaNota(p.documento) ?? ''}` : tituloDaNota(p.documento)}>
                 <span className={cn('shrink-0 whitespace-nowrap tabular-nums', !p.documento && 'text-muted-foreground')} data-testid="resumo-nota">
                   {p.documento?.numero || '—'}
                 </span>

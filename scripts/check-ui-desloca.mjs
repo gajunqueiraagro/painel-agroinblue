@@ -132,7 +132,7 @@ const CENARIOS = [
       ['Sem caixa Só c/ DRE', noTopo(naExibir(botao(/^Só c\/ DRE$/)))], ['Sem caixa Ocultar', noTopo(naExibir(botao(/^Ocultar$/)))],
       /* LANC-FILTROS-02a — o Período (atalhos do seletor) e o resumo: trocar o período não move a caixa, o resumo nem a tabela */
       ['Período Este mês', noTopo(noPeriodo('este-mes'))],
-      ['Período 12 meses', noTopo(noPeriodo('ultimos-12'))],
+      ['Período Próx. ano', noTopo(noPeriodo('proximo-ano'))],   /* FIN-FILTROS-LAYOUT-01: o "12 meses" saiu */
       ['resumo com 9 dígitos', { url: 'tela=financeiro&v=volume&n=450&estresse=1' }],
       /* TABELA-ALTURA-FIXA-01 — filtrar de muitos para poucos (6), um ou nenhum lançamento: o quadro não encolhe e a barra da página
          (Anterior/Próxima, "Por pág.") fica no mesmo lugar */
@@ -157,14 +157,17 @@ const CENARIOS = [
      fornecedor e voltar a "Todos" não movem a barra, os totais nem a tabela (o +6px do card é o mesmo nos três) */
   ...(() => {
     const escolher = (texto) => async (p) => {
-      await p.locator('[data-testid="filtro-fornecedor-largo"] [role="combobox"]').first().click(); await espera(p, 300);
-      await p.locator('[data-testid="favorecido-lista"] button').filter({ hasText: texto }).first().click(); await espera(p, 600);
+      /* FIN-FILTROS-02: o SelectMultiplo — Limpar, marcar UM (sem texto = volta a Todos) e o Esc fecha */
+      await p.locator('[data-testid="filtro-fornecedor-gatilho"]').click(); await espera(p, 300);
+      await p.locator('[data-testid="filtro-fornecedor-limpar"]').click(); await espera(p, 300);
+      if (texto) { await p.locator('[data-testid="filtro-fornecedor-lista"] [role="option"]').filter({ hasText: texto }).first().click(); await espera(p, 300); }
+      await p.keyboard.press('Escape'); await espera(p, 600);
     };
     /* os tamanhos da barra de DESKTOP (Gabriel 30/10: 1024/1126/1366/1920); abaixo de 1000 a tela mostra a barra do celular, sem este campo */
     return [{ nome: 'financeiro-filtro-fornecedor-linha', url: 'tela=financeiro', tamanhos: [[1024, 640], [1126, 579], [1366, 768], [1920, 1080]], estados: [
       ['escolhe um fornecedor com CNPJ e cidade', escolher('Agro')],
       ['troca por um com CPF e sem cidade', escolher('Cooperativa')],
-      ['volta a Todos', escolher(/^Todos$/)],
+      ['volta a Todos', escolher(null)],
     ] }];
   })(),
   /* TABELA-ALTURA-FIXA-01 — o mesmo no Ampliado (como no app: a tela da barra de 32px) */
@@ -882,7 +885,7 @@ const CENARIOS = [
     ['clique num dia (início)', clicar('[data-testid="seletor-de-periodo-cal-inicio"] [data-dia="2026-10-10"]')],
     ['mês seguinte no calendário', clicar('[data-testid="seletor-de-periodo-cal-fim"] [aria-label="próximo mês"]')],
     ['atalho Safra · Lavoura', clicar('[data-atalho="esta-safra-agricultura"]')],
-    ['atalho Últimos 12 meses', clicar('[data-atalho="ultimos-12"]')],
+    ['atalho Próximo ano', clicar('[data-atalho="proximo-ano"]')],   /* FIN-FILTROS-LAYOUT-01: o "12 meses" saiu */
     /* PERIODO-MESES-ANOS-01 — trocar de vista não move nada (o corpo tem altura fixa) */
     ['vista Meses', clicar('[data-vista="meses"]')],
     ['vista Anos', clicar('[data-vista="anos"]')],
@@ -1053,7 +1056,8 @@ const CENARIOS = [
       ['conta do cartão (dia das faturas)', { url: 'tela=lancamento&m=novo&v=cartaoavista&dias=sem' }]] })),
   { nome: 'lancamento-resumo-longo', url: 'tela=lancamento&m=editar&v=sal', estados: [['nomes longos', { url: 'tela=lancamento&m=editar&v=sal&resumo=longo' }]] },
   /* P138 — "Usar" a safra da competência: a linha da sugestão sai e o campo se enche — nada abaixo anda */
-  { nome: 'lancamento-safra-usar', url: 'tela=lancamento&m=editar&safra=sem', estados: [['Usar a sugestão', clicar('[data-testid="safra-usar-sugestao"]')]] },
+  /* SAFRA-NAO-PASSA-01 (C) (Gabriel 01/12): na EDIÇÃO sem safra a sugerida já ENTRA no campo (âmbar + selo, grava ao salvar) — o botão "Usar a
+     sugestão" saiu e esta troca de estado não existe mais; o estado novo está na cena de cortes `lancamento-safra-sugerida-edicao` */
   /* P117 (Gabriel 27/10) — a linha sob o Fornecedor VAZIA: no Novo lançamento o campo nasce sem fornecedor (o do lançamento não tem "×");
      escolher um enche a linha ("CNPJ · Cidade/UF") sem empurrar nada. ⚠ No modal do lançamento o cartão já reserva o espaço: a mutação que tira o `h-[14px]` NÃO cai aqui
      (gate 27/10; aceito pelo Gabriel — o desloca prova que nada anda nesta tela) */
@@ -1091,6 +1095,16 @@ const CENARIOS = [
   ] },
   /* NOTA-FORNECEDOR-COMPARAR-01 — "Atualizar N campos" -> "Confirmar" (a frase aparece no rodape) e o estado "nao parece o certo" */
   /* FORN-ACHAR-CNPJ-01 — o cadastro que É o da nota (o de nome à mão não oferece nada marcado: o Atualizar fica apagado) */
+  /* VENCIDOS-RESOLVER-01 — trocar o filtro e marcar uma linha não desloca nada (contagens e a seleção têm largura reservada) */
+  { nome: 'resolver-vencidos', url: 'tela=resolver-vencidos&v=', estados: [
+    ['filtro pago no extrato', clicar('[data-testid="vencidos-dialogo"] button:has-text("Pago no extrato")')],
+    ['uma linha marcada', clicar('[data-testid="vencidos-linha"] button[role="checkbox"]:not([disabled])')],
+  ] },
+  /* LANC-DUPLICATA-01 — o Juntar: com e sem vínculos do extrato e com a recusa do banco, nada se desloca (altura fixa, a frase no fim do corpo) */
+  { nome: 'juntar-lancamentos', url: 'tela=juntar-lancamentos&v=', estados: [
+    ['com vinculos do extrato', { url: 'tela=juntar-lancamentos&v=vinculos' }],
+    ['recusa do banco', { url: 'tela=juntar-lancamentos&v=recusa' }],
+  ] },
   { nome: 'comparar-cadastro', url: 'tela=comparar-cadastro&v=mesmo', estados: [
     ['pedindo a confirmacao', clicar('[data-testid="comparar-atualizar"]')],
     ['cadastro que nao parece o certo', { url: 'tela=comparar-cadastro&v=errado' }],
@@ -1166,7 +1180,7 @@ const CENARIOS = [
   /* CARTAO-FATURA-IMPORT-01 — a prévia da fatura no painel do cartão: escolher outro grupo troca as linhas da tabela, mas não mexe no
      cabeçalho, nos selos dos grupos, no cabeçalho das colunas, no quadro, no rodapé nem no "Gravar N com prévia" */
   { nome: 'conciliacao-painel-cartao-fatura', url: 'tela=conciliacao&admin=1&v=fatura', tamanhos: [[1000, 600], [1280, 720], [1440, 800], [1920, 1080]],
-    presos: '[data-testid="fatura-cabecalho"], [data-testid="fatura-conta-fecha"], [data-testid^="fatura-grupo-"], [data-testid="fatura-busca"], [data-testid="fatura-tabela"] thead th, [data-testid="fatura-quadro"], [data-testid="fatura-rodape"], [data-testid="fatura-barra"]',
+    presos: '[data-testid="fatura-titulo"], [data-testid="fatura-conta-fecha"], [data-testid^="fatura-grupo-"], [data-testid="fatura-busca"], [data-testid="fatura-tabela"] thead th, [data-testid="fatura-quadro"], [data-testid="fatura-rodape"], [data-testid="fatura-barra"]',
     antes: async (p) => { const lapis = p.locator('[data-testid="linha-saldo-conta"][data-conta="car"] [data-testid="botao-lapis"]');
       await lapis.waitFor(); await lapis.click(); await p.locator('[data-testid="painel-da-conta"]').waitFor();
       await p.locator('[data-testid="painel-arrastar"] input[type="file"]').setInputFiles({ name: 'fatura-bancada-out.pdf', mimeType: 'application/pdf', buffer: Buffer.from('%PDF-1.4') });
@@ -1177,11 +1191,13 @@ const CENARIOS = [
      Desfazer (motivo → prévia): a faixa, o quadro, o cabeçalho das colunas, a barra de baixo e os botões não andam */
   /* CARTAO-FATURA-03: o Gravar e a faixa de escolha saíram (o modal padrão); fica o Desfazer da gravação antiga */
   ...[['fatura-gravada', [['Desfazer: o motivo', async (p) => { await p.locator('[data-testid="fatura-desfazer"]').click(); await p.locator('[data-testid="fatura-motivo-desfazer"]').fill('motivo');
-      await espera(p); }], ['Desfazer: a prévia', async (p) => { await p.locator('[data-testid="fatura-desfazer"]').click();
+      await espera(p); }], ['Desfazer: a prévia', async (p) => {
+      /* CARTAO-FATURA-04: no modal, o "Desfazer gravação" sai do rodapé enquanto o motivo está aberto — só clica se estiver à vista */
+      if (await p.locator('[data-testid="fatura-desfazer"]').isVisible()) await p.locator('[data-testid="fatura-desfazer"]').click();
       await p.locator('[data-testid="fatura-motivo-desfazer"]').fill('motivo'); await p.locator('[data-testid="fatura-prever-desfazer"]').click();
       await p.locator('[data-testid="fatura-confirmar-desfazer"]').waitFor(); await espera(p); }]]]].map(([v, estados]) => ({
     nome: `conciliacao-painel-cartao-${v}-gravar`, url: `tela=conciliacao&admin=1&v=${v}`, tamanhos: [[1000, 600], [1126, 579], [1280, 720]],
-    presos: '[data-testid="fatura-cabecalho"], [data-testid^="fatura-grupo-"], [data-testid="fatura-tabela"] thead th, [data-testid="fatura-quadro"], [data-testid="fatura-barra"]',
+    presos: '[data-testid="fatura-titulo"], [data-testid^="fatura-grupo-"], [data-testid="fatura-tabela"] thead th, [data-testid="fatura-quadro"], [data-testid="fatura-barra"]',
     antes: async (p) => { const lapis = p.locator('[data-testid="linha-saldo-conta"][data-conta="car"] [data-testid="botao-lapis"]');
       await lapis.waitFor(); await lapis.click(); await p.locator('[data-testid="painel-da-conta"]').waitFor();
       await p.locator('[data-testid="painel-arrastar"] input[type="file"]').setInputFiles({ name: 'fatura-bancada-out.pdf', mimeType: 'application/pdf', buffer: Buffer.from('%PDF-1.4') });

@@ -105,7 +105,9 @@ describe('a tela usa os filtros (lido da fonte)', () => {
     expect(tela).toContain('filtros: fraseDosFiltrosCpr(filtros) || undefined,\n        serie, grupos: gruposDoArquivo,');
     expect(tela).toContain('fim: periodo.ate, rodape, filtros: fraseDosFiltrosCpr(filtros) || undefined,');
     /* o Pagamento lê a regra do banco só com o filtro ligado; ainda não lido = não filtra */
-    expect(tela).toContain("enabled: !!clienteId && idsVisiveis.length > 0 && comPagamento,");
+    /* CPR-REGUA-01: a leitura do banco vale SEMPRE (a coluna Forma); o filtro lê dela */
+    expect(tela).toContain("enabled: !!clienteId && idsVisiveis.length > 0,");
+    expect(tela).toContain("pronta: !comPagamento || !prontaPorId ? undefined : (prontaPorId.get(l.id) ?? null)");
     expect(tela).toContain('pronta: !comPagamento || !prontaPorId ? undefined : (prontaPorId.get(l.id) ?? null)');
   });
 });

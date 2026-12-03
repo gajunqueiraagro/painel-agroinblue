@@ -1,7 +1,9 @@
 import { useState, useEffect, useMemo, useRef, useCallback } from 'react';
 import { MarcaContaSugerida } from './MarcaContaSugerida';
+import { origensDoNovo, ROTULO_VENC_ESTIMADO, TITULO_VENC_ESTIMADO } from '@/lib/financeiro/origensDoLancamento';
 import { VerItensDaNota, type ItemParaVer } from './VerItensDaNota';
 import { useDadosDosCartoes, useHistoricoDeContas } from '@/hooks/useHistoricoDeContas';
+import { UltimasComprasDoFornecedor } from './UltimasComprasDoFornecedor';
 import { sugerirContaDaNota } from '@/lib/financeiro/contaSugerida';
 import { useConteudoEstavel } from '@/lib/react/conteudoEstavel';
 import { FaixaDaReferencia, type ReferenciaOperacionalInfo } from './FaixaDaReferencia';
@@ -32,14 +34,14 @@ import { GestoDeOperacao } from '@/components/financeiro-v2/GestoDeOperacao';
 import { FinanciamentoDoLancamento } from '@/components/financiamentos/FinanciamentoDoLancamento';
 import { PatrimonioDoLancamento } from '@/components/patrimonio/PatrimonioDoLancamento';
 import { FuncionarioDoLancamento } from '@/components/folha/FuncionarioDoLancamento';
-import { contaPedeFinanciamento } from '@/lib/patrimonio/patrimonioDoLancamento';
+import { contaPedeFinanciamento, contaPedeFuncionario } from '@/lib/patrimonio/patrimonioDoLancamento';
 import { assinarDocumento, useLancamentoDocumentos } from '@/hooks/useLancamentoDocumentos';
 import { AbaDocumentosLancamento } from '@/components/financeiro-v2/AbaDocumentosLancamento';
 import { AreaDeArquivo } from '@/components/ui/area-de-arquivo';
 import type { RegraDeAceite } from '@/lib/arquivo/aceitarArquivo';
 import { Dialog, DialogContent, DialogHeader, DialogTitle } from '@/components/ui/dialog';
 import { linhaDoDocumento as textoDaLinhaDoDocumento } from '@/lib/fornecedores/fornecedorTexto';
-import { ResumoDoLancamento } from '@/components/financeiro-v2/ResumoDoLancamento';
+import { ResumoDoLancamento, mesDaCompetencia } from '@/components/financeiro-v2/ResumoDoLancamento';
 import { useEntregasDoLancamento } from '@/hooks/useEntregasDoLancamento';
 import { xmlDaCaixaDaReceita } from '@/lib/fiscal/danfeDasNotasGuardadas';
 import { fraseDasEntregas } from '@/lib/financeiro/entregasDoLancamento';
@@ -75,7 +77,7 @@ import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@
 import { Tabs, TabsList, TabsTrigger, TabsContent } from '@/components/ui/tabs';
 import { computeValidacaoModal, faltaNaGeral, type AbaFinanceira } from './lancamentoDialogTabs';
 import { AbaAuditoriaLancamento } from '@/components/financeiro-v2/AbaAuditoriaLancamento';
-import { AlertCircle, AlertTriangle, Copy, RefreshCw, DollarSign, Beef, Repeat, Loader2, Link2, Unlink, FilePlus2 } from 'lucide-react';
+import { AlertCircle, AlertTriangle, Copy, RefreshCw, DollarSign, Beef, Repeat, Loader2, Link2, Unlink, FilePlus2, Lock } from 'lucide-react';
 import { LancamentoZooModal } from '@/v2/components/edicao/LancamentoZooModal';
 import { toast } from 'sonner';
 
@@ -91,6 +93,10 @@ import { useQueryClient } from '@tanstack/react-query';
 /* PAR-02 — a montagem do payload e a previa, compartilhadas com a tela de Parcelamentos. */
 import { montarPayloadParcelamento, preverParcelas } from '@/lib/financiamentos/montarPayloadParcelamento';
 import type { LancamentoV2, LancamentoV2Form, ContaBancariaV2, ClassificacaoItem, FornecedorV2, Safra } from '@/hooks/useFinanceiroV2';
+import { useProntoDoLancamento } from '@/hooks/useProntoDoLancamento';
+import { useDuplicatasDaPrevia } from '@/hooks/useDuplicatasDaPrevia';
+import { fraseDoPar, quemFica, type ParDuplicata } from '@/lib/financeiro/duplicata';
+import { JuntarLancamentosDialog } from '@/components/financeiro-v2/JuntarLancamentosDialog';
 import { notificarLancamentosMudaram } from '@/hooks/useFinanceiroV2';
 import { useFornecedoresDoCliente } from '@/hooks/useFornecedoresDoCliente';
 import type { Fazenda } from '@/contexts/FazendaContext';
@@ -125,8 +131,9 @@ import { contasSugeridasDosItens, type ItemSugerido } from '@/lib/financeiro/nfe
 import { lembrarContasDosItens, sugestaoDosItensDaNota } from '@/lib/financeiro/nfeConsultas';
 import { dadosNovosDaNota, propostaDoEmitente, type CadastroParaComparar } from '@/lib/fornecedores/compararCadastro';
 import { documentoFormatado, reais } from '@/lib/financeiro/nfe/formatos';
-import { fraseParcelasComoNaNota, type CampoDoXml } from '@/lib/financeiro/nfe/proporLancamento';
-import { AvisosDoXml, CAMPO_AMBAR, FaixaDoFornecedor, OrigemDoXml, PilulaDoXml } from './LancamentoDoXml';
+import { avisosQueValem, fraseParcelasComoNaNota, type CampoDoXml } from '@/lib/financeiro/nfe/proporLancamento';
+import { AvisosDoXml, CAMPO_AMBAR, FaixaDoFornecedor, OrigemDoXml, PilulaDoXml, faixaDoFornecedorAparece } from './LancamentoDoXml';
+import { Popover, PopoverContent, PopoverTrigger } from '@/components/ui/popover';
 import { ItensDaNota } from './ItensDaNota';
 import { useItensDaNota } from '@/hooks/useItensDaNota';
 import { gravarItensSemTravar } from '@/lib/financeiro/itensDaNotaBanco';
@@ -153,6 +160,12 @@ import { consultarSplitDoLancamento, type SplitDoLancamento } from '@/lib/concil
 import type { PreviaCancelarParcela } from '@/lib/financiamentos/cancelarParcela';
 import { edicaoDaParcela, podeSerParcelaDeContrato, MOTIVO_PARCELA_PAGA } from '@/lib/financiamentos/parcelaNoModal';
 import { gravarParcelaDoModal, lerContratoDaParcela, type ContratoDaParcela } from '@/lib/financiamentos/parcelaNoModalBanco';
+import { camposDaParcelaParaLevar } from '@/lib/financiamentos/levarDaParcela';
+import { fraseDaCompra, linhasComAPrevia, rotuloDoValor, valorEmTodas, type EscolhaDoValor } from '@/lib/financiamentos/valorDaParcela';
+import { centavos as centavosDaParcela } from '@/lib/financiamentos/parcelasLivres';
+import { lerPreviaDaPropagacao, type CamposAPropagar, type PreviaDaPropagacao } from '@/lib/financiamentos/propagarContrato';
+import { PropagarContratoDialog } from '@/components/financiamentos/PropagarContratoDialog';
+import type { EscopoDePropagacao } from '@/components/financeiro-v2/OpcoesDeEscopo';
 import { camposTravadosDoCasado, consultarCasadoComExtrato, saiDoEstadoDoBanco, FRASE_CASADO_COM_EXTRATO, FRASE_CASADO_NO_RODAPE, TITLE_CASADO_NO_RODAPE } from '@/lib/financeiro/casadoComExtrato';
 import { agendarSeriaRecusado, vaiAgendar, FRASE_AGENDAR_SEM_APROVACAO, FRASE_AGENDAR_NOVO_SEM_APROVACAO } from '@/lib/financeiro/aprovacao';
 import { EnviarParaAprovacaoDialog } from '@/components/financeiro-v2/EnviarParaAprovacaoDialog';
@@ -181,7 +194,7 @@ import {
   LINK_DO_CADASTRO_DAS_CONTAS, faturaDaCompra, formaPelaConta, porQueOVencimento, rotuloDaSugestao, statusNoCartao, vencimentoPelaFatura,
 } from '@/lib/financeiro/pagamentoNoCartao';
 import { SearchableSelect } from '@/components/ui/searchable-select';
-import { useSafraDaCompetencia } from '@/hooks/useSafraDaCompetencia';
+import { useSafraDaCompetencia, useSafraDaCompetenciaRespondida } from '@/hooks/useSafraDaCompetencia';
 import {
   type OrigemOC, type CampoTravavelDoModal, lancarPeloModal, parcelasParaRpc, classificacoesDaDespesa, fraseAcimaDoSaldo,
   tituloDoModoOC, textoDoDreDaOC, AJUDA_DRE_DA_OC, MOTIVO_ITEM_OBRIGATORIO, MOTIVO_VENCIMENTO_OBRIGATORIO, MOTIVO_STATUS_TRAVADO_OC, MOTIVO_CLASSIFICACAO_DA_OC,
@@ -688,6 +701,9 @@ export function LancamentoV2Dialog({
      nasce desligado (`null`) e a aba diz o que fazer, em vez de oferecer um botão que
      recusaria no servidor. */
   const documentosApi = useLancamentoDocumentos(lancamento?.id ?? null, clienteAtual?.id ?? null);
+  /* FIN-PRONTO-PAGAR-03 · G1: o ponto "pronto para pagar" do Resumo é o da REGRA DO BANCO (o da lista e da CPR), do lançamento GRAVADO;
+     relido quando os documentos mudam (anexar a guia/NF muda o ponto) */
+  const prontoDoBanco = useProntoDoLancamento(lancamento?.id ?? null, lancamento?.data_vencimento ?? null, documentosApi.documentos);
   /* NOTA-ENTREGA-FUTURA-01 (B) — o papel dos documentos e o saldo a entregar: UMA leitura para a aba Documentos e o Resumo */
   const entregasApi = useEntregasDoLancamento(lancamento?.id ?? null, documentosApi.documentos);
   const entregasDoResumo = entregasApi.entregas?.ok && entregasApi.entregas.valor.entregas > 0
@@ -705,6 +721,8 @@ export function LancamentoV2Dialog({
     arquivo: !lancamento ? prefill?.doXml?.arquivo ?? null : null,
     daCaixa: chaveDaCompra ? xmlDaCaixaDaReceita : undefined,
   });
+  /* FASE-SUGERIDA-01 — o produto para a fase sugerida = os itens da nota (NCM + descrição) */
+  const itensParaAFase = useMemo(() => (itensDaNota?.lidos.itens ?? []).map((i) => ({ ncm: i.ncm, descricao: i.descricao })), [itensDaNota]);
   /* FIN-CLASSIF-DIVIDIDA-01b — a classificacao dividida do lancamento SALVO: as partes gravadas e a ultima operacao que se desfaz (relidas
      a cada dividir/voltar/desfazer: `divisaoSeq`). O que se grava e' so' pelas RPCs da divisao, com motivo. */
   const [divisao, setDivisao] = useState<DivisaoLida | null>(null);
@@ -836,6 +854,10 @@ export function LancamentoV2Dialog({
   /* PARC-CADEIA-01 passo 3 — o contrato de que este lançamento é parcela viva (lido do dono da situação, só na edição de quem
      PODE ser parcela). Com ele, valor e vencimento da parcela mudam JUNTO com o lançamento; sem ele, o modal é o de sempre. */
   const [contratoDaParcela, setContratoDaParcela] = useState<ContratoDaParcela | null>(null);
+  /* PARCELA-LEVAR-ALTERACAO-01 — o diálogo "Levar a alteração às parcelas" aberto (a prévia do banco + os campos) e o escopo escolhido nele,
+     que o Salvar seguinte usa (uma vez) */
+  const [levar, setLevar] = useState<{ previa: PreviaDaPropagacao | null; campos: CamposAPropagar; valor: boolean } | null>(null);
+  const escopoDoLevarRef = useRef<{ escopo: EscopoDePropagacao; campos: CamposAPropagar; valor: EscolhaDoValor } | null>(null);
   const idDaPossivelParcela = open && lancamento?.id && podeSerParcelaDeContrato(lancamento) ? lancamento.id : null;
   useEffect(() => {
     setContratoDaParcela(null);
@@ -1724,6 +1746,8 @@ export function LancamentoV2Dialog({
   }, [open, faturaSugerida]);
   const digitarVencimento = (v: string) => { vencimentoDigitadoRef.current = true; setDataVencimento(v); };
   const naFatura = !!(cartaoDaCompra && diaDoCartao && faturaSugerida && dataVencimento === faturaSugerida);
+  /* VENC-ESTIMADO-FATURA-01 — no Editar, o vencimento que o sistema estimou e a fatura ainda não confirmou ('estimado' gravado) */
+  const vencimentoEstimadoGravado = isEdit && lancamento?.vencimento_origem === 'estimado' && dataVencimento === (lancamento?.data_vencimento ?? '');
   const sugestaoDoCartao = naFatura && cartaoDaCompra && diaDoCartao && formaPagamentoParc === 'parcelada'
     ? rotuloDaSugestao(cartaoDaCompra.nome, diaDoCartao) : null;
   /* CARTAO-VENC-FATURA-01 (mock aprovado 23/11) — o porquê do vencimento mora no ⓘ "pela fatura do cartão": nunca um bloco na tela */
@@ -1898,6 +1922,12 @@ export function LancamentoV2Dialog({
     ? edicaoDaParcela(contratoDaParcela.situacao, lancamento.id, valorNum, dataVencimento || null)
     : null;
   const parcelaPaga = edicaoParcela?.paga === true;
+  /* PARCELA-LEVAR-ALTERACAO-01 (3) — o mesmo valor em TODAS as não pagas (a opção do diálogo); `valorDaParcelaMudou` = o VALOR (não só o
+     vencimento) difere do da parcela e há outra não paga que mudaria — só então o diálogo pergunta */
+  const emTodas = contratoDaParcela && lancamento?.id ? valorEmTodas(contratoDaParcela.situacao, lancamento.id, valorNum, dataVencimento || null) : null;
+  const valorGravadoDaParcela = contratoDaParcela && lancamento?.id ? contratoDaParcela.situacao.parcelas.find(p => p.lancamentoId === lancamento.id)?.valorTotal ?? null : null;
+  const valorDaParcelaMudou = !!edicaoParcela?.mudou && !!emTodas && emTodas.outrasMudam > 0 && valorGravadoDaParcela != null
+    && centavosDaParcela(Math.abs(valorNum)) !== centavosDaParcela(valorGravadoDaParcela);
   /* UI-TEXTO-LONGO-01 — a posição desta parcela entre as vivas da compra (do dono da situação): o rodapé diz "Parcela 3/5 · Compra …" */
   const parcelasDaCompra = contratoDaParcela?.situacao.parcelas ?? null;
   const posicaoNaCompra = parcelasDaCompra && lancamento?.id ? parcelasDaCompra.findIndex(p => p.lancamentoId === lancamento.id) : -1;
@@ -1966,6 +1996,11 @@ export function LancamentoV2Dialog({
      resposta guardada na sessão: não volta ao banco), mostrada "sugerida" no Resumo. O banco grava a mesma ao salvar (P138). */
   const safraDaCompetenciaId = useSafraDaCompetencia(clienteAtual?.id, atividade, dataCompetencia, !isEdit && !safraId && !ehAdministrativo);
   const resumoSafraSugerida = safraDaCompetenciaId ? (safras ?? []).find(s => s.id === safraDaCompetenciaId)?.nome ?? null : null;
+  /* SAFRA-NAO-PASSA-01 (C) — atividade operacional SEM safra e o banco já disse que NENHUMA safra cobre a competência: o rodapé avisa
+     "sem safra — escolha" (pequeno, sem travar o Salvar). Silvicultura não tem safra cadastrada: avisa também. OC/transferência/presa: não. */
+  const respostaDaSafra = useSafraDaCompetenciaRespondida(clienteAtual?.id, atividade, dataCompetencia, open && !safraId && !ehAdministrativo);
+  const semSafraOperacional = open && !safraId && !modoOC && !isTransferencia && !subcentroTravado && !travado('classificacao')
+    && (atividade === 'pecuaria' || atividade === 'agricultura' || atividade === 'silvicultura') && respostaDaSafra.respondido && !respostaDaSafra.id;
   const resumoTipoLabel = TIPOS_OPERACAO.find(t => t.value === tipoOperacao)?.label ?? tipoOperacao;
   // Cor semântica SÓ do valor do Tipo (categorias reais do form): saída=vermelho, entrada=azul, transferência=cinza.
   const resumoTipoCor = isTransferencia ? 'text-zinc-400' : isEntrada ? 'text-blue-500' : 'text-red-500';
@@ -1992,16 +2027,6 @@ export function LancamentoV2Dialog({
   /* NF-CARTAO-SUGERE-01 (Chat 07:27) — a forma obrigatória no lançamento NOVO que nasce de uma nota (a forma que veio do CADASTRO do
      fornecedor — tPag que o sistema não traduz, ex. 05 — fica em âmbar "do fornecedor": a fonte de verdade, nunca "da nota") */
   const formaObrigatoria = !isEdit && !!prefill?.doXml && !isTransferencia && quemPaga !== 'terceiro';
-  const validacao = computeValidacaoModal({
-    fazendaId, dataCompetencia, dataPagamento, descricao, tipoOperacao, statusTransacao,
-    valorNum, contaOrigemId, contaDestinoId, subcentro,
-    formaPagamentoParc, numParcelas, parcelaRowsLength: parcelaRows.length,
-    /* NF-CARTAO-SUGERE-01 (Chat 07:27) — a forma é obrigatória no lançamento que nasce de uma NOTA (não na transferência nem no pago por terceiro) */
-    formaObrigatoria: formaObrigatoria, formaPagamento: formaParaGravar,
-  });
-  /* ⚠ `carregando` VENCE A VALIDAÇÃO: com os catálogos vazios o formulário até pode parecer
-     válido — os campos estão "preenchidos" com nada —, e é justamente esse o caso perigoso. */
-  const canSave = validacao.canSave && !carregando && motivoDasParcelas === null;
 
   /* FIN-REGRA-VARIAVEL-FAZENDA-01 — a regra fazenda × conta (o dono é o banco: `fn_regra_fazenda_da_conta`, a mesma dos gatilhos). Só no
      lançamento NOVO ou quando a fazenda/conta MUDAM (o legado segue editável nos outros campos). A frase sai ao lado do Salvar e o campo
@@ -2017,6 +2042,43 @@ export function LancamentoV2Dialog({
     void perguntarRegraFazenda(planoContaId, fazendaDaRegra).then((f) => { if (vivo) setRegraFazenda(f); });
     return () => { vivo = false; };
   }, [regraVale, planoContaId, fazendaDaRegra]);
+  /* LANC-DUPLICATA-01 (Gabriel 02/12 10:06) — a MESMA compra em outra conta, pela regra do banco (`fn_lancamento_duplicatas_previa`): o aviso fica
+     no rodapé (UI-MODAL-AVISOS-01: nada de faixa no topo); "Juntar" grava pelo `fn_lancamentos_juntar`; "É outro" marca o par e não volta. */
+  const temDocumentoNoForm = !!notaFiscal.trim() || pendentes.length > 0 || (documentosApi.documentos?.length ?? 0) > 0;
+  const paresDuplicata = useDuplicatasDaPrevia({
+    clienteId: clienteAtual?.id ?? null, excluir: lancamento?.id ?? null, tipo: tipoOperacao, favorecidoId: favorecidoId || null, valor: valorNum,
+    data: dataVencimento || dataCompetencia, contaId: (isEntrada ? contaDestinoId : contaOrigemId) || null, numeroDocumento: notaFiscal.trim() || null,
+    temDocumento: temDocumentoNoForm, ativo: open && !modoOC && !isTransferencia && formaPagamentoParc === 'avista',
+  });
+  const nomeDaContaPorId = (id: string) => { const c = contas.find((x) => x.id === id); return c ? (c.nome_exibicao ?? c.nome_conta) : null; };
+  const [duplicataDispensada, setDuplicataDispensada] = useState<string | null>(null);
+  const [avisosAbertos, setAvisosAbertos] = useState(false); // UI-MODAL-AVISOS-01
+  const parDuplicata = paresDuplicata.find((x) => x.parId !== duplicataDispensada) ?? null;
+  const [juntando, setJuntando] = useState<{ fica: string; sai: string; par: ParDuplicata; depoisDeSalvar: boolean } | null>(null);
+  const juntarDepoisRef = useRef<ParDuplicata | null>(null);
+  const outroDepoisRef = useRef<string | null>(null);
+  /* depois de gravar um NOVO: abre o Juntar (com o id criado) ou grava o "é outro"; devolve true quando o modal NÃO deve fechar agora */
+  const aposGravarNovoDuplicata = async (idCriado: string | null): Promise<boolean> => {
+    const outro = outroDepoisRef.current; outroDepoisRef.current = null;
+    if (outro && idCriado) void (supabase as any).rpc('fn_lancamentos_nao_e_o_mesmo', { p_a: idCriado, p_b: outro, p_simular: false });
+    const par = juntarDepoisRef.current; juntarDepoisRef.current = null;
+    if (!par || !idCriado) return false;
+    const q = quemFica(idCriado, temDocumentoNoForm, par);
+    setJuntando({ ...q, par, depoisDeSalvar: true });
+    return true;
+  };
+  const validacao = computeValidacaoModal({
+    fazendaId, dataCompetencia, dataPagamento, descricao, tipoOperacao, statusTransacao,
+    valorNum, contaOrigemId, contaDestinoId, subcentro,
+    formaPagamentoParc, numParcelas, parcelaRowsLength: parcelaRows.length,
+    /* NF-CARTAO-SUGERE-01 (Chat 07:27) — a forma é obrigatória no lançamento que nasce de uma NOTA (não na transferência nem no pago por terceiro) */
+    formaObrigatoria: formaObrigatoria, formaPagamento: formaParaGravar,
+    /* Chat 02/12 07:40: a regra fazenda × conta entra na MESMA lista (Resumo "! 1 pendência", Ver pendência e o Salvar) */
+    regraFazenda,
+  });
+  /* ⚠ `carregando` VENCE A VALIDAÇÃO: com os catálogos vazios o formulário até pode parecer
+     válido — os campos estão "preenchidos" com nada —, e é justamente esse o caso perigoso. */
+  const canSave = validacao.canSave && !carregando && motivoDasParcelas === null;
 
   /* ── MODO OC — OC-CC-MODAL-FINANCEIRO-01 ───────────────────────────────────────────────────────────────────────────────
      As parcelas que vao ao banco sao as da PROPRIA OC: a lista da grade (mensal ou livres) ou, a' vista, uma so'. A conta e'
@@ -2484,6 +2546,9 @@ export function LancamentoV2Dialog({
       conta_destino_id: contaDestinoFinal,
       data_competencia: dataCompetencia,
       data_vencimento: voltar ? voltar.vencimento : (dataVencimento || null),   // PR-FIN-MODAL-VENCIMENTO-02B
+      /* VENC-ESTIMADO-FATURA-01 — o que o SISTEMA preencheu nasce marcado 'estimado' (só o novo; o digitado não) */
+      ...origensDoNovo({ isEdit: currentIsEdit, vencimentoPelaFatura: naFatura && !vencimentoDigitadoRef.current,
+        contaSugeridaId: sugestaoConta?.contaId ?? null, contaId: contaBancariaId ?? null }),
       /* ⚠ DEFESA NO PAYLOAD — PR-FIN-V2-STATUS-PGTO-01: fora de realizado/conciliado o pagamento vai
          NULO mesmo que o estado tenha valor (hidratação de registro antigo, prefill). A exceção é o
          pagamento travado pelo extrato, que é o do banco. */
@@ -2563,8 +2628,39 @@ export function LancamentoV2Dialog({
         if (error) { setErroAntesDeSalvar(error.message); setSaving(false); return; }
       }
     }
+    /* PARCELA-LEVAR-ALTERACAO-01 (D1–D6 com a recomendação; o Gabriel ainda decide) — parcela de COMPRA PARCELADA com descrição,
+       classificação, safra, fase, cultura ou fazenda mudadas: o BANCO diz (a prévia da `fn_parcelamento_propagar`, a mesma do "Editar
+       compra parcelada") se outras parcelas mudariam. Se sim, abre o diálogo "Levar a alteração às parcelas" e NADA é gravado ainda; o
+       Salvar do diálogo volta aqui com o escopo escolhido (D3: a parcela pelo gravador de sempre, DEPOIS as outras + o contrato). */
+    const escopoDoLevar = escopoDoLevarRef.current;
+    escopoDoLevarRef.current = null;
+    if (currentIsEdit && contratoDaParcela && lancamento && lancamento.id === currentEditId && escopoDoLevar == null) {
+      const campos = camposDaParcelaParaLevar(
+        { descricao: lancamento.descricao ?? null, plano_conta_id: lancamento.plano_conta_id ?? null, safra_id: lancamento.safra_id ?? null,
+          cultura: lancamento.cultura ?? null, fase: lancamento.fase ?? null, fazenda_id: lancamento.fazenda_id ?? null },
+        { descricao: form.descricao ?? null, plano_conta_id: form.plano_conta_id ?? null, safra_id: form.safra_id ?? null,
+          cultura: form.cultura ?? null, fase: form.fase ?? null, fazenda_id: form.fazenda_id ?? null },
+        (divisao?.partes.length ?? 0) > 1);
+      if (Object.keys(campos).length > 0) {
+        // eslint-disable-next-line @typescript-eslint/no-explicit-any -- idioma documentado: o `.rpc` do repo
+        const { data, error } = await (supabase as any).rpc('fn_parcelamento_propagar', {
+          p_financiamento_id: contratoDaParcela.financiamentoId, p_campos: campos, p_escopo: 'todos', p_simular: true,
+        });
+        const previa = error ? null : lerPreviaDaPropagacao(data);
+        if (!previa) {
+          setErroAntesDeSalvar(typeof error?.message === 'string' && error.message ? error.message : 'Não foi possível calcular o que muda nas outras parcelas. Nada foi gravado.');
+          setSaving(false); return;
+        }
+        if (previa.alteradas.todos > 0) { setLevar({ previa, campos, valor: valorDaParcelaMudou }); setSaving(false); return; }
+      }
+      /* (3) só o VALOR mudou (e há outras não pagas): o MESMO diálogo, só com a escolha do valor */
+      if (valorDaParcelaMudou) { setLevar({ previa: null, campos: {}, valor: true }); setSaving(false); return; }
+    }
     if (currentIsEdit && contratoDaParcela && edicaoParcela && edicaoParcela.mudou) {
-      const recusa = await gravarParcelaDoModal(contratoDaParcela.financiamentoId, edicaoParcela.lista, edicaoParcela.totalDepoisCent, clienteAtual?.id);
+      /* PARCELA-LEVAR-ALTERACAO-01 (3) — "todas as não pagas" escolhido no diálogo: a lista com o valor em todas; senão a de só esta */
+      const todas = escopoDoLevar?.valor === 'todas' && emTodas ? emTodas : null;
+      const recusa = await gravarParcelaDoModal(contratoDaParcela.financiamentoId, todas ? todas.lista : edicaoParcela.lista,
+        todas ? todas.totalDepoisCent : edicaoParcela.totalDepoisCent, clienteAtual?.id);
       if (recusa) { setErroAntesDeSalvar(recusa); setSaving(false); return; }
     }
 
@@ -2590,6 +2686,19 @@ export function LancamentoV2Dialog({
     // CRITICAL: pass the stable ID for edits — ensures UPDATE, never INSERT
     const ok = await onSave(form, currentEditId || undefined, (e) => { setCampoInvalido(e); setErroAntesDeSalvar(e.frase); setAbaAtiva('geral'); });
     if (!ok) { setSaving(false); return; }
+    /* PARCELA-LEVAR-ALTERACAO-01 — a parcela gravada; agora as outras + o contrato pelo escopo escolhido. Recusou: a parcela FICA salva e a
+       frase diz que levar às outras não foi (o mesmo padrão do "Salvar e dividir", P165); o modal fica aberto. */
+    if (escopoDoLevar && escopoDoLevar.escopo !== 'nenhum' && contratoDaParcela) {
+      // eslint-disable-next-line @typescript-eslint/no-explicit-any -- idioma documentado: o `.rpc` do repo
+      const { data, error } = await (supabase as any).rpc('fn_parcelamento_propagar', {
+        p_financiamento_id: contratoDaParcela.financiamentoId, p_campos: escopoDoLevar.campos, p_escopo: escopoDoLevar.escopo, p_simular: false,
+      });
+      if (error || !lerPreviaDaPropagacao(data)) {
+        setErroAntesDeSalvar(`A parcela foi salva; levar às outras não: ${typeof error?.message === 'string' && error.message ? error.message : 'o banco recusou.'}`);
+        setSaving(false); return;
+      }
+      if (clienteAtual?.id) notificarLancamentosMudaram(clienteAtual.id);
+    }
     /* P165 — "Salvar e dividir": o lancamento gravado, a divisao pelos itens DEPOIS (a mesma RPC do botao "Dividir…"). Recusou: o
        lancamento ja' esta' salvo e a frase diz que a divisao nao foi — o modal fica aberto, a conta por item continua a' vista */
     if (currentIsEdit && currentEditId && aposConfirmar && 'dividirCom' in aposConfirmar && contasDosItensMudadas && clienteAtual?.id) {
@@ -2627,10 +2736,11 @@ export function LancamentoV2Dialog({
       }
       const tudo = await gravarPendentesDepoisDoSalvar({ tipo: 'avista', lancamentoId: idCriado });
       setSaving(false);
-      if (tudo) onClose();
+      if (tudo && !(await aposGravarNovoDuplicata(idCriado))) onClose();
       return;
     }
     setSaving(false);
+    if (!currentIsEdit && (await aposGravarNovoDuplicata(typeof ok === 'string' ? ok : null))) return;
     onClose();
   };
 
@@ -2737,21 +2847,27 @@ export function LancamentoV2Dialog({
      se lê o histórico e os cartões e se PRÉ-PREENCHE uma vez por abertura, e só com a conta vazia (o que veio escolhido na prévia fica). */
   const sugerirConta = open && !!xml;
 
-  const historicoContas = useHistoricoDeContas(clienteAtual?.id ?? null, xml?.proposta.favorecidoId ?? null, sugerirConta);
+  /* NF-CARTAO-SUGERE-02 (Gabriel 13:41) — o histórico lê o fornecedor DO FORMULÁRIO (o que o operador escolheu/confirmou), não só o que a
+     nota propôs: o cadastro sem CNPJ (a Sendas LJ307) não é achado pela nota, a proposta sai sem fornecedor e a sugestão vinha "Nenhuma".
+     Trocar o fornecedor relê. Sem nada no formulário, o da proposta. */
+  const fornecedorDaSugestao = (favorecidoId && favorecidoId !== '__none_forn__' ? favorecidoId : null) ?? xml?.proposta.favorecidoId ?? null;
+  const historicoContas = useHistoricoDeContas(clienteAtual?.id ?? null, fornecedorDaSugestao, sugerirConta);
   const dadosDosCartoes = useDadosDosCartoes(clienteAtual?.id ?? null, sugerirConta);
   const sugestaoConta = useMemo(() => {
     if (!xml || historicoContas === undefined || dadosDosCartoes === undefined) return null;
     const p = xml.proposta;
     return sugerirContaDaNota({ forma: p.formaPagamento, bandeiras: p.pagamentoDaNota?.bandeiras ?? [],
-      destinatarioDocumento: p.pagamentoDaNota?.destinatarioDocumento ?? null, favorecidoId: p.favorecidoId, escopo: p.classificacao?.escopo_negocio ?? null },
+      destinatarioDocumento: p.pagamentoDaNota?.destinatarioDocumento ?? null, favorecidoId: fornecedorDaSugestao, escopo: p.classificacao?.escopo_negocio ?? null },
       contas.map((c) => ({ ...c, ...(dadosDosCartoes[c.id] ?? {}) })), historicoContas);
-  }, [xml, historicoContas, dadosDosCartoes, contas]);
+  }, [xml, historicoContas, dadosDosCartoes, contas, fornecedorDaSugestao]);
   const sugestaoAplicada = useRef(false);
   useEffect(() => {
     if (!open) { sugestaoAplicada.current = false; return; }
-    if (sugestaoAplicada.current || !sugestaoConta) return;
+    /* NF-CARTAO-SUGERE-02 — "aplicada" só quando PREENCHEU: a sugestão que nasce depois (o operador escolheu o fornecedor e o histórico
+       chegou) ainda preenche a conta VAZIA; a conta que o operador já escolheu nunca é trocada */
+    if (sugestaoAplicada.current || !sugestaoConta?.contaId || contaOrigemId) return;
     sugestaoAplicada.current = true;
-    if (sugestaoConta.contaId && !contaOrigemId) trocarContaOrigem(sugestaoConta.contaId);
+    trocarContaOrigem(sugestaoConta.contaId);
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [open, sugestaoConta]);
   const xmlAmbar = (campo: CampoDoXml): boolean => {
@@ -2789,6 +2905,10 @@ export function LancamentoV2Dialog({
   const daFonte = (origem: string) => (fonteDaNota === 'PDF' ? origem.replace(/\bdo XML\b/g, 'do PDF') : origem);
   const xmlRotTexto = (rotulo: string, campo: CampoDoXml) => (xmlAmbar(campo) ? `${rotulo} · ${daFonte(xml?.proposta.origens[campo] ?? '')}` : rotulo);
   const xmlCls = (campo: CampoDoXml) => (xmlAmbar(campo) ? CAMPO_AMBAR : undefined);
+  /** UI-MODAL-AVISOS-01 — a faixa do fornecedor da nota aparece? pede decisão? (lida no render: a lista "N avisos" e a frase âmbar NO campo) */
+  const avisoDoFornecedorDaNota = () => (!xml ? { aparece: false, decide: false } : faixaDoFornecedorAparece(xml, xmlFaixaFechada,
+    xmlFornecedorProposto && favorecidoId === xmlFornecedorProposto && (xml.resolucao.cadastroSemDocumento || xml.resolucao.achadoPor === 'documento')
+      ? { oferece: xml.resolucao.cadastroSemDocumento || xmlDadosNovos > 0, atualizado: xmlCadastroAtualizado } : null, xmlConflito));
   /** os itens da nota para o "ver N itens ▸" (a conta = a sugerida por item, quando há) */
   const itensParaVer: ItemParaVer[] = (itensDaNota?.lidos.itens ?? []).map((i) => ({ nItem: i.nItem, descricao: i.descricao, quantidade: i.quantidade,
     unidade: i.unidade, liquidoCent: i.liquidoCent, conta: xml?.proposta.sugestaoDosItens?.itens.find((x) => x.nItem === i.nItem)?.subcentro ?? null }));
@@ -3219,7 +3339,27 @@ export function LancamentoV2Dialog({
             {/* ═══ ABA GERAL ═══ */}
             <TabsContent value="geral" className="mt-0 space-y-1.5 focus-visible:outline-none">
             {/* FIN-NFE-XML-01d — o que a nota pede que o operador decida: o fornecedor (uma faixa) e os avisos. */}
-            {xml && (
+            {/* UI-MODAL-AVISOS-01 (Gabriel 10:29: "aviso pequeno, nunca blocos") — as faixas da leitura da nota NÃO empilham no topo: UMA linha de
+                24 px "N avisos da leitura da nota · M pedem você · ver ▾" e as faixas (as mesmas, com os mesmos gestos) dentro da lista */}
+            {xml && (() => {
+              const forn = avisoDoFornecedorDaNota();
+              const registrada = xml.ocorrencias.length > 0 && !xmlRegistradaDispensada;
+              const avisos = avisosQueValem(xml.proposta.avisos, { fazenda: !!fazendaId, vencimento: /^\d{4}-\d{2}-\d{2}$/.test(dataVencimento) }).length;
+              const extra = xml.proposta.ncmDeBem || (xml.proposta.sugestaoDosItens ? !!(xml.proposta.sugestaoDosItens.frase && (xml.proposta.sugestaoDosItens.varias || xmlAmbar('subcentro') || !xml.proposta.classificacao)) : xmlAmbar('subcentro')) ? 1 : 0;
+              const total = (forn.aparece ? 1 : 0) + (registrada ? 1 : 0) + avisos + extra;
+              const pedem = (forn.decide ? 1 : 0) + (registrada ? 1 : 0);
+              if (total === 0) return null;
+              return (
+                <Popover open={avisosAbertos} onOpenChange={setAvisosAbertos}>
+                  <PopoverTrigger asChild>
+                    <button type="button" className="flex h-6 w-full min-w-0 items-center gap-1.5 rounded border border-border bg-card px-2 text-left text-[10.5px] text-amber-900"
+                      data-testid="xml-avisos-linha">
+                      <span aria-hidden>⚠</span><b className="font-semibold">{total} {total === 1 ? 'aviso da leitura da nota' : 'avisos da leitura da nota'}</b>
+                      {pedem > 0 && <span className="text-amber-800">· {pedem} {pedem === 1 ? 'pede você' : 'pedem você'}</span>}
+                      <span className="ml-auto text-[#2B6CB0]">ver ▾</span>
+                    </button>
+                  </PopoverTrigger>
+                  <PopoverContent align="start" role="group" aria-label="Avisos da leitura da nota" className="w-[560px] p-1.5" data-testid="xml-avisos-lista">
               <div className="space-y-1" data-testid="xml-faixas">
                 <FaixaDoFornecedor xml={xml} fechada={xmlFaixaFechada}
                   cadastro={xmlFornecedorProposto && favorecidoId === xmlFornecedorProposto && (xml.resolucao.cadastroSemDocumento || xml.resolucao.achadoPor === 'documento')
@@ -3264,7 +3404,10 @@ export function LancamentoV2Dialog({
                   </div>
                 )}
               </div>
-            )}
+                  </PopoverContent>
+                </Popover>
+              );
+            })()}
 
             {/* FASE 1 zoo-fin: aviso de origem zootécnica + link para LancamentoZooModal. */}
             {lancamento?.movimentacao_rebanho_id && (
@@ -3365,7 +3508,8 @@ export function LancamentoV2Dialog({
                   data-testid={modoOC ? 'rotulo-vencimento-oc' : 'rotulo-vencimento'}>
                   {modoOC ? (tentouOC && faltaVencimentoOC ? `Vencimento * · ${MOTIVO_VENCIMENTO_OBRIGATORIO}` : 'Vencimento *')
                     : sugestaoDoCartao ? <span data-testid="sugestao-fatura">{sugestaoDoCartao}</span>
-                    : naFatura ? <span data-testid="vencimento-da-fatura" title={fraseDaFatura}>Venc. * · pela fatura ⓘ</span>
+                    : naFatura ? <span data-testid="vencimento-da-fatura" className="whitespace-nowrap" title={isEdit ? fraseDaFatura : TITULO_VENC_ESTIMADO + fraseDaFatura}>{isEdit ? 'Venc. * · pela fatura ⓘ' : ROTULO_VENC_ESTIMADO}</span>
+                    : vencimentoEstimadoGravado ? <span data-testid="vencimento-estimado" className="whitespace-nowrap" title="O vencimento foi estimado pela fatura do cartão; vira certo quando a fatura for lida.">Venc. * · estimado ⓘ</span>
                     : xmlAmbar('vencimento') ? xmlRot('Vencimento *', 'vencimento') : 'Data vencimento *'}</Label>
                 {/* parcela paga: em leitura; o motivo está escrito no rodapé (`parcela-do-contrato`) — sem invólucro aqui, o HTML do lançamento comum não muda */}
                 <DatePicker value={dataVencimento} onChange={digitarVencimento} disabled={(isOCTitulo && !ocAjustavel) || parcelaPaga} className={cn(dateFieldCls, xmlCls('vencimento'), ((modoOC && tentouOC && faltaVencimentoOC) || vencimentoEmErro || campoInvalido?.campo === 'vencimento') && 'border-destructive')} />
@@ -3417,7 +3561,12 @@ export function LancamentoV2Dialog({
                     com operador ("16.238,00/2") o resultado aparece na linha do rótulo e Enter/blur o aplica. O modal segue com
                     UM valor: `valorDisplay` só muda por tecla da máscara ou por conta APLICADA — nunca pelo texto parcial. */}
                 <CampoValorComConta
-                  rotulo={xmlRot('Valor (R$) *', 'valor')}
+                  /* PARCELA-LEVAR-ALTERACAO-01 (1) — numa parcela o campo DIZ que é a parcela (o caso Belpremium: digitou o total) */
+                  rotulo={parcelaDaCompra
+                    ? <span className="whitespace-nowrap text-[9.5px]" data-testid="rotulo-valor-da-parcela"
+                        title={contratoDaParcela ? `${rotuloDoValor(parcelaDaCompra)} · ${fraseDaCompra(centavosDaParcela(contratoDaParcela.situacao.cartoes.valorContrato), parcelaDaCompra.total)}` : undefined}>
+                        {rotuloDoValor(parcelaDaCompra)}</span>
+                    : xmlRot('Valor (R$) *', 'valor')}
                   valor={valorDisplay}
                   onValor={setValorDisplay}
                   className={cn("h-7 text-right tabular-nums text-[11px]", fieldBg, xmlCls('valor'))}
@@ -3503,6 +3652,11 @@ export function LancamentoV2Dialog({
                 </div>
               )}
             </div>
+            {/* NF-CARTAO-SUGERE-02 (print no modal real aprovado 13:56) — os chips das últimas compras, logo abaixo de "Conta origem *" */}
+            {xml && !isTransferencia && (
+              <UltimasComprasDoFornecedor historico={historicoContas} contas={contas} contaId={contaOrigemId} onEscolher={trocarContaOrigem}
+                disabled={lockedFields?.includes('conta_bancaria_id') || travaCasado.contaOrigem} />
+            )}
             {/* CARTAO-LANCAMENTO-01 (mock v2) — por que o vencimento é aquele: a fatura onde a compra cai; some quando o operador troca a data */}
             {/* CARTAO-VENC-FATURA-01 — o cartão sem fechamento/vencimento no cadastro: o aviso pequeno e o caminho para o cadastro */}
             {cartaoDaCompra && diasDaCompra.aviso && (
@@ -3553,8 +3707,9 @@ export function LancamentoV2Dialog({
                   onCriarNovo={() => setFornecedorDialogOpen(true)}
                   disabled={travado('favorecido_id') || undefined}
                   novoDesabilitado={travado('favorecido_id') || undefined}
-                  label={xmlRotTexto('Fornecedor *', 'fornecedor')}
-                  triggerClassName={cn(fieldBg, 'h-7 text-[11px]', xmlCls('fornecedor'))}
+                  /* UI-MODAL-AVISOS-01 — a AÇÃO mora no campo: o fornecedor da nota pede decisão → âmbar e UMA frase no rótulo (o gesto, na lista de avisos) */
+                  label={`${xmlRotTexto('Fornecedor *', 'fornecedor')}${avisoDoFornecedorDaNota().decide ? ' · decida no aviso ↑' : ''}`}
+                  triggerClassName={cn(fieldBg, 'h-7 text-[11px]', avisoDoFornecedorDaNota().decide ? CAMPO_AMBAR : xmlCls('fornecedor'))}
                   novoButtonClassName="h-7 w-7"
                   nomeLongoEmbaixo={45}
                   tabIndex={6}
@@ -3648,6 +3803,9 @@ export function LancamentoV2Dialog({
               ocultarLinhaDaSafra={!!modoOC || undefined}
               novo={!isEdit}
               clienteId={clienteAtual?.id ?? null}
+              /* FASE-SUGERIDA-01 — o fornecedor e o produto (os itens da nota, só no NOVO) para a fase sugerida */
+              favorecidoId={favorecidoId || null}
+              itensDaNota={!isEdit ? itensParaAFase : null}
               erroSubcentro={erroDirecao && erroDirecao.subcentro === subcentro && erroDirecao.tipo === tipoOperacao
                 ? erroDirecao.texto : null}
             />
@@ -3838,12 +3996,18 @@ export function LancamentoV2Dialog({
                 && lancamento.tipo_operacao.startsWith('2') && (
                 <ParcelarEsteLancamento clienteId={clienteAtual.id}
                   lancamento={{
-                    id: lancamento.id, valorCent: Math.round(Math.abs(Number(lancamento.valor)) * 100), descricao: lancamento.descricao ?? '',
+                    /* PARCELA-LEVAR-ALTERACAO-01 (Chat 02/12 08:21, BLOQUEANTE — a Belpremium: o campo em 1.560,06 e a grade em 6 × 708,26) —
+                       o parcelar parte SEMPRE do valor ATUAL do campo Valor (nunca do `lancamento` que abriu, que pode ser o de antes da volta à
+                       vista); mudou o campo com o painel aberto, a prévia "Igual todo mês" recalcula. A RPC grava o `valor_total` deste payload. */
+                    id: lancamento.id, valorCent: Math.round(Math.abs(Number.isFinite(valorNum) ? valorNum : 0) * 100), descricao: lancamento.descricao ?? '',
                     dataCompetencia: lancamento.data_competencia, fazendaId: lancamento.fazenda_id, planoContaId: lancamento.plano_conta_id ?? null,
                     safraId: lancamento.safra_id ?? null, cultura: lancamento.cultura ?? null, fase: lancamento.fase ?? null, favorecidoId: lancamento.favorecido_id,
                     formaPagamento: lancamento.forma_pagamento, contaId: lancamento.conta_bancaria_id, escopo: lancamento.escopo_negocio,
+                    statusDaTela: statusTransacao,
                   }}
-                  situacao={{ status: lancamento.status_transacao, dataPagamento: lancamento.data_pagamento, conciliadoEm: lancamento.conciliado_em }}
+                  /* PARCELAR-PAGO-HOTFIX (Chat 02/12 09:14) — o status e a data de pagamento do FORMULÁRIO (trocar Realizado → Programado na aba
+                     Geral libera o Parcelar na hora; a RPC recebe o mesmo status); a conciliação é a do banco */
+                  situacao={{ status: statusTransacao, dataPagamento: dataPagamento || null, conciliadoEm: lancamento.conciliado_em }}
                   vencimentoAtual={lancamento.data_vencimento}
                   conta={(() => { const c = contas.find((x) => x.id === lancamento.conta_bancaria_id); return c ? { id: c.id, nome: c.nome_exibicao || c.nome_conta, cartao: c.tipo_conta === 'cartao' } : null; })()}
                   onParcelado={() => { void qc.invalidateQueries(); onClose(); }}
@@ -3859,7 +4023,14 @@ export function LancamentoV2Dialog({
                   onVoltou={() => { void qc.invalidateQueries(); onClose(); }}>
                   {/* P143 — as parcelas da compra (a MESMA leitura do contrato que o modal ja' fez; totais do banco); a aberta destacada */}
                   {contratoDaParcela && (
-                    <ParcelasNoPagamento linhas={linhasDoContrato(contratoDaParcela.situacao)} abertaId={lancamento.id}
+                    /* PARCELA-LEVAR-ALTERACAO-01 (2) a PRÉVIA do Salvar (a parcela mudada em âmbar + o total novo) e (4) no cartão, "na fatura" */
+                    <ParcelasNoPagamento
+                      linhas={edicaoParcela?.mudou
+                        ? linhasComAPrevia(contratoDaParcela.situacao, linhasDoContrato(contratoDaParcela.situacao), edicaoParcela.lista)
+                        : linhasDoContrato(contratoDaParcela.situacao)}
+                      abertaId={lancamento.id}
+                      totalNovoCent={edicaoParcela?.mudou ? edicaoParcela.totalDepoisCent : null}
+                      cartao={contas.find((x) => x.id === lancamento.conta_bancaria_id)?.tipo_conta === 'cartao'}
                       totais={totaisDoContrato(contratoDaParcela.situacao.cartoes)} onAbrir={onTrocarLancamento ? trocarDeParcela : undefined} />
                   )}
                   {pilhaDeParcelas.length > 0 && onTrocarLancamento && (
@@ -4211,17 +4382,37 @@ export function LancamentoV2Dialog({
                 motivo de valor e vencimento estarem em leitura; valor mudado = o total novo da compra, ANTES de salvar. */}
             {/* FIN-CONCILIADO-NAO-REBAIXA-01 — o lançamento casado com o extrato diz AQUI por que status, pagamento, valor e
                 conta estão em leitura (uma linha, altura do rodapé; os campos não mudam de tamanho nem de lugar). */}
-            {casadoComExtrato && (
+            {semSafraOperacional && (
               <span className="min-w-0 truncate whitespace-nowrap text-[10px] leading-tight text-amber-700 dark:text-amber-400"
-                title={TITLE_CASADO_NO_RODAPE} data-testid="casado-com-extrato">
-                {FRASE_CASADO_NO_RODAPE}
+                title="Nenhuma safra cadastrada cobre a competência desta atividade: escolha a safra (ou cadastre a safra do período)." data-testid="sem-safra">
+                sem safra — escolha
               </span>
             )}
-            {edicaoParcela && (edicaoParcela.paga || edicaoParcela.frase) && (
+            {/* RODAPE-MODAL-01 (Gabriel 30/11 09:28, print do Reparo Máquinas 4/4: 5 coisas sobrepostas): os avisos de TRAVA (casado com o
+                extrato · parcela paga) viram UM 🔒 de largura fixa, com as frases no ⓘ — nunca frase longa no rodapé */}
+            {(casadoComExtrato || edicaoParcela?.paga) && (
+              <span className="flex flex-none items-center gap-0.5 text-amber-700 dark:text-amber-400" data-testid="travas-do-lancamento"
+                title={[casadoComExtrato ? TITLE_CASADO_NO_RODAPE : null, edicaoParcela?.paga ? MOTIVO_PARCELA_PAGA : null].filter(Boolean).join(' · ')}>
+                <Lock className="h-3 w-3" aria-label="Campos em leitura" />
+                <Ajuda titulo="Campos em leitura" lado="top" className="text-amber-700"
+                  oQueE={<>
+                    {casadoComExtrato && <span className="block" title={TITLE_CASADO_NO_RODAPE} data-testid="casado-com-extrato">{FRASE_CASADO_NO_RODAPE}</span>}
+                    {edicaoParcela?.paga && <span className="block" data-testid="parcela-do-contrato" data-estado="paga">{MOTIVO_PARCELA_PAGA}</span>}
+                  </>}
+                  porQue="O banco (no casado) e a parcela já paga decidem esses campos; o resto do lançamento continua editável."
+                  comoFazer="Para mudar: desfaça a conciliação no Espelho, ou o pagamento da parcela — depois edite aqui." />
+              </span>
+            )}
+            {/* PARCELA-LEVAR-ALTERACAO-01 (1) — a compra ao lado do valor da parcela, no MESMO lugar do "A compra passa…" (o campo tem 118px) */}
+            {edicaoParcela && !edicaoParcela.paga && !edicaoParcela.frase && contratoDaParcela && (
+              <span className="min-w-0 shrink-0 truncate whitespace-nowrap text-[10px] leading-tight tabular-nums text-muted-foreground" data-testid="parcela-compra">
+                Parcela {edicaoParcela.numero ?? '—'}/{edicaoParcela.total} · {fraseDaCompra(edicaoParcela.totalAntesCent, edicaoParcela.total)}
+              </span>
+            )}
+            {edicaoParcela && !edicaoParcela.paga && edicaoParcela.frase && (
               <span className="min-w-0 truncate whitespace-nowrap text-[10px] leading-tight text-amber-700 dark:text-amber-400"
-                title={edicaoParcela.paga ? MOTIVO_PARCELA_PAGA : (edicaoParcela.frase ?? undefined)} data-testid="parcela-do-contrato"
-                data-estado={edicaoParcela.paga ? 'paga' : 'total-novo'}>
-                {edicaoParcela.paga ? MOTIVO_PARCELA_PAGA : edicaoParcela.frase}
+                title={edicaoParcela.frase} data-testid="parcela-do-contrato" data-estado="total-novo">
+                {edicaoParcela.frase}
               </span>
             )}
             {partesValorDoMes && (
@@ -4258,11 +4449,11 @@ export function LancamentoV2Dialog({
                 banco — nunca pelo formulário em edição); sem bem = selo, nunca bloqueio do Salvar (D5). Ligar só liga. */}
             {isEdit && lancamento && clienteAtual?.id && !lancamento.cancelado && (
               <PatrimonioDoLancamento lancamentoId={lancamento.id} clienteId={clienteAtual.id} descricao={lancamento.descricao ?? null}
-                valor={Math.abs(Number(lancamento.valor) || 0)} fornecedor={resumoFavorecido} fazendaRotulo={resumoFazenda} />
+                valor={Math.abs(Number(lancamento.valor) || 0)} fornecedor={resumoFavorecido} fazendaRotulo={resumoFazenda} nota={lancamento.numero_documento ?? null} />
             )}
             {/* FOLHA-01 · PR B (D3/D4) — "Funcionário ↗" / "ligar a um funcionário…": só para quem tem a folha (a peça confere o `folha_ok`) */}
             {isEdit && lancamento && clienteAtual?.id && !lancamento.cancelado && (
-              <FuncionarioDoLancamento lancamentoId={lancamento.id} clienteId={clienteAtual.id} onAntesDeSair={onClose}
+              <FuncionarioDoLancamento lancamentoId={lancamento.id} clienteId={clienteAtual.id} onAntesDeSair={onClose} podeLigar={contaPedeFuncionario(lancamento.subcentro)}
                 onAbrirFuncionario={onAbrirFuncionario ? (id) => { onClose(); onAbrirFuncionario(id); } : undefined} />
             )}
             {isEdit && lancamento && clienteAtual?.id && !lancamento.cancelado && parteOCLida && !parteOCViva && (
@@ -4327,11 +4518,45 @@ export function LancamentoV2Dialog({
                 {motivoDasParcelas}
               </span>
             )}
+            {!posSalvar && !erroAntesDeSalvar && !regraFazenda && !motivoDasParcelas && parDuplicata && (
+              <>
+                <span className="max-w-[420px] truncate text-[10px] leading-tight text-amber-800" title={fraseDoPar(parDuplicata, nomeDaContaPorId)}
+                  data-reticencias-com-title="" data-testid="duplicata-frase">⚠ {fraseDoPar(parDuplicata, nomeDaContaPorId)}</span>
+                {(lancamento?.id || documentosAntesDeSalvar) && (
+                  <Button variant="outline" disabled={saving} data-testid="duplicata-juntar" className="h-[22px] flex-none px-[9px] text-[10px] font-semibold"
+                    onClick={() => {
+                      if (lancamento?.id) { setJuntando({ ...quemFica(lancamento.id, temDocumentoNoForm, parDuplicata), par: parDuplicata, depoisDeSalvar: false }); return; }
+                      juntarDepoisRef.current = parDuplicata; void handleSubmit();
+                    }}>{lancamento?.id ? 'Juntar…' : 'Salvar e juntar'}</Button>
+                )}
+                <Button variant="outline" disabled={saving} data-testid="duplicata-outro" className="h-[22px] flex-none px-[9px] text-[10px]"
+                  onClick={() => {
+                    setDuplicataDispensada(parDuplicata.parId);
+                    if (lancamento?.id) void (supabase as any).rpc('fn_lancamentos_nao_e_o_mesmo', { p_a: lancamento.id, p_b: parDuplicata.parId, p_simular: false });
+                    else outroDepoisRef.current = parDuplicata.parId;
+                  }}>É outro</Button>
+              </>
+            )}
             {!posSalvar && erroAntesDeSalvar && (
               <span className="max-w-[520px] text-[10px] leading-tight text-destructive" data-testid="erro-antes-de-salvar">
                 {erroAntesDeSalvar}
               </span>
             )}
+            {/* LANC-DUPLICATA-01 — o Juntar (do aviso do rodapé), fora de qualquer outra condição */}
+            {juntando && clienteAtual?.id && (() => {
+              const doForm = { id: juntando.fica === juntando.par.parId ? juntando.sai : juntando.fica, descricao: descricao.trim() || null,
+                fornecedor: fornecedorPorId(favorecidoId)?.nome ?? null, valor: valorNum, documento: notaFiscal.trim() ? `NF ${notaFiscal.trim()}` : null,
+                contaId: (isEntrada ? contaDestinoId : contaOrigemId) || null, status: statusTransacao, vencimento: dataVencimento || null };
+              const doPar = { id: juntando.par.parId, descricao: juntando.par.descricao, fornecedor: juntando.par.fornecedor, valor: juntando.par.valor,
+                documento: juntando.par.numeroDocumento ? `NF ${juntando.par.numeroDocumento}` : null, contaId: juntando.par.contaId, status: juntando.par.status,
+                vencimento: juntando.par.vencimento };
+              const fecha = () => { const depois = juntando.depoisDeSalvar; setJuntando(null); if (depois) onClose(); };
+              return (
+                <JuntarLancamentosDialog fica={juntando.fica === doPar.id ? doPar : doForm} sai={juntando.sai === doPar.id ? doPar : doForm}
+                  nomeDaConta={nomeDaContaPorId} aoFechar={fecha}
+                  aoJuntou={() => { toast.success('Juntados: ficou um lançamento só.'); notificarLancamentosMudaram(clienteAtual.id); setJuntando(null); onClose(); }} />
+              );
+            })()}
             {/* P3 — com a frase do agendar sem aprovação, o gesto que resolve: enviar ESTE lançamento (prévia → Enviar). A edição aberta não grava. */}
             {!posSalvar && erroAntesDeSalvar === FRASE_AGENDAR_SEM_APROVACAO && lancamento?.id && clienteAtual?.id && (
               <>
@@ -4380,7 +4605,7 @@ export function LancamentoV2Dialog({
             <div className="col-start-2 row-start-2 min-h-0 max-[899px]:hidden">
               <ResumoDoLancamento
                 tipo={{ rotulo: resumoTipoLabel, cor: resumoTipoCor }}
-                competencia={resumoFmtData(dataCompetencia)}
+                competencia={mesDaCompetencia(dataCompetencia)}
                 favorecido={resumoFavorecido}
                 favorecidoDocumento={favorecidoId ? textoDaLinhaDoDocumento(fornecedorPorId(favorecidoId)) : ''}
                 descricao={descricao.trim() || null}
@@ -4396,6 +4621,7 @@ export function LancamentoV2Dialog({
                    O resumo do D3 dizia "fora da lavoura" — trocado: na pecuária o campo mostra "Todas (rateia)" e o Resumo dizia "não se aplica". */
                 faseNaoSeAplica={atividade !== 'pecuaria'}
                 faltando={validacao.faltando}
+                pronto={prontoDoBanco}
                 fase={fase || null}
                 centro={centroCusto || null}
                 subcentro={subcentro || null}
@@ -4680,6 +4906,19 @@ export function LancamentoV2Dialog({
         }}
       />
       {/* FIN-CLASSIF-DIVIDIDA-01b — dividir a mao; o motivo de dividir pelos itens, voltar para 1 conta e desfazer */}
+      {/* PARCELA-LEVAR-ALTERACAO-01 (D2) — o MESMO diálogo do "Editar compra parcelada", com os textos da parcela ("Parcela 2 de 4") */}
+      {levar && (
+        <PropagarContratoDialog descricao={descricao} previa={levar.previa} daParcela={parcelaDaCompra ?? undefined}
+          valor={levar.valor && edicaoParcela && emTodas ? { valorCent: emTodas.valorCent, totalAntesCent: edicaoParcela.totalAntesCent,
+            soEstaTotalCent: edicaoParcela.totalDepoisCent, todasTotalCent: emTodas.totalDepoisCent, outrasMudam: emTodas.outrasMudam } : undefined}
+          aoVoltar={() => setLevar(null)}
+          aoSalvar={async (escopo, escolhaDoValor) => {
+            escopoDoLevarRef.current = { escopo, campos: levar.campos, valor: escolhaDoValor };
+            setLevar(null);
+            await handleSubmit();
+            return null;
+          }} />
+      )}
       {dividirAberto && lancamento && clienteAtual?.id && (
         <DividirClassificacaoDialog clienteId={clienteAtual.id} classificacoes={classificacoesDoModal}
           lancamento={{ id: lancamento.id, valor: Number(lancamento.valor), tipo_operacao: tipoOperacao, financiamento_id: financiamentoDoLanc, plano_conta_id: classificacao.plano_conta_id ?? null }}

@@ -8,7 +8,7 @@ import { COMBOBOX_CONTENT } from '@/components/ui/command';
 import { casaPorPalavras, normalizarParaBusca } from '@/lib/texto/busca';
 import { CLASSE_DO_INEXISTENTE, FRASE_VALOR_INEXISTENTE } from '@/components/shared/ValorInexistente';
 import {
-  MENU_BUSCA, MENU_ITEM, MENU_REALCE, MENU_REALCE_HOVER, MENU_SECUNDARIO, MENU_VAZIO,
+  ALTURA_DA_LISTA_SO_BUSCA, MENU_BUSCA, MENU_ITEM, MENU_REALCE, MENU_REALCE_HOVER, MENU_SECUNDARIO, MENU_VAZIO,
 } from '@/components/ui/menuPadrao';
 
 export interface OpcaoSearchable {
@@ -490,7 +490,7 @@ export function SearchableSelect({
                  que o item tambem era 12px; hoje o sistema inteiro e' 10. */
               /* fix1: o campo de busca é `MENU_BUSCA` (zinc-700, texto branco, placeholder zinc-300, 9,5px) */
               className={cn(
-                'w-full rounded border border-zinc-500/40 px-2 h-7 outline-none focus:ring-1 focus:ring-zinc-300',
+                'w-full rounded border border-zinc-500/40 px-2 h-6 outline-none focus:ring-1 focus:ring-zinc-300',
                 MENU_BUSCA,
               )}
               onKeyDown={handleKeyDown}
@@ -500,7 +500,8 @@ export function SearchableSelect({
             />
           </div>
           {/* A23 — 224px no modo denso: com 300px a lista passava da dobra em tela baixa. */}
-          <div ref={listRef} className={cn('overflow-y-auto', dense ? 'max-h-56 px-1 pb-1' : 'max-h-[120px] px-0.5 pb-0.5')}>
+          {/* UI-DROPDOWN-PADRAO-02 — os DOIS modos com a mesma lista: ≥ 12 itens (era 120px no padrão = ~5 itens: a Morte › Categoria) */}
+          <div ref={listRef} className={cn('overflow-y-auto', ALTURA_DA_LISTA_SO_BUSCA, dense ? 'px-1 pb-1' : 'px-0.5 pb-0.5')}>
             {selectableItems.map((o, idx) => (
               <React.Fragment key={o.value}>
               {'grupo' in o && o.grupo && (idx === 0 || !('grupo' in selectableItems[idx - 1]) || selectableItems[idx - 1].grupo !== o.grupo) ? (

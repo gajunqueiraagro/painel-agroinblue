@@ -75,7 +75,8 @@ describe('prévia da fatura do cartão', () => {
     /* sem a desta fatura no sistema (só 06/10): a mais PERTO é a diferença, dita */
     const q = linhasDaFatura(fatura([linha({ dataCompra: '2026-04-06', valorCent: 8900, parcela: { k: 6, n: 10 } })]), CARTAO,
       [ex({ id: 'a', vencimento: '2026-09-16', competencia: '2026-04-06', valorCent: 8900 }), ex({ id: 'b', vencimento: '2026-10-06', competencia: '2026-04-06', valorCent: 8900 })]);
-    expect([q.linhas[0].decisao, q.linhas[0].existente?.id, q.linhas[0].diferencas]).toEqual(['parcela_diferenca', 'b', ['sem k/N no sistema', 'vencimento 2026-10-06']]);
+    /* CARTAO-FATURA-04 (R2): o "sem k/N" é AVISO, a diferença é só o vencimento */
+    expect([q.linhas[0].decisao, q.linhas[0].existente?.id, q.linhas[0].diferencas, q.linhas[0].avisos]).toEqual(['parcela_diferenca', 'b', ['vencimento 2026-10-06'], ['sem k/N no sistema']]);
   });
   it('PARC k/N casa com a parcela k/N (valor + k/N + estabelecimento), nunca pela data; a parcela não casa compra à vista', () => {
     const l = linha({ dataCompra: '2026-07-27', descricao: 'IMPORCAT A3 PARC 03/04', parcela: { k: 3, n: 4 }, valorCent: 69821 });
@@ -89,13 +90,15 @@ describe('prévia da fatura do cartão', () => {
   it('parcela com outro k ou outro valor = diferença (nada se cria); parcela solta vale pelo k/N da descrição e pela data da compra', () => {
     const l = linha({ dataCompra: '2026-04-06', descricao: 'Propig *TROVA PARC 06/10', parcela: { k: 6, n: 10 }, valorCent: 8900 });
     const p = linhasDaFatura(fatura([l]), CARTAO, [ex({ parcela: { k: 7, n: 10 }, valorCent: 8900, fornecedor: 'Trovao Pecas', competencia: '2026-04-06' })]);
-    expect([p.linhas[0].decisao, p.linhas[0].diferencas]).toEqual(['parcela_diferenca', ['parcela 7/10']]);
+    /* CARTAO-FATURA-04 (R1/R2): neste cartão, nesta fatura, o mesmo valor = ✓; o 7/10 do sistema é AVISO (antes: "ajustar") */
+    expect([p.linhas[0].decisao, p.linhas[0].diferencas, p.linhas[0].avisos]).toEqual(['parcela', [], ['no sistema 7/10']]);
     const v = linhasDaFatura(fatura([linha({ descricao: 'BELPREMIUM CO PARC 01/06', parcela: { k: 1, n: 6 }, valorCent: 70826 })]), CARTAO,
       [ex({ parcela: { k: 1, n: 6 }, valorCent: 44825, fornecedor: 'Belpremium Automoveis' })]);
     expect(v.linhas[0].diferencas).toEqual(['valor 44825']);
     const solta = linhasDaFatura(fatura([linha({ dataCompra: '2026-06-02', descricao: 'R M S JUNIOR PARC 05/05', parcela: { k: 5, n: 5 }, valorCent: 63200 })]), CARTAO,
       [ex({ descricao: 'Fio Eletroplastico 5/5', fornecedor: 'Casa da Cerca', valorCent: 63200, competencia: '2026-06-02' })]);
-    expect([solta.linhas[0].decisao, solta.linhas[0].diferencas]).toEqual(['parcela_diferenca', ['parcela solta (sem elo com o parcelamento)']]);
+    /* CARTAO-FATURA-04 (R2): "parcela solta" com o mesmo valor e o mesmo venc. = ✓, só o aviso (o R M S JUNIOR do caso real) */
+    expect([solta.linhas[0].decisao, solta.linhas[0].diferencas, solta.linhas[0].avisos]).toEqual(['parcela', [], ['parcela solta (sem elo com o parcelamento)']]);
     expect(parcelaDaDescricao('Materiais 09/09')).toEqual({ k: 9, n: 9 });
     expect(parcelaDaDescricao('NF 10.025')).toBeNull();
     expect(parcelaDaDescricao('Rolamento 5/2')).toBeNull();
@@ -105,7 +108,7 @@ describe('prévia da fatura do cartão', () => {
   it('parcela lançada solta sem k/N: casa pelo valor + o vencimento da fatura, ou pela data da compra; nunca por uma janela', () => {
     const l = linha({ dataCompra: '2026-06-25', descricao: 'STUDIUM SOUND PARC 04/04', parcela: { k: 4, n: 4 }, valorCent: 66000 });
     const pelaData = linhasDaFatura(fatura([l]), CARTAO, [ex({ contaId: OUTRO, descricao: 'Parcela 4 - hilux', fornecedor: 'Outro Nome', valorCent: 66000, competencia: '2026-06-25', vencimento: '2026-10-20' })]);
-    expect([pelaData.linhas[0].decisao, pelaData.linhas[0].diferencas]).toEqual(['parcela_diferenca', ['sem k/N no sistema', 'outra conta', 'vencimento 2026-10-20']]);
+    expect([pelaData.linhas[0].decisao, pelaData.linhas[0].diferencas, pelaData.linhas[0].avisos]).toEqual(['parcela_diferenca', ['outra conta', 'vencimento 2026-10-20'], ['sem k/N no sistema']]);
     const peloVenc = linhasDaFatura(fatura([l]), CARTAO, [ex({ descricao: '-', fornecedor: null, valorCent: 66000, competencia: '2026-10-16' })]);
     /* CARTAO-FATURA-03 (Gabriel 30/11 08:44): neste cartão e nesta fatura com o mesmo valor = CASA (antes: "diferença" só por faltar o k/N) */
     expect([peloVenc.linhas[0].decisao, peloVenc.linhas[0].diferencas]).toEqual(['parcela', []]);

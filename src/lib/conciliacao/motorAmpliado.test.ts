@@ -5,7 +5,7 @@ const M = vi.hoisted(() => ({ rpc: vi.fn() }));
 vi.mock('@/integrations/supabase/client', () => ({ supabase: { rpc: M.rpc } }));
 
 import { exatasDoMotor, possiveisDoMotor, estadoDaLinhaSemPar, apelidoDaConta, semCaixaAlta, nomeDoExtratoSemCaixa,
-  motorAmpliadoDoMovimento, parcelasDoMotor, parcelaDifere, prazoDaParcela, type RespostaDoAmpliado } from './motorAmpliado';
+  motorAmpliadoDoMovimento, parcelasDoMotor, parcelaDifere, prazoDaParcela, paresDasExatasMarcadas, type RespostaDoAmpliado, type EstadoDaLinhaSemPar } from './motorAmpliado';
 import type { CandidatoConciliacao } from '@/hooks/useConciliacaoDoMes';
 
 const c = (id: string, x: Partial<CandidatoConciliacao> = {}): CandidatoConciliacao => ({
@@ -87,5 +87,30 @@ describe('os textos', () => {
     expect(nomeDoExtratoSemCaixa('PAGAMENTO PIX 11222333000181 Z R SINTETICA LTDA', 'Z R SINTETICA LTDA')).toBe('Pix · Z R Sintetica Ltda');
     expect(nomeDoExtratoSemCaixa('LIQUIDACAO BOLETO SICREDI 11222333000181 POSTO X LTDA', 'POSTO X LTDA')).toBe('Liquidação boleto · Posto X Ltda');
     expect(nomeDoExtratoSemCaixa('INTEGR.CAPITAL SUBSCRITO', '')).toBe('Integr.capital Subscrito');
+  });
+});
+
+/* CONC-EXATA-LISTA-01 (A) (Gabriel 10:50): 6 exatas marcadas davam "0 lançamentos · diferença −14.077,26" e só "Criar transferências" */
+describe('paresDasExatasMarcadas — marcar a exata leva o par', () => {
+  const est: Record<string, EstadoDaLinhaSemPar> = {
+    e1: { tipo: 'exata', n: 1, candidato: c('l1', { exata: true, saldo: 2045.43 }) },
+    e2: { tipo: 'exata', n: 1, candidato: c('l2', { exata: true, saldo: 518 }) },
+    e3: { tipo: 'possiveis', n: 2 },
+    e4: { tipo: 'exata', n: 1, candidato: c('l4', { exata: true, saldo: 90, outraConta: true }) },
+    e5: { tipo: 'exata', n: 1, candidato: c('l1', { exata: true, saldo: 2045.43 }) },
+  };
+  const vExt: Record<string, number> = { e1: -2045.43, e2: -518, e3: -10, e4: -90, e5: -2045.43 };
+  const pares = (ids: string[], nLanc = 0) => paresDasExatasMarcadas(ids, nLanc, (id) => est[id], (id) => vExt[id]);
+  it('todas com exata e nenhum lançamento marcado: um par por extrato, o valor = o saldo do lançamento; não oferece transferência', () => {
+    expect(pares(['e1', 'e2'])).toEqual({ algumaExata: true, pares: [
+      { extratoId: 'e1', lancamentoId: 'l1', valor: 2045.43, valorExtrato: -2045.43 },
+      { extratoId: 'e2', lancamentoId: 'l2', valor: 518, valorExtrato: -518 }] });
+  });
+  it('uma sem exata, de outra conta, o mesmo lançamento em dois, ou lançamento marcado: a barra de sempre (pares nulos)', () => {
+    expect(pares(['e1', 'e3'])).toEqual({ pares: null, algumaExata: true });
+    expect(pares(['e1', 'e4']).pares).toBeNull();
+    expect(pares(['e1', 'e5']).pares).toBeNull();
+    expect(pares(['e1'], 1).pares).toBeNull();
+    expect(pares(['e3'])).toEqual({ pares: null, algumaExata: false });
   });
 });

@@ -77,6 +77,8 @@ const TEXTO_DO_PRONTO: Record<string, string> = {
   falta_nota: 'falta nota', falta_recibo: 'falta recibo', falta_holerite: 'falta holerite',
   /* D1 (Gabriel 12:48): seguro e impostos de veículos/máquinas aceitam a nota OU a guia (o código vem no lote 118670) */
   falta_nota_ou_guia: 'falta nota ou guia',
+  /* FIN-PRONTO-PAGAR-03 (lote 117660): G3 — sem CPF/CNPJ no cadastro vale NF ou recibo; G2 — a guia anexada paga e vale como documento */
+  falta_nota_ou_recibo: 'falta nota ou recibo', pronto_guia: 'pronto ✓',
 };
 /** FIN-PRONTO-PAGAR-02: o previsto ("previsão — confirmar o valor", nunca "pronto ✓") e o código composto ("falta_boleto+falta_nota" →
  *  "falta nota · falta boleto", o documento primeiro); uma parte desconhecida = "—" (nunca o código cru). */
@@ -86,7 +88,7 @@ export function textoDoPronto(codigo: string | null): string {
   const partes = codigo.split('+');
   const textos = partes.map((p) => TEXTO_DO_PRONTO[p]);
   if (textos.some((t) => !t)) return '—';
-  const doDocumento = (p: string) => ['falta_nota', 'falta_recibo', 'falta_holerite', 'falta_guia', 'falta_nota_ou_guia'].includes(p);
+  const doDocumento = (p: string) => ['falta_nota', 'falta_recibo', 'falta_holerite', 'falta_guia', 'falta_nota_ou_guia', 'falta_nota_ou_recibo'].includes(p);
   return [...partes.filter(doDocumento), ...partes.filter((p) => !doDocumento(p))].map((p) => TEXTO_DO_PRONTO[p]).join(' · ');
 }
 export const estaPronto = (codigo: string | null): boolean => codigo === 'pronto';

@@ -85,11 +85,16 @@ export function FinanciamentoDoLancamento({ lancamentoId, clienteId, onAbrirCont
   if (d.atual) {
     const a = d.atual;
     return (
-      <span className="flex min-w-0 items-center gap-1 text-[10px]" data-testid="financiamento-do-lancamento">
+      /* RODAPE-MODAL-01 (Gabriel 30/11 09:28): o container NÃO encolhe (flex-none) — encolhido, o texto nowrap vazava por cima do "Cancelar
+         lançamento"; a parcela de compra parcelada vira um CHIP curto ("Parcela 4/4"), a origem inteira no `title` */
+      <span className="flex flex-none items-center gap-1 text-[10px]" data-testid="financiamento-do-lancamento">
         {/* UI-TEXTO-LONGO-01 — a ORIGEM CURTA, nunca a descrição do contrato e nunca "…"; a frase longa vai no `title` */}
-        <button type="button" className="shrink-0 whitespace-nowrap font-medium text-primary hover:underline disabled:no-underline disabled:text-muted-foreground"
-          disabled={!onAbrirContrato} onClick={() => onAbrirContrato?.(a.financiamentoId)} title={`Financiamento: ${fraseDoOndeEsta(a)} · abrir o contrato`}
-          data-testid="abrir-contrato-do-lancamento">↔ {origemCurtaDoLancamento(a, parcelaDaCompra)}</button>
+        <button type="button" className={parcelaDaCompra
+            ? 'h-[18px] shrink-0 whitespace-nowrap rounded bg-muted px-1.5 font-medium text-primary hover:bg-muted/70 disabled:text-muted-foreground'
+            : 'shrink-0 whitespace-nowrap font-medium text-primary hover:underline disabled:no-underline disabled:text-muted-foreground'}
+          disabled={!onAbrirContrato} onClick={() => onAbrirContrato?.(a.financiamentoId)}
+          title={`${origemCurtaDoLancamento(a, parcelaDaCompra)} · Financiamento: ${fraseDoOndeEsta(a)} · abrir o contrato`}
+          data-testid="abrir-contrato-do-lancamento">{parcelaDaCompra ? `Parcela ${parcelaDaCompra.numero}/${parcelaDaCompra.total}` : `↔ ${origemCurtaDoLancamento(a, parcelaDaCompra)}`}</button>
         {desfazivelPorAqui(a) && (
           <button type="button" className="shrink-0 text-destructive hover:underline" onClick={() => setDesfazendo(true)} data-testid="desfazer-financiamento">desfazer</button>
         )}

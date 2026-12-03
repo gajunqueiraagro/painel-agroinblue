@@ -4,7 +4,7 @@
  * `pdfjs`: o injetado (a Lambda passa o build `legacy`, como os testes); sem ele, o do app.
  */
 import { lerBoletosDoArquivo, type ParteDoBoleto } from '@/lib/financeiro/boleto/lerBoleto';
-import { lerNota } from '@/lib/financeiro/nfe/lerNota';
+import { lerNota, type XmlLocalDaChave } from '@/lib/financeiro/nfe/lerNota';
 import type { BoletoNormalizado } from '@/lib/financeiro/linhaDigitavel';
 import { FRASE_FOLHA_AINDA_NAO, FRASE_NEM_BOLETO_NEM_NOTA, type ResumoDaNota } from '@/lib/financeiro/boleto/caixaPorEmail';
 import { itensDoPdf, type PdfjsMinimo } from '@/lib/financeiro/nfe/lerNotaPdf';
@@ -54,9 +54,24 @@ export function notaPelaChave(textoDoPdf: string | null, nomeDoArquivo: string |
 
 export const FRASE_PDF_IMAGEM = 'O PDF é uma imagem (escaneado): sem linha digitável nem chave legível.';
 
+/**
+ * XML-PRIMEIRO na CAIXA (Gabriel 02/12 17:18 + Chat 19:32 item 2) — com `xmlLocal` (a busca do XML pela chave no NOSSO banco, injetada: este
+ * arquivo é puro e roda também na Lambda, que não passa nada e fica como antes), a DANFE que tem chave vira a NOTA PELO XML guardado: (1) no
+ * `lerNota` do PDF (a mesma porta das telas); (2) na chave achada no texto ou no NOME do arquivo (layout que o leitor não conhece, escaneado).
+ * Não achou ou falhou = o resumo só da chave de sempre (nunca pior). Sem SEFAZ, sem a trava de 1 h.
+ */
+async function notaDoXmlLocal(chave: ResumoDaNota, xmlLocal: XmlLocalDaChave | undefined): Promise<ResumoDaNota> {
+  if (!xmlLocal) return chave;
+  let xml: ArrayBuffer | null = null;
+  try { xml = await xmlLocal(chave.chave); } catch { return chave; }
+  if (!xml) return chave;
+  const n = await lerNota(xml);
+  return n.ok && n.nota.chave.replace(/\D/g, '') === chave.chave ? resumoDaNota(n.nota) : chave;
+}
+
 /** O leitor de verdade: XML → a nota; PDF → os boletos (D7); sem boleto, a nota (o DANFE, pelo `lerNota` de sempre); senão, nada
  *  (o que parece folha diz que a folha ainda não é lida aqui, CAIXA-FOLHA-AVISO-01). `pdfjs`: o do teste (no app, o de sempre). */
-export const lerDaCaixaCom = (pdfjs?: PdfjsMinimo): LerArquivoDaCaixa => async (bytes, tipo, senha, nomeDoArquivo) => {
+export const lerDaCaixaCom = (pdfjs?: PdfjsMinimo, xmlLocal?: XmlLocalDaChave): LerArquivoDaCaixa => async (bytes, tipo, senha, nomeDoArquivo) => {
   if (tipo === 'xml') {
     const n = await lerNota(bytes);
     if ('nota' in n && n.ok) return { k: 'nota', nota: resumoDaNota(n.nota) };
@@ -68,7 +83,7 @@ export const lerDaCaixaCom = (pdfjs?: PdfjsMinimo): LerArquivoDaCaixa => async (
     if (b.motivo === 'sem_texto') {
       /* a DANFE escaneada ainda pode ter a chave no nome do arquivo */
       const pelaChave = notaPelaChave(null, nomeDoArquivo);
-      return pelaChave ? { k: 'nota', nota: pelaChave } : { k: 'nada', frase: FRASE_PDF_IMAGEM };
+      return pelaChave ? { k: 'nota', nota: await notaDoXmlLocal(pelaChave, xmlLocal) } : { k: 'nada', frase: FRASE_PDF_IMAGEM };
     }
     return { k: 'erro', frase: b.frase };
   }
@@ -89,7 +104,7 @@ export const lerDaCaixaCom = (pdfjs?: PdfjsMinimo): LerArquivoDaCaixa => async (
     const pagador = contribuinte && !b.leitura.pagador.documento ? { documento: contribuinte.documento, nome: contribuinte.nome, confira: false } : b.leitura.pagador;
     return { k: 'boletos', ...b.leitura, beneficiario, pagador, ...(darf && darf.ok === true ? { periodo: darf.darf.periodo } : {}) };
   }
-  const n = await lerNota(bytes.slice(0), { pdfjs });
+  const n = await lerNota(bytes.slice(0), { pdfjs, xmlLocal });
   if (n.ok && n.nota.chave) return { k: 'nota', nota: resumoDaNota(n.nota) };
   /* CAIXA-DANFSE-01 (Gabriel 01/12, Khronos): a NFS-e do padrão nacional — antes "Sem linha digitável nem chave de nota" */
   const nfse = paginas ? lerDanfse(paginas) : null;
@@ -115,7 +130,7 @@ export const lerDaCaixaCom = (pdfjs?: PdfjsMinimo): LerArquivoDaCaixa => async (
   const relacao = lidas ? lerRelacaoFgts(lidas.itens) : null;
   if (relacao && relacao.ok === true) return { k: 'relacao', relacao: relacao.relacao };
   const pelaChave = notaPelaChave(paginas ? paginas.flat().join('\n') : null, nomeDoArquivo);
-  if (pelaChave) return { k: 'nota', nota: pelaChave };
+  if (pelaChave) return { k: 'nota', nota: await notaDoXmlLocal(pelaChave, xmlLocal) };
   return { k: 'nada', frase: paginas && pareceFolha(paginas) ? FRASE_FOLHA_AINDA_NAO : FRASE_NEM_BOLETO_NEM_NOTA };
 };
 export const lerDaCaixa: LerArquivoDaCaixa = lerDaCaixaCom();

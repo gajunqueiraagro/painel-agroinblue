@@ -184,6 +184,16 @@ export function FaixaDoFornecedor({ xml, fechada, cadastro = null, onTrocar, onE
   return null;
 }
 
+/** UI-MODAL-AVISOS-01 — a faixa do fornecedor aparece? (o MESMO caminho do `FaixaDoFornecedor`; `decide` = pede uma escolha do operador) */
+export function faixaDoFornecedorAparece(xml: DoXml, fechada: boolean, cadastro: { oferece: boolean; atualizado: boolean } | null,
+  conflito: unknown): { aparece: boolean; decide: boolean } {
+  const r = xml.resolucao;
+  if (fechada) return { aparece: false, decide: false };
+  if (conflito || !r.achadoPor || r.candidatos.length > 1 || r.inativo || r.achadoPor === 'nome') return { aparece: true, decide: true };
+  if (r.achadoPor === 'documento' && cadastro && (cadastro.oferece || cadastro.atualizado)) return { aparece: true, decide: false };
+  return { aparece: false, decide: false };
+}
+
 /** OS AVISOS — uma faixa por frase. A de "nota ja' registrada" oferece abrir e seguir; as outras so' dizem. */
 export function AvisosDoXml({ xml, registradaDispensada, onDispensarRegistrada, onAbrirOcorrencia, preenchido = { fazenda: false, vencimento: false } }: {
   xml: DoXml;

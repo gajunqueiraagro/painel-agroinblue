@@ -19,7 +19,7 @@ describe('o holerite da folha no lançamento', () => {
     for (const d of [daFolhaNaLista, daFolhaNoModal]) {
       const doc = docDaLinha({ tipo_documento: null, numero_documento: null }, [d]);
       expect(doc).toMatchObject({ rotulo: 'Holerite', origem: 'folha', clipe: true, resumo: '1 holerite' });
-      expect(documentoDoResumo(doc, null)).toEqual({ numero: 'Holerite', selo: '✓', titulo: 'Holerite · 13º 1ª · Fulano Sintético' });
+      expect(documentoDoResumo(doc, null)).toEqual({ numero: 'Holerite', selo: '✓', titulo: 'Holerite · 13º 1ª · Fulano Sintético', nota: false });
     }
   });
   it('a NF (ou o número do próprio lançamento) manda sobre o holerite; o resumo conta os dois', () => {

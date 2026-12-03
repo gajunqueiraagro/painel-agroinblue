@@ -35,9 +35,12 @@ export function fmtValor(v?: number | null, decimals = 2): string {
 /**
  * Formata peso em quilogramas — ex: "450,00 kg"
  */
-export function formatKg(val: number | null | undefined): string {
+export function formatKg(val: number | null | undefined, opcoes?: { semUnidade?: boolean }): string {
   if (val === null || val === undefined || isNaN(val)) return '-';
-  return `${val.toLocaleString('pt-BR', { minimumFractionDigits: 2, maximumFractionDigits: 2 })} kg`;
+  /* OC-LISTA-LAYOUT-01 (regra do Gabriel 01/12 16:41): PESO SEMPRE COM 2 CASAS ("530,00 kg"). Este é o formatador único de peso; em
+     coluna cujo cabeçalho já diz "kg", `semUnidade` tira o " kg" da célula (o número continua com 2 casas). */
+  const numero = val.toLocaleString('pt-BR', { minimumFractionDigits: 2, maximumFractionDigits: 2 });
+  return opcoes?.semUnidade ? numero : `${numero} kg`;
 }
 
 /**

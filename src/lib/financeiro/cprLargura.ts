@@ -31,27 +31,40 @@
 export interface Regua {
   comp: number; venc: number; banco: number; safra: number; faz: number;
   nf: number; status: number; valor: number; saldo: number;
+  /** CPR-REGUA-01 — a Forma (o ponto 8 + a sigla "Bol"/"Pix"/"TED" a 10px; a mesma célula da lista de Lançamentos), antes do Status */
+  forma: number;
   /** BPO-FUNCIONAR-01 (aditivo; Code 6 07:13) — SÓ com a aprovação ligada: a caixa de seleção (antes de Comp.), a Aprovação e o
    *  Lançado por (entre Status e Valor: as faixas alinham pelo Valor/Saldo à direita). Ausentes = a CPR de sempre, byte a byte. */
   sel?: number; aprov?: number; lancado?: number;
 }
 
 /** as larguras fixas das colunas da aprovação (o chip "Aprovado · regra" e "Amanda · 20/11" medidos a 12px) */
-export const DA_APROVACAO_CPR: Readonly<Required<Pick<Regua, 'sel' | 'aprov' | 'lancado'>>> = { sel: 20, aprov: 100, lancado: 92 };
+/* HOTFIX CPR-REGUA (Gabriel 02/12 14:21, a tela dele: 1168 com a barra lateral ABERTA) — a lista rolava para o lado com a aprovação (pedia
+   1.146, tinha 990). Selos CURTOS: a Aprovação em 56 ("Aguard.", "Sem doc.", "Aprov.", "Regra", "Recus."; o inteiro no title) e o Lançado
+   por em 56 (o nome com "…" + a data dd/mm, que nunca corta). */
+export const DA_APROVACAO_CPR: Readonly<Required<Pick<Regua, 'sel' | 'aprov' | 'lancado'>>> = { sel: 20, aprov: 56, lancado: 56 };
 
 /** As colunas fixas que não dependem do valor. */
-const FIXAS: Readonly<Pick<Regua, 'comp' | 'venc' | 'banco' | 'nf' | 'status'>> = { comp: 46, venc: 0, banco: 70, nf: 72, status: 70 };
+/* HOTFIX CPR-REGUA (02/12) — Banco 56 (o apelido tem até 8: FIN-LISTA-CONTA-01) e NF 62 ("999.999.999" a 10px ~57) */
+/* CPR-REGUA-03 (02/12 17:55): data a 9px ("16/11/26" medido 42) → Comp. 44; (9) o apelido automático ("Sicredi Lav", "Visa ••3146") a 9px ~50 → Banco 60;
+   (6) a NF em 000.000.000 a 9px (~50) → 58; (7) o Status estreito: a pílula "Programado" a 9,5px (medida 59) → 62 (era 70) */
+/* CPR-REGUA-04 (2) (Gabriel 06:14) — a data começa ~8px depois do texto da linha do dia: Comp. leva o recuo DENTRO da coluna (44 + 8);
+   (3) o selo do Status a 9px com 4px de cada lado: "Programado" ~56 + 8 → 66 */
+export const RECUO_DA_DATA_CPR = 8;
+const FIXAS: Readonly<Pick<Regua, 'comp' | 'venc' | 'banco' | 'nf' | 'status' | 'forma'>> = { comp: 44 + RECUO_DA_DATA_CPR, venc: 0, banco: 60, nf: 58, status: 66, forma: 40 };
 /** O ampliado é a MESMA régua + Safra e Faz. (P152, Gabriel 28/10 15:34, D2). */
 const DO_AMPLIADO: Readonly<Pick<Regua, 'safra' | 'faz'>> = { safra: 56, faz: 26 };
 /** A coluna Valor e a Saldo do mock (118px) — o piso. */
 export const VALOR_DO_MOCK_CPR = 118;
 /** Fornecedor e Subcentro: até o tamanho do mock; abaixo disso dividem a sobra com a Descrição (que leva o dobro). */
-export const FORNECEDOR_MAXIMO_CPR = 200;
-export const SUBCENTRO_MAXIMO_CPR = 170;
+/* CPR-REGUA-03 (5): Fornecedor e Subcentro MAIS LARGOS (200 → 240, 170 → 210) */
+export const FORNECEDOR_MAXIMO_CPR = 240;
+export const SUBCENTRO_MAXIMO_CPR = 210;
 /** Descrição, Fornecedor e Subcentro: cada um nunca abaixo disto (a lista só rola na horizontal abaixo disso). */
-export const TEXTO_MINIMO_CPR = 95;
-/** px-3 da linha (24) + o filete de 3px. */
-const MOLDURA = 27;
+/* HOTFIX CPR-REGUA (02/12): 95 → 75 — a 1168 com a barra aberta e a aprovação, Descrição/Fornecedor/Subcentro cedem ("…" + title) */
+export const TEXTO_MINIMO_CPR = 75;
+/** CPR-REGUA-03 (1): o recuo até a data — px-1.5 da linha (12) + o filete de 3px (era px-3: 27). */
+const MOLDURA = 15;
 const VAO = 4;
 
 /** Os algarismos da parte inteira de |v| ("0,00" tem 1). */
@@ -79,7 +92,7 @@ export function reguaDaCpr(ampliado: boolean, maiorValor: number, aprovacao = fa
 
 /** As colunas fixas, na ordem do cabeçalho (sem as de texto). */
 export function colunasFixasCpr(r: Regua): number[] {
-  return [r.sel ?? 0, r.comp, r.venc, r.banco, r.safra, r.faz, r.nf, r.status, r.aprov ?? 0, r.lancado ?? 0, r.valor, r.saldo].filter((x) => x > 0);
+  return [r.sel ?? 0, r.comp, r.venc, r.banco, r.safra, r.faz, r.nf, r.forma, r.status, r.aprov ?? 0, r.lancado ?? 0, r.valor, r.saldo].filter((x) => x > 0);
 }
 
 /** A largura mínima da lista: a moldura, as colunas da régua, as três de texto no mínimo e 4px por vão. Abaixo dela a lista rola. */

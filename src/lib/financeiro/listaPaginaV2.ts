@@ -169,17 +169,33 @@ export function lerPaginaV2(r: unknown): PaginaDaListaV2 | null {
  * pelos apelidos). Cada um com o uso do servidor no recorte (`usoPorFornecedor`); sem a contagem ainda (página carregando), uso nulo.
  */
 export function fornecedoresDoFiltroV2<F extends { id: string; ativo?: boolean | null; fundido_em_id?: string | null }>(
-  cadastro: readonly F[], uso: ReadonlyMap<string, number> | null, selecionado: string | null = null,
+  cadastro: readonly F[], uso: ReadonlyMap<string, number> | null, selecionado: string | readonly string[] | null = null,
 ): (F & { uso: number | null })[] {
   const lista: (F & { uso: number | null })[] = [];
+  /* FIN-FILTROS-02: os escolhidos (um ou vários) nunca somem do seletor */
+  const escolhidos = new Set(selecionado == null ? [] : typeof selecionado === 'string' ? [selecionado] : selecionado);
   for (const f of cadastro) {
     if (f.fundido_em_id) continue;
     const n = uso ? (uso.get(f.id) ?? 0) : null;
     /* P94 — o INATIVO ESCOLHIDO nunca some do seletor (fora do recorte ele saía da lista e o campo dizia "Todos", filtrando) */
-    if (f.ativo === false && !(n && n > 0) && f.id !== selecionado) continue;
+    if (f.ativo === false && !(n && n > 0) && !escolhidos.has(f.id)) continue;
     lista.push({ ...f, uso: n });
   }
   return lista;
+}
+
+/**
+ * FIN-FILTROS-03 adendo (Gabriel 07:46, Chat 08:12) — a ORDEM da lista do Fornecedor: primeiro quem tem lançamento NOS FILTROS DE AGORA
+ * (do maior "N lanç." para o menor; empate, a ordem do cadastro), depois os de 0 lanç. na ordem do cadastro. Com o uso ainda não lido
+ * (nulo), a ordem do cadastro. Os escolhidos sobem por cima disto no próprio SelectMultiplo (`marcadosNoTopo`). PURA e estável.
+ */
+export function ordemDoFiltroDeFornecedor<F extends { uso: number | null }>(lista: readonly F[]): F[] {
+  return lista.map((f, i) => ({ f, i })).sort((a, b) => {
+    const ua = a.f.uso ?? 0, ub = b.f.uso ?? 0;
+    if ((ua > 0) !== (ub > 0)) return ua > 0 ? -1 : 1;
+    if (ua > 0 && ub > 0 && ua !== ub) return ub - ua;
+    return a.i - b.i;
+  }).map((x) => x.f);
 }
 
 /** "Mostrando 1–200 de 5.303" — com zero, "Nenhum lançamento" */
