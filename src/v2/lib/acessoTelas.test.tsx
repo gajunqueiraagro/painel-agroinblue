@@ -34,14 +34,14 @@ const PERFIS = ['gestor_cliente', 'financeiro', 'campo', 'leitura'] as const;
 /* ACESSOS-FIN-01 — o que o gestor e o financeiro veem no menu, na ORDEM do menu (ids e rotulos escritos a' mao, de proposito). */
 const PRODUCAO_FIN: V2Section[] = ['lancamentos-zoot', 'fechamento', 'conferencia-lancamentos', 'operacoes-comerciais', 'conferencia-mensal', 'estoque-graos', 'barter-contratos'];
 /* FOLHA-01 · PR B: a Folha de pagamento logo depois de Recorrências (no menu ESTÁTICO; o `folha_ok` do banco a tira de quem não tem a marca) */
-const FINANCEIRO_FIN: V2Section[] = ['fin-visao-geral', 'financeiro-lanc', 'conciliacao', 'visao-consolidada', 'financiamentos', 'contratos', 'recorrencias',
+const FINANCEIRO_FIN: V2Section[] = ['fin-visao-geral', 'financeiro-lanc', 'conciliacao', 'visao-consolidada', 'financiamentos', 'parcelamentos', 'contratos', 'recorrencias',
   'folha-pagamento', 'fluxo-caixa', 'contas-a-pagar-receber', 'painel-financiamentos'];
 const EXECUTIVO_FIN: V2Section[] = ['painel-consultor', 'valor-rebanho', 'dre'];
 /* PATR-01 (Chat 30/10, ajuste 4): Cadastros › Patrimônio entra para gestor e financeiro */
 const CADASTROS_FIN: V2Section[] = ['contas-bancarias', 'fornecedores', 'patrimonio'];
 /* UI-VARREDURA-01 L5 — os rótulos do menu em sentence case (Gabriel 03/11/2026, M2) */
 const ROTULOS_PRODUCAO_FIN = ['Pecuária', 'Fechamento área', 'Lançamentos', 'Operações comerciais', 'Evolução no ano', 'Estoque de grãos', 'Barter'];
-const ROTULOS_FINANCEIRO_FIN = ['Visão geral', 'Lançamentos financeiros', 'Conciliação bancária', 'Visão consolidada', 'Financ. e parcelamentos', 'Contratos',
+const ROTULOS_FINANCEIRO_FIN = ['Visão geral', 'Lançamentos financeiros', 'Conciliação bancária', 'Visão consolidada', 'Financ. e parcelamentos', 'Parcelamentos', 'Contratos',
   'Recorrências', 'Fluxo de caixa', 'Contas a pagar/receber', 'Painel financiamentos'];
 /* ⚠ FOLHA-01 · PR B (D5): no DRAWER MONTADO a Folha só aparece DEPOIS que o banco diz `folha_ok` (enquanto lê, fica fora) — estes rótulos são
    a primeira pintura; o teste "D5 no drawer" abaixo espera a resposta. No menu estático (`secoesVisiveis` sem `ocultas`) ela está nas listas de ids. */
@@ -49,7 +49,7 @@ const todosOsItens = NAV_GRUPOS.flatMap((g) => g.drawer.flatMap((s) => s.itens.m
 /* PERFIL-GESTOR-01 (Gabriel 16/11/2026: "a Amanda tem que ter acesso a QUASE TUDO") — o menu do GESTOR, na ORDEM do menu (escrito a' mao, de proposito) */
 const PRODUCAO_GESTOR: V2Section[] = ['lancamentos-zoot', 'lancamentos-agricultura', 'fechamento', 'rebanho-home', 'conferencia-lancamentos',
   'operacoes-comerciais', 'conferencia-mensal', 'mapa-pastos', 'mapa-geo-pastos', 'lotes', 'chuvas', 'estoque-graos', 'barter-contratos'];
-const FINANCEIRO_GESTOR: V2Section[] = ['fin-visao-geral', 'financeiro-lanc', 'conciliacao', 'visao-consolidada', 'financiamentos', 'contratos',
+const FINANCEIRO_GESTOR: V2Section[] = ['fin-visao-geral', 'financeiro-lanc', 'conciliacao', 'visao-consolidada', 'financiamentos', 'parcelamentos', 'contratos',
   'recorrencias', 'folha-pagamento', 'fluxo-caixa', 'painel-periodo', 'contas-a-pagar-receber', 'painel-financiamentos'];
 /* do Planejamento, só as que respeitam a trava da meta (Gabriel 16/11) */
 const PLANEJAMENTO_GESTOR: V2Section[] = ['lancamentos-meta-fin', 'planejamento-home'];
@@ -68,8 +68,8 @@ describe('a marca de liberacao (navGrupos)', () => {
        fica fora das listas do gestor (o menu SEM o BPO) e entra na conta à parte (+1) */
     expect(todosOsItens.filter((x) => x.item.liberadaClientes && !TELAS_SO_COM_BPO.includes(x.item.id)).map((x) => x.item.id))
       .toEqual([...PRODUCAO_GESTOR, ...FINANCEIRO_GESTOR, ...PLANEJAMENTO_GESTOR, ...EXECUTIVO_GESTOR, ...CADASTROS_GESTOR]);
-    /* 24 do financeiro (piloto 4 + OC 1 + FIN 18 + Evolução 1) + 16 itens de menu do gestor + 1 do BPO */
-    expect(todosOsItens.filter((x) => x.item.liberadaClientes).length).toBe(4 + 1 + 18 + 1 + 16 + 1);
+    /* 25 do financeiro (piloto 4 + OC 1 + FIN 19 — PARCELAMENTOS-01 + Evolução 1) + 16 itens de menu do gestor + 1 do BPO */
+    expect(todosOsItens.filter((x) => x.item.liberadaClientes).length).toBe(4 + 1 + 19 + 1 + 16 + 1);
     /* nenhuma tela de Auditoria ou Validar tem a marca; do Planejamento, só as 2 do gestor */
     expect(todosOsItens.filter((x) => x.item.liberadaClientes && ['auditoria', 'validar'].includes(x.grupo))).toEqual([]);
     expect(todosOsItens.filter((x) => x.item.liberadaClientes && x.grupo === 'planejamento').map((x) => x.item.id)).toEqual(PLANEJAMENTO_GESTOR);
@@ -170,7 +170,7 @@ describe('a excecao por tela (NIVEL_POR_TELA) — ACESSOS-OC-01', () => {
 /* ═══ ACESSOS-FIN-01 — as telas do trabalho do financeiro (Gabriel, 06/10/2026) ═══════════════════════════════════════════ */
 describe('ACESSOS-FIN-01 — perfil × tela', () => {
   const AS_16: Array<[rotulo: string, tela: V2Section]> = [
-    ['Financ. e parcelamentos', 'financiamentos'], ['Contratos', 'contratos'], ['Recorrências', 'recorrencias'],
+    ['Financ. e parcelamentos', 'financiamentos'], ['Parcelamentos', 'parcelamentos'], ['Contratos', 'contratos'], ['Recorrências', 'recorrencias'],
     ['Painel financiamentos', 'painel-financiamentos'], ['Pecuária', 'lancamentos-zoot'], ['Lançamentos', 'conferencia-lancamentos'],
     ['Fornecedores', 'fornecedores'], ['Contas bancárias', 'contas-bancarias'], ['Fechamento área', 'fechamento'],
     ['Evolução patrimonial', 'valor-rebanho'], ['DRE', 'dre'], ['PC-100', 'painel-consultor'], ['Estoque de grãos', 'estoque-graos'],
@@ -181,7 +181,7 @@ describe('ACESSOS-FIN-01 — perfil × tela', () => {
     ['Folha de pagamento', 'folha-pagamento'],
   ];
   it('a lista do dono sao as 16 do briefing, e cada id e o item de menu com aquele rotulo (um so)', () => {
-    expect(AS_16).toHaveLength(18);
+    expect(AS_16).toHaveLength(19);   // + PARCELAMENTOS-01
     expect([...TELAS_DO_FINANCEIRO].sort()).toEqual(AS_16.map(([, t]) => t).sort());
     for (const [rotulo, tela] of AS_16) {
       const itens = todosOsItens.filter((x) => x.item.id === tela);
@@ -341,7 +341,7 @@ describe('a lateral (V2Sidebar)', () => {
     expect(botoesDaLateral()).toEqual(['Visão geral', 'Produção', 'Financeiro', 'Planejamento', 'Executivo', 'Cadastros']);
     expect(itensDoDrawer('planejamento').itens).toEqual(['Lançamentos META financeiro', 'Visão geral do planejamento']);
     expect(itensDoDrawer('rebanho').itens).toEqual(ROTULOS_PRODUCAO_GESTOR);
-    expect(itensDoDrawer('financeiro').itens).toEqual([...ROTULOS_FINANCEIRO_FIN.slice(0, 8), 'Painel por período', ...ROTULOS_FINANCEIRO_FIN.slice(8)]);
+    expect(itensDoDrawer('financeiro').itens).toEqual([...ROTULOS_FINANCEIRO_FIN.slice(0, 9), 'Painel por período', ...ROTULOS_FINANCEIRO_FIN.slice(9)]);
     expect(itensDoDrawer('executivo').itens).toEqual(['PC-100', 'Fechamento do período', 'Indicadores', 'Evolução patrimonial', 'DRE']);
     expect(itensDoDrawer('cadastros').itens)
       .toEqual(['Fazendas e pastos', 'Contas bancárias', 'Fornecedores', 'Patrimônio', 'Produtores', 'Contabilidade', 'Safras', 'Locais de estoque', 'Dividendos']);

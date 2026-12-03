@@ -28,6 +28,7 @@ import { VisualizadorDeDocumento } from '@/components/financeiro-v2/Visualizador
 import { tipoDoSelo, ROTULO_DO_SELO, type TipoDoSelo } from '@/lib/financeiro/tipoDoDocumento';
 import { formatMoeda } from '@/lib/calculos/formatters';
 import { cn } from '@/lib/utils';
+import type { Consulta } from '@/lib/financeiro/nfeConsultas';
 
 /* ANEXO-COL-ALINHA-01 (Chat 17/11 06:11, UI-ALINHAMENTO soberano): o clipe fica SEMPRE no mesmo x em todas as linhas — um grupo de
    largura FIXA (o lugar do clipe + o lugar RESERVADO do contador, 2 dígitos) centrado na coluna; com 1 anexo o lugar do contador fica
@@ -55,7 +56,7 @@ export function rodapeDoClipe(tipos: readonly TipoDoSelo[], falta: string | null
   return [comprova.length ? `comprova: ${comprova.join(' · ')}` : '', paga.length ? `paga: ${paga.join(' · ')}` : '', falta ?? ''].filter(Boolean).join(' · ');
 }
 
-export function ClipeDaLinha({ clienteId, lancamentoId, qtd, resumo, falta, onAnexar, texto }: {
+export function ClipeDaLinha({ clienteId, lancamentoId, qtd, resumo, falta, onAnexar, texto, ler: lerDeFora }: {
   clienteId: string | null;
   lancamentoId: string;
   /** as linhas da aba Documentos (`quantasLinhasDoClipe`): 0 = sem clipe (ou o clipe âmbar, se falta o documento); 1+ = o número e o minimodal */
@@ -68,6 +69,9 @@ export function ClipeDaLinha({ clienteId, lancamentoId, qtd, resumo, falta, onAn
   onAnexar?: () => void;
   /** CONC-CONFERENCIA-MES-01 (D4): o gatilho é o NÚMERO da nota ("NF 48.211", azul) no lugar do clipe — o MESMO minimodal abre */
   texto?: string;
+  /** PARCELAMENTOS-01 (coluna Anexo do contrato/seguro): quem lê no clique, quando o dono NÃO é um lançamento (os documentos do contrato ou
+   *  do seguro + os das parcelas). Ausente = os documentos deste lançamento (`lerLinhasDoClipe`), como sempre. */
+  ler?: () => Promise<Consulta<LinhaDeDocumento[]>>;
 }) {
   const [estado, setEstado] = useState<Estado>({ fase: 'fechado' });
   const [itensDe, setItensDe] = useState<LancDocumento | null>(null);
@@ -100,7 +104,7 @@ export function ClipeDaLinha({ clienteId, lancamentoId, qtd, resumo, falta, onAn
     /* FIN-PRONTO-PAGAR-02: sem documento nenhum (só o clipe âmbar), nada a ler — o minimodal diz o que falta e oferece "Anexar" */
     if (qtd <= 0) { lendo.current = false; setEstado({ fase: 'lista', linhas: [] }); return; }
     setEstado({ fase: 'lendo' });
-    const r = await lerLinhasDoClipe(clienteId, lancamentoId).finally(() => { lendo.current = false; });
+    const r = await (lerDeFora ? lerDeFora() : lerLinhasDoClipe(clienteId, lancamentoId)).finally(() => { lendo.current = false; });
     if (r.ok === false) { setEstado({ fase: 'erro', frase: r.motivo }); return; }
     /* FIN-PRONTO-PAGAR-02 (Gabriel 06:50): o clique SEMPRE abre o minimodal, mesmo com 1 documento — cada linha abre o seu arquivo */
     setEstado({ fase: 'lista', linhas: r.valor });

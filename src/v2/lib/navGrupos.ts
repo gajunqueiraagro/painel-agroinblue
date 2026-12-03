@@ -34,6 +34,8 @@ export type V2Section =
   | 'conciliacao' | 'conciliacao-extrato' | 'extrato-gerencial' | 'visao-consolidada' | 'saldos-mensais'
   // financeiro — financiamentos
   | 'financiamentos' | 'painel-financiamentos'
+  // PARCELAMENTOS-01 (Gabriel 03/12 11:09) — compras parceladas · consórcios · seguros, fora dos Financiamentos (só crédito)
+  | 'parcelamentos'
   // financeiro — fiscal (LIVRO CAIXA F2)
   | 'livro-caixa'
   // financeiro — cadastros
@@ -283,6 +285,9 @@ export const NAV_GRUPOS: NavGrupo[] = [
              texto em 7% menos espaco. O `truncate` do span cortaria justamente
              "Financiamentos", a palavra pela qual o operador conhece a tela. */
           { id: 'financiamentos',      label: 'Financ. e parcelamentos', status: 'needs-wrapper', liberadaClientes: true },
+          /* PARCELAMENTOS-01 (Gabriel 03/12 11:09) — a tela das compras parceladas, consórcios e seguros; o rótulo de cima vira
+             "Financiamentos" quando o @Code 2 travar a tela dele no crédito (combinado na FILA) */
+          { id: 'parcelamentos',       label: 'Parcelamentos',           status: 'needs-wrapper', liberadaClientes: true },
           { id: 'contratos',           label: 'Contratos',               status: 'needs-wrapper', liberadaClientes: true },
           /* FOLHA-01 · PR B (D5, Gabriel 19/11 07:07): só quem tem a marca 'folha' no cliente (`folha_ok`) vê o item — o filtro mora no
              `secoesVisiveis` (`ocultas`), alimentado pelo V2ContextDrawer; o admin vê sempre (o `folha_ok` dele é verdadeiro).
@@ -477,7 +482,7 @@ export const SECTION_TO_GROUP: Partial<Record<V2Section, string>> = {
   'conciliacao-extrato': 'financeiro',
   'importacao-lanc-excel': 'financeiro',
   'contratos': 'financeiro', 'conciliacao': 'financeiro',
-  'saldos-mensais': 'financeiro', 'financiamentos': 'financeiro',
+  'saldos-mensais': 'financeiro', 'financiamentos': 'financeiro', 'parcelamentos': 'financeiro',
   'painel-financiamentos': 'financeiro',
   'livro-caixa':           'financeiro',
   'analise-trimestral': 'financeiro',
