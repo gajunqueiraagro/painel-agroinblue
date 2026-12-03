@@ -22,8 +22,9 @@ export function AvisoDeInatividade({ restanteMs, onContinuar, onSairAgora }: Pro
         </AlertDialogTitle>
         <AlertDialogDescription className="px-2.5 pb-1 pt-2.5 text-[10px] text-foreground">
           Por segurança, a sessão fecha em{' '}
-          <b data-testid="aviso-inatividade-contador" className="inline-block w-[34px] font-semibold text-amber-700 [font-variant-numeric:tabular-nums]">
-            {restanteMs === null ? '' : contadorDoAviso(restanteMs)}
+          {/* o lugar é o do próprio texto: "m:ss" com algarismos tabulares tem sempre a mesma largura (nada se desloca) e o ponto vem colado */}
+          <b data-testid="aviso-inatividade-contador" className={`font-semibold text-amber-700 [font-variant-numeric:tabular-nums] ${restanteMs === null ? 'invisible' : ''}`}>
+            {contadorDoAviso(restanteMs ?? 0)}
           </b>
           . O que não foi salvo se perde.
         </AlertDialogDescription>
