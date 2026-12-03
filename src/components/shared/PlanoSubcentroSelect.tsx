@@ -273,7 +273,7 @@ export function PlanoSubcentroSelect({
             <Search className="mr-2 h-3.5 w-3.5 shrink-0 opacity-50" />
             <input
               ref={searchInputRef}
-              className={cn("my-1 flex h-7 w-full rounded px-1.5 outline-none", MENU_BUSCA)}
+              className={cn("my-1 flex h-6 w-full rounded px-1.5 outline-none", MENU_BUSCA)}
               placeholder="Buscar subcentro..."
               value={search}
               onChange={e => { onSearchChange(e.target.value); setHighlight(0); }}

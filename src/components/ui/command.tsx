@@ -58,7 +58,7 @@ const CommandInput = React.forwardRef<
       className={cn(
         /* Input de busca do padrão: 28px, `MENU_BUSCA` (zinc-700, texto branco, placeholder zinc-300, 9,5px — fix1). Era
            44px e 14px — a altura de um campo de formulário dentro de uma lista de itens de 26px. */
-        "flex h-7 w-full rounded-md px-2 py-1 outline-none disabled:cursor-not-allowed disabled:opacity-50",
+        "flex h-6 w-full rounded-md px-2 py-1 outline-none disabled:cursor-not-allowed disabled:opacity-50",
         MENU_BUSCA,
         className,
       )}

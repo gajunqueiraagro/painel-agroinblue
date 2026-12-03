@@ -2484,7 +2484,7 @@ export function FinanceiroV2Tab({ onBack, filtroAnoInicial, filtroMesInicial, on
       </Card>
       ) : (
             /* LANC-FILTROS-02a (Gabriel 25/11, mock lancamentos-filtros-ref/mock-aprovado.html) — a CAIXA DE FILTROS do desktop: branca,
-               cantos de 10px, os MESMOS filtros na MESMA ordem de hoje numa grade de 6 colunas (campos de 24px a 10,5; rótulo 9,5 —
+               cantos de 10px, os MESMOS filtros na MESMA ordem de hoje numa grade de 6 colunas (campos de 24px a 10 — FIN-FILTROS-03, a régua do CPR; rótulo 9,5 —
                UI-FONTES-REGUA-01). Campo no padrão em cinza; filtro ativo em azul claro. O cabeçalho: "Filtros" · N ativos · Limpar · a faixa
                reservada dos avisos (P94: chips da OC, frases da conferência, os 2 avisos; recolhida, também os chips dos ativos) · recolher/abrir ·
                Exibir ▾ (Class., Sem caixa, Pagamento — D5) · Colunas (as contas do Ampliado) · Exportar · Ampliar. Período no lugar de Ano/Mês
@@ -2498,11 +2498,11 @@ export function FinanceiroV2Tab({ onBack, filtroAnoInicial, filtroMesInicial, on
                   {filtrosRecolhidos && chipsDaCaixa.chips.map(ch => (
                     <button key={ch.campo} type="button" data-testid="chip-do-filtro" onClick={() => limparFiltroDaCaixa(ch.campo)}
                       title={`${ch.rotulo}: ${ch.titulo ?? ch.texto} — clique para limpar`}
-                      className="inline-flex h-5 shrink-0 items-center gap-1 whitespace-nowrap rounded-full border border-[#9fb3d6] bg-[#eef3fb] px-2 text-[10.5px] text-[#1a2742]">
+                      className="inline-flex h-5 shrink-0 items-center gap-1 whitespace-nowrap rounded-full border border-[#9fb3d6] bg-[#eef3fb] px-2 text-[10px] text-[#1a2742]">
                       {ch.rotulo}: {ch.texto} <X className="h-2.5 w-2.5 text-[#5b6577]" />
                     </button>
                   ))}
-                  {filtrosRecolhidos && chipsDaCaixa.mais > 0 && <span className="shrink-0 text-[10.5px] text-[#5b6577]" data-testid="chips-mais">+{chipsDaCaixa.mais}</span>}
+                  {filtrosRecolhidos && chipsDaCaixa.mais > 0 && <span className="shrink-0 text-[10px] text-[#5b6577]" data-testid="chips-mais">+{chipsDaCaixa.mais}</span>}
                   {podeConsultar && <CorrecaoTransferenciasBanner contas={hook.contasBancarias} onFixed={() => { void listaV2.recarregar(); }} />}
                   {podeConsultar && <SeloRegraFazenda clienteId={clienteAtual?.id} fazendas={fazendas} onCorrigido={() => { void listaV2.recarregar(); }}
                     contasAdm={contasAdministrativas}
@@ -2528,12 +2528,12 @@ export function FinanceiroV2Tab({ onBack, filtroAnoInicial, filtroMesInicial, on
               </>} acoes={
                 <span className="flex flex-none items-center gap-1.5" data-testid="bloco-acoes">
                   <button type="button" data-testid="recolher-filtros" aria-expanded={!filtrosRecolhidos} onClick={() => setFiltrosRecolhidos(v => !v)}
-                    className="w-[58px] flex-none text-left text-[10.5px] text-[#2d5fb8] hover:underline">{filtrosRecolhidos ? '▾ abrir' : '▴ recolher'}</button>
+                    className="w-[58px] flex-none text-left text-[10px] text-[#2d5fb8] hover:underline">{filtrosRecolhidos ? '▾ abrir' : '▴ recolher'}</button>
                   <Popover>
                     <PopoverTrigger asChild>
-                      <Button size="sm" variant="outline" data-testid="btn-exibir" className="h-6 gap-0.5 px-2 text-[11px] font-normal">Exibir <ChevronDown className="h-3 w-3" /></Button>
+                      <Button size="sm" variant="outline" data-testid="btn-exibir" className="h-6 gap-0.5 px-2 text-[10px] font-normal">Exibir <ChevronDown className="h-3 w-3" /></Button>
                     </PopoverTrigger>
-                    <PopoverContent align="end" className="w-auto p-2 text-[10.5px]" data-testid="painel-exibir">
+                    <PopoverContent align="end" className="w-auto p-2 text-[10px]" data-testid="painel-exibir">
                       <div className="grid grid-cols-[auto_auto] items-center gap-x-2 gap-y-1.5">
                         <span className="text-muted-foreground" title="Classificação: o nível mostrado na coluna">Class.</span>
                         <Segmentado altura={20} valor={nivelClassif} onEscolher={setNivelClassif}
@@ -2574,7 +2574,7 @@ export function FinanceiroV2Tab({ onBack, filtroAnoInicial, filtroMesInicial, on
                   <Button size="sm" variant="outline" data-testid="chip-contas" aria-pressed={modoIntensivo && contasAmpliado} disabled={!modoIntensivo}
                     onClick={alternarContasAmpliado}
                     title={modoIntensivo ? 'Mostrar ou esconder as colunas C. Origem e C. Destino' : 'As colunas C. Origem e C. Destino: só no Ampliado'}
-                    className={cn('h-6 px-2 text-[11px] font-normal', modoIntensivo && contasAmpliado && 'border-primary bg-primary text-primary-foreground hover:bg-primary/90 hover:text-primary-foreground')}>
+                    className={cn('h-6 px-2 text-[10px] font-normal', modoIntensivo && contasAmpliado && 'border-primary bg-primary text-primary-foreground hover:bg-primary/90 hover:text-primary-foreground')}>
                     Colunas
                   </Button>
                   <FinanceiroV2ExportMenu
@@ -2590,13 +2590,13 @@ export function FinanceiroV2Tab({ onBack, filtroAnoInicial, filtroMesInicial, on
                     livroCaixa={comLivro}
                   />
                   <Button size="sm" variant={modoIntensivo ? 'default' : 'outline'} onClick={() => toggleIntensivo()}
-                    className={cn('h-6 w-[76px] gap-0.5 px-1.5 text-[11px] font-normal', modoIntensivo && 'bg-primary text-primary-foreground')}
+                    className={cn('h-6 w-[76px] gap-0.5 px-1.5 text-[10px] font-normal', modoIntensivo && 'bg-primary text-primary-foreground')}
                     title={modoIntensivo ? 'Retornar à lista normal' : 'Ampliar a lista (mais colunas)'}>
                     {modoIntensivo ? <Minimize2 className="h-3 w-3" /> : <Maximize2 className="h-3 w-3" />}
                     {modoIntensivo ? 'Retornar' : 'Ampliar'}
                   </Button>
                   {onBack && (
-                    <Button size="sm" variant="outline" onClick={onBack} data-testid="btn-voltar" className="h-6 gap-0.5 px-1.5 text-[11px] font-normal" title="Voltar">
+                    <Button size="sm" variant="outline" onClick={onBack} data-testid="btn-voltar" className="h-6 gap-0.5 px-1.5 text-[10px] font-normal" title="Voltar">
                       <ChevronLeft className="h-3 w-3" /> Voltar
                     </Button>
                   )}
@@ -2610,13 +2610,13 @@ export function FinanceiroV2Tab({ onBack, filtroAnoInicial, filtroMesInicial, on
                   CNPJ · cidade/UF SEMPRE reservada). Só a POSIÇÃO mudou: os blocos são os mesmos (filtros salvos/URL iguais).
                   `min-w-0` em cada célula: a faixa manda, o texto não empurra o vizinho (FIN-LISTA-LAYOUT-01). */}
               {!filtrosRecolhidos && (
-              <div className="mt-1 grid grid-cols-6 items-start gap-x-2 gap-y-[3px]" data-testid="grade-dos-filtros">
+              <div className="mt-1 grid grid-cols-6 items-start gap-x-2 gap-y-1" data-testid="grade-dos-filtros">
                 <div className="min-w-0" data-testid="filtro-periodo">
                   <label className={LBL}>Período</label>
                   <SeletorDePeriodo testid="lanc-periodo" compacto valor={valorDoPeriodo} onChange={setPeriodo}
                     rotuloVazio={textoDosAnosEMeses(anosSelecionados, mesesSelecionados)} atividades={AS_DUAS_ATIVIDADES}
                     anoMaisAntigo={anoMaisAntigoDaLista} todos={todosOsAnos}
-                    className={cn('w-full', periodoAtivo ? 'border-[#9fb3d6] bg-[#eef3fb]' : 'border-[#1a2742] bg-white', 'text-[10.5px] text-[#1a2742]')} />
+                    className={cn('w-full', periodoAtivo ? 'border-[#9fb3d6] bg-[#eef3fb]' : 'border-[#1a2742] bg-white', 'text-[10px] text-[#1a2742]')} />
                 </div>
                 <div className="min-w-0">
                   <label className={LBL}>Atividade</label>
@@ -2723,14 +2723,14 @@ export function FinanceiroV2Tab({ onBack, filtroAnoInicial, filtroMesInicial, on
                 <div className="min-w-0">
                   <label className={LBL}>Documento</label>
                   <Input value={documentoFiltro} onChange={e => setDocumentoFiltro(e.target.value)} name="filtro-documento" autoComplete="off" placeholder={PLACEHOLDER_FILTRO_DOCUMENTO}
-                    className={cn(campoCls(documentoFiltro.trim() !== ''), '!text-[10.5px] placeholder:!text-[10.5px] leading-tight', documentoFiltro.trim() === '' && 'bg-white')}
+                    className={cn(campoCls(documentoFiltro.trim() !== ''), '!text-[10px] placeholder:!text-[10px] leading-tight', documentoFiltro.trim() === '' && 'bg-white')}
                     autoCorrect="off" autoCapitalize="none" spellCheck={false} />
                 </div>
 
                 <div className="min-w-0">
                   <label className={LBL}>Produto</label>
                   <Input value={produtoFiltro} onChange={e => setProdutoFiltro(e.target.value)} name="filtro-produto" autoComplete="off" placeholder="Buscar..."
-                    className={cn(campoCls(produtoFiltro.trim() !== ''), '!text-[10.5px] placeholder:!text-[10.5px] leading-tight', produtoFiltro.trim() === '' && 'bg-white')}
+                    className={cn(campoCls(produtoFiltro.trim() !== ''), '!text-[10px] placeholder:!text-[10px] leading-tight', produtoFiltro.trim() === '' && 'bg-white')}
                     autoCorrect="off" autoCapitalize="none" spellCheck={false} />
                 </div>
                 <div className="min-w-0">
@@ -2765,7 +2765,7 @@ export function FinanceiroV2Tab({ onBack, filtroAnoInicial, filtroMesInicial, on
                       baixo é a de sempre (FORN-CAMPO-01: 10px reservados) — "CNPJ · cidade/UF" com um, "N escolhidos" com vários */}
                   <SelectMultiplo testid="filtro-fornecedor" valores={fornecedoresEscolhidos} plural="fornecedores" placeholder="Buscar nome ou CNPJ…"
                     onValoresChange={(v) => setFornecedorFiltro(filtroDaLista(v))} opcoes={opcoesDoFiltroDeFornecedor} casa={buscaDoFornecedor}
-                    triggerClassName={cn(campoCls(fornecedoresEscolhidos.length > 0), '!text-[10.5px]')}
+                    triggerClassName={cn(campoCls(fornecedoresEscolhidos.length > 0), '!text-[10px]')}
                     valorInexistente={inexistente('fornecedorFiltro')} />
                   <div data-testid="favorecido-documento" className="mt-px flex h-[10px] items-center overflow-hidden text-[8.5px] leading-[10px] text-muted-foreground">
                     <span className="whitespace-nowrap tabular-nums" data-testid="favorecido-linha-texto">

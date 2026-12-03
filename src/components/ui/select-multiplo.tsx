@@ -13,7 +13,7 @@ import { Check, ChevronsUpDown, X } from 'lucide-react';
 import * as PopoverPrimitive from '@radix-ui/react-popover';
 import { Popover, PopoverContent } from '@/components/ui/popover';
 import { COMBOBOX_CONTENT } from '@/components/ui/command';
-import { MENU_BUSCA_LISTA, MENU_ITEM_LISTA, MENU_REALCE, MENU_REALCE_HOVER, MENU_SECUNDARIO, MENU_VAZIO } from '@/components/ui/menuPadrao';
+import { ALTURA_DA_LISTA_NO_POPOVER, MENU_BUSCA_LISTA, MENU_ITEM_LISTA, MENU_REALCE, MENU_REALCE_HOVER, MENU_SECUNDARIO, MENU_VAZIO } from '@/components/ui/menuPadrao';
 import { CLASSE_DO_INEXISTENTE, FRASE_VALOR_INEXISTENTE } from '@/components/shared/ValorInexistente';
 import { casaNaBusca } from '@/lib/texto/busca';
 import { alternar, marcadosNoTopo, rotuloDoCampoMultiplo, tituloDoCampoMultiplo } from '@/lib/filtros/selecaoMultipla';
@@ -132,14 +132,14 @@ export function SelectMultiplo({
           {!semBusca && (
             <input ref={campoBusca} value={busca} onChange={(e) => setBusca(e.target.value)} onKeyDown={teclado} placeholder={placeholder}
               autoCorrect="off" autoCapitalize="none" spellCheck={false} data-testid={`${testid}-busca`}
-              className={cn('mb-0.5 h-7 w-full rounded border border-zinc-500/40 px-2 outline-none focus:ring-1 focus:ring-zinc-300', MENU_BUSCA_LISTA)} />
+              className={cn('mb-0.5 h-6 w-full rounded border border-zinc-500/40 px-2 outline-none focus:ring-1 focus:ring-zinc-300', MENU_BUSCA_LISTA)} />
           )}
-          <div className="flex h-[22px] items-center justify-between px-1.5 text-[11px] text-sky-100">
+          <div className="flex h-[22px] items-center justify-between px-1.5 text-[10px] text-sky-100">
             <button type="button" className="hover:underline" onClick={marcarTodos} data-testid={`${testid}-marcar-todos`}>Marcar todos ({filtradas.length})</button>
             <button type="button" className="hover:underline" onClick={() => onValoresChange([])} data-testid={`${testid}-limpar`}>Limpar</button>
           </div>
           <div ref={lista} tabIndex={-1} onKeyDown={teclado} role="listbox" aria-multiselectable
-            className="max-h-[288px] overflow-y-auto outline-none" data-testid={`${testid}-lista`}>
+            className={cn('overflow-y-auto outline-none', ALTURA_DA_LISTA_NO_POPOVER)} data-testid={`${testid}-lista`}>
             {itens.map((o, i) => {
               const marcado = valores.includes(o.value);
               return (
@@ -153,7 +153,7 @@ export function SelectMultiplo({
                       {marcado && <Check className="h-2.5 w-2.5" strokeWidth={3} />}
                     </span>
                     <span className="min-w-0 flex-1 truncate" title={o.titulo ?? o.label} data-reticencias-com-title="">{o.label}</span>
-                    {o.hint && <span className={cn('flex-none pl-2 text-[11px] tabular-nums', MENU_SECUNDARIO)}>{o.hint}</span>}
+                    {o.hint && <span className={cn('flex-none pl-2 text-[9px] tabular-nums', MENU_SECUNDARIO)}>{o.hint}</span>}
                   </button>
                 </div>
               );

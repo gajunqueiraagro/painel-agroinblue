@@ -189,3 +189,13 @@ describe('UI-DROPDOWN-PADRAO-02 — ≥ 12 itens visíveis em TODA lista (a Mort
     }
   });
 });
+
+import { ALTURA_DA_LISTA_NO_POPOVER } from '@/components/ui/menuPadrao';
+describe('FIN-FILTROS-03 — a lista num Popover nunca sai da tela (a 1126×579 o painel do Fornecedor abria a y = −79)', () => {
+  it('os mesmos 296px, mas no máximo o espaço que o Radix diz haver menos a cabeça (busca + "Marcar todos"); o SelectMultiplo e o SearchableSelect a usam', () => {
+    expect(ALTURA_DA_LISTA_NO_POPOVER).toBe('max-h-[min(296px,calc(var(--radix-popover-content-available-height)_-_64px))]');
+    for (const arq of ['select-multiplo.tsx', 'searchable-select.tsx']) {
+      expect(readFileSync(resolve(__dirname, arq), 'utf8'), arq).toMatch(/className=\{cn\('overflow-y-auto[^)]*ALTURA_DA_LISTA_NO_POPOVER/);
+    }
+  });
+});
