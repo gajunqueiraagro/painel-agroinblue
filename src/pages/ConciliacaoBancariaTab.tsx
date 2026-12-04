@@ -1,7 +1,7 @@
 import { useState, useEffect, useCallback, useMemo, useRef } from 'react';
 import { ThOrdenavel } from '@/components/ui/th-ordenavel';
 import { ordenarPorColuna, type ColunaOrdenavel, type OrdemTabela } from '@/hooks/useOrdenacaoTabela';
-import { Segmentado } from '@/components/ui/segmentado';
+import { Abas } from '@/components/ui/abas';
 import { useQueryClient } from '@tanstack/react-query';
 import { supabase } from '@/integrations/supabase/client';
 import { ouvirContasBancarias } from '@/lib/financeiro/canalContasBancarias';
@@ -917,11 +917,11 @@ export function ConciliacaoBancariaTab({ onNavigateToLancamentos, onBack, initia
             de 40px; as abas são a 2ª. O subtítulo e a frase de apoio da aba saíram da faixa: vão no `title` do título (o texto inteiro). */}
         <div className="flex h-10 min-w-0 items-center gap-3">
           {onBack && (
-            <Button variant="ghost" size="icon" className="h-7 w-7 shrink-0 text-white hover:bg-white/10" onClick={onBack}>
+            <Button variant="ghost" size="icon" className="h-6 w-6 shrink-0 text-white hover:bg-white/10" onClick={onBack}>
               <ArrowLeft className="h-4 w-4" />
             </Button>
           )}
-          <h2 className="shrink-0 whitespace-nowrap text-[15px] font-semibold leading-none text-white"
+          <h2 className="shrink-0 whitespace-nowrap text-[14px] font-semibold leading-none text-white"
             title={selectedCard && !loading && APOIO_DA_ABA[vistaExtrato] ? APOIO_DA_ABA[vistaExtrato] : 'Extrato, saldo corrente e o mês fechando — conta a conta'}>
             Conciliação
           </h2>
@@ -1094,7 +1094,7 @@ export function ConciliacaoBancariaTab({ onNavigateToLancamentos, onBack, initia
               onContaChange={(id) => setSelectedConta(id || '__all__')}
               onImportado={() => { setRefreshExtrato(n => n + 1); queryClient.invalidateQueries({ queryKey: ['extrato-bancario-v2'] }); }}
               /* CONC-PAINEL-02 — veio do painel da conta: a volta para ele (o mesmo passo) */
-              acoes={painel.vindoDoPainel('importar') ? <button type="button" className="whitespace-nowrap text-[11px] text-[#1f5fbf] hover:underline"
+              acoes={painel.vindoDoPainel('importar') ? <button type="button" className="whitespace-nowrap text-[10px] text-[#1f5fbf] hover:underline"
                 onClick={() => painel.voltar('importar')} data-testid="voltar-ao-painel">← voltar ao painel da conta</button> : undefined}
             />
 
@@ -1170,7 +1170,7 @@ export function ConciliacaoBancariaTab({ onNavigateToLancamentos, onBack, initia
                     id: c.id, nome_conta: getContaLabel(c), nome_exibicao: null, tipo_conta: c.tipo_conta ?? null,
                   }))}
                   placeholder="Escolha a conta"
-                  className="h-7 text-xs"
+                  className="h-[24px] text-[10px]"
                 />
               </div>
               <AcoesDoMes curto
@@ -1183,8 +1183,9 @@ export function ConciliacaoBancariaTab({ onNavigateToLancamentos, onBack, initia
 
               {/* ⚠ AS QUATRO SUB-ABAS MORAM NESTA LINHA — PR-SISTEMA-BARRA-COMPACTA-01 (dentro do corpo custavam 23px de Mesa). O estado
                   é que subiu (`aba` + `onAbaChange`), sem portal. P159a: o `Segmentado` da casa (seleção em navy), à direita. */}
-              <Segmentado className="ml-auto" altura={22} valor={abaEspelho} onEscolher={setAbaEspelho}
-                opcoes={ABAS_ESPELHO.map(a => ({ valor: a.key, rotulo: a.label }))} />
+              {/* ABAS-PADRAO-01 (Gabriel 14:34, opção A): as sub-abas são NAVEGAÇÃO — o componente Abas da casa (26px da régua), à direita */}
+              <Abas<AbaEspelho> className="ml-auto self-end" valor={abaEspelho} onEscolher={setAbaEspelho} testId="conciliacao-subaba"
+                rotuloDaLista="Visões da conciliação" opcoes={ABAS_ESPELHO.map(a => ({ valor: a.key, rotulo: a.label }))} />
             </div>
             {/* ⚠ AS QUATRO VISÕES VIERAM PARA A ABA — PR-SISTEMA-SUBABAS-01, e o que mudou foi
                 UMA prop: `soConferencia` saiu. Ela escondia a fileira das quatro visões, e era só
@@ -1261,7 +1262,7 @@ export function ConciliacaoBancariaTab({ onNavigateToLancamentos, onBack, initia
 
         {/* O resumo do dono ainda não respondeu, ou falhou: a frase fica no lugar do conteúdo, nunca em toast. */}
         {vistaExtrato === 'conciliacao' && !resumo && (
-          <div className="py-8 text-center text-xs text-muted-foreground" data-testid="resumo-estado">
+          <div className="py-8 text-center text-[10px] text-muted-foreground" data-testid="resumo-estado">
             {resumoQ.error ? `Não foi possível ler o resumo do mês: ${resumoQ.error instanceof Error ? resumoQ.error.message : String(resumoQ.error)}` : 'Carregando o resumo do mês…'}
           </div>
         )}
@@ -1270,10 +1271,10 @@ export function ConciliacaoBancariaTab({ onNavigateToLancamentos, onBack, initia
             {/* ⚠ A LINHA DO MÊS: "Out/2026 · Todas as contas". P166 (CONC-TELA-02): o selo do status saiu daqui — o status é a FAIXA
                 logo abaixo, em toda a largura (no lugar do card Status). `px-3` alinha com os blocos; 12px/medium é o RÓTULO da linha. */}
             <div className="flex items-center gap-2 px-3 pt-1.5">
-              <span className="text-[12px] font-medium">{selectedCard.label}/{ano}</span>
+              <span className="text-[10px] font-medium">{selectedCard.label}/{ano}</span>
               <span className="text-[10px] text-muted-foreground" aria-hidden>·</span>
               {/* ⚠ O `text-[#185FA5]` É HEX SOLTO e fica ANOTADO, não corrigido: trocá-lo por token é frente própria. */}
-              <span className="text-[12px] font-medium text-[#185FA5]">{contaAtual}</span>
+              <span className="text-[10px] font-medium text-[#185FA5]">{contaAtual}</span>
             </div>
 
 
@@ -1610,7 +1611,7 @@ export function ConciliacaoBancariaTab({ onNavigateToLancamentos, onBack, initia
             <Button variant="ghost" size="icon" className="h-6 w-6 shrink-0" onClick={()=>setShowLancModal(false)}>
               <ArrowLeft className="h-4 w-4" />
             </Button>
-            <span className="text-sm font-medium flex-1 min-w-0 truncate">
+            <span className="text-[10px] font-medium flex-1 min-w-0 truncate">
               Lançamentos — {selectedCard?.label}/{ano} — {contaAtual}
             </span>
             <div className="flex gap-1 flex-shrink-0 flex-wrap">
@@ -1805,10 +1806,10 @@ export function ConciliacaoBancariaTab({ onNavigateToLancamentos, onBack, initia
           <DialogHeader>
             <DialogTitle>Duplicados entre origens — {selectedConta === '__all__' ? 'Todas as contas' : (contas.find(c => c.id === selectedConta)?.nome_exibicao ?? '')} · {ano}-{selectedMes}</DialogTitle>
           </DialogHeader>
-          <div className="text-xs max-h-[60vh] overflow-auto space-y-4">
+          <div className="text-[10px] max-h-[60vh] overflow-auto space-y-4">
             {diagPendencias.duplicadosCount > 0 && (
               <div>
-                <div className="text-[11px] font-semibold uppercase tracking-wide text-muted-foreground mb-1">Duplicados ({diagPendencias.duplicadosCount})</div>
+                <div className="text-[10px] font-semibold uppercase tracking-wide text-muted-foreground mb-1">Duplicados ({diagPendencias.duplicadosCount})</div>
                 <div className="divide-y">
                   {diagPendencias.duplicados.map(l => (
                     <div key={l.id} className="py-1.5 flex items-center gap-2">

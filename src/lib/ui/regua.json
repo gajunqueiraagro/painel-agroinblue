@@ -1,0 +1,15 @@
+{
+  "_regra": "REGUA-UNICA-01 (Gabriel 14:43, Chat 03/12 14:46) — A RÉGUA DO CPR, fonte única: os componentes (src/lib/ui/regua.ts) e os checks (check:regua, check:regua-compacta) leem ESTE arquivo. Valores em px: o MÁXIMO. Fonte/altura acima BARRA o vagão (não é dívida).",
+  "texto": 10,
+  "cabecalho": 9.5,
+  "data": 9,
+  "linha": 24,
+  "controle": { "altura": 24, "fonte": 10 },
+  "aba": 26,
+  "tituloTela": 14,
+  "tituloModal": 14,
+  "tabelaFinanceiro": { "texto": 9, "linha": 19.5 },
+  "destaque": 24,
+  "_destaque": "o NÚMERO de card/KPI (fora de tabela e de campo): exceção declarada até 24 (os cartões da Visão geral e da CPR) — a confirmar com o Chat",
+  "toque": { "titulo": 20, "campo": 16, "data": 15, "rotulo": 13, "linha": 16, "destaque": 30, "altura": 44, "_regra": "MOBILE-01: o celular (src/v2/bolso) — alvo de pelo menos 44" }
+}

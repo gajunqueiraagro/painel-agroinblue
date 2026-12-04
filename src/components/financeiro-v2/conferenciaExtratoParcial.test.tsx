@@ -86,7 +86,7 @@ async function abrir() {
     </QueryClientProvider>,
   );
   await screen.findByTestId('resumo-espelho');
-  fireEvent.click(screen.getByRole('button', { name: 'Conferência' }));
+  fireEvent.click(screen.getByRole('tab', { name: 'Conferência' }));
   return screen.findByTestId('modal-conferencia');
 }
 const linhaDe = (modal: HTMLElement, historico: string) => within(modal).getByText(historico).closest('tr') as HTMLElement;

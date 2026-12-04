@@ -28,6 +28,7 @@
  * banco. Oferecer-lhes um intervalo seria oferecer um filtro que elas não sabem honrar, e
  * um filtro que não filtra é pior do que filtro nenhum.
  */
+import { REGUA } from '@/lib/ui/regua';
 import { useEffect, useMemo, useRef, useState } from 'react';
 import { Info, X } from 'lucide-react';
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@/components/ui/select';
@@ -94,7 +95,8 @@ export const CARA = {
   fora: { background: 'transparent', borderColor: 'transparent', color: '#C9D4E5' },
 } as const;
 
-const ALTURA = 30;
+/* REGUA-UNICA-01 (Chat 14:46) — a régua do CPR (`regua.json`): controle 24 a 10, legenda (texto) 10; era 30 a 12 */
+const ALTURA = REGUA.controleAltura;
 const COR_FUTURO = '#5F7290';
 
 /** A linha inteira (ano + barra + botões + legenda) no navy: legível sobre qualquer cabeçalho. */
@@ -111,7 +113,7 @@ const FITA_ESTILO: React.CSSProperties = {
 
 const BOTAO_BASE: React.CSSProperties = {
   /* base 36px: os 12 + o ano cabem nos 530px da tabela do Fechamento; onde há largura, crescem por igual */
-  flex: '1 0 36px', height: ALTURA - 2, padding: '0 2px', fontSize: 12, fontWeight: 500, cursor: 'pointer', lineHeight: 1,
+  flex: '1 0 36px', height: ALTURA - 2, padding: '0 2px', fontSize: REGUA.controleFonte, fontWeight: 500, cursor: 'pointer', lineHeight: 1,
   display: 'inline-flex', alignItems: 'center', justifyContent: 'center', gap: 4, position: 'relative', border: 0,
   borderLeft: '1px solid rgba(255,255,255,.08)', transition: 'background-color .12s',
 };
@@ -135,7 +137,7 @@ const CONTADOR_DO_MES: React.CSSProperties = {
 /** O ano, o "Ano" e o "Personalizado…": a mesma altura da barra, no idioma do navy. */
 const CONTROLE: React.CSSProperties = {
   height: ALTURA, borderRadius: 6, border: '1px solid rgba(255,255,255,.16)', background: 'rgba(255,255,255,.04)',
-  color: '#fff', fontSize: 12, fontWeight: 600, cursor: 'pointer',
+  color: '#fff', fontSize: REGUA.controleFonte, fontWeight: 600, cursor: 'pointer',
 };
 const CONTROLE_ESCOLHIDO: React.CSSProperties = { background: CARA.extremo.background, borderColor: 'transparent' };
 
@@ -355,13 +357,13 @@ export function SeletorPeriodo({
 
         {/* A LEGENDA CURTA À DIREITA (o mock): só com estado nos meses, e só onde cabe (no celular a barra precisa da largura). */}
         {modo === 'ano-mes' && tomPorMes && legendaComoDica && (
-          <span className="flex h-[30px] w-[30px] shrink-0 cursor-help items-center justify-center" style={{ color: '#9FB0C8' }}
+          <span className="flex h-[24px] w-[24px] shrink-0 cursor-help items-center justify-center" style={{ color: '#9FB0C8' }}
             title={legendaComoDica} aria-label={legendaComoDica} data-testid="seletor-periodo-legenda-dica">
             <Info style={{ width: 14, height: 14 }} aria-hidden />
           </span>
         )}
         {modo === 'ano-mes' && tomPorMes && !legendaComoDica && legenda && legenda.length > 0 && (
-          <div className="hidden shrink-0 items-center gap-3.5 whitespace-nowrap px-1 xl:flex" style={{ fontSize: 11, color: '#9FB0C8' }}
+          <div className="hidden shrink-0 items-center gap-3.5 whitespace-nowrap px-1 xl:flex" style={{ fontSize: REGUA.texto, color: '#9FB0C8' }}
             data-testid="seletor-periodo-legenda">
             {legenda.map((l) => (
               <span key={l.estado} className="inline-flex items-center gap-[5px]">
@@ -375,7 +377,7 @@ export function SeletorPeriodo({
 
       {modo === 'ano-mes' && !modoUnico && (
         <div className="mt-1 flex items-center"
-          style={{ fontSize: 11, minHeight: 18, lineHeight: '18px' }}>
+          style={{ fontSize: REGUA.texto, minHeight: 18, lineHeight: '18px' }}>
           {/* ⚠ A FRASE VIROU CHIP PORQUE ELA PRECISAVA SER BRANCA. Em texto escuro sobre o
               fundo da tela ela não se lia; branco sobre branco não existe, então o branco
               trouxe o fundo junto. O verde é o MESMO da seleção — o chip não é um aviso, é
@@ -389,7 +391,7 @@ export function SeletorPeriodo({
               style={{
                 background: 'hsl(var(--mes-aberto))',
                 color: '#fff',
-                fontSize: 11, fontWeight: 500, height: 18, lineHeight: '18px',
+                fontSize: REGUA.texto, fontWeight: 500, height: 18, lineHeight: '18px',
                 padding: '0 8px', borderRadius: 8,
                 display: 'inline-flex', alignItems: 'center', gap: 6,
               }}

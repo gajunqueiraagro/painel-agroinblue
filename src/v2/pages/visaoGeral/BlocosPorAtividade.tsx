@@ -104,7 +104,7 @@ export function BlocosPorAtividade({ atividades, pecuaria, silviculturaHa, clien
     <div ref={area} className="space-y-1.5" data-testid="vg-atividades"
       style={filtro !== 'todas' && alturaTodas ? { minHeight: alturaTodas } : undefined}>
       <div className="flex flex-wrap items-center gap-1">
-        <span className="mr-1 text-[11px] font-semibold">Atividades do cliente</span>
+        <span className="mr-1 text-[10px] font-semibold">Atividades do cliente</span>
         {pilula('todas', 'Todas')}
         {atividades.map((a) => pilula(a.id, a.nome))}
       </div>

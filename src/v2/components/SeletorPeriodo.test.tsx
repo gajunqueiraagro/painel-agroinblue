@@ -301,15 +301,15 @@ describe('nada por cima de nada — item C', () => {
     expect(container.querySelectorAll('button').length).toBe(15);
   });
 
-  it('UI-MESES-PADRAO-01: a barra tem 30px (segmento 28 + a borda de 1px) e não muda ao selecionar; Ano com os 30 da barra', () => {
+  it('UI-MESES-PADRAO-01 / REGUA-UNICA-01: a barra tem 24px (segmento 22 + a borda de 1px; era 30) e não muda ao selecionar; Ano com os 24 da barra', () => {
     const { rerender } = montar(mesUnico(2026, 3));
     const antes = screen.getByText('Abr').style.height;
     rerender(mesUnico(2026, 4));
     const depois = screen.getByText('Abr').style.height;
-    expect(antes).toBe('28px');
-    expect(depois).toBe('28px');
+    expect(antes).toBe('22px');
+    expect(depois).toBe('22px');
     expect(screen.getByTestId('seletor-periodo-meses').style.border.replace(/\s/g, '')).toMatch(/^1pxsolidrgba\(255,255,255,0?\.14\)$/);
-    expect(screen.getByText('Ano').style.height).toBe('30px');
+    expect(screen.getByText('Ano').style.height).toBe('24px');
   });
 });
 

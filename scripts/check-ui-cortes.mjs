@@ -53,6 +53,8 @@ const TELAS = arg('--telas') ? new Set(arg('--telas').split(',')) : null;
 const REGUA = telasDaReguaDeFonte(process.env.UI_GATE_BASE || 'origin/proto');
 const RELATORIO_FONTES = arg('--relatorio-fontes');
 const SO_FONTE = process.argv.includes('--so-fonte');
+/* REGUA-UNICA-01 — a régua do CPR, o MESMO arquivo que os componentes leem (src/lib/ui/regua.ts) */
+const REGUA_JSON = JSON.parse(fs.readFileSync(new URL('../src/lib/ui/regua.json', import.meta.url), 'utf8'));
 /* PIQUETE-VIGENCIA-01 (gate a 918): quando a barra do polígono não cabe inteira, os gestos vão para o "⋯" (`editar-mais`) com os MESMOS
    testids — o clique no gesto abre o menu antes, se preciso; `temGesto` confere o gesto à vista OU no menu (e fecha o menu) */
 async function cliqueNoGesto(p, t) {
@@ -4036,14 +4038,21 @@ function medirSemRolarVertical(sel) {
    aba com ALVO de pelo menos 44 px de altura — a altura vira MÍNIMO). Só nas cenas marcadas `reguaDoToque: true` (o argumento vira
    `{ regiao, toque: true }`); nas outras, nada muda. */
 function medirFonteRegua(alvo) {
+  /* REGUA-UNICA-01 (Chat 03/12 14:46) — os limites vêm de `src/lib/ui/regua.json` (o MESMO arquivo dos componentes), lido no node e passado
+     aqui em `alvo.regua`; a régua velha de 25/11 (11/10/13/28) saiu. */
   const regiao = alvo && typeof alvo === 'object' ? alvo.regiao : alvo;
   const toque = !!(alvo && typeof alvo === 'object' && alvo.toque);
+  const R = alvo && typeof alvo === 'object' && alvo.regua ? alvo.regua : null;
+  if (!R) throw new Error('medirFonteRegua sem a régua (regua.json)');
   const raiz = (regiao && document.querySelector(regiao)) || document.body;
-  const LIM = toque ? { titulo: 20, campo: 16, data: 15, rotulo: 13, linha: 16, destaque: 30, altura: 44 }
-    : { titulo: 13, campo: 11, data: 10, rotulo: 10, linha: 11, destaque: 16, altura: 28 };
+  const LIM = toque ? { titulo: R.toque.titulo, tituloTela: R.toque.titulo, campo: R.toque.campo, data: R.toque.data, rotulo: R.toque.rotulo,
+      linha: R.toque.linha, texto: R.toque.linha, destaque: R.toque.destaque, altura: R.toque.altura, aba: R.toque.altura, alturaLinha: null }
+    : { titulo: R.tituloModal, tituloTela: R.tituloTela, campo: R.controle.fonte, data: R.data, rotulo: R.cabecalho, linha: R.texto, texto: R.texto,
+      destaque: R.destaque, altura: R.controle.altura, aba: R.aba, alturaLinha: R.linha, finTexto: R.tabelaFinanceiro.texto, finLinha: R.tabelaFinanceiro.linha };
   const CAMPO = 'input:not([type="checkbox"]):not([type="radio"]):not([type="hidden"]):not([type="range"]):not([type="file"]), textarea, select, button, [role="tab"], [role="combobox"]';
   const DATA = /^\d{2}\/\d{2}(\/\d{2}(\d{2})?)?$/;
-  const NUMERO = /^[-+−]?\s*(R\$\s*)?[-−]?\d[\d.,]*\s*(%|@|cab|kg|ha|t)?$/i;
+  /* REGUA-UNICA-01: o número abreviado do card (R$ 4,9M · 380,0K · 1,2 Mi · 2 bi) também é número */
+  const NUMERO = /^(—|[-+−]?\s*(R\$\s*)?[-−]?\d[\d.,]*\s*(K|M|Mi|mi|bi|mil)?\s*(%|@|cab|kg|ha|t)?)$/i;   // "—" = o dado ausente no lugar do número
   const visivel = (el) => { const r = el.getBoundingClientRect(); if (r.width < 1 || r.height < 1) return false;
     const st = getComputedStyle(el); return st.visibility !== 'hidden' && st.display !== 'none' && Number(st.opacity) > 0; };
   const curto = (t) => String(t ?? '').replace(/\s+/g, ' ').trim().slice(0, 40);
@@ -4059,32 +4068,47 @@ function medirFonteRegua(alvo) {
   const titulos = new Set([...document.querySelectorAll('[role="dialog"][aria-labelledby]')].map((d) => document.getElementById(d.getAttribute('aria-labelledby'))).filter(Boolean));
   const classe = (el, texto) => {
     if ([...titulos].some((t) => t.contains(el))) return ['título de modal', LIM.titulo];
+    if (el.closest('h1, h2, h3, [role="heading"]')) return ['título de tela', LIM.tituloTela];
+    /* REGUA-UNICA-01: o CARTÃO clicável (`data-cartao`: um botão que é card/KPI) não é controle — o número dele é `destaque`, o resto é texto */
+    if (el.closest('[data-cartao]')) return NUMERO.test(texto) ? ['valor em destaque', LIM.destaque] : ['texto', LIM.texto];
     const campo = el.closest(CAMPO);
     if (campo) return [campo.matches('[role="tab"]') ? 'aba' : campo.matches('button') ? 'botão' : 'campo', LIM.campo];
     if (DATA.test(texto)) return ['data', LIM.data];
-    if (el.closest('th, label, [role="columnheader"]')) return ['rótulo/cabeçalho', LIM.rotulo];
-    if (el.closest('td, [role="cell"], [role="gridcell"]')) return ['linha de tabela', LIM.linha];
+    /* REGUA-UNICA-01: 9,5 é o CABEÇALHO DA TABELA (th/columnheader); o rótulo de campo/filtro (`label`) é texto (10) */
+    if (el.closest('th, [role="columnheader"]')) return ['rótulo/cabeçalho', LIM.rotulo];
+    if (!toque && el.closest('label')) return ['texto', LIM.texto];
+    if (el.closest('td, [role="cell"], [role="gridcell"]')) return el.closest('.table-financeiro') && LIM.finTexto ? ['linha de tabela', LIM.finTexto] : ['linha de tabela', LIM.linha];
     if (NUMERO.test(texto)) return ['valor em destaque', LIM.destaque];
-    return null;
+    /* o texto SOLTO (subtítulo, frase, chip, legenda): era ignorado — foi por aí que o "quem fez o quê" a 11px passou */
+    return ['texto', LIM.texto];
   };
   /* o texto: cada nó de texto visível pelo elemento que o desenha (o tamanho é o dele) */
   const andar = document.createTreeWalker(raiz, NodeFilter.SHOW_TEXT);
   for (let n = andar.nextNode(); n; n = andar.nextNode()) {
     const texto = curto(n.textContent); const el = n.parentElement;
     if (!texto || !el || el.closest('svg, script, style, [aria-hidden="true"]') || !visivel(el)) continue;
+    /* o texto SÓ DE LEITOR DE TELA (`sr-only`: 1×1 recortado, o "Close" do X do Dialog) não é desenhado — não tem fonte que se veja */
+    { const r = el.getBoundingClientRect(); if (r.width <= 1 && r.height <= 1) continue; }
     const c = classe(el, texto); if (!c) continue;
     const fs = parseFloat(getComputedStyle(el).fontSize);
     if (fs > c[1] + 0.05) acusar(el, c[0], 'fonte', fs, c[1], texto);
   }
   /* os campos (o texto deles não é nó: valor e placeholder) e a ALTURA de campo/botão (textarea cresce por desenho: só a fonte) */
   for (const el of raiz.querySelectorAll(CAMPO)) {
-    if (!visivel(el)) continue;
+    if (!visivel(el) || el.matches('[data-cartao]')) continue;
     const tipo = el.matches('[role="tab"]') ? 'aba' : el.matches('button') ? 'botão' : 'campo';
     const rotulo = el.getAttribute('aria-label') || el.value || el.getAttribute('placeholder') || el.textContent;
     if (el.matches('input, textarea, select')) { const fs = parseFloat(getComputedStyle(el).fontSize); if (fs > LIM.campo + 0.05) acusar(el, tipo, 'fonte', fs, LIM.campo, rotulo); }
     const h = el.getBoundingClientRect().height;
     if (toque) { if (h < LIM.altura - 0.5) acusar(el, tipo, 'alvo', h, LIM.altura, rotulo); }
-    else if (!el.matches('textarea') && h > LIM.altura + 0.5) acusar(el, tipo, 'altura', h, LIM.altura, rotulo);
+    else if (!el.matches('textarea')) { const lim = tipo === 'aba' ? LIM.aba : LIM.altura; if (h > lim + 0.5) acusar(el, tipo, 'altura', h, lim, rotulo); }
+  }
+  /* a LINHA da tabela (Chat 14:46: linha 24; a do Financeiro 19,5) — a do cabeçalho conta como linha também */
+  if (LIM.alturaLinha) for (const tr of raiz.querySelectorAll('tr')) {
+    if (!visivel(tr)) continue;
+    const lim = tr.closest('.table-financeiro') ? LIM.finLinha : LIM.alturaLinha;
+    const h = tr.getBoundingClientRect().height;
+    if (h > lim + 0.5) acusar(tr, 'linha', 'altura', h, lim, tr.textContent);
   }
   return achados;
 }
@@ -4522,18 +4546,24 @@ try {
 
   /* UI-FONTES-REGUA-01 — AUTO-TESTE DA RÉGUA DE FONTE: cada limite estourado por 1px é achado; no limite (e o KPI a 16), nada */
   { const pf = await navegador.newPage({ viewport: { width: 900, height: 500 } });
-    await pf.setContent(`<div id="mau"><table><thead><tr><th style="font-size:11px">Cab mau</th></tr></thead><tbody><tr><td style="font-size:12px">Linha ma</td>
-      <td style="font-size:10px">01/02/2026</td><td style="font-size:11px"><span style="font-size:11px">02/03/2026</span></td></tr></tbody></table>
-      <button style="font-size:12px;height:20px">Botao mau</button><button style="font-size:10px;height:30px">Alto</button><input style="font-size:12px;height:20px" value="campo mau">
-      <div role="tab" style="font-size:12px">Aba ma</div><label style="font-size:11px">Rotulo mau</label><div style="font-size:17px">R$ 1.234,56</div>
-      <div role="dialog" aria-labelledby="tt"><h2 id="tt" style="font-size:14px">Titulo mau</h2></div></div>
-      <div id="bom"><table><thead><tr><th style="font-size:10px">Cab</th></tr></thead><tbody><tr><td style="font-size:11px">Linha</td><td style="font-size:10px">03/04/2026</td></tr></tbody></table>
-      <button style="font-size:11px;height:28px">Botao</button><input style="font-size:11px;height:28px" value="campo"><label style="font-size:10px">Rotulo</label>
-      <div style="font-size:16px">R$ 9.876,54</div><p style="font-size:20px">Texto de pagina fora da regua</p>
-      <div role="dialog" aria-labelledby="tb"><h2 id="tb" style="font-size:13px">Titulo</h2></div></div>`);
-    const mau = await pf.evaluate(medirFonteRegua, '#mau'); const bom = await pf.evaluate(medirFonteRegua, '#bom'); await pf.close();
+    /* REGUA-UNICA-01 — o fixture na régua de 14:46 (regua.json): cada limite +1px é achado; no limite, nada */
+    await pf.setContent(`<div id="mau"><table><thead><tr><th style="font-size:10.5px">Cab mau</th></tr></thead><tbody><tr style="height:26px"><td style="font-size:11px">Linha ma</td>
+      <td style="font-size:10px">01/02/2026</td></tr></tbody></table>
+      <button style="font-size:11px;height:20px">Botao mau</button><button style="font-size:10px;height:26px">Alto</button><input style="font-size:11px;height:20px" value="campo mau">
+      <div role="tab" style="font-size:11px;height:20px">Aba ma</div><div role="tab" style="font-size:10px;height:28px">Aba alta</div><label style="font-size:11px">Rotulo mau</label>
+      <div style="font-size:25px">R$ 1.234,56</div><p style="font-size:11px">Texto solto mau</p><h2 style="font-size:15px">Titulo de tela mau</h2>
+      <div role="dialog" aria-labelledby="tt"><h2 id="tt" style="font-size:15px">Titulo mau</h2></div></div>
+      <div id="bom"><table><thead><tr style="height:24px"><th style="font-size:9.5px">Cab</th></tr></thead><tbody><tr style="height:24px"><td style="font-size:10px">Linha</td><td style="font-size:9px">03/04/2026</td></tr></tbody></table>
+      <table class="table-financeiro"><tbody><tr style="height:19.5px"><td style="font-size:9px">Fin</td></tr></tbody></table>
+      <button style="font-size:10px;height:24px">Botao</button><input style="font-size:10px;height:24px" value="campo"><label style="font-size:10px">Rotulo</label><div style="font-size:24px">—</div>
+      <div role="tab" style="font-size:10px;height:26px">Aba</div><div style="font-size:24px">R$ 9.876,54</div><p style="font-size:10px">Texto de pagina na regua</p>
+      <h2 style="font-size:14px">Titulo de tela</h2><div role="dialog" aria-labelledby="tb"><h2 id="tb" style="font-size:14px">Titulo</h2></div>
+      <button data-cartao style="height:63px"><div style="font-size:24px">4.580</div><div style="font-size:10px">Area produtiva</div></button>
+      <button style="font-size:10px;height:24px"><span style="position:absolute;width:1px;height:1px;overflow:hidden;clip:rect(0,0,0,0);white-space:nowrap;font-size:16px">Close</span>X</button></div>`);
+    const mau = await pf.evaluate(medirFonteRegua, { regiao: '#mau', regua: REGUA_JSON }); const bom = await pf.evaluate(medirFonteRegua, { regiao: '#bom', regua: REGUA_JSON }); await pf.close();
     const tiposMau = new Set(mau.map((a) => `${a.tipo}/${a.medida}`));
-    const esperados = ['rótulo/cabeçalho/fonte', 'linha de tabela/fonte', 'data/fonte', 'botão/fonte', 'botão/altura', 'campo/fonte', 'aba/fonte', 'valor em destaque/fonte', 'título de modal/fonte'];
+    const esperados = ['rótulo/cabeçalho/fonte', 'linha de tabela/fonte', 'data/fonte', 'botão/fonte', 'botão/altura', 'campo/fonte', 'aba/fonte', 'aba/altura',
+      'valor em destaque/fonte', 'título de modal/fonte', 'título de tela/fonte', 'texto/fonte', 'linha/altura'];
     if (!esperados.every((t) => tiposMau.has(t)) || bom.length) {
       console.error(`check-ui-cortes: AUTO-TESTE DA RÉGUA DE FONTE FALHOU (faltou: ${esperados.filter((t) => !tiposMau.has(t)).join(', ') || 'nada'}; acusou no que cabe: ${bom.map((a) => a.texto).join(' | ') || 'nada'})`); process.exit(2);
     }
@@ -4545,16 +4575,16 @@ try {
       <div style="font-size:34px">R$ 1.284.530,17</div></div>
       <div id="bom"><button style="font-size:15px;height:44px">Aprovar</button><table><tbody><tr><td style="font-size:14px">Linha</td></tr></tbody></table>
       <input style="font-size:16px;height:48px" value="campo"><div style="font-size:28px">R$ 1.284.530,17</div></div>`);
-    const mau = await pf.evaluate(medirFonteRegua, { regiao: '#mau', toque: true });
-    const bom = await pf.evaluate(medirFonteRegua, { regiao: '#bom', toque: true });
-    const noComputador = await pf.evaluate(medirFonteRegua, '#bom'); await pf.close();
+    const mau = await pf.evaluate(medirFonteRegua, { regiao: '#mau', toque: true, regua: REGUA_JSON });
+    const bom = await pf.evaluate(medirFonteRegua, { regiao: '#bom', toque: true, regua: REGUA_JSON });
+    const noComputador = await pf.evaluate(medirFonteRegua, { regiao: '#bom', regua: REGUA_JSON }); await pf.close();
     const tiposMau = new Set(mau.map((a) => `${a.tipo}/${a.medida}`));
     const esperados = ['botão/alvo', 'campo/fonte', 'valor em destaque/fonte'];
     if (!esperados.every((t) => tiposMau.has(t)) || bom.length || noComputador.length === 0) {
       console.error(`check-ui-cortes: AUTO-TESTE DA RÉGUA DO TOQUE FALHOU (faltou: ${esperados.filter((t) => !tiposMau.has(t)).join(', ') || 'nada'}; acusou no que cabe: ${bom.map((a) => a.texto).join(' | ') || 'nada'}; a do computador acusou ${noComputador.length})`); process.exit(2);
     }
   }
-  registrar(`check-ui-cortes: régua de fonte (UI-FONTES-REGUA-01) reprova só os elementos do diff (${(REGUA.testids ?? []).length} testids) em ${REGUA.telas.size} tela(s) do diff${REGUA.telas.size ? `: ${[...REGUA.telas].join(', ')}` : ''}${REGUA.aviso ? ` (${REGUA.aviso})` : ''}`);
+  registrar(`check-ui-cortes: régua (REGUA-UNICA-01, src/lib/ui/regua.json) reprova a TELA tocada INTEIRA em ${REGUA.telas.size} tela(s) do diff (só pelo componente compartilhado, ao relatório: ${(REGUA.soPeloCompartilhado ?? new Set()).size})${REGUA.telas.size ? `: ${[...REGUA.telas].join(', ')}` : ''}${REGUA.aviso ? ` (${REGUA.aviso})` : ''}`);
 
   /* GATE-TELA-TETO-01 — AUTO-TESTE DO TETO: uma página em laço infinito tem de virar estouro (o contexto fecha) em ~2 s, não prender */
   const tt0 = Date.now(); const pgTeto = paginasDaMedicao(navegador); const pt = await pgTeto.nova({ viewport: { width: 400, height: 300 } });
@@ -4592,7 +4622,7 @@ try {
     }
     rastro.passo = 'medir';
     /* UI-FONTES-REGUA-01 — a régua: reprova só na tela do diff; a das antigas vai ao relatório. Com `--so-fonte`, só ela. */
-    const daFonteBruto = await p.evaluate(medirFonteRegua, cen.reguaDoToque ? { regiao: cen.regiao ?? null, toque: true } : cen.regiao ?? null);
+    const daFonteBruto = await p.evaluate(medirFonteRegua, { regiao: cen.regiao ?? null, toque: !!cen.reguaDoToque, regua: REGUA_JSON });
     /* CAD-FAZENDAS-02 (Gabriel 07:13, Chat 10:15/10:25) — EXCEÇÃO NOMEADA POR CENA, nunca teto geral: `reguaExcecoes: [{ testid, tipo, ate, motivo }]`
        aceita SÓ o elemento daquele testid (regex), daquele tipo, até `ate` px; o que passar disso segue acusado. Vai ao relatório como exceção. */
     const testidDe = (el) => (/\[([^\]]+)\]/.exec(String(el ?? '')) ?? [])[1] ?? '';
@@ -4601,7 +4631,9 @@ try {
     /* ajuste 25/11 (Gabriel, opção 2): na tela do diff, reprova só o ELEMENTO do diff (`elementoDoDiff`, pelo testid); o antigo já aprovado vai
        ao relatório como exceção declarada (`sobARegua: false`) */
     const telaSob = REGUA.telas.has(telaDoCenario(cen));
-    const doDiff = (a) => telaSob && elementoDoDiff(a.elemento, REGUA.testids ?? [], REGUA.antigos);
+    /* REGUA-UNICA-01 (Chat 14:46: "qualquer fonte/altura acima do token em TODA tela tocada") — reprova a TELA tocada inteira, não só o
+       elemento do diff (a regra de 25/11 deixava a célula da tabela passar: ela não tem testid na linha do diff) */
+    const doDiff = () => telaSob;
     if (RELATORIO_FONTES && daFonte.length) fs.appendFileSync(RELATORIO_FONTES, daFonte.map((a) => JSON.stringify({ cena: cen.nome,
       tela: telaDoCenario(cen), tamanho: `${w}x${h}`, sobARegua: doDiff(a), tipo: a.tipo, medida: a.medida, elemento: a.elemento, px: a.tamanho, limite: a.limite })).join('\n') + '\n');
     if (SO_FONTE) { for (const a of daFonte.filter(doDiff)) meus.push({ tela: cen.nome, tamanho: `${w}x${h}`, regra: a.regra, texto: a.texto });

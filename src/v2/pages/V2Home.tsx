@@ -33,6 +33,7 @@ import { useProximos30 } from '@/v2/pages/visaoGeral/leitorProximos30';
 import { cartoesDaFaixa, useLavouraDoCartao } from '@/v2/pages/visaoGeral/cartoesDaFaixa';
 import { simboloDaUnidade } from '@/lib/agri/colheita';
 import { hojeLocal } from '@/lib/datas/hojeLocal';
+import { CLASSE_REGUA } from '@/lib/ui/regua';
 import { useQueries } from '@tanstack/react-query';
 import { consultaDoResumoMes } from '@/hooks/useResumoConciliacao';
 import { caixaDaConciliacao } from '@/v2/pages/visaoGeral/caixaDaConciliacao';
@@ -51,6 +52,7 @@ import { usePodeVerMeta } from '@/v2/hooks/usePodeAbrir';
 /* VISAO-GERAL-03 — a régua da Geo pastos › Global: o card, a miniatura das fazendas e o seletor de duas opções de lá */
 import { Card, LegendaDasSituacoes, MiniaturaDaFazenda } from '@/components/mapa-geo/GeoPastosGlobal';
 import { Segmentado } from '@/components/ui/segmentado';
+import { Abas } from '@/components/ui/abas';
 import { useMapaDasFazendas } from '@/v2/pages/visaoGeral/mapaDasFazendas';
 
 /* MULTIATIVIDADE (03/12) — o rótulo das abas do bloco do meio-baixo */
@@ -108,7 +110,7 @@ function SectionBlock({ title, subtitle, children, naoFechado, avisoNaoFechado, 
         </div>
         {naoFechado && (
           <div className="absolute inset-0 flex flex-col items-center justify-center gap-0.5 rounded-lg bg-card/80 px-2 text-center pointer-events-none">
-            <span className="text-xs font-semibold text-muted-foreground">{avisoNaoFechado}</span>
+            <span className="text-[10px] font-semibold text-muted-foreground">{avisoNaoFechado}</span>
             <span className="text-[10px] text-muted-foreground">
               Os números aparecem quando o fechamento for concluído.
             </span>
@@ -137,7 +139,7 @@ function LinhaCaixa({ label, valor, tipo = 'detalhe', corValor }: {
      Prop nova em vez de embrulhar em <div> com classe: a hierarquia mora no
      componente, e quem chamar de fora herda a mesma escala. */
   const base = tipo === 'total'
-    ? 'text-[11px] font-medium text-foreground'
+    ? 'text-[10px] font-semibold text-foreground'
     : tipo === 'subtotal'
     ? 'text-[10px] font-medium text-muted-foreground'
     : 'text-[9px] leading-tight text-muted-foreground pl-2';
@@ -161,7 +163,7 @@ function LinhaCab({ label, valor, tipo = 'detalhe', sinal, corValor }: {
   corValor?: string;
 }) {
   const base = tipo === 'total'
-    ? 'text-[11px] font-medium text-foreground'
+    ? 'text-[10px] font-semibold text-foreground'
     : tipo === 'subtotal'
     ? 'text-[10px] font-medium text-muted-foreground'
     : 'text-[9px] leading-tight text-muted-foreground pl-2';
@@ -418,14 +420,14 @@ export function StatusFechamentoBanda({ status: statusDoBanco, isGlobal, loading
                   key={f.fazendaId}
                   type="button"
                   onClick={() => { setModalAberto(false); onIrPara(destinoDe(f), f.fazendaId); }}
-                  className="block w-full rounded border border-border/40 px-2 py-1 text-left text-[11px] text-amber-700 cursor-pointer hover:bg-amber-500/15"
+                  className="block w-full rounded border border-border/40 px-2 py-1 text-left text-[10px] text-amber-700 cursor-pointer hover:bg-amber-500/15"
                 >
                   {detalhe}
                 </button>
               ) : (
                 <div
                   key={f.fazendaId}
-                  className={`rounded border border-border/40 px-2 py-1 text-[11px] ${falta ? 'text-amber-700' : 'text-muted-foreground'}`}
+                  className={`rounded border border-border/40 px-2 py-1 text-[10px] ${falta ? 'text-amber-700' : 'text-muted-foreground'}`}
                 >
                   {detalhe}
                 </div>
@@ -842,8 +844,9 @@ export function V2Home({ ano, mes, viewMode = 'mes', onViewModeChange, onIrPara,
   const abaDoMeio: GrupoAtividade = abaEscolhida && gruposVG.includes(abaEscolhida) ? abaEscolhida : (gruposVG[0] ?? 'pecuaria');
   /* as abas pequenas no CABEÇALHO do bloco (o lugar da ação): só com 2+ atividades */
   const abasDoMeio = gruposVG.length > 1 ? (
-    <span data-testid="vg-meio-abas"><Segmentado altura={20} valor={abaDoMeio} onEscolher={setAbaDoMeio}
-      opcoes={gruposVG.map(g => ({ valor: g, rotulo: ROTULO_DO_GRUPO[g] }))} /></span>
+    /* ABAS-PADRAO-01: trocar de atividade troca o BLOCO — é navegação, o componente Abas da casa */
+    <Abas<GrupoAtividade> testId="vg-meio-abas" rotuloDaLista="Atividade do bloco do meio" valor={abaDoMeio} onEscolher={setAbaDoMeio}
+      opcoes={gruposVG.map(g => ({ valor: g, rotulo: ROTULO_DO_GRUPO[g] }))} />
   ) : undefined;
   const porId = new Map(cartoesVG.map(c => [c.id, c]));
   const pegar = (id: string): CartaoVG => porId.get(id) ?? { id, titulo: id, valor: null, abrir: '' };
@@ -1349,7 +1352,7 @@ export function V2Home({ ano, mes, viewMode = 'mes', onViewModeChange, onIrPara,
                   cor: 'bg-muted-foreground/40' },
               ].filter(p => p.valor > 0);
               const soma = partes.reduce((s, p) => s + p.valor, 0);
-              if (soma <= 0) return <p className="text-[11px] text-muted-foreground">—</p>;
+              if (soma <= 0) return <p className="text-[10px] text-muted-foreground">—</p>;
               const ha = (v: number) => <>{v.toLocaleString('pt-BR', { maximumFractionDigits: 0 })} <span className="font-normal text-muted-foreground">ha</span></>;
               const pct = (v: number, base: number) => `${((v / base) * 100).toLocaleString('pt-BR', { maximumFractionDigits: 1 })}%`;
               return (
@@ -1409,7 +1412,7 @@ export function V2Home({ ano, mes, viewMode = 'mes', onViewModeChange, onIrPara,
                           .financeiro-table-head. Nao usar aquela classe: ela traz
                           position:sticky e z-index, que aqui nao fazem sentido.
                           Unidade nas CELULAS; a linha "% da area" nao ganha sufixo. */}
-                      <tr className="bg-primary text-primary-foreground">
+                      <tr className="bg-primary text-[9.5px] text-primary-foreground">
                         <th className="text-left font-normal px-1.5 py-1">Fazenda</th>
                         <th className="text-right px-1.5 py-1 font-medium">Total</th>
                         <th className="text-right px-1.5 py-1 font-medium">Produtiva</th>
@@ -1664,7 +1667,7 @@ export function V2Home({ ano, mes, viewMode = 'mes', onViewModeChange, onIrPara,
               <LinhaCab label="Transferências (saída)" valor={rebanhoVG?.transfSaida ?? null} sinal="−" />
             </div>
             <div className="pt-1 border-t border-border/40">
-              <div className="flex items-baseline justify-between gap-3 text-[11px] font-medium text-foreground" data-testid="vg-rebanho-final">
+              <div className="flex items-baseline justify-between gap-3 text-[10px] font-semibold text-foreground" data-testid="vg-rebanho-final">
                 <span className="truncate">Saldo final</span>
                 <span className="flex shrink-0 items-baseline gap-2 tabular-nums">
                   {rebanhoVG && (
@@ -1683,7 +1686,7 @@ export function V2Home({ ano, mes, viewMode = 'mes', onViewModeChange, onIrPara,
         <SectionBlock title="Safra em andamento" subtitle={lavouraDoCartao.safra ? `safra ${lavouraDoCartao.safra} · talhões e colheita` : 'talhões e colheita'}
           className="h-full" testid="vg-safra-andamento" acao={abasDoMeio}>
           <div className="col-span-2 -mt-1 space-y-0.5 text-[10px] tabular-nums">
-            <div className="flex items-baseline justify-between gap-3 text-[11px] font-medium text-foreground" data-testid="vg-safra-area">
+            <div className="flex items-baseline justify-between gap-3 text-[10px] font-semibold text-foreground" data-testid="vg-safra-area">
               <span>Área plantada</span><span>{lavouraDoCartao.areaPlantada != null ? `${fmtN(lavouraDoCartao.areaPlantada, 0)} ha` : '—'}</span></div>
             <div className="flex items-baseline justify-between gap-3 text-muted-foreground" data-testid="vg-safra-colhido">
               <span>Colhido</span><span>{colhidoTexto ?? '—'}</span></div>
@@ -1698,7 +1701,7 @@ export function V2Home({ ano, mes, viewMode = 'mes', onViewModeChange, onIrPara,
         {abaDoMeio === 'silvicultura' && (
         <SectionBlock title="Floresta" subtitle="silvicultura" className="h-full" testid="vg-floresta" acao={abasDoMeio}>
           <div className="col-span-2 -mt-1 space-y-0.5 text-[10px] tabular-nums">
-            <div className="flex items-baseline justify-between gap-3 text-[11px] font-medium text-foreground" data-testid="vg-floresta-area">
+            <div className="flex items-baseline justify-between gap-3 text-[10px] font-semibold text-foreground" data-testid="vg-floresta-area">
               <span>Área de floresta</span><span>{areaSilvi != null ? `${fmtN(areaSilvi, 0)} ha` : '—'}</span></div>
             <div className="flex items-baseline justify-between gap-3 text-muted-foreground" title="ainda sem leitor (ponto de ligação: idade e volume por talhão)">
               <span>Idade · volume</span><span>—</span></div>
@@ -1813,12 +1816,12 @@ export function V2Home({ ano, mes, viewMode = 'mes', onViewModeChange, onIrPara,
               <DialogHeader>
                 <DialogTitle className="flex items-baseline justify-between gap-4 text-[11px] font-semibold">
                   <span>{linhaCaixaModal}</span>
-                  <span className="tabular-nums text-[14px]">{fmtR(total)}</span>
+                  <span className={`tabular-nums ${CLASSE_REGUA.tituloModal}`}>{fmtR(total)}</span>
                 </DialogTitle>
                 <p className="text-[10px] text-muted-foreground">{recorte}</p>
               </DialogHeader>
               {itens.length === 0 ? (
-                <p className="text-xs text-muted-foreground">Sem composição no período.</p>
+                <p className="text-[10px] text-muted-foreground">Sem composição no período.</p>
               ) : (
                 <div className="flex flex-col sm:flex-row gap-6 items-start">
                   {/* `flex-col` no estreito: lado a lado, o donut espremeria a
@@ -1833,7 +1836,7 @@ export function V2Home({ ano, mes, viewMode = 'mes', onViewModeChange, onIrPara,
                     {/* Miolo VAZIO: sem hover nao ha o que mostrar, e um total
                         fixo no centro repetiria o do cabecalho. */}
                   </svg>
-                  <table className="flex-1 w-full text-xs tabular-nums">
+                  <table className="flex-1 w-full text-[10px] tabular-nums">
                     <thead>
                       <tr className="text-[9px] text-muted-foreground">
                         <th />

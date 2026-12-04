@@ -14,13 +14,13 @@ import { toast } from 'sonner';
 import { Dialog, DialogContent, DialogDescription, DialogTitle } from '@/components/ui/dialog';
 import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
-import { Segmentado } from '@/components/ui/segmentado';
+import { Abas } from '@/components/ui/abas';
 import { SearchableSelect } from '@/components/ui/searchable-select';
 import { DatePicker } from '@/components/ui/date-picker';
 import { CampoMoeda, CampoPercentual } from '@/components/ui/campo-moeda';
 import { BlocoFormulario, Rotulo, GRADE_FORMULARIO } from '@/components/ui/bloco-formulario';
 import {
-  ALTURA_CONTROLE, CAMPO_DATA, CONTROLE, FONTE_CONTROLE, LARGURA_CAMPO_DATA, LINHA_COM_CONTROLE, LINHA_FONTES, TD_FONTES, TD_FONTES_DATA,
+  CAMPO_DATA, CONTROLE, LARGURA_CAMPO_DATA, LINHA_COM_CONTROLE, LINHA_FONTES, TD_FONTES, TD_FONTES_DATA,
   TD_FONTES_NUM, TD_FONTES_TEXTO, TEXTO_ROTULO, TH_FONTES, TITULO_MODAL, larguraDoSeletor,
 } from '@/components/ui/regua-fontes';
 import { useFazenda } from '@/contexts/FazendaContext';
@@ -223,13 +223,14 @@ export function FuncionarioDialog({ clienteId, funcionarioId, aoFechar, aoCriar 
           <DialogTitle className={cn('min-w-0 truncate', TITULO_MODAL)} title={titulo}>{titulo}</DialogTitle>
           <DialogDescription className="sr-only">Cadastro do funcionário da folha</DialogDescription>
         </div>
-        <div className="flex h-[32px] shrink-0 items-center gap-3 border-b bg-card px-3">
-          <Segmentado altura={ALTURA_CONTROLE} fonte={FONTE_CONTROLE} valor={aba} onEscolher={a => { setAba(a); setRodape(null); }} opcoes={[
+        {/* ABAS-PADRAO-01: as abas da casa assentadas na linha de baixo da faixa (a aberta "abre" para o conteúdo) */}
+        <div className="flex h-[32px] shrink-0 items-end gap-3 border-b border-slate-400 bg-card px-3">
+          <Abas<Aba> className="-mb-px border-b-0" testId="funcionario-abas" rotuloDaLista="Abas do funcionário" valor={aba} onEscolher={a => { setAba(a); setRodape(null); }} opcoes={[
             { valor: 'cadastro', rotulo: 'Cadastro' },
             { valor: 'salario', rotulo: 'Salário e atuação', desabilitada: !funcionarioId, title: funcionarioId ? undefined : 'salve o cadastro primeiro' },
             { valor: 'situacao', rotulo: 'Situação', desabilitada: !funcionarioId, title: funcionarioId ? undefined : 'salve o cadastro primeiro' },
           ]} />
-          <span className={cn('min-w-0 flex-1 truncate text-amber-800', TEXTO_ROTULO)} title={marcas.join(', ')} data-testid="funcionario-a-atualizar">
+          <span className={cn('min-w-0 flex-1 self-center truncate text-amber-800', TEXTO_ROTULO)} title={marcas.join(', ')} data-testid="funcionario-a-atualizar">
             {marcas.length > 0 ? `a atualizar: ${marcas.join(', ')}` : ''}
           </span>
         </div>
