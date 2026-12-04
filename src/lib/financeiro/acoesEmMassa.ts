@@ -1,0 +1,90 @@
+/**
+ * LANC-ACOES-MASSA-01 fatia 1 (Gabriel 04/12: A1–A6 sim; mock v2 aprovado 15:42) — as ações em massa da lista de Lançamentos no padrão:
+ * UM gesto = UMA transação no banco, com a PRÉVIA linha a linha antes ("N mudam · M ficam de fora: motivo"). A prévia é a PRÓPRIA RPC com
+ * `p_simular` (o banco decide quem muda e por quê; a tela só desenha). Aqui: o menu (grupos do mock v2), a leitura das respostas das duas
+ * RPCs (`fn_lancamentos_realizar_lote`, `fn_lancamentos_cancelar_lote`) e as linhas da prévia — puro, testado.
+ */
+
+/** um item do menu "Ações ▾": ligado nesta fatia, ou o motivo de estar desligado (o mock mostra o menu inteiro) */
+export interface ItemDoMenu { chave: string; rotulo: string; dica?: string; desligado?: string }
+export interface GrupoDoMenu { titulo: string; itens: readonly ItemDoMenu[] }
+
+const FATIA_2 = 'na fatia 2 (depois da HASH-IMPORT-RECALCULA-01)';
+/** os grupos do mock v2 (aprovado), na ordem; a fatia 1 liga Trocar fornecedor e Excluir — "Marcar realizado" e "Excluir" seguem visíveis na barra (A1) */
+export const GRUPOS_DO_MENU: readonly GrupoDoMenu[] = [
+  { titulo: 'Classificar', itens: [
+    { chave: 'subcentro', rotulo: 'Subcentro / plano de contas…', desligado: FATIA_2 },
+    { chave: 'fazenda', rotulo: 'Fazenda…', desligado: 'na fatia 1b (a troca de fazenda pede a conta de cada uma)' },
+    { chave: 'safra', rotulo: 'Safra e fase…', desligado: FATIA_2 },
+  ] },
+  { titulo: 'Datas', itens: [
+    { chave: 'competencia', rotulo: 'Competência…', desligado: FATIA_2 },
+    { chave: 'vencimento', rotulo: 'Vencimento…', dica: 'só não pagos', desligado: FATIA_2 },
+  ] },
+  { titulo: 'Pagamento', itens: [
+    { chave: 'forma', rotulo: 'Forma…', desligado: FATIA_2 },
+    { chave: 'conta', rotulo: 'Conta origem…', dica: 'só não conciliados', desligado: FATIA_2 },
+    { chave: 'programado', rotulo: 'Voltar a programado', dica: 'só não conciliados', desligado: FATIA_2 },
+  ] },
+  { titulo: 'Cadastro e ligar', itens: [
+    { chave: 'fornecedor', rotulo: 'Trocar fornecedor…' },
+    { chave: 'juntar', rotulo: 'Juntar em compra parcelada…', desligado: 'pela fatia do @Code 5 (LANC-JUNTAR-PARCELADO-01)' },
+    { chave: 'documento', rotulo: 'Ligar documento / NF…', desligado: 'na fatia 3' },
+    { chave: 'bem', rotulo: 'Ligar a bem / financiamento…', desligado: 'na fatia 3' },
+  ] },
+  { titulo: 'Exportar · excluir', itens: [
+    { chave: 'exportar', rotulo: 'Exportar a seleção', desligado: 'na fatia 3' },
+    { chave: 'excluir', rotulo: 'Excluir…', dica: 'aviso se pago/conciliado' },
+  ] },
+];
+
+/** quem fica de fora e por quê (o banco manda o código e a frase) */
+export interface Recusa { id: string; codigo: string; frase: string }
+/** a resposta lida da RPC, nas duas ações */
+export interface RespostaDoLote { simulado: boolean; mudam: string[]; recusas: Recusa[]; gesto: string | null }
+
+const ehObj = (x: unknown): x is Record<string, unknown> => typeof x === 'object' && x !== null && !Array.isArray(x);
+const lerRecusas = (x: unknown): Recusa[] => (Array.isArray(x) ? x : []).flatMap((r) => (ehObj(r) && typeof r.id === 'string'
+  ? [{ id: r.id, codigo: typeof r.codigo === 'string' ? r.codigo : '', frase: typeof r.frase === 'string' ? r.frase : '' }] : []));
+
+/** `fn_lancamentos_realizar_lote` → { mudam: [{id, antes, depois}], recusas, gesto } */
+export function lerRespostaDoRealizar(r: unknown): RespostaDoLote {
+  if (!ehObj(r)) return { simulado: true, mudam: [], recusas: [], gesto: null };
+  const mudam = (Array.isArray(r.mudam) ? r.mudam : []).flatMap((m) => (ehObj(m) && typeof m.id === 'string' ? [m.id] : []));
+  return { simulado: r.simulado !== false, mudam, recusas: lerRecusas(r.recusas), gesto: typeof r.gesto === 'string' ? r.gesto : null };
+}
+/** `fn_lancamentos_cancelar_lote` → { cancelaveis: [ids], recusas, gesto } (o mesmo formato para a prévia) */
+export function lerRespostaDoCancelar(r: unknown): RespostaDoLote {
+  if (!ehObj(r)) return { simulado: true, mudam: [], recusas: [], gesto: null };
+  const mudam = (Array.isArray(r.cancelaveis) ? r.cancelaveis : []).filter((x): x is string => typeof x === 'string');
+  return { simulado: r.simulado !== false, mudam, recusas: lerRecusas(r.recusas), gesto: typeof r.gesto === 'string' ? r.gesto : null };
+}
+
+/** a linha da prévia: o lançamento da página + a situação que o banco deu */
+export interface LinhaDaPrevia {
+  id: string; competencia: string | null; vencimento: string | null; descricao: string; valor: number;
+  situacao: 'muda' | 'fora'; motivo: string | null;
+}
+export interface LancamentoDaPagina { id: string; data_competencia?: string | null; data_vencimento?: string | null; descricao?: string | null; valor?: number | string | null }
+
+/** As linhas da prévia, na ordem da seleção: o que muda primeiro, depois o que fica de fora (com a frase do banco). Id que o banco não
+ *  devolveu em nenhum dos dois lados (não deveria acontecer) vai "fora" com "o banco não respondeu por este" — nunca some. */
+export function linhasDaPrevia(resp: RespostaDoLote, selecionados: readonly LancamentoDaPagina[]): LinhaDaPrevia[] {
+  const mudam = new Set(resp.mudam);
+  const fora = new Map(resp.recusas.map((r) => [r.id, r.frase || r.codigo]));
+  const linha = (l: LancamentoDaPagina, situacao: 'muda' | 'fora', motivo: string | null): LinhaDaPrevia => ({
+    id: l.id, competencia: l.data_competencia ?? null, vencimento: l.data_vencimento ?? null, descricao: l.descricao ?? '',
+    valor: Number(l.valor) || 0, situacao, motivo,
+  });
+  const a = selecionados.filter((l) => mudam.has(l.id)).map((l) => linha(l, 'muda', null));
+  const b = selecionados.filter((l) => !mudam.has(l.id)).map((l) => linha(l, 'fora', fora.get(l.id) ?? 'o banco não respondeu por este'));
+  return [...a, ...b];
+}
+
+/** "8 mudam · 7 ficam de fora" — a contagem da prévia, com os motivos agrupados (o maior primeiro) */
+export function resumoDaPrevia(linhas: readonly LinhaDaPrevia[]): { mudam: number; fora: number; motivos: { motivo: string; n: number }[] } {
+  const motivos = new Map<string, number>();
+  for (const l of linhas) if (l.situacao === 'fora' && l.motivo) motivos.set(l.motivo, (motivos.get(l.motivo) ?? 0) + 1);
+  return { mudam: linhas.filter((l) => l.situacao === 'muda').length, fora: linhas.filter((l) => l.situacao === 'fora').length,
+    motivos: [...motivos.entries()].map(([motivo, n]) => ({ motivo, n })).sort((x, y) => y.n - x.n) };
+}
