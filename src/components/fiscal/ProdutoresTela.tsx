@@ -75,7 +75,7 @@ export function ProdutoresTela({ onIrParaContabilidade, contabil }: { onIrParaCo
           <Plus className="size-3.5" /> Produtor
         </Button>
       </div>
-      <div className="grid min-h-0 flex-1 grid-cols-[clamp(240px,27vw,330px)_minmax(0,1fr)] gap-2 px-4 pb-2 pt-1">
+      <div className="grid min-h-0 flex-1 grid-cols-[clamp(220px,24vw,300px)_minmax(0,1fr)] gap-2 px-4 pb-2 pt-1">
         {/* A LISTA — duas linhas de altura fixa por titular; só ela rola */}
         <section className="flex min-h-0 flex-col overflow-hidden rounded-lg border bg-card" data-testid="produtores-lista">
           <div className="flex h-[28px] shrink-0 items-center justify-between border-b px-2.5 text-[11px] font-semibold">
@@ -248,7 +248,8 @@ function FichaDoProdutor({ titular, titulares, futura, clienteId, cliente, aoCri
   return (
     <section className="flex min-h-0 flex-col overflow-clip rounded-lg border bg-card" data-testid="produtor-ficha">
       <div className="flex h-[30px] shrink-0 items-center gap-2 border-b px-3">
-        <span className="min-w-0 truncate text-[12px] font-semibold" title={titular?.nome}>{titular?.nome ?? 'Novo produtor'}</span>
+        {/* fora de tabela nada de "…": o nome rola no lugar dele (UI-SEM-CORTE-01) */}
+        <span className="uma-linha-que-rola min-w-0 text-[12px] font-semibold" title={titular?.nome}>{titular?.nome ?? 'Novo produtor'}</span>
         {tipo && <span className={cn('rounded px-1 text-[9.5px] font-semibold leading-[14px]', TAG_TIPO[tipo])}>{tipo}</span>}
         {selo && <span className={cn('whitespace-nowrap rounded px-1 text-[9.5px] font-semibold leading-[14px]', TOM[selo.tom])}>{selo.texto}</span>}
         {titular && pendencias.length > 0 && (

@@ -163,15 +163,22 @@ export function AbaIdentificacao({ form, set, erros, fazendas, frases = {}, cons
       {/* PRODUTORES-TELA-02 (Chat 09:37/09:39, mock v1 aprovado): o ENDEREÇO FISCAL em partes — o mesmo vai à TecnoSpeed (o pagador do Open
           Finance) e às notas. CEP com máscara e consulta (preenche município/UF; falhou = manual); o bairro com o atalho "Zona Rural"; o nº com "s/n" */}
       <BlocoFormulario titulo="Endereço fiscal" dica="o mesmo vai à TecnoSpeed (Open Finance) e às notas">
-        <div className={cn(GRADE_FORMULARIO, 'grid-cols-[140px_minmax(0,1fr)_190px_70px]')}>
+        {/* duas linhas (cabe a 918): CEP · Logradouro · Nº / Bairro · Município · UF */}
+        <div className={cn(GRADE_FORMULARIO, 'grid-cols-[120px_minmax(0,1fr)_64px]')}>
           <div data-campo-pendente="cep"><Rotulo texto="CEP" />
             <Input value={form.cep} onChange={e => mudarCep(e.target.value)} inputMode="numeric" placeholder="00000-000" onBlur={() => tocar('cep')}
               className={cn(REGUA_CAMPO, 'tabular-nums', formato.cep ? 'border-destructive' : falta('cep') && AMBAR)} data-testid="produtor-cep" />
             <FraseDoCampo texto={frases.cep} formato={formato.cep} info={cepInfo} testid="produtor-frase-cep" /></div>
           <div data-campo-pendente="endereco"><Rotulo texto="Logradouro" />
-            <Input value={form.endereco} onChange={e => set('endereco', e.target.value)} placeholder="rua, rodovia, estrada…"
+            <Input value={form.endereco} onChange={e => set('endereco', e.target.value)} placeholder="rua, rodovia ou estrada"
               className={cn(REGUA_CAMPO, falta('endereco') && AMBAR)} data-testid="produtor-logradouro" />
             <FraseDoCampo texto={frases.endereco} testid="produtor-frase-endereco" /></div>
+          <div data-campo-pendente="numero"><Rotulo texto="Nº" />
+            <Input value={form.numero} onChange={e => set('numero', e.target.value)} placeholder="s/n" onBlur={() => tocar('numero')}
+              className={cn(REGUA_CAMPO, 'tabular-nums', formato.numero ? 'border-destructive' : falta('numero') && AMBAR)} data-testid="produtor-numero" />
+            <FraseDoCampo texto={frases.numero ? 'falta (use s/n)' : undefined} formato={formato.numero} testid="produtor-frase-numero" /></div>
+        </div>
+        <div className={cn(GRADE_FORMULARIO, 'grid-cols-[minmax(0,1fr)_minmax(0,1fr)_64px]')}>
           <div data-campo-pendente="bairro">
             <div className="flex items-center"><Rotulo texto="Bairro" className="mb-0.5" />
               {!form.bairro.trim() && <button type="button" className="ml-auto text-[9px] text-primary underline" onClick={() => set('bairro', 'Zona Rural')}
@@ -179,12 +186,6 @@ export function AbaIdentificacao({ form, set, erros, fazendas, frases = {}, cons
             <Input value={form.bairro} onChange={e => set('bairro', e.target.value)} placeholder="bairro ou localidade"
               className={cn(REGUA_CAMPO, falta('bairro') && AMBAR)} data-testid="produtor-bairro" />
             <FraseDoCampo texto={frases.bairro} testid="produtor-frase-bairro" /></div>
-          <div data-campo-pendente="numero"><Rotulo texto="Nº" />
-            <Input value={form.numero} onChange={e => set('numero', e.target.value)} placeholder="s/n" onBlur={() => tocar('numero')}
-              className={cn(REGUA_CAMPO, 'tabular-nums', formato.numero ? 'border-destructive' : falta('numero') && AMBAR)} data-testid="produtor-numero" />
-            <FraseDoCampo texto={frases.numero ? 'falta (use s/n)' : undefined} formato={formato.numero} testid="produtor-frase-numero" /></div>
-        </div>
-        <div className={cn(GRADE_FORMULARIO, 'grid-cols-[minmax(0,1fr)_70px]')}>
           <div data-campo-pendente="municipio"><Rotulo texto="Município" />
             <Input value={form.municipio} onChange={e => set('municipio', e.target.value)} className={cn(REGUA_CAMPO, falta('municipio') && AMBAR)} data-testid="produtor-municipio" />
             <FraseDoCampo texto={frases.municipio} testid="produtor-frase-municipio" /></div>
