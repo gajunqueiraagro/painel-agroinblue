@@ -1433,7 +1433,7 @@ const CENARIOS = [
       { nome: 'lotes-ficha-carimbo', url: URL, tamanhos: T, regiao: '[data-testid="ficha-do-lote"]', antes: async (p) => { await lista(p);
         await p.locator('[data-testid="lote-nome"]', { hasText: /^7R$/ }).first().click(); await p.locator('[data-testid="ficha-do-lote"]').waitFor(); await p.waitForTimeout(600); } },
       { nome: 'lotes-ficha-historico', url: URL, tamanhos: T, regiao: '[data-testid="ficha-do-lote"]', antes: async (p) => { await ficha(p);
-        await p.locator('[data-testid="ficha-do-lote"]').getByRole('button', { name: /^Histórico$/ }).click();
+        await p.locator('[data-testid="ficha-do-lote"]').getByRole('tab', { name: /^Histórico$/ }).click();
         await p.locator('[data-testid="linha-historico"]').first().waitFor(); await p.waitForTimeout(400); } },
     ];
   })(),
