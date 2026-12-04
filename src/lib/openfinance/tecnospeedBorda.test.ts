@@ -97,7 +97,10 @@ describe('OF-TECNOSPEED-F3 — a borda TecnoSpeed', () => {
     const r = await criarConta(pedido, a.p);
     expect(r.corpo).toMatchObject({ ok: true, link: LINK, status_of: 'PENDING', permitida_id: PERM });
     expect(a.saidas[0]).toMatchObject({ metodo: 'POST', caminho: '/api/v1/account', pagador: PAG.chave_interna });
-    expect(JSON.parse(a.saidas[0].corpo ?? '{}')).toMatchObject({ bankCode: '341', agency: '0001', accountNumber: '123456', statementActived: true });
+    /* EM LISTA (o 422 de homologação: "deve ser do tipo array"), uma conta */
+    const enviada = JSON.parse(a.saidas[0].corpo ?? '[]');
+    expect(Array.isArray(enviada) && enviada.length === 1).toBe(true);
+    expect(enviada[0]).toMatchObject({ bankCode: '341', agency: '0001', accountNumber: '123456', statementActived: true });
     expect(a.rpcs).toHaveLength(1);
     expect(a.rpcs[0].args).toMatchObject({ p_account_hash: 'hashSint1', p_tipo: 'BANK', p_link: true, p_status: 'PENDING', p_conta_bancaria: CONTA_SIS });
     expect(JSON.stringify(a.rpcs)).not.toContain(LINK);
@@ -113,6 +116,9 @@ describe('OF-TECNOSPEED-F3 — a borda TecnoSpeed', () => {
     expect(a.rpcs).toHaveLength(0);
     expect(lerContaDaTecnoSpeed('{"data":{"accountHash":"h2","openFinanceLink":"https://x.exemplo/1","status":"ACTIVE"}}')).toEqual({ hash: 'h2', link: 'https://x.exemplo/1', status: 'ACTIVE' });
     expect(lerContaDaTecnoSpeed('{"accountHash":"h 3"}')).toBeNull();
+    /* a resposta em lista (ou data: [...]): a 1ª conta */
+    expect(lerContaDaTecnoSpeed('[{"accountHash":"h5","openfinanceLink":"https://x.exemplo/5"}]')).toMatchObject({ hash: 'h5', link: 'https://x.exemplo/5' });
+    expect(lerContaDaTecnoSpeed('{"data":[{"accountHash":"h6"}]}')?.hash).toBe('h6');
     expect(lerContaDaTecnoSpeed('{"accountHash":"h4","openfinanceLink":"javascript:x"}')?.link).toBeNull();
   });
 

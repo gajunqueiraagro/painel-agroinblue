@@ -97,7 +97,11 @@ const campo = (o: unknown, ...nomes: string[]): unknown => {
 
 /** a conta como a TecnoSpeed devolve: hash, link (uso único) e o estado do Open Finance */
 export function lerContaDaTecnoSpeed(corpo: string): { hash: string; link: string | null; status: string | null } | null {
-  const j = json(corpo);
+  /* o POST /api/v1/account é em LISTA (homologação 04/12: 422 "deve ser do tipo array"): a resposta pode vir em lista (ou data: [...]) —
+     a conta é a 1ª (mandamos uma) */
+  const bruto = json(corpo);
+  const dentro = bruto && typeof bruto === 'object' && !Array.isArray(bruto) ? Reflect.get(bruto, 'data') : null;
+  const j = Array.isArray(bruto) ? bruto[0] : Array.isArray(dentro) ? dentro[0] : bruto;
   const hash = campo(j, 'accountHash', 'hash');
   if (typeof hash !== 'string' || !/^[A-Za-z0-9_-]{1,100}$/.test(hash)) return null;
   const link = campo(j, 'openfinanceLink', 'openFinanceLink', 'link');
@@ -177,8 +181,9 @@ export async function criarConta(pedido: PedidoConta, p: PecasTecnoSpeed): Promi
   if (pedido.simular === true) {
     return fim(200, true, `Vou criar na TecnoSpeed a conta do banco ${banco}, agência ${agencia}, conta final ${conta.slice(-4)} e gerar o link de autorização.`, { simulado: true });
   }
-  const corpo = JSON.stringify({ bankCode: banco, agency: agencia, agencyDigit: txt(pedido.agenciaDigito, 2) ?? undefined,
-    accountNumber: conta, accountNumberDigit: txt(pedido.contaDigito, 2) ?? undefined, statementActived: true });
+  /* EM LISTA (homologação 04/12: 422 "Corpo da requisição deve ser do tipo um(a) array") — uma conta por pedido */
+  const corpo = JSON.stringify([{ bankCode: banco, agency: agencia, agencyDigit: txt(pedido.agenciaDigito, 2) ?? undefined,
+    accountNumber: conta, accountNumberDigit: txt(pedido.contaDigito, 2) ?? undefined, statementActived: true }]);
   let r: RespostaDoProvedor;
   try { r = await p.saida({ metodo: 'POST', caminho: '/api/v1/account', corpo, pagador: g.chave_interna }); } catch (x) { return fim(502, false, fraseDaFalha(falhaDe(x))); }
   if (r.status < 200 || r.status > 299) {
