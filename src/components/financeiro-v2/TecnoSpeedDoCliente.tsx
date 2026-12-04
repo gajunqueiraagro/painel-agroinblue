@@ -14,7 +14,7 @@ import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
 import { SearchableSelect } from '@/components/ui/searchable-select';
 import { cifrarPar } from '../../../supabase/functions/_shared/of/envelopeChave';
-import { contasDaTecnoSpeed, fraseDaChave, pagadoresDaTecnoSpeed, ROTULO_DO_AMBIENTE, rotuloDoEstado, type ContaTecnoSpeed, type PagadorTecnoSpeed } from '@/lib/openfinance/tecnospeedTela';
+import { autopreenchidoPeloNavegador, contasDaTecnoSpeed, fraseDaChave, pagadoresDaTecnoSpeed, recusaDaChave, ROTULO_DO_AMBIENTE, rotuloDoEstado, type ContaTecnoSpeed, type PagadorTecnoSpeed } from '@/lib/openfinance/tecnospeedTela';
 
 const BTN = 'h-[22px] px-2 text-[10px]';
 const CAMPO = 'h-[22px] px-1.5 text-[10px]';
@@ -88,7 +88,13 @@ export function TecnoSpeedDoCliente({ clienteId }: { clienteId: string }) {
   /* D2: o par sai CIFRADO; os campos se limpam já no envio (o par não fica em estado depois daqui) */
   const gravarChave = async () => {
     const par = { client_id: chave.id.trim(), client_secret: chave.segredo.trim() };
+    /* BUG 04/12 09:48: o Chrome preencheu com o LOGIN do usuário — parecer login/senha pessoal = recusa AQUI, antes de cifrar (nada sai) */
+    const autopreenchido = ['tecnospeed-client-id', 'tecnospeed-client-secret'].some((id) => autopreenchidoPeloNavegador(document.querySelector(`[data-testid="${id}"]`)));
+    let emailDoLogin: string | null = null;
+    try { const u = await supabase.auth.getUser(); emailDoLogin = u.data.user?.email ?? null; } catch { /* sem sessão legível: segue a regra do formato */ }
     setChave({ id: '', segredo: '' });
+    const recusa = recusaDaChave({ clientId: par.client_id, clientSecret: par.client_secret, emailDoLogin, autopreenchido });
+    if (recusa) { setForm(null); setAviso({ ok: false, frase: recusa }); return; }
     setOcupado(true);
     try {
       const pub = await borda({ acao: 'chave_publica' });
@@ -212,9 +218,14 @@ export function TecnoSpeedDoCliente({ clienteId }: { clienteId: string }) {
           </div>
         ) : form === 'chave' ? (
           <div className="flex items-center gap-1.5" data-testid="tecnospeed-form-chave">
-            {/* F5b (Chat 04/12 06:25): o Secret MASCARADO, sem autocompletar nem gerenciador de senha; nenhum dos dois volta à tela depois */}
-            <Input className={`${CAMPO} w-[170px]`} placeholder="Client ID" autoComplete="off" spellCheck={false} data-1p-ignore data-lpignore="true" value={chave.id} onChange={(e) => setChave((x) => ({ ...x, id: e.target.value }))} data-testid="tecnospeed-client-id" />
-            <Input className={`${CAMPO} w-[170px]`} placeholder="Client Secret" type="password" autoComplete="off" spellCheck={false} data-1p-ignore data-lpignore="true" value={chave.segredo} onChange={(e) => setChave((x) => ({ ...x, segredo: e.target.value }))} data-testid="tecnospeed-client-secret" />
+            {/* F5b (06:25) + BUG 09:48 (o Chrome preencheu com o login do usuário): rótulos VISÍVEIS; nada com cara de login (nome/id sem
+                email/user/password); o Secret mascarado com autocomplete "new-password" (o Chrome não preenche a senha salva); sem gerenciador */}
+            <label htmlFor="tecnospeed-cid" className="flex-none text-[9.5px] text-muted-foreground">Client ID</label>
+            <Input id="tecnospeed-cid" name="tecnospeed-aplicacao-id" className={`${CAMPO} w-[150px]`} placeholder="do Portal" autoComplete="off" spellCheck={false}
+              data-1p-ignore data-lpignore="true" data-form-type="other" value={chave.id} onChange={(e) => setChave((x) => ({ ...x, id: e.target.value }))} data-testid="tecnospeed-client-id" />
+            <label htmlFor="tecnospeed-csec" className="flex-none text-[9.5px] text-muted-foreground">Client Secret</label>
+            <Input id="tecnospeed-csec" name="tecnospeed-aplicacao-chave" className={`${CAMPO} w-[150px]`} placeholder="do Portal" type="password" autoComplete="new-password" spellCheck={false}
+              data-1p-ignore data-lpignore="true" data-form-type="other" value={chave.segredo} onChange={(e) => setChave((x) => ({ ...x, segredo: e.target.value }))} data-testid="tecnospeed-client-secret" />
             <Button size="sm" className={BTN} disabled={ocupado || !podeChave} title={motivoChave} onClick={() => void gravarChave()} data-testid="tecnospeed-gravar-chave">Gravar no cofre</Button>
             <Button size="sm" variant="ghost" className={BTN} onClick={() => { setForm(null); setChave({ id: '', segredo: '' }); }}>Cancelar</Button>
           </div>
