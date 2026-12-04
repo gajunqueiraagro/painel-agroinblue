@@ -109,13 +109,15 @@ export interface GradeDeParcelasProps {
   /** P74 — a grade em meio bloco (a prévia da nota, a aba Pagamento): o vencimento das parcelas não editáveis por inteiro (dd/mm/aaaa, a
    *  regra da casa), o rodapé com "Soma" e "Dif." e sem a coluna "De onde veio" (no `title` da linha) (P104). Ausente = como sempre. */
   compacta?: boolean;
+  /** PARCELAR-PAGO-02 (régua R4, Chat 04/12 15:08) — as parcelas são SAÍDA: o valor só-leitura em vermelho (o da confirmação). Ausente = como sempre. */
+  saida?: boolean;
 }
 
 const PADRAO = { frase: 'a compra', rotulo: 'Valor da compra', passaAValer: 'A compra vale' };
 
 export function GradeDeParcelas({
   modo, onModo, parcelas, onParcelas, compraCent, oQue = PADRAO, onCompraVale, base = null, rotuloVoltar = 'Voltar às duplicatas da nota',
-  recado = null, altura = 236, travado = false, extras = [], alturaDoTotal = 20, compacta = false,
+  recado = null, altura = 236, travado = false, extras = [], alturaDoTotal = 20, compacta = false, saida = false,
 }: GradeDeParcelasProps) {
   const [perguntaVoltarAoMensal, setPerguntaVoltarAoMensal] = useState(false);
   const livres = modo === 'livres';
@@ -208,7 +210,7 @@ export function GradeDeParcelas({
                           className={`${CAMPO} pl-1 pr-5 ${m.vencimento ? AMBAR : ''}`} />
                       : dataBR(p.vencimento)}
                   </td>
-                  <td className={`${TD} text-right whitespace-nowrap tabular-nums`} data-testid="cel-valor">
+                  <td className={`${TD} text-right whitespace-nowrap tabular-nums${saida && !editavel ? ' text-destructive' : ''}`} data-testid="cel-valor">
                     {editavel
                       ? <CampoValorDaParcela valorCent={p.valorCent} ambar={m.valor} rotulo={`Valor da parcela ${i + 1}`}
                           onValor={(c) => onParcelas(editarValor(parcelas, p.chave, c))} />

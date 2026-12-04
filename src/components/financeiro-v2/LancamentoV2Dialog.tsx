@@ -177,6 +177,7 @@ import { DocumentosDaOperacaoAntesDeSalvar } from '@/components/operacao-comerci
 import { DocumentosPendentes } from '@/components/financeiro-v2/DocumentosPendentes';
 import { ParcelasDaCompra } from '@/components/financeiro-v2/ParcelasDaCompra';
 import { ParcelarEsteLancamento } from './ParcelarEsteLancamento';
+import { centavosDoGravado } from '@/lib/financeiro/parcelarLancamento';
 import { VoltarParaAVista } from './VoltarParaAVista';
 import { GradeDeParcelas, type ModoDasParcelas } from '@/components/financiamentos/GradeDeParcelas';
 import {
@@ -3248,6 +3249,9 @@ export function LancamentoV2Dialog({
           excelContext ? "h-[92vh] max-h-[92vh]" : "h-[calc(100vh-32px)] max-h-none gap-0",
           // O X nativo sobe para o meio da faixa de 36px (era `top-4`, centrado em 24px).
           "[&>button.absolute]:top-2.5 [&>button.absolute]:right-3",
+          // PARCELAR-PAGO-02 (régua do Chat 04/12 15:08) — o X BRANCO no cabeçalho azul, como os outros modais de cabeçalho navy (o
+          // componente comum fica cinza: há modal de cabeçalho branco, onde o branco sumiria).
+          "[&>button.absolute]:text-white [&>button.absolute]:opacity-90",
           // PR-FIN-MODAL-02D — modal 2-colunas (form + painel de resumo à direita) também no fluxo
           // normal; largura acomoda a coluna de ~300px sem aumentar a altura (h-[92vh] fixo).
           "max-w-5xl",
@@ -4018,11 +4022,11 @@ export function LancamentoV2Dialog({
                     dataCompetencia: lancamento.data_competencia, fazendaId: lancamento.fazenda_id, planoContaId: lancamento.plano_conta_id ?? null,
                     safraId: lancamento.safra_id ?? null, cultura: lancamento.cultura ?? null, fase: lancamento.fase ?? null, favorecidoId: lancamento.favorecido_id,
                     formaPagamento: lancamento.forma_pagamento, contaId: lancamento.conta_bancaria_id, escopo: lancamento.escopo_negocio,
-                    statusDaTela: statusTransacao,
                   }}
-                  /* PARCELAR-PAGO-HOTFIX (Chat 02/12 09:14) — o status e a data de pagamento do FORMULÁRIO (trocar Realizado → Programado na aba
-                     Geral libera o Parcelar na hora; a RPC recebe o mesmo status); a conciliação é a do banco */
-                  situacao={{ status: statusTransacao, dataPagamento: dataPagamento || null, conciliadoEm: lancamento.conciliado_em }}
+                  /* PARCELAR-PAGO-02 (Chat 04/12 08:37) — o lançamento GRAVADO: pago parcela e a 1/N segue paga (no valor pago); o status do
+                     FORMULÁRIO só trava quando difere do gravado ("salve antes de parcelar"); nada de status da tela à RPC */
+                  situacao={{ status: lancamento.status_transacao, dataPagamento: lancamento.data_pagamento, conciliadoEm: lancamento.conciliado_em,
+                    valorCent: centavosDoGravado(lancamento.valor), statusDaTela: statusTransacao }}
                   vencimentoAtual={lancamento.data_vencimento}
                   conta={(() => { const c = contasConhecidas.find((x) => x.id === lancamento.conta_bancaria_id); return c ? { id: c.id, nome: c.nome_exibicao || c.nome_conta, cartao: c.tipo_conta === 'cartao' } : null; })()}
                   onParcelado={() => { void qc.invalidateQueries(); onClose(); }}
