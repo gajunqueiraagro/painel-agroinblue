@@ -7,6 +7,7 @@
  * ⚠ SEM NÚMERO INVENTADO: "Receita (limite R$ 3,6 mi)" e "LCDPR" ficam "—" até o Resumo fiscal (onda 2, lê o livro por produtor); o
  * certificado é da frente FISCAL-DFE-01 (só o lugar, apagado).
  */
+import { CAMPO_DA_FICHA, BOTAO_DA_FICHA } from './camposDaFicha';
 import { useMemo, useState } from 'react';
 import { consultarCep, fraseDoCep, fraseDoDocumento, fraseDoEmail, mascararAoDigitar, mascararCep, UFS_OFICIAIS, type CepAchado } from '@/lib/validadores';
 import { Plus, X } from 'lucide-react';
@@ -17,7 +18,7 @@ import { Segmentado } from '@/components/ui/segmentado';
 import { SearchableSelect } from '@/components/ui/searchable-select';
 import { DatePicker } from '@/components/ui/date-picker';
 import { CampoNumeroComConta } from '@/components/ui/campo-numero-com-conta';
-import { BlocoFormulario, Rotulo, REGUA_CAMPO, GRADE_FORMULARIO } from '@/components/ui/bloco-formulario';
+import { BlocoFormulario, Rotulo, GRADE_FORMULARIO } from '@/components/ui/bloco-formulario';
 import { TH_REGUA, TD_REGUA, TD_REGUA_TEXTO, TD_REGUA_NUM } from '@/components/ui/regua-tabela';
 import { CampoDoMes } from '@/components/mapa-geo/CampoDoMes';
 import { hojeLocal } from '@/lib/datas/hojeLocal';
@@ -100,7 +101,7 @@ export function AbaIdentificacao({ form, set, erros, fazendas, frases = {}, cons
         <div className={cn(GRADE_FORMULARIO, 'grid-cols-[150px_150px_minmax(0,1fr)]')}>
           <div>
             <Rotulo texto="Papel" />
-            <Segmentado altura={28} fonte={10} valor={form.papel} onEscolher={v => set('papel', v)} opcoes={[
+            <Segmentado altura={24} fonte={10} valor={form.papel} onEscolher={v => set('papel', v)} opcoes={[
               { valor: 'produtor', rotulo: 'Produtor', title: 'contribuinte do cliente: entra no livro caixa e na Reforma' },
               { valor: 'terceiro', rotulo: 'Terceiro', title: 'parceiro de rateio (ex.: quem tem a nota no nome e divide a despesa); não é cliente' },
             ]} />
@@ -109,23 +110,23 @@ export function AbaIdentificacao({ form, set, erros, fazendas, frases = {}, cons
             <div className="flex items-center"><Rotulo texto={tipo === 'PJ' ? 'CNPJ' : tipo === 'PF' ? 'CPF' : 'CPF ou CNPJ'} obrig className="mb-0.5" />
               <Info texto="Obrigatório. O CNPJ pode ser alfanumérico (12 posições 0-9/A-Z + 2 dígitos). O dígito é conferido ao salvar." /></div>
             <Input value={form.documento} onChange={e => set('documento', mascararAoDigitar(e.target.value))} onBlur={() => tocar('documento')}
-              className={cn(REGUA_CAMPO, 'tabular-nums', (erros.documento || formato.documento) && 'border-destructive')} placeholder="000.000.000-00" data-testid="produtor-documento" />
+              className={cn(CAMPO_DA_FICHA, 'tabular-nums', (erros.documento || formato.documento) && 'border-destructive')} placeholder="000.000.000-00" data-testid="produtor-documento" />
             <FraseDoCampo formato={formato.documento ?? erros.documento} testid="produtor-frase-documento" />
           </div>
           <div>
             <Rotulo texto={tipo === 'PJ' ? 'Razão social' : 'Nome completo'} obrig />
-            <Input value={form.nome} onChange={e => set('nome', e.target.value)} className={cn(REGUA_CAMPO, erros.nome && 'border-destructive')} data-testid="produtor-nome" />
+            <Input value={form.nome} onChange={e => set('nome', e.target.value)} className={cn(CAMPO_DA_FICHA, erros.nome && 'border-destructive')} data-testid="produtor-nome" />
           </div>
         </div>
         {/* PF: o CNPJ (agora por inscrição estadual, 115380) e o nascimento; PJ: o lugar fica reservado (a altura do bloco não muda) */}
         <div className={cn(GRADE_FORMULARIO, 'mt-1 grid-cols-[150px_150px_minmax(0,1fr)]')}>
           <div className={cn(!pf && 'invisible')} aria-hidden={!pf || undefined}>
             <div className="flex items-center"><Rotulo texto="CNPJ (2027)" className="mb-0.5" /><Info texto="A partir de 2027 o produtor PF tem um CNPJ por inscrição estadual (cada fazenda com IE é um estabelecimento: matriz e filiais). O CNPJ fica em cada IE da lista abaixo; o CPF continua valendo para o imposto de renda." /></div>
-            <p className={cn(REGUA_CAMPO, 'flex items-center truncate text-muted-foreground')} title="O CNPJ fica em cada inscrição estadual da lista abaixo" data-testid="produtor-cnpj-por-ie">por inscrição estadual</p>
+            <p className={cn(CAMPO_DA_FICHA, 'flex items-center truncate text-muted-foreground')} title="O CNPJ fica em cada inscrição estadual da lista abaixo" data-testid="produtor-cnpj-por-ie">por inscrição estadual</p>
           </div>
           <div className={cn(!pf && 'invisible')} aria-hidden={!pf || undefined} data-campo-pendente="nascimento">
             <Rotulo texto="Nascimento" />
-            <DatePicker value={form.nascimento} onChange={v => set('nascimento', v ?? '')} className={cn(REGUA_CAMPO, frases.nascimento && AMBAR)} />
+            <DatePicker value={form.nascimento} onChange={v => set('nascimento', v ?? '')} className={cn(CAMPO_DA_FICHA, frases.nascimento && AMBAR)} />
             <FraseDoCampo texto={pf ? frases.nascimento : undefined} testid="produtor-frase-nascimento" />
           </div>
           <div />
@@ -141,10 +142,10 @@ export function AbaIdentificacao({ form, set, erros, fazendas, frases = {}, cons
           {form.ies.map((ie, i) => (
             <div key={i} className={cn(GRADE_FORMULARIO, 'grid-cols-[70px_150px_minmax(0,1fr)_20px] items-center')} data-testid="produtor-ie">
               <SearchableSelect value={ie.uf} onValueChange={v => mudarIe(i, 'uf', v)} semTodos allLabel="UF" allValue="" options={UFS.map(u => ({ value: u, label: u }))}
-                triggerClassName={cn(REGUA_CAMPO, erros.ies && !ie.uf && 'border-destructive')} />
-              <Input value={ie.ie} onChange={e => mudarIe(i, 'ie', e.target.value)} placeholder="IE" className={cn(REGUA_CAMPO, 'tabular-nums')} />
+                triggerClassName={cn(CAMPO_DA_FICHA, erros.ies && !ie.uf && 'border-destructive')} />
+              <Input value={ie.ie} onChange={e => mudarIe(i, 'ie', e.target.value)} placeholder="IE" className={cn(CAMPO_DA_FICHA, 'tabular-nums')} />
               <SearchableSelect value={ie.fazenda_id ?? ''} onValueChange={v => mudarIe(i, 'fazenda_id', v)} allLabel="sem fazenda" allValue=""
-                options={fazendas.map(f => ({ value: f.id, label: f.nome }))} triggerClassName={REGUA_CAMPO} />
+                options={fazendas.map(f => ({ value: f.id, label: f.nome }))} triggerClassName={CAMPO_DA_FICHA} />
               <button type="button" className="text-muted-foreground hover:text-destructive" title="tirar esta IE (fica inativa, nada se apaga)"
                 onClick={() => set('ies', form.ies.filter((_, j) => j !== i))}><X className="h-3.5 w-3.5" /></button>
             </div>
@@ -156,7 +157,7 @@ export function AbaIdentificacao({ form, set, erros, fazendas, frases = {}, cons
         <div className={cn(GRADE_FORMULARIO, 'grid-cols-[minmax(0,1fr)]')}>
           <div data-campo-pendente="email_fiscal"><Rotulo texto="E-mail que recebe as notas" />
             <Input value={form.email_fiscal} onChange={e => set('email_fiscal', e.target.value)} onBlur={() => tocar('email')}
-              className={cn(REGUA_CAMPO, formato.email ? 'border-destructive' : frases.email_fiscal && AMBAR)} data-testid="produtor-email" />
+              className={cn(CAMPO_DA_FICHA, formato.email ? 'border-destructive' : frases.email_fiscal && AMBAR)} data-testid="produtor-email" />
             <FraseDoCampo texto={frases.email_fiscal} formato={formato.email} testid="produtor-frase-email" /></div>
         </div>
       </BlocoFormulario>
@@ -167,15 +168,15 @@ export function AbaIdentificacao({ form, set, erros, fazendas, frases = {}, cons
         <div className={cn(GRADE_FORMULARIO, 'grid-cols-[120px_minmax(0,1fr)_64px]')}>
           <div data-campo-pendente="cep"><Rotulo texto="CEP" />
             <Input value={form.cep} onChange={e => mudarCep(e.target.value)} inputMode="numeric" placeholder="00000-000" onBlur={() => tocar('cep')}
-              className={cn(REGUA_CAMPO, 'tabular-nums', formato.cep ? 'border-destructive' : falta('cep') && AMBAR)} data-testid="produtor-cep" />
+              className={cn(CAMPO_DA_FICHA, 'tabular-nums', formato.cep ? 'border-destructive' : falta('cep') && AMBAR)} data-testid="produtor-cep" />
             <FraseDoCampo texto={frases.cep} formato={formato.cep} info={cepInfo} testid="produtor-frase-cep" /></div>
           <div data-campo-pendente="endereco"><Rotulo texto="Logradouro" />
             <Input value={form.endereco} onChange={e => set('endereco', e.target.value)} placeholder="rua, rodovia ou estrada"
-              className={cn(REGUA_CAMPO, falta('endereco') && AMBAR)} data-testid="produtor-logradouro" />
+              className={cn(CAMPO_DA_FICHA, falta('endereco') && AMBAR)} data-testid="produtor-logradouro" />
             <FraseDoCampo texto={frases.endereco} testid="produtor-frase-endereco" /></div>
           <div data-campo-pendente="numero"><Rotulo texto="Nº" />
             <Input value={form.numero} onChange={e => set('numero', e.target.value)} placeholder="s/n" onBlur={() => tocar('numero')}
-              className={cn(REGUA_CAMPO, 'tabular-nums', formato.numero ? 'border-destructive' : falta('numero') && AMBAR)} data-testid="produtor-numero" />
+              className={cn(CAMPO_DA_FICHA, 'tabular-nums', formato.numero ? 'border-destructive' : falta('numero') && AMBAR)} data-testid="produtor-numero" />
             <FraseDoCampo texto={frases.numero ? 'falta (use s/n)' : undefined} formato={formato.numero} testid="produtor-frase-numero" /></div>
         </div>
         <div className={cn(GRADE_FORMULARIO, 'grid-cols-[minmax(0,1fr)_minmax(0,1fr)_64px]')}>
@@ -184,15 +185,15 @@ export function AbaIdentificacao({ form, set, erros, fazendas, frases = {}, cons
               {!form.bairro.trim() && <button type="button" className="ml-auto text-[9px] text-primary underline" onClick={() => set('bairro', 'Zona Rural')}
                 title="endereço rural: o bairro costuma ser Zona Rural" data-testid="produtor-bairro-zona-rural">Zona Rural · usar</button>}</div>
             <Input value={form.bairro} onChange={e => set('bairro', e.target.value)} placeholder="bairro ou localidade"
-              className={cn(REGUA_CAMPO, falta('bairro') && AMBAR)} data-testid="produtor-bairro" />
+              className={cn(CAMPO_DA_FICHA, falta('bairro') && AMBAR)} data-testid="produtor-bairro" />
             <FraseDoCampo texto={frases.bairro} testid="produtor-frase-bairro" /></div>
           <div data-campo-pendente="municipio"><Rotulo texto="Município" />
-            <Input value={form.municipio} onChange={e => set('municipio', e.target.value)} className={cn(REGUA_CAMPO, falta('municipio') && AMBAR)} data-testid="produtor-municipio" />
+            <Input value={form.municipio} onChange={e => set('municipio', e.target.value)} className={cn(CAMPO_DA_FICHA, falta('municipio') && AMBAR)} data-testid="produtor-municipio" />
             <FraseDoCampo texto={frases.municipio} testid="produtor-frase-municipio" /></div>
           <div data-campo-pendente="uf">
             <Rotulo texto="UF" />
             <SearchableSelect value={form.uf} onValueChange={v => set('uf', v)} allLabel="—" allValue="" options={UFS_OFICIAIS.map(u => ({ value: u, label: u }))}
-              triggerClassName={cn(REGUA_CAMPO, falta('uf') && AMBAR)} />
+              triggerClassName={cn(CAMPO_DA_FICHA, falta('uf') && AMBAR)} />
             <FraseDoCampo texto={frases.uf ? 'falta' : undefined} testid="produtor-frase-uf" />
           </div>
         </div>
@@ -233,7 +234,7 @@ export function AbaFiscal({ titular, clienteId, form, set, previa, frases = {} }
           <div data-campo-pendente="condicao_ibs" className={cn('rounded', frases.condicao_ibs && AMBAR)}>
             <div className="flex items-center"><Rotulo texto="Condição no IBS/CBS" obrig className="mb-0.5" />
               <Info texto="Em 2027 o caso padrão é CONTRIBUINTE. Não contribuinte é a exceção: receita do ano anterior abaixo de R$ 3,6 mi (somando as PJs agropecuárias em que tem participação) e só se o produtor escolher; quem é não contribuinte pode optar por ser contribuinte (vale no mês seguinte e não volta no ano)." /></div>
-            <Segmentado altura={28} fonte={10} valor={condicao} onEscolher={v => { setCondicao(v); setErro(null); }}
+            <Segmentado altura={24} fonte={10} valor={condicao} onEscolher={v => { setCondicao(v); setErro(null); }}
               opcoes={CONDICOES_IBS.map(c => ({ valor: c, rotulo: ROTULO_CONDICAO_IBS[c], desabilitada: !ehProdutor, title: ehProdutor ? undefined : 'a condição no IBS/CBS é só do produtor' }))} />
           </div>
           <div>
@@ -245,9 +246,9 @@ export function AbaFiscal({ titular, clienteId, form, set, previa, frases = {} }
           <div>
             <Rotulo texto="Motivo da condição" />
             <Input value={motivo} onChange={e => { setMotivo(e.target.value); setErro(null); }} disabled={!ehProdutor} placeholder="ex.: receita do ano anterior acima do limite"
-              className={cn(REGUA_CAMPO, erro && 'border-destructive')} data-testid="produtor-condicao-motivo" />
+              className={cn(CAMPO_DA_FICHA, erro && 'border-destructive')} data-testid="produtor-condicao-motivo" />
           </div>
-          <Button size="sm" variant="outline" className="h-7 text-[11px]" disabled={!ehProdutor} onClick={() => void gravarCondicao()} data-testid="produtor-condicao-gravar"
+          <Button size="sm" variant="outline" className={BOTAO_DA_FICHA} disabled={!ehProdutor} onClick={() => void gravarCondicao()} data-testid="produtor-condicao-gravar"
             title={ehProdutor ? 'mostra a prévia antes de gravar' : 'a condição no IBS/CBS é só do produtor'}>Gravar condição…</Button>
         </div>
         {/* a recusa (vermelho) passa na frente; sem ela, a pendência do banco (âmbar) no mesmo lugar reservado */}
@@ -257,7 +258,7 @@ export function AbaFiscal({ titular, clienteId, form, set, previa, frases = {} }
           <div data-campo-pendente="regime_ir">
             <Rotulo texto="Regime do IR" />
             <div className={cn('rounded', frases.regime_ir && AMBAR)}>
-              <Segmentado altura={28} fonte={10} valor={form.regime_ir || '__nenhum'} onEscolher={v => set('regime_ir', v === '__nenhum' ? '' : v)} opcoes={[
+              <Segmentado altura={24} fonte={10} valor={form.regime_ir || '__nenhum'} onEscolher={v => set('regime_ir', v === '__nenhum' ? '' : v)} opcoes={[
                 ...regimes.map(r => ({ valor: r, rotulo: ROTULO_REGIME[r] })),
               ]} />
             </div>
@@ -266,11 +267,11 @@ export function AbaFiscal({ titular, clienteId, form, set, previa, frases = {} }
           <div>
             <div className="flex items-center"><Rotulo texto="Receita (limite R$ 3,6 mi)" className="mb-0.5" /><Info texto="Chega com o Resumo fiscal, que lê o livro caixa por produtor (próxima onda). Até lá, sem número." /></div>
             {/* PROD-CAMPOS-01: texto que só informa fica SEM caixa (não parece campo) */}
-            <div className={cn(REGUA_CAMPO, 'flex items-center text-muted-foreground')} data-testid="produtor-receita-limite">—</div>
+            <div className={cn(CAMPO_DA_FICHA, 'flex items-center text-muted-foreground')} data-testid="produtor-receita-limite">—</div>
           </div>
           <div>
             <div className="flex items-center"><Rotulo texto="LCDPR (R$ 4,8 mi)" className="mb-0.5" /><Info texto="Acima de R$ 4,8 mi de receita bruta no ano, o LCDPR é obrigatório. O número chega com o Resumo fiscal." /></div>
-            <div className={cn(REGUA_CAMPO, 'flex items-center text-muted-foreground')}>—</div>
+            <div className={cn(CAMPO_DA_FICHA, 'flex items-center text-muted-foreground')}>—</div>
           </div>
         </div>
       </BlocoFormulario>
@@ -408,7 +409,7 @@ function GrupoDialog({ titular, titulares, previa, aoFechar }: { titular: Titula
     <Dialog open onOpenChange={v => { if (!v) aoFechar(); }}>
       <DialogContent className="flex h-[340px] w-[640px] max-w-[calc(100vw-16px)] flex-col gap-0 overflow-hidden p-0 [&>button]:top-2 [&>button]:text-primary-foreground" data-testid="produtor-grupo-dialog">
         <div className="flex h-[34px] shrink-0 items-center bg-primary px-3 pr-10 text-primary-foreground">
-          <DialogTitle className="truncate text-[11px] font-semibold">{titular.nome} · empresas do grupo</DialogTitle>
+          <DialogTitle className="truncate text-[10px] font-semibold">{titular.nome} · empresas do grupo</DialogTitle>
           <DialogDescription className="sr-only">A nova composição do grupo vale a partir do mês escolhido.</DialogDescription>
         </div>
         <div className="flex min-h-0 flex-1 flex-col gap-1 bg-muted p-2">
@@ -420,10 +421,10 @@ function GrupoDialog({ titular, titulares, previa, aoFechar }: { titular: Titula
             {linhasG.map((l, i) => (
               <div key={i} className={cn(GRADE_FORMULARIO, 'mb-1 grid-cols-[minmax(0,1fr)_84px_140px_80px_20px] items-center')}>
                 <SearchableSelect value={l.empresa_id} onValueChange={v => mudar(i, { empresa_id: v })} semTodos allLabel="empresa" allValue=""
-                  options={empresas.map(t => ({ value: t.id, label: t.nome }))} triggerClassName={REGUA_CAMPO} />
-                <CampoNumeroComConta valor={l.participacao} onChange={v => mudar(i, { participacao: v })} percentual sufixoDentro="%" className={REGUA_CAMPO} />
-                <Input value={l.atividade} onChange={e => mudar(i, { atividade: e.target.value })} placeholder="atividade" className={REGUA_CAMPO} />
-                <Segmentado altura={28} fonte={10} valor={l.entra_no_limite ? 'sim' : 'nao'} onEscolher={v => mudar(i, { entra_no_limite: v === 'sim' })}
+                  options={empresas.map(t => ({ value: t.id, label: t.nome }))} triggerClassName={CAMPO_DA_FICHA} />
+                <CampoNumeroComConta valor={l.participacao} onChange={v => mudar(i, { participacao: v })} percentual sufixoDentro="%" className={CAMPO_DA_FICHA} />
+                <Input value={l.atividade} onChange={e => mudar(i, { atividade: e.target.value })} placeholder="atividade" className={CAMPO_DA_FICHA} />
+                <Segmentado altura={24} fonte={10} valor={l.entra_no_limite ? 'sim' : 'nao'} onEscolher={v => mudar(i, { entra_no_limite: v === 'sim' })}
                   opcoes={[{ valor: 'sim', rotulo: 'sim', title: 'a receita entra no limite' }, { valor: 'nao', rotulo: 'não' }]} />
                 <button type="button" className="text-muted-foreground hover:text-destructive" title="tirar esta empresa do grupo" onClick={() => setLinhas(x => x.filter((_, j) => j !== i))}><X className="h-3.5 w-3.5" /></button>
               </div>
@@ -436,8 +437,8 @@ function GrupoDialog({ titular, titulares, previa, aoFechar }: { titular: Titula
           <p className="h-[13px] shrink-0 truncate text-[10px] text-destructive" title={erro ?? undefined}>{erro ?? ''}</p>
         </div>
         <div className="flex h-[40px] shrink-0 items-center justify-end gap-2 border-t bg-card px-3">
-          <Button variant="outline" size="sm" className="h-[26px] text-[11px]" onClick={aoFechar}>Voltar</Button>
-          <Button size="sm" className="h-[26px] text-[11px]" onClick={() => void verPrevia()} data-testid="produtor-grupo-previa">Ver prévia</Button>
+          <Button variant="outline" size="sm" className={cn(BOTAO_DA_FICHA)} onClick={aoFechar}>Voltar</Button>
+          <Button size="sm" className={cn(BOTAO_DA_FICHA)} onClick={() => void verPrevia()} data-testid="produtor-grupo-previa">Ver prévia</Button>
         </div>
       </DialogContent>
     </Dialog>

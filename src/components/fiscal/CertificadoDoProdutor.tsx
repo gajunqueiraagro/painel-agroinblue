@@ -8,13 +8,14 @@
  *  · "Testar certificado" (SÓ admin AgroinBlue, Gabriel 16/11): o ENSAIO da borda `fiscal-dfe-buscar` (`ensaio: true`) — abre o A1 do
  *    cofre e confere titular, validade e a cadeia ICP; NÃO chama a Receita e NÃO grava nada. O resultado fica em 3 linhas reservadas.
  */
+import { CAMPO_DA_FICHA, BOTAO_DA_FICHA } from './camposDaFicha';
 import { useState } from 'react';
 import { useQuery, useQueryClient } from '@tanstack/react-query';
 import { supabase } from '@/integrations/supabase/client';
 import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
 import { AreaDeArquivo } from '@/components/ui/area-de-arquivo';
-import { BlocoFormulario, Rotulo, REGUA_CAMPO, GRADE_FORMULARIO } from '@/components/ui/bloco-formulario';
+import { BlocoFormulario, Rotulo, GRADE_FORMULARIO } from '@/components/ui/bloco-formulario';
 import { usePermissions } from '@/hooks/usePermissions';
 import { hojeLocal } from '@/lib/datas/hojeLocal';
 import { dataBR } from '@/lib/datas/dataBR';
@@ -26,7 +27,7 @@ import {
 } from '@/lib/fiscal/certificadoTela';
 
 const REGRA_DO_CERTIFICADO: RegraDeAceite = { tipos: ['pfx'], tamanhoMaxBytes: 64 * 1024 };
-const CAIXA = cn(REGUA_CAMPO, 'flex items-center rounded-md border bg-muted/60 px-2');
+const CAIXA = cn(CAMPO_DA_FICHA, 'flex items-center rounded-md border bg-muted/60 px-2');
 
 export function CertificadoDoProdutor({ titularId }: { titularId: string }) {
   const qc = useQueryClient();
@@ -136,9 +137,9 @@ export function CertificadoDoProdutor({ titularId }: { titularId: string }) {
             convite="Arraste o arquivo ou clique" detalhe=".pfx ou .p12 · até 64 KB" fixo={arquivo?.name} onRemover={arquivo ? () => setArquivo(null) : undefined} testId="certificado-arquivo" />
           <div className={cn(GRADE_FORMULARIO, 'grid-cols-[200px_auto_1fr] items-end')}>
             <div><Rotulo texto="Senha do certificado" />
-              <Input type="password" autoComplete="new-password" name="senha-do-certificado" value={senha} onChange={(e) => { setSenha(e.target.value); setRecado(null); }} className={REGUA_CAMPO}
+              <Input type="password" autoComplete="new-password" name="senha-do-certificado" value={senha} onChange={(e) => { setSenha(e.target.value); setRecado(null); }} className={CAMPO_DA_FICHA}
                 data-testid="certificado-senha" /></div>
-            <Button size="sm" className="h-[28px]" disabled={enviando} onClick={() => void subir()} data-testid="certificado-subir">
+            <Button size="sm" className={BOTAO_DA_FICHA} disabled={enviando} onClick={() => void subir()} data-testid="certificado-subir">
               {enviando ? 'Enviando…' : 'Subir certificado'}</Button>
           </div>
           {cert?.situacao === 'ativo' && !revogando && (
@@ -150,9 +151,9 @@ export function CertificadoDoProdutor({ titularId }: { titularId: string }) {
             <div className="flex items-end gap-2" data-testid="certificado-revogar-previa">
               <p className="min-w-0 flex-1 text-[10px]">{revogando.frase}</p>
               <div className="w-[220px]"><Rotulo texto="Motivo" />
-                <Input value={revogando.motivo} onChange={(e) => setRevogando({ ...revogando, motivo: e.target.value })} className={REGUA_CAMPO} data-testid="certificado-revogar-motivo" /></div>
-              <Button variant="outline" size="sm" className="h-[28px]" onClick={() => setRevogando(null)}>Cancelar</Button>
-              <Button variant="destructive" size="sm" className="h-[28px]" disabled={!revogando.motivo.trim()} onClick={() => void revogar(false)}
+                <Input value={revogando.motivo} onChange={(e) => setRevogando({ ...revogando, motivo: e.target.value })} className={CAMPO_DA_FICHA} data-testid="certificado-revogar-motivo" /></div>
+              <Button variant="outline" size="sm" className={BOTAO_DA_FICHA} onClick={() => setRevogando(null)}>Cancelar</Button>
+              <Button variant="destructive" size="sm" className={BOTAO_DA_FICHA} disabled={!revogando.motivo.trim()} onClick={() => void revogar(false)}
                 data-testid="certificado-revogar-confirmar">Revogar</Button>
             </div>
           )}

@@ -12,14 +12,14 @@
 import { useMemo, useState } from 'react';
 import { Pencil, Plus, X } from 'lucide-react';
 import { Dialog, DialogContent, DialogDescription, DialogTitle } from '@/components/ui/dialog';
-import { CAMPOS_DA_FICHA } from './camposDaFicha';
+import { CAMPOS_DA_FICHA, CAMPO_DA_FICHA, BOTAO_DA_FICHA } from './camposDaFicha';
 import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
 import { Segmentado } from '@/components/ui/segmentado';
 import { SearchableSelect } from '@/components/ui/searchable-select';
 import { DatePicker } from '@/components/ui/date-picker';
 import { CampoNumeroComConta } from '@/components/ui/campo-numero-com-conta';
-import { BlocoFormulario, Rotulo, REGUA_CAMPO, GRADE_FORMULARIO } from '@/components/ui/bloco-formulario';
+import { BlocoFormulario, Rotulo, GRADE_FORMULARIO } from '@/components/ui/bloco-formulario';
 import { TD_REGUA, TD_REGUA_TEXTO, TD_REGUA_NUM } from '@/components/ui/regua-tabela';
 import { CampoDoMes } from '@/components/mapa-geo/CampoDoMes';
 import { hojeLocal } from '@/lib/datas/hojeLocal';
@@ -200,7 +200,7 @@ function ComposicaoDialog({ fazenda, partes, incluir, titulares, previa, aoFecha
     <Dialog open onOpenChange={v => { if (!v) aoFechar(); }}>
       <DialogContent className="flex h-[360px] w-[760px] max-w-[calc(100vw-16px)] flex-col gap-0 overflow-hidden p-0 [&>button]:top-2 [&>button]:text-primary-foreground" data-testid="produtor-composicao-dialog">
         <div className="flex h-[34px] shrink-0 items-center bg-primary px-3 pr-10 text-primary-foreground">
-          <DialogTitle className="truncate text-[11px] font-semibold">{fazenda.nome} · quem é titular</DialogTitle>
+          <DialogTitle className="truncate text-[10px] font-semibold">{fazenda.nome} · quem é titular</DialogTitle>
           <DialogDescription className="sr-only">A composição da fazenda a partir do mês escolhido.</DialogDescription>
         </div>
         <div className={cn('flex min-h-0 flex-1 flex-col gap-1 p-2', CAMPOS_DA_FICHA)} data-campos-da-ficha="">
@@ -212,11 +212,11 @@ function ComposicaoDialog({ fazenda, partes, incluir, titulares, previa, aoFecha
             {linhasC.map((l, i) => (
               <div key={i} className={cn(GRADE_FORMULARIO, 'mb-1 grid-cols-[minmax(0,1fr)_84px_120px_132px_20px] items-center')} data-testid="produtor-composicao-linha">
                 <SearchableSelect value={l.titular_id} onValueChange={v => mudar(i, { titular_id: v })} semTodos allLabel="titular" allValue=""
-                  options={ativos.map(t => ({ value: t.id, label: t.papel === 'terceiro' ? `${t.nome} (terceiro)` : t.nome }))} triggerClassName={REGUA_CAMPO} />
-                <CampoNumeroComConta valor={l.participacao} onChange={v => mudar(i, { participacao: v })} percentual sufixoDentro="%" className={REGUA_CAMPO} />
+                  options={ativos.map(t => ({ value: t.id, label: t.papel === 'terceiro' ? `${t.nome} (terceiro)` : t.nome }))} triggerClassName={CAMPO_DA_FICHA} />
+                <CampoNumeroComConta valor={l.participacao} onChange={v => mudar(i, { participacao: v })} percentual sufixoDentro="%" className={CAMPO_DA_FICHA} />
                 <SearchableSelect value={l.condicao} onValueChange={v => { const c = CONDICOES_IMOVEL.find(x => x === v); if (c) mudar(i, { condicao: c }); }} semTodos
-                  allLabel="condição" allValue="" options={CONDICOES_IMOVEL.map(c => ({ value: c, label: ROTULO_CONDICAO_IMOVEL[c] }))} triggerClassName={REGUA_CAMPO} />
-                <Segmentado altura={28} fonte={10} valor={l.registra} onEscolher={v => mudar(i, { registra: v })} opcoes={[
+                  allLabel="condição" allValue="" options={CONDICOES_IMOVEL.map(c => ({ value: c, label: ROTULO_CONDICAO_IMOVEL[c] }))} triggerClassName={CAMPO_DA_FICHA} />
+                <Segmentado altura={24} fonte={10} valor={l.registra} onEscolher={v => mudar(i, { registra: v })} opcoes={[
                   { valor: 'total', rotulo: 'total', title: 'o financeiro registra o total da fazenda: o livro divide pela participação' },
                   { valor: 'so_a_parte', rotulo: 'só a parte', title: 'o financeiro registra só a parte dele: o livro leva 100%' },
                 ]} />
@@ -232,8 +232,8 @@ function ComposicaoDialog({ fazenda, partes, incluir, titulares, previa, aoFecha
           </div>
         </div>
         <div className="flex h-[40px] shrink-0 items-center justify-end gap-2 border-t bg-card px-3">
-          <Button variant="outline" size="sm" className="h-[26px] text-[11px]" onClick={aoFechar}>Voltar</Button>
-          <Button size="sm" className="h-[26px] text-[11px]" onClick={() => void verPrevia()} data-testid="produtor-composicao-previa">Ver prévia</Button>
+          <Button variant="outline" size="sm" className={cn(BOTAO_DA_FICHA)} onClick={aoFechar}>Voltar</Button>
+          <Button size="sm" className={cn(BOTAO_DA_FICHA)} onClick={() => void verPrevia()} data-testid="produtor-composicao-previa">Ver prévia</Button>
         </div>
       </DialogContent>
     </Dialog>
@@ -272,37 +272,37 @@ function AcordoDialog({ acordo, produtor, titulares, fazendas, clienteId, previa
     <Dialog open onOpenChange={v => { if (!v) aoFechar(); }}>
       <DialogContent className="flex h-[380px] w-[640px] max-w-[calc(100vw-16px)] flex-col gap-0 overflow-hidden p-0 [&>button]:top-2 [&>button]:text-primary-foreground" data-testid="produtor-acordo-dialog">
         <div className="flex h-[34px] shrink-0 items-center bg-primary px-3 pr-10 text-primary-foreground">
-          <DialogTitle className="truncate text-[11px] font-semibold">{acordo ? `Acordo ${acordo.nome}` : `Novo acordo de rateio · ${produtor.nome}`}</DialogTitle>
+          <DialogTitle className="truncate text-[10px] font-semibold">{acordo ? `Acordo ${acordo.nome}` : `Novo acordo de rateio · ${produtor.nome}`}</DialogTitle>
           <DialogDescription className="sr-only">O acordo de rateio do produtor com um terceiro.</DialogDescription>
         </div>
         <div className={cn('flex min-h-0 flex-1 flex-col gap-1.5 p-2', CAMPOS_DA_FICHA)} data-campos-da-ficha="">
           <BlocoFormulario titulo="O acordo">
             <div className={cn(GRADE_FORMULARIO, 'grid-cols-[minmax(0,1fr)_minmax(0,1fr)_minmax(0,1fr)]')}>
-              <div><Rotulo texto="Nome" obrig /><Input value={nome} onChange={e => { setNome(e.target.value); setErro(null); }} placeholder="Rateio folha" className={REGUA_CAMPO} data-testid="produtor-acordo-nome" /></div>
+              <div><Rotulo texto="Nome" obrig /><Input value={nome} onChange={e => { setNome(e.target.value); setErro(null); }} placeholder="Rateio folha" className={CAMPO_DA_FICHA} data-testid="produtor-acordo-nome" /></div>
               <div>
                 <Rotulo texto="Com (terceiro)" obrig />
                 <SearchableSelect value={terceiro} onValueChange={v => { setTerceiro(v); setErro(null); }} semTodos allLabel={terceiros.length ? 'escolha' : 'cadastre o terceiro antes'} allValue=""
-                  options={terceiros.map(t => ({ value: t.id, label: t.nome }))} triggerClassName={REGUA_CAMPO} disabled={!!acordo && acordo.ligados > 0} />
+                  options={terceiros.map(t => ({ value: t.id, label: t.nome }))} triggerClassName={CAMPO_DA_FICHA} disabled={!!acordo && acordo.ligados > 0} />
               </div>
               <div>
                 <Rotulo texto="Fazenda" />
-                <SearchableSelect value={fazenda} onValueChange={setFazenda} allLabel="todas" allValue="" options={fazendas.map(f => ({ value: f.id, label: f.nome }))} triggerClassName={REGUA_CAMPO} />
+                <SearchableSelect value={fazenda} onValueChange={setFazenda} allLabel="todas" allValue="" options={fazendas.map(f => ({ value: f.id, label: f.nome }))} triggerClassName={CAMPO_DA_FICHA} />
               </div>
             </div>
             <div className={cn(GRADE_FORMULARIO, 'mt-1 grid-cols-[100px_minmax(0,1fr)_minmax(0,1fr)]')}>
               <div>
                 <div className="flex items-center"><Rotulo texto="Parte (%)" className="mb-0.5" /><Info texto={`A parte de ${produtor.nome.split(' ')[0]}. Vazio = a confirmar: os lançamentos ligados não entram no livro até a parte ser preenchida.`} /></div>
-                <CampoNumeroComConta valor={parte} onChange={setParte} percentual sufixoDentro="%" placeholder="a confirmar" className={REGUA_CAMPO} />
+                <CampoNumeroComConta valor={parte} onChange={setParte} percentual sufixoDentro="%" placeholder="a confirmar" className={CAMPO_DA_FICHA} />
               </div>
               <div>
                 <Rotulo texto="Documento em nome de" />
-                <Segmentado altura={28} fonte={10} valor={docEm} onEscolher={setDocEm} opcoes={[
+                <Segmentado altura={24} fonte={10} valor={docEm} onEscolher={setDocEm} opcoes={[
                   { valor: 'produtor', rotulo: 'produtor' }, { valor: 'terceiro', rotulo: 'terceiro' }, { valor: 'alterna', rotulo: 'um ou outro' },
                 ]} />
               </div>
               <div>
                 <Rotulo texto="Como paga" />
-                <Segmentado altura={28} fonte={10} valor={como} onEscolher={setComo} opcoes={[
+                <Segmentado altura={24} fonte={10} valor={como} onEscolher={setComo} opcoes={[
                   { valor: 'transfere_ao_terceiro', rotulo: 'transfere ao terceiro' }, { valor: 'direto', rotulo: 'paga direto' },
                 ]} />
               </div>
@@ -310,15 +310,15 @@ function AcordoDialog({ acordo, produtor, titulares, fazendas, clienteId, previa
           </BlocoFormulario>
           <BlocoFormulario titulo="Vigência e sugestão">
             <div className={cn(GRADE_FORMULARIO, 'grid-cols-[120px_120px_minmax(0,1fr)_120px]')}>
-              <div><Rotulo texto="Início" obrig /><DatePicker value={inicio} onChange={v => { setInicio(v ?? ''); setErro(null); }} className={REGUA_CAMPO} /></div>
-              <div><Rotulo texto="Fim" /><DatePicker value={fim} onChange={v => setFim(v ?? '')} className={REGUA_CAMPO} /></div>
+              <div><Rotulo texto="Início" obrig /><DatePicker value={inicio} onChange={v => { setInicio(v ?? ''); setErro(null); }} className={CAMPO_DA_FICHA} /></div>
+              <div><Rotulo texto="Fim" /><DatePicker value={fim} onChange={v => setFim(v ?? '')} className={CAMPO_DA_FICHA} /></div>
               <div>
                 <div className="flex items-center"><Rotulo texto="Palavras da sugestão" className="mb-0.5" /><Info texto="Separadas por vírgula. A sugestão procura cada uma na descrição e no fornecedor do lançamento." /></div>
-                <Input value={palavras} onChange={e => setPalavras(e.target.value)} placeholder="folha, mercado" className={REGUA_CAMPO} />
+                <Input value={palavras} onChange={e => setPalavras(e.target.value)} placeholder="folha, mercado" className={CAMPO_DA_FICHA} />
               </div>
               <div>
                 <Rotulo texto="Situação" />
-                <Segmentado altura={28} fonte={10} valor={ativo ? 'ativo' : 'inativo'} onEscolher={v => setAtivo(v === 'ativo')} opcoes={[
+                <Segmentado altura={24} fonte={10} valor={ativo ? 'ativo' : 'inativo'} onEscolher={v => setAtivo(v === 'ativo')} opcoes={[
                   { valor: 'ativo', rotulo: 'ativo' }, { valor: 'inativo', rotulo: 'inativo', title: 'com lançamentos ligados, o banco pede encerrar pela vigência' },
                 ]} />
               </div>
@@ -327,8 +327,8 @@ function AcordoDialog({ acordo, produtor, titulares, fazendas, clienteId, previa
           <p className="h-[13px] shrink-0 truncate text-[10px] text-destructive" title={erro ?? undefined}>{erro ?? ''}</p>
         </div>
         <div className="flex h-[40px] shrink-0 items-center justify-end gap-2 border-t bg-card px-3">
-          <Button variant="outline" size="sm" className="h-[26px] text-[11px]" onClick={aoFechar}>Voltar</Button>
-          <Button size="sm" className="h-[26px] text-[11px]" onClick={() => void verPrevia()} data-testid="produtor-acordo-previa">Ver prévia</Button>
+          <Button variant="outline" size="sm" className={cn(BOTAO_DA_FICHA)} onClick={aoFechar}>Voltar</Button>
+          <Button size="sm" className={cn(BOTAO_DA_FICHA)} onClick={() => void verPrevia()} data-testid="produtor-acordo-previa">Ver prévia</Button>
         </div>
       </DialogContent>
     </Dialog>

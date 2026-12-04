@@ -35,7 +35,7 @@ import { QuadroDaContabilidade } from '@/components/contabil/ContabilidadeTela';
 import { useContabilidade } from '@/hooks/useContabilidade';
 import type { ContabilApi } from '@/lib/contabil/contabilApi';
 import { AbaFazendas } from './FazendasDoProdutor';
-import { CAMPOS_DA_FICHA } from './camposDaFicha';
+import { CAMPOS_DA_FICHA, BOTAO_DA_FICHA } from './camposDaFicha';
 
 type Aba = AbaDaFicha;
 const TOM: Record<'verde' | 'ambar' | 'cinza', string> = {
@@ -70,7 +70,7 @@ export function ProdutoresTela({ onIrParaContabilidade, contabil }: { onIrParaCo
     <div className="flex h-full min-h-0 w-full min-w-0 flex-col bg-background" data-testid="produtores-tela">
       <div className="flex h-[30px] shrink-0 items-center gap-2 px-4 pt-1">
         <p className="min-w-0 flex-1 whitespace-nowrap text-[10px] text-muted-foreground">quem responde pelo imposto: o destinatário da nota e quem declara o livro caixa</p>
-        <Button size="sm" className="h-[24px] shrink-0 gap-1 bg-cta px-2.5 text-[11px] font-semibold text-cta-foreground hover:bg-cta-hover"
+        <Button size="sm" className="h-[24px] shrink-0 gap-1 bg-cta px-2.5 text-[10px] font-semibold text-cta-foreground hover:bg-cta-hover"
           disabled={!clienteId} title={clienteId ? undefined : 'Escolha um cliente primeiro'} onClick={() => setSelecionado('novo')} data-testid="produtores-novo">
           <Plus className="size-3.5" /> Produtor
         </Button>
@@ -78,7 +78,7 @@ export function ProdutoresTela({ onIrParaContabilidade, contabil }: { onIrParaCo
       <div className="grid min-h-0 flex-1 grid-cols-[clamp(220px,24vw,300px)_minmax(0,1fr)] gap-2 px-4 pb-2 pt-1">
         {/* A LISTA — duas linhas de altura fixa por titular; só ela rola */}
         <section className="flex min-h-0 flex-col overflow-hidden rounded-lg border bg-card" data-testid="produtores-lista">
-          <div className="flex h-[28px] shrink-0 items-center justify-between border-b px-2.5 text-[11px] font-semibold">
+          <div className="flex h-[28px] shrink-0 items-center justify-between border-b px-2.5 text-[10px] font-semibold">
             <span>Produtores</span>
             <span className="text-[10px] font-normal tabular-nums text-muted-foreground">{titulares.length}</span>
           </div>
@@ -130,7 +130,7 @@ export function ProdutoresTela({ onIrParaContabilidade, contabil }: { onIrParaCo
           <FichaDoProdutor key={selecionado === 'novo' ? 'novo' : titular?.id} titular={titular} titulares={titulares} futura={titular ? futuras.get(titular.id) ?? null : null} clienteId={clienteId} cliente={clienteAtual?.nome ?? ''} onIrParaContabilidade={onIrParaContabilidade} contabil={contabil}
             aoCriar={id => setSelecionado(id)} />
         ) : (
-          <section className="flex min-h-0 items-center justify-center rounded-lg border bg-card text-[11px] text-muted-foreground">
+          <section className="flex min-h-0 items-center justify-center rounded-lg border bg-card text-[10px] text-muted-foreground">
             <span className="inline-flex items-center gap-1"><UserRound className="h-3.5 w-3.5" />{clienteId ? 'Escolha um produtor ou cadastre um novo.' : 'Escolha um cliente primeiro.'}</span>
           </section>
         )}
@@ -267,7 +267,7 @@ function FichaDoProdutor({ titular, titulares, futura, clienteId, cliente, aoCri
                 {pendencias.map(p => (
                   <li key={p.texto}>
                     <button type="button" onClick={() => irPara(p.aba, p.campo)} disabled={!p.aba} data-testid="produtor-pendencia"
-                      className="grid h-[22px] w-full grid-cols-[minmax(0,1fr)_auto] items-center gap-2 rounded px-1.5 text-left text-[10.5px] hover:bg-muted disabled:cursor-default disabled:hover:bg-transparent">
+                      className="grid h-[22px] w-full grid-cols-[minmax(0,1fr)_auto] items-center gap-2 rounded px-1.5 text-left text-[10px] hover:bg-muted disabled:cursor-default disabled:hover:bg-transparent">
                       <span className="truncate" title={p.texto}>{p.texto}</span>
                       <span className="inline-flex items-center whitespace-nowrap text-[9.5px] text-primary">{p.aba ? <>{ROTULO_ABA[p.aba]}<ChevronRight className="h-3 w-3" /></> : ''}</span>
                     </button>
@@ -280,7 +280,7 @@ function FichaDoProdutor({ titular, titulares, futura, clienteId, cliente, aoCri
         <span className="min-w-0 flex-1" />
         <Popover open={fichaAberta} onOpenChange={setFichaAberta}>
           <PopoverTrigger asChild>
-            <Button variant="outline" size="sm" className="h-[22px] flex-none gap-1 px-2 text-[10.5px]" data-testid="produtor-ficha-cadastro"
+            <Button variant="outline" size="sm" className="h-[22px] flex-none gap-1 px-2 text-[10px]" data-testid="produtor-ficha-cadastro"
               disabled={!titular && pendentes.length === 0} title="Emitir ficha de cadastro: a ficha em PDF para o cliente conferir e preencher à caneta" aria-label="Emitir ficha de cadastro">
               <FileDown className="h-3 w-3" />{!curtas && ' Emitir ficha de cadastro '}<ChevronDown className="h-3 w-3" />
             </Button>
@@ -289,11 +289,11 @@ function FichaDoProdutor({ titular, titulares, futura, clienteId, cliente, aoCri
             <button type="button" disabled={!titular || titular.papel !== 'produtor'} data-testid="produtor-ficha-este"
               title={!titular ? 'salve o produtor primeiro' : titular.papel !== 'produtor' ? 'a ficha é do produtor (este é terceiro)' : undefined}
               onClick={() => titular && void emitirFicha([titular], `ficha-de-cadastro-${nomeDeArquivo(titular.nome)}.pdf`)}
-              className="flex h-[24px] w-full items-center rounded px-2 text-left text-[10.5px] hover:bg-muted disabled:cursor-not-allowed disabled:opacity-50">Deste produtor</button>
+              className="flex h-[24px] w-full items-center rounded px-2 text-left text-[10px] hover:bg-muted disabled:cursor-not-allowed disabled:opacity-50">Deste produtor</button>
             <button type="button" disabled={pendentes.length === 0} data-testid="produtor-ficha-pendentes"
               title={pendentes.length === 0 ? 'nenhum produtor com cadastro incompleto' : pendentes.map(p => p.nome).join(' · ')}
               onClick={() => void emitirFicha(pendentes, `fichas-de-cadastro-pendentes-${nomeDeArquivo(cliente)}.pdf`)}
-              className="grid h-[24px] w-full grid-cols-[minmax(0,1fr)_auto] items-center gap-2 rounded px-2 text-left text-[10.5px] hover:bg-muted disabled:cursor-not-allowed disabled:opacity-50">
+              className="grid h-[24px] w-full grid-cols-[minmax(0,1fr)_auto] items-center gap-2 rounded px-2 text-left text-[10px] hover:bg-muted disabled:cursor-not-allowed disabled:opacity-50">
               <span className="truncate">Todos os pendentes do cliente</span><span className="tabular-nums text-muted-foreground">{pendentes.length}</span>
             </button>
           </PopoverContent>
@@ -330,13 +330,13 @@ function FichaDoProdutor({ titular, titulares, futura, clienteId, cliente, aoCri
             : aba === 'certificado' ? 'o certificado grava ao subir; Salvar e Desfazer valem só para a ficha' : '')}
         </p>
         {titular && (
-          <Button variant="outline" size="sm" className="h-[26px] w-[74px] text-[11px]" onClick={() => void trocarAtivo()} disabled={gesto.indo}
+          <Button variant="outline" size="sm" className={cn(BOTAO_DA_FICHA, 'w-[74px]')} onClick={() => void trocarAtivo()} disabled={gesto.indo}
             title={titular.ativo ? 'nada se apaga: o titular fica inativo (o banco recusa se houver participação, acordo ou conta)' : 'volta a valer'}
             data-testid="produtor-ativo">{titular.ativo ? 'Inativar' : 'Reativar'}</Button>
         )}
-        <Button variant="outline" size="sm" className="h-[26px] w-[74px] text-[11px]" onClick={() => void desfazer()} disabled={!anterior || gesto.indo}
+        <Button variant="outline" size="sm" className={cn(BOTAO_DA_FICHA, 'w-[74px]')} onClick={() => void desfazer()} disabled={!anterior || gesto.indo}
           title={anterior ? 'volta a ficha ao que era antes da última gravação (com prévia)' : 'nada gravado nesta sessão'} data-testid="produtor-desfazer">Desfazer</Button>
-        <Button size="sm" className="h-[26px] w-[72px] text-[11px]" disabled={gesto.indo || (!!titular && !mudou)} onClick={() => void salvar()}
+        <Button size="sm" className={cn(BOTAO_DA_FICHA, 'w-[72px]')} disabled={gesto.indo || (!!titular && !mudou)} onClick={() => void salvar()}
           title={titular && !mudou ? 'nada mudou' : 'mostra a prévia antes de gravar'} data-testid="produtor-salvar">Salvar</Button>
       </div>
       {gesto.dialogo}
