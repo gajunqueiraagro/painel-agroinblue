@@ -1277,6 +1277,9 @@ if (tela === 'mesclar') {
       : t === 'openfinance_contas_permitidas' ? (q.get('of') === 'tecnospeed' ? [
           { id: 'ts-1', rotulo: '341 · cc final 3456 → Itaú Santa Rita Conta Movimento Sintética', tipo: 'BANK', final4: null, status_of: 'PENDING', criado_em: '2026-12-04T14:00:00Z' },
           { id: 'ts-2', rotulo: '341 · cartão final 9876 → Cartão Itaú Santa Rita', tipo: 'CREDIT', final4: '9876', status_of: 'ACTIVE', criado_em: '2026-12-05T09:00:00Z' }]
+        /* OF DUAS VERDADES (04/12 10:49) — `&of=ts-linha`: a k1 ligada à TecnoSpeed AINDA PENDENTE (a coluna diz "Aguardando o titular", o selo não conta) */
+        : q.get('of') === 'ts-linha' ? [{ item_id: 'chave-pag-s', conta_bancaria_id: 'k1', final4: null, ativo: true, provedor: 'tecnospeed', status_of: 'PENDENTE_ATIVACAO', account_id: 'hSint1' },
+          { item_id: 'it-brad', conta_bancaria_id: 'k2', final4: '0001', ativo: true }]
         : [{ item_id: 'it-itau', conta_bancaria_id: 'k1', final4: '7225', ativo: true },
           { item_id: 'it-brad', conta_bancaria_id: 'k2', final4: '0001', ativo: true }])
       : t === 'openfinance_saldos' ? [{ conta_bancaria_id: 'k1', lido_em: hojeAs(7, 40) }]
@@ -1311,7 +1314,11 @@ if (tela === 'mesclar') {
       { item_id: 'it-bb2', banco: 'Banco do Brasil', empresa: true, situacao: 'esperando', frase: 'Esperando o titular aprovar no app do banco (o prazo é de 20 minutos).', criado_em: null },
       { item_id: 'it-bb3', banco: 'Banco do Brasil', empresa: false, situacao: 'erro',
         frase: 'O banco esperou a confirmação no app e o tempo acabou. Tente de novo com o celular em mãos.', criado_em: '2026-11-25T13:41:50Z' },
-    ] }, error: null } : { data: null, error: { message: 'sem função na bancada' } }),
+    ] }, error: null }
+      /* BUG 10:48 — `&of=tecnospeed`: o "Criar e gerar link" de uma conta que JÁ existe (a recusa vira frase no formulário) */
+      : nome === 'openfinance-tecnospeed' && op?.body?.acao === 'conta'
+        ? { data: { ok: false, frase: 'A TecnoSpeed recusou a conta (HTTP 422: Conta já cadastrada). Nada foi gravado aqui.' }, error: null }
+      : { data: null, error: { message: 'sem função na bancada' } }),
   };
   montar(<div className="h-full"><FinV2ContasTab /></div>);
   if (q.get('of') === 'lista' || q.get('of') === 'tecnospeed') setTimeout(() => { const b = document.querySelector('[data-testid="openfinance-selo"]'); if (b instanceof HTMLElement) b.click(); }, 600);

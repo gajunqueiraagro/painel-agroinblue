@@ -101,7 +101,10 @@ describe('OF-TECNOSPEED-F5 — a tela TecnoSpeed do cliente', () => {
     expect(p.documento).toBe('CPF final 4321');
     expect(fraseDaChave(null)).toContain('cadastre o pagador');
     expect(fraseDaChave({ ...p, operational_cadastrada_em: '2026-12-04T13:42:00Z' })).toBe('Chave cadastrada em 04/12/2026 10:42 · homologação');
-    expect(rotuloDoEstado('PENDING').rotulo).toBe('esperando o titular');
+    expect(rotuloDoEstado('PENDING').rotulo).toBe('aguardando o titular');
+    /* 12:37: a TecnoSpeed fala português — nunca cru */
+    expect(rotuloDoEstado('PENDENTE_ATIVACAO').rotulo).toBe('aguardando o titular');
+    expect(rotuloDoEstado('REVOGADO').rotulo).toBe('revogado');
     expect(rotuloDoEstado('active').rotulo).toBe('ativo');
     expect(rotuloDoEstado(null).rotulo).toBe('—');
     expect(pagadoresDaTecnoSpeed([{ id: 'x', ambiente: 'outro', nome: 'n' }])).toEqual([]);
@@ -165,7 +168,9 @@ describe('OF-TECNOSPEED-F5 — a tela TecnoSpeed do cliente', () => {
     fireEvent.change(screen.getByTestId('tecnospeed-agencia'), { target: { value: '0001' } });
     fireEvent.change(screen.getByTestId('tecnospeed-conta-numero'), { target: { value: '123456' } });
     fireEvent.click(within(screen.getByTestId('tecnospeed-conta-sistema')).getByRole('button'));
-    fireEvent.click(within(await screen.findByTestId('searchable-select-painel')).getByText('Itaú Sintético'));
+    const painel = await screen.findByTestId('searchable-select-painel');
+    expect(within(painel).queryByText('Todos')).toBeNull();   /* a conta do sistema é UMA: sem "Todos" */
+    fireEvent.click(within(painel).getByText('Itaú Sintético'));
     await waitFor(() => expect(screen.getByTestId('tecnospeed-criar-conta')).toHaveProperty('disabled', false));
     fireEvent.click(screen.getByTestId('tecnospeed-criar-conta'));
     await waitFor(() => expect(screen.getByTestId('tecnospeed-frase-form').textContent).toContain('Conta já cadastrada'));
