@@ -18,7 +18,8 @@ export function MenuAcoesEmMassa({ onAcao, desligarTodas }: {
   desligarTodas?: (chave: string) => string | null;
 }) {
   return (
-    <DropdownMenu>
+    /* modal={false}: o menu não trava a rolagem da página (com a trava, a lista de baixo perdia o cabeçalho preso a 1366 — o gate pegou) */
+    <DropdownMenu modal={false}>
       <DropdownMenuTrigger asChild>
         <Button size="sm" variant="outline" className="h-6 gap-1 px-2 text-[10px]" data-testid="lote-acoes">Ações ▾</Button>
       </DropdownMenuTrigger>

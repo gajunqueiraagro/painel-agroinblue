@@ -1812,13 +1812,18 @@ export function FinanceiroV2Tab({ onBack, filtroAnoInicial, filtroMesInicial, on
     if (error) throw error;
     return lerRespostaDoRealizar(data);
   };
-  /* LANC-ACOES-MASSA-01 fatia 1 — "Excluir" em massa pela `fn_lancamentos_cancelar_lote` (já existia no banco; a tela não a usava): a prévia
-     diz quem não sai e por quê (conciliado, OC, parcela, desmembramento, rebanho, histórico); aplicar = um gesto, desfaz pelo reativar/Reverter */
-  const cancelarNoBanco = async (ids: string[], motivo: string, simular: boolean): Promise<RespostaDoLote> => {
-    const { data, error } = await (supabase as any).rpc('fn_lancamentos_cancelar_lote',
-      { p_cliente: clienteAtual?.id, p_ids: ids, p_motivo: motivo || 'prévia', p_simular: simular });
+  /* LANC-ACOES-MASSA-01 fatia 1 — "Excluir" em massa pela PORTA DECIDIDA `fn_lancamentos_cancelar` (119790, Code 5, D3' = A; Chat 16:50: a
+     `fn_lancamentos_cancelar_lote` antiga NÃO — duas portas = duas verdades): a prévia do banco, motivo obrigatório, pago/conciliado só com
+     "Entendi". A porta é tudo ou nada: o Aplicar manda SÓ os que a prévia deu como "mudam" (os recusados ficam de fora, com a frase). */
+  const previaDoCancelar = useRef<RespostaDoLote | null>(null);
+  const cancelarNoBanco = async (ids: string[], motivo: string, simular: boolean, entendi: boolean): Promise<RespostaDoLote> => {
+    const alvo = simular ? ids : (previaDoCancelar.current?.mudam ?? []);
+    const { data, error } = await (supabase as any).rpc('fn_lancamentos_cancelar', { p_ids: alvo, p_motivo: motivo, p_entendi: entendi, p_simular: simular });
     if (error) throw error;
-    return lerRespostaDoCancelar(data);
+    const r = lerRespostaDoCancelar(data);
+    if (simular) { previaDoCancelar.current = r; return r; }
+    const p = previaDoCancelar.current;
+    return { ...r, mudam: p?.mudam ?? r.mudam, recusas: p?.recusas ?? [] };
   };
   const aposOLote = (n: number, um: string, varios: string) => {
     if (n > 0) toast.success(`${n} lançamento${n !== 1 ? 's' : ''} ${n !== 1 ? varios : um}`);
@@ -3624,7 +3629,7 @@ export function FinanceiroV2Tab({ onBack, filtroAnoInicial, filtroMesInicial, on
       )}
       {previaExcluir && clienteAtual?.id && (
         <PreviaDoLoteDialog titulo="Excluir · prévia" rotuloDoBotao="Excluir" destrutivo pedeMotivo testId="previa-excluir"
-          selecionados={selectedLancamentos} executar={(simular, motivo) => cancelarNoBanco(selectedLancamentos.map((l) => l.id), motivo, simular)}
+          selecionados={selectedLancamentos} executar={(simular, motivo, entendi) => cancelarNoBanco(selectedLancamentos.map((l) => l.id), motivo, simular, entendi)}
           onFeito={(r) => { setPreviaExcluir(false); aposOLote(r.mudam.length, 'excluído', 'excluídos'); }}
           onClose={() => setPreviaExcluir(false)} />
       )}

@@ -2,7 +2,8 @@
  * LANC-ACOES-MASSA-01 fatia 1 (Gabriel 04/12: A1–A6 sim; mock v2 aprovado 15:42) — as ações em massa da lista de Lançamentos no padrão:
  * UM gesto = UMA transação no banco, com a PRÉVIA linha a linha antes ("N mudam · M ficam de fora: motivo"). A prévia é a PRÓPRIA RPC com
  * `p_simular` (o banco decide quem muda e por quê; a tela só desenha). Aqui: o menu (grupos do mock v2), a leitura das respostas das duas
- * RPCs (`fn_lancamentos_realizar_lote`, `fn_lancamentos_cancelar_lote`) e as linhas da prévia — puro, testado.
+ * RPCs (`fn_lancamentos_realizar_lote` e a PORTA DECIDIDA do cancelar, `fn_lancamentos_cancelar` — 119790, D3' = A: prévia do banco, motivo,
+ * pago/conciliado só com "Entendi"; a `fn_lancamentos_cancelar_lote` antiga NÃO, Chat 16:50: duas portas = duas verdades) e as linhas da prévia.
  */
 
 /** um item do menu "Ações ▾": ligado nesta fatia, ou o motivo de estar desligado (o mock mostra o menu inteiro) */
@@ -41,7 +42,9 @@ export const GRUPOS_DO_MENU: readonly GrupoDoMenu[] = [
 /** quem fica de fora e por quê (o banco manda o código e a frase) */
 export interface Recusa { id: string; codigo: string; frase: string }
 /** a resposta lida da RPC, nas duas ações */
-export interface RespostaDoLote { simulado: boolean; mudam: string[]; recusas: Recusa[]; gesto: string | null }
+export interface RespostaDoLote { simulado: boolean; mudam: string[]; recusas: Recusa[]; gesto: string | null;
+  /** o cancelar: há pago/conciliado entre os que mudam → aplicar só com "Entendi" (o banco recusa sem) */
+  precisaEntendi?: boolean; pagos?: string[] }
 
 const ehObj = (x: unknown): x is Record<string, unknown> => typeof x === 'object' && x !== null && !Array.isArray(x);
 const lerRecusas = (x: unknown): Recusa[] => (Array.isArray(x) ? x : []).flatMap((r) => (ehObj(r) && typeof r.id === 'string'
@@ -53,11 +56,21 @@ export function lerRespostaDoRealizar(r: unknown): RespostaDoLote {
   const mudam = (Array.isArray(r.mudam) ? r.mudam : []).flatMap((m) => (ehObj(m) && typeof m.id === 'string' ? [m.id] : []));
   return { simulado: r.simulado !== false, mudam, recusas: lerRecusas(r.recusas), gesto: typeof r.gesto === 'string' ? r.gesto : null };
 }
-/** `fn_lancamentos_cancelar_lote` → { cancelaveis: [ids], recusas, gesto } (o mesmo formato para a prévia) */
+/** `fn_lancamentos_cancelar` (a porta decidida) → { ok, simulado, precisa_entendi, linhas: [{id, pago, recusa: {motivo, frase} | null}], cancelados }.
+ *  A porta é TUDO OU NADA: aplicar com uma recusa no meio recusa o lote inteiro — por isso o Aplicar manda só os `mudam` da prévia. */
 export function lerRespostaDoCancelar(r: unknown): RespostaDoLote {
   if (!ehObj(r)) return { simulado: true, mudam: [], recusas: [], gesto: null };
-  const mudam = (Array.isArray(r.cancelaveis) ? r.cancelaveis : []).filter((x): x is string => typeof x === 'string');
-  return { simulado: r.simulado !== false, mudam, recusas: lerRecusas(r.recusas), gesto: typeof r.gesto === 'string' ? r.gesto : null };
+  const linhas = (Array.isArray(r.linhas) ? r.linhas : []).filter(ehObj).filter((l) => typeof l.id === 'string');
+  const recusa = (l: Record<string, unknown>) => (ehObj(l.recusa) ? l.recusa : null);
+  return {
+    simulado: r.simulado !== false,
+    mudam: linhas.filter((l) => !recusa(l)).map((l) => String(l.id)),
+    recusas: linhas.flatMap((l) => { const x = recusa(l); return x ? [{ id: String(l.id), codigo: typeof x.motivo === 'string' ? x.motivo : '',
+      frase: typeof x.frase === 'string' ? x.frase : '' }] : []; }),
+    gesto: typeof r.gesto === 'string' ? r.gesto : null,
+    precisaEntendi: linhas.some((l) => !recusa(l) && l.pago === true),
+    pagos: linhas.filter((l) => !recusa(l) && l.pago === true).map((l) => String(l.id)),
+  };
 }
 
 /** a linha da prévia: o lançamento da página + a situação que o banco deu */

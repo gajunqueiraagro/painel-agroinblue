@@ -17,9 +17,10 @@ describe('acoesEmMassa — a prévia é o banco', () => {
     expect(l[0].valor).toBe(-20850);
     expect(resumoDaPrevia(l)).toEqual({ mudam: 1, fora: 2, motivos: [{ motivo: 'Já realizado.', n: 2 }] });
   });
-  it('cancelar: lê "cancelaveis"; id que o banco não devolveu fica de fora com a frase (nunca some); resposta torta = nada muda', () => {
-    const r = lerRespostaDoCancelar({ simulado: false, cancelaveis: ['a', 'b'], recusas: [], gesto: '2026-12-04T19:00:00Z' });
-    expect(r).toEqual({ simulado: false, mudam: ['a', 'b'], recusas: [], gesto: '2026-12-04T19:00:00Z' });
+  it('cancelar (a porta decidida fn_lancamentos_cancelar): as linhas com recusa ficam de fora; pago que muda pede "Entendi"; id sem resposta nunca some', () => {
+    const r = lerRespostaDoCancelar({ ok: true, simulado: true, precisa_entendi: true, cancelados: 0, linhas: [
+      { id: 'a', pago: true, recusa: null }, { id: 'b', pago: false, recusa: null }, { id: 'x', pago: true, recusa: { motivo: 'titulo_oc', frase: 'Título de OC' } }] });
+    expect(r).toEqual({ simulado: true, mudam: ['a', 'b'], recusas: [{ id: 'x', codigo: 'titulo_oc', frase: 'Título de OC' }], gesto: null, precisaEntendi: true, pagos: ['a'] });
     expect(linhasDaPrevia(r, SEL)[2]).toMatchObject({ id: 'c', situacao: 'fora', motivo: 'o banco não respondeu por este' });
     expect(lerRespostaDoRealizar(null)).toEqual({ simulado: true, mudam: [], recusas: [], gesto: null });
   });

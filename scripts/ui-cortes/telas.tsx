@@ -585,6 +585,12 @@ if (tela === 'mesclar') {
       : fn === 'fn_aprovacao_enviar' ? { ok: true, simulado: a.p_simular, enviados: Math.max(0, (a.p_ids ?? []).length - 1), aprovados_pelo_mesmo: 0,
         recusados: (a.p_ids ?? []).slice(0, 1).map((id: string) => ({ id, motivo: 'já pago (realizado)' })) }
       : fn === 'fn_fin_v2_lista_pagina' ? paginaDaBancada(VOL ? VOL.lancamentos : LANCAMENTOS, a)
+      /* LANC-ACOES-MASSA-01 fatia 1 — a prévia do Excluir/Marcar realizado: a 1ª fica de fora com a frase longa do banco (o pior caso), o resto muda */
+      : fn === 'fn_lancamentos_cancelar' ? { ok: false, simulado: a.p_simular, precisa_entendi: true, cancelados: 0,
+        linhas: (a.p_ids ?? []).map((id: string, i: number) => ({ id, pago: i === 1, recusa: i === 0
+          ? { motivo: 'titulo_oc', frase: 'Título de operação comercial — desfaça pelo Desfazer compromisso' } : null })) }
+      : fn === 'fn_lancamentos_realizar_lote' ? { simulado: a.p_simular, mudam: (a.p_itens ?? []).slice(1).map((i: any) => ({ id: i.id })), gesto: null,
+        recusas: (a.p_itens ?? []).slice(0, 1).map((i: any) => ({ id: i.id, codigo: 'mes_fechado', frase: 'Exercício 2026 entregue no LCDPR: o consultor reabre com motivo.' })) }
       /* FIN-REGRA-VARIAVEL-FAZENDA-01 — `&regra=1`: o selo "N despesas no Administrativo" na faixa dos totais */
       : fn === 'fn_lancamentos_regra_fazenda_pendentes' && q.get('regra') ? PENDENTES_DA_REGRA() : null,
   };
