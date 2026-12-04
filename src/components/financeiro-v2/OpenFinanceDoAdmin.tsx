@@ -23,7 +23,18 @@ import { useCliente } from '@/contexts/ClienteContext';
 import { Button } from '@/components/ui/button';
 import { Checkbox } from '@/components/ui/checkbox';
 import { Dialog, DialogContent, DialogDescription, DialogHeader, DialogTitle } from '@/components/ui/dialog';
-import { TD_FONTES, TD_FONTES_DATA, TD_FONTES_TEXTO, TH_FONTES, CONTROLE, TITULO_MODAL } from '@/components/ui/regua-fontes';
+import { TH_FONTES } from '@/components/ui/regua-fontes';
+import { CLASSE_REGUA } from '@/lib/ui/regua';
+import { cn } from '@/lib/utils';
+
+/* CONTAS-REGUA (Chat 04/12 08:14): os dois modais do Open Finance na RÉGUA ÚNICA (tokens de src/lib/ui/regua.ts) — cabeçalho 9,5 · texto 10 ·
+   data 9 · linha 24 · botão 24 · título 14 (antes a régua velha regua-fontes: 11 / 26 / 13) */
+const TH_R = cn(TH_FONTES, CLASSE_REGUA.cabecalho);
+const TD_R = cn(CLASSE_REGUA.linha, 'px-1 py-0 leading-none', CLASSE_REGUA.texto);
+const TD_R_TEXTO = cn(TD_R, 'truncate');
+const TD_R_DATA = cn(CLASSE_REGUA.linha, 'px-1 py-0 leading-none tabular-nums whitespace-nowrap', CLASSE_REGUA.data);
+const CONTROLE = cn('py-0', CLASSE_REGUA.controle);
+const TITULO_MODAL = cn('font-semibold', CLASSE_REGUA.tituloModal);
 import { EscolherContasDoBanco } from './EscolherContasDoBanco';
 import {
   carregarWidget, conectoresDaConexao, conexoesDaResposta, FRASE_CONECTAR_FALHOU, FRASE_CONEXOES_FALHOU, FRASE_DESCONECTAR_FALHOU,
@@ -193,12 +204,12 @@ export function OpenFinanceDoAdmin({ clienteId, pedido, onFechar, onMudou }: {
       {/* o "Conectar" da linha: modal de ALTURA FIXA, com o banco da linha, o termo e as duas saídas (régua de fontes nova: os cartões
           são blocos com o botão de 26px dentro; nada de botão-cartão de 52px) */}
       <Dialog open={daLinha !== null} onOpenChange={(v) => { if (!v && ocupado === null) setDaLinha(null); }}>
-        <DialogContent className="flex h-[440px] max-w-[480px] flex-col gap-2 text-[11px]" data-testid="openfinance-conectar-linha">
+        <DialogContent className="flex h-[440px] max-w-[480px] flex-col gap-2 text-[10px]" data-testid="openfinance-conectar-linha">
           <DialogHeader>
             <DialogTitle className={TITULO_MODAL}>Conectar {daLinha?.banco ?? ''}</DialogTitle>
-            <DialogDescription className="truncate text-[11px]" title={daLinha?.contaNome}>a partir de {daLinha?.contaNome ?? ''} · Open Finance, só leitura</DialogDescription>
+            <DialogDescription className="truncate text-[10px]" title={daLinha?.contaNome}>a partir de {daLinha?.contaNome ?? ''} · Open Finance, só leitura</DialogDescription>
           </DialogHeader>
-          <p className="text-[11px] text-muted-foreground">
+          <p className="text-[10px] text-muted-foreground">
             O titular da conta autoriza no app do {daLinha?.banco ?? 'banco'}, com o celular em mãos (o banco dá 20 minutos). Conta de empresa: quem aprova é o representante, e alguns bancos pedem mais de um sócio.
           </p>
           <div className="flex h-[118px] flex-none flex-col gap-1 rounded-md border bg-muted/40 px-2 py-1" data-testid="openfinance-termo">
@@ -209,15 +220,15 @@ export function OpenFinanceDoAdmin({ clienteId, pedido, onFechar, onMudou }: {
             </label>
           </div>
           <div className="flex h-[52px] flex-none items-center gap-2 rounded-md border px-2">
-            <span className="flex h-6 w-6 flex-none items-center justify-center rounded-full bg-primary/10 text-[11px] font-bold text-primary">1</span>
-            <span className="min-w-0 flex-1"><span className="block text-[12px] font-semibold">Conectar agora</span>
-              <span className="block text-[11px] text-muted-foreground" data-testid="openfinance-motivo-conectar">{aceito ? 'O titular está aqui e aprova no celular dele.' : MOTIVO_SEM_ACEITE}</span></span>
+            <span className="flex h-6 w-6 flex-none items-center justify-center rounded-full bg-primary/10 text-[10px] font-bold text-primary">1</span>
+            <span className="min-w-0 flex-1"><span className="block text-[10px] font-semibold">Conectar agora</span>
+              <span className="block text-[10px] text-muted-foreground" data-testid="openfinance-motivo-conectar">{aceito ? 'O titular está aqui e aprova no celular dele.' : MOTIVO_SEM_ACEITE}</span></span>
             <Button size="sm" className={`${CONTROLE} w-[92px] flex-none`} disabled={ocupado !== null || !termo || !aceito} data-testid="openfinance-conectar-agora"
               title={!aceito ? MOTIVO_SEM_ACEITE : undefined} onClick={conectarAgora}>Conectar</Button>
           </div>
           <div className="flex h-[52px] flex-none items-center gap-2 rounded-md border px-2 opacity-70">
-            <span className="flex h-6 w-6 flex-none items-center justify-center rounded-full bg-muted text-[11px] font-bold text-muted-foreground">2</span>
-            <span className="min-w-0 flex-1"><span className="block text-[12px] font-semibold">Mandar link ao titular</span>
+            <span className="flex h-6 w-6 flex-none items-center justify-center rounded-full bg-muted text-[10px] font-bold text-muted-foreground">2</span>
+            <span className="min-w-0 flex-1"><span className="block text-[10px] font-semibold">Mandar link ao titular</span>
               <span className="block text-[10px] text-muted-foreground" data-testid="openfinance-motivo-sem-link">{MOTIVO_SEM_LINK}</span></span>
             <Button size="sm" variant="outline" className={`${CONTROLE} w-[92px] flex-none`} disabled title={MOTIVO_SEM_LINK} data-testid="openfinance-mandar-link">Mandar link</Button>
           </div>
@@ -229,7 +240,7 @@ export function OpenFinanceDoAdmin({ clienteId, pedido, onFechar, onMudou }: {
 
       <Dialog open={aberto} onOpenChange={(v) => { if (!v && ocupado !== 'desconectar') setAberto(false); }}>
         {/* OF-TECNOSPEED-F5b (Chat 04/12 06:25) — o modal no PADRÃO da casa: cabeçalho azul (bg-primary, 34px) e o X ÚNICO, o do Dialog, em BRANCO */}
-        <DialogContent className="max-w-[680px] gap-0 p-0 text-[11px] [&>button]:top-2.5 [&>button]:text-primary-foreground" data-testid="openfinance-desconectar-dialogo">
+        <DialogContent className="max-w-[680px] gap-0 p-0 text-[10px] [&>button]:top-2.5 [&>button]:text-primary-foreground" data-testid="openfinance-desconectar-dialogo">
           <div className="flex h-[34px] shrink-0 items-center bg-primary px-3 pr-10" data-testid="openfinance-cabecalho">
             <DialogTitle className={`${TITULO_MODAL} truncate text-primary-foreground`}>Bancos conectados</DialogTitle>
           </div>
@@ -253,36 +264,36 @@ export function OpenFinanceDoAdmin({ clienteId, pedido, onFechar, onMudou }: {
             <table className="w-full table-fixed border-collapse">
               <colgroup><col /><col style={{ width: 132 }} /><col style={{ width: 76 }} /><col style={{ width: 272 }} /></colgroup>
               <thead className="sticky top-0 z-[1] bg-primary">
-                <tr><th className={`${TH_FONTES} text-left`}>Banco</th><th className={`${TH_FONTES} text-left`}>Situação</th>
-                  <th className={`${TH_FONTES} text-left`}>Desde</th><th className={TH_FONTES} /></tr>
+                <tr><th className={`${TH_R} text-left`}>Banco</th><th className={`${TH_R} text-left`}>Situação</th>
+                  <th className={`${TH_R} text-left`}>Desde</th><th className={TH_R} /></tr>
               </thead>
               <tbody>
-                {lista === null ? <tr><td colSpan={4} className={`${TD_FONTES} text-muted-foreground`}>Lendo as conexões na Pluggy…</td></tr>
-                  : lista.length === 0 ? <tr><td colSpan={4} className={`${TD_FONTES} text-muted-foreground`} data-testid="openfinance-sem-conexao">Nenhum banco conectado para este cliente.</td></tr>
+                {lista === null ? <tr><td colSpan={4} className={`${TD_R} text-muted-foreground`}>Lendo as conexões na Pluggy…</td></tr>
+                  : lista.length === 0 ? <tr><td colSpan={4} className={`${TD_R} text-muted-foreground`} data-testid="openfinance-sem-conexao">Nenhum banco conectado para este cliente.</td></tr>
                   : lista.flatMap(c => {
                     const viva = c.situacao === 'conectado' || c.situacao === 'lendo';
                     const nome = `${c.banco}${c.empresa ? ' · Empresa' : ''}`;
                     const linha = (
                       <tr key={c.itemId} className={c.frase ? '' : 'border-b'} data-testid="openfinance-conexao" data-situacao={c.situacao}>
-                        <td className={`${TD_FONTES_TEXTO} font-medium`} title={`${nome} · conexão ${c.itemId}`} data-testid="openfinance-conexao-banco">{nome}</td>
-                        <td className={`${TD_FONTES} whitespace-nowrap ${COR_DA_SITUACAO[c.situacao]}`} data-testid="openfinance-conexao-situacao">● {ROTULO_DA_SITUACAO[c.situacao]}</td>
-                        <td className={`${TD_FONTES_DATA} text-muted-foreground`}>{c.criadoEm ? dataCurta(c.criadoEm) : '—'}</td>
-                        <td className={`${TD_FONTES} whitespace-nowrap text-right`}>
-                          {viva && <Button size="sm" variant="ghost" className="h-5 px-1 text-[11px]" disabled={ocupado !== null || !conecta}
+                        <td className={`${TD_R_TEXTO} font-medium`} title={`${nome} · conexão ${c.itemId}`} data-testid="openfinance-conexao-banco">{nome}</td>
+                        <td className={`${TD_R} whitespace-nowrap ${COR_DA_SITUACAO[c.situacao]}`} data-testid="openfinance-conexao-situacao">● {ROTULO_DA_SITUACAO[c.situacao]}</td>
+                        <td className={`${TD_R_DATA} text-muted-foreground`}>{c.criadoEm ? dataCurta(c.criadoEm) : '—'}</td>
+                        <td className={`${TD_R} whitespace-nowrap text-right`}>
+                          {viva && <Button size="sm" variant="ghost" className="h-5 px-1 text-[10px]" disabled={ocupado !== null || !conecta}
                             title={conecta ? undefined : MOTIVO_SO_PROPRIETARIO}
                             onClick={() => { setAberto(false); setConfirmar(null); setEscolher(c.itemId); }} data-testid="openfinance-escolher-contas">Escolher contas</Button>}
-                          <Button size="sm" variant="ghost" className="h-5 px-1 text-[11px]" disabled={ocupado !== null || !conecta}
+                          <Button size="sm" variant="ghost" className="h-5 px-1 text-[10px]" disabled={ocupado !== null || !conecta}
                             title={!conecta ? MOTIVO_SO_PROPRIETARIO : viva ? 'O banco pede o titular de novo (confirmação ou consentimento vencido): abre o banco para confirmar esta conexão'
                               : 'Abre o banco de novo para o titular aprovar no app, com o celular em mãos'}
                             onClick={() => { setAberto(false); void conectar(c.itemId); }} data-testid="openfinance-reconectar">{viva ? 'Reconectar' : 'Tentar de novo'}</Button>
-                          {isAdmin && <Button size="sm" variant="ghost" className="h-5 px-1 text-[11px] text-rose-700" disabled={ocupado !== null}
+                          {isAdmin && <Button size="sm" variant="ghost" className="h-5 px-1 text-[10px] text-rose-700" disabled={ocupado !== null}
                             onClick={() => setConfirmar(c)} data-testid="openfinance-desconectar-este">{viva ? 'Desconectar' : 'Descartar'}</Button>}
                         </td>
                       </tr>
                     );
                     return c.frase ? [linha, (
                       <tr key={`${c.itemId}-frase`} className="border-b">
-                        <td colSpan={4} className={`${TD_FONTES_TEXTO} h-[18px] pb-1 text-[10px] text-muted-foreground`} title={c.frase} data-testid="openfinance-conexao-frase">{c.frase}</td>
+                        <td colSpan={4} className={`${TD_R_TEXTO} h-[18px] pb-1 text-[10px] text-muted-foreground`} title={c.frase} data-testid="openfinance-conexao-frase">{c.frase}</td>
                       </tr>
                     )] : [linha];
                   })}
@@ -294,7 +305,7 @@ export function OpenFinanceDoAdmin({ clienteId, pedido, onFechar, onMudou }: {
           {!conecta && <p className="text-[10px] text-muted-foreground" data-testid="openfinance-so-proprietario">{MOTIVO_SO_PROPRIETARIO}</p>}
           {confirmar && (
             <div className="space-y-1 rounded-md border border-rose-200 bg-rose-50 p-2" data-testid="openfinance-confirmar">
-              <div className="text-[11px] font-semibold text-rose-700">
+              <div className="text-[10px] font-semibold text-rose-700">
                 {confirmar.situacao === 'conectado' || confirmar.situacao === 'lendo'
                   ? `Desconectar ${confirmar.banco}? A Pluggy apaga a conexão e o consentimento cai; os extratos já importados ficam. Não dá para desfazer (conecta-se de novo).`
                   : `Descartar a tentativa de ${confirmar.banco}? A Pluggy apaga a conexão que não completou.`}
