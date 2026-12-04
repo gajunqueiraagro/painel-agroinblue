@@ -3,7 +3,7 @@
  *   T1 sem pagador: a chave e a conta ficam desabilitadas, com o motivo · T2 a CHAVE: o par sai CIFRADO (o envelope abre com a privada da
  *   Lambda e só com ela; o segredo não aparece no pedido), os campos se limpam no envio e a frase "cadastrada em … · ambiente" volta do banco ·
  *   T3 a frase da chave e o estado da conta em palavras (nunca o valor da chave) · T4 Cartões: lista só os 4 dígitos que a borda devolveu e
- *   o "Ligar cartão" pede o cartão do sistema antes de sair
+ *   o "Ligar cartão" pede o cartão do sistema antes de sair · T5 (F5b) o par digitado e abandonado não sobrevive ao formulário
  */
 import { describe, expect, it, vi, beforeEach } from 'vitest';
 import { fireEvent, render, screen, waitFor } from '@testing-library/react';
@@ -55,6 +55,10 @@ describe('OF-TECNOSPEED-F5 — a tela TecnoSpeed do cliente', () => {
     render(<TecnoSpeedDoCliente clienteId={CLI} />);
     await waitFor(() => expect(screen.getByTestId('tecnospeed-chave-frase').textContent).toContain('Sem chave'));
     fireEvent.click(screen.getByTestId('tecnospeed-trocar-chave'));
+    /* F5b: o Secret mascarado e sem autocompletar */
+    expect(screen.getByTestId('tecnospeed-client-secret').getAttribute('type')).toBe('password');
+    expect(screen.getByTestId('tecnospeed-client-secret').getAttribute('autocomplete')).toBe('off');
+    expect(screen.getByTestId('tecnospeed-client-id').getAttribute('autocomplete')).toBe('off');
     fireEvent.change(screen.getByTestId('tecnospeed-client-id'), { target: { value: 'id-sintetico-1' } });
     fireEvent.change(screen.getByTestId('tecnospeed-client-secret'), { target: { value: 'segredo-sintetico-XYZ' } });
     fireEvent.click(screen.getByTestId('tecnospeed-gravar-chave'));
@@ -65,6 +69,27 @@ describe('OF-TECNOSPEED-F5 — a tela TecnoSpeed do cliente', () => {
     expect(pedido.cliente_id).toBe(CLI);
     await waitFor(() => expect(screen.getByTestId('tecnospeed-chave-frase').textContent).toContain('Chave cadastrada em 04/12/2026 10:42 · homologação'));
     expect(screen.queryByTestId('tecnospeed-client-secret')).toBeNull();
+    /* F5b: depois de gravado, nem o ID nem o Secret voltam à tela — nem reabrindo o formulário */
+    const tela = screen.getByTestId('tecnospeed-do-cliente');
+    expect(tela.textContent).not.toContain('id-sintetico-1');
+    fireEvent.click(screen.getByTestId('tecnospeed-trocar-chave'));
+    expect(screen.getByTestId('tecnospeed-client-id')).toHaveProperty('value', '');
+    expect(screen.getByTestId('tecnospeed-client-secret')).toHaveProperty('value', '');
+  });
+
+  it('T5 o par não sobrevive ao formulário: digitado e abandonado por outro botão, volta vazio', async () => {
+    banco.tabelas.openfinance_pagadores = [{ ...PAG, operational_cadastrada_em: '2026-12-04T13:42:00Z', operational_por: 'u1' }];
+    render(<TecnoSpeedDoCliente clienteId={CLI} />);
+    await waitFor(() => expect(screen.getByTestId('tecnospeed-trocar-chave')).toHaveProperty('disabled', false));
+    fireEvent.click(screen.getByTestId('tecnospeed-trocar-chave'));
+    fireEvent.change(screen.getByTestId('tecnospeed-client-id'), { target: { value: 'id-abandonado' } });
+    fireEvent.change(screen.getByTestId('tecnospeed-client-secret'), { target: { value: 'segredo-abandonado' } });
+    fireEvent.click(screen.getByTestId('tecnospeed-nova-conta'));
+    await waitFor(() => expect(screen.getByTestId('tecnospeed-form-conta')).toBeTruthy());
+    fireEvent.click(screen.getByTestId('tecnospeed-trocar-chave'));
+    expect(screen.getByTestId('tecnospeed-client-id')).toHaveProperty('value', '');
+    expect(screen.getByTestId('tecnospeed-client-secret')).toHaveProperty('value', '');
+    expect(banco.invocacoes).toEqual([]);
   });
 
   it('T3 a frase da chave e o estado da conta em palavras', () => {

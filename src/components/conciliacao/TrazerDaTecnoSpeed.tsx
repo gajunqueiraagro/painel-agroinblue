@@ -8,8 +8,15 @@
 import { useEffect, useRef, useState } from 'react';
 import { supabase } from '@/integrations/supabase/client';
 import { Button } from '@/components/ui/button';
-import { Dialog, DialogContent, DialogDescription, DialogHeader, DialogTitle } from '@/components/ui/dialog';
-import { CONTROLE, TD_FONTES_DATA, TD_FONTES_NUM, TD_FONTES_TEXTO, TH_FONTES, TITULO_MODAL } from '@/components/ui/regua-fontes';
+import { Dialog, DialogContent, DialogDescription, DialogTitle } from '@/components/ui/dialog';
+import { CONTROLE, TITULO_MODAL } from '@/components/ui/regua-fontes';
+
+/* a RÉGUA DO CPR (F5c, medida a 1168): cabeçalho 9,5 em 22 · texto 10 · data 9 · linha 24 · botão 22 */
+const TH = 'h-[22px] px-1 text-[9.5px] font-medium text-primary-foreground';
+const TD_TEXTO = 'h-[24px] truncate px-1 text-[10px]';
+const TD_DATA = 'h-[24px] whitespace-nowrap px-1 text-[9px] tabular-nums';
+const TD_NUM = 'h-[24px] whitespace-nowrap px-1 text-right text-[10px] tabular-nums';
+const BTN = 'h-[22px] px-2 text-[10px]';
 import { formatMoeda } from '@/lib/calculos/formatters';
 import { cn } from '@/lib/utils';
 import type { FonteDoExtrato } from '@/lib/financeiro/parser/fonteDoExtrato';
@@ -110,20 +117,21 @@ export function TrazerDaTecnoSpeed({ contaId, contaNome, permitidaId, desabilita
     <>
       <Button type="button" size="sm" className={cn(CONTROLE, 'shrink-0')} disabled={desabilitado} onClick={() => setAberto(true)} data-testid="trazer-tecnospeed">Trazer do banco</Button>
       <Dialog open={aberto} onOpenChange={(v) => { if (!v) fechar(); }}>
-        <DialogContent className="flex h-[min(520px,90vh)] max-w-[min(720px,95vw)] flex-col gap-0 overflow-hidden p-0" data-testid="trazer-tecnospeed-modal">
-          <DialogHeader className="shrink-0 space-y-0 border-b px-4 py-2.5">
-            <DialogTitle className={cn(TITULO_MODAL, 'truncate')} title={`Trazer do banco · ${contaNome}`}>Trazer do banco · {contaNome}</DialogTitle>
-            <DialogDescription className="text-[10px]">Pela TecnoSpeed: até 4 buscas por dia, uma a cada 6 horas. Ver a última busca não gasta.</DialogDescription>
-          </DialogHeader>
+        {/* F5b/F5c (Chat 04/12 06:25): o modal no PADRÃO da casa — cabeçalho azul 34px e o X ÚNICO (o do Dialog) em BRANCO */}
+        <DialogContent className="flex h-[min(520px,90vh)] max-w-[min(720px,95vw)] flex-col gap-0 overflow-hidden p-0 [&>button]:top-2.5 [&>button]:text-primary-foreground" data-testid="trazer-tecnospeed-modal">
+          <div className="flex h-[34px] shrink-0 items-center bg-primary px-4 pr-10" data-testid="trazer-tecnospeed-cabecalho">
+            <DialogTitle className={cn(TITULO_MODAL, 'truncate text-primary-foreground')} title={`Trazer do banco · ${contaNome}`}>Trazer do banco · {contaNome}</DialogTitle>
+          </div>
+          <DialogDescription className="flex h-[24px] shrink-0 items-center border-b px-4 text-[10px]">Pela TecnoSpeed: até 4 buscas por dia, uma a cada 6 horas. Ver a última busca não gasta.</DialogDescription>
           <div className="flex h-[40px] shrink-0 items-center gap-2 border-b px-4 text-[10px]" data-testid="trazer-tecnospeed-passo">
             <span className="flex-none font-semibold">{passo.n === 1 ? '1 · Pedir ao banco' : passo.n === 2 ? '2 · Esperando o banco' : '3 · Conferir e gravar'}</span>
             <span className={cn('min-w-0 flex-1 truncate', passo.erro ? 'text-destructive' : 'text-muted-foreground')} title={passo.frase || fraseUltima || undefined}
               data-testid="trazer-tecnospeed-frase">{passo.frase || fraseUltima || (ultimoDia ? `O extrato no sistema vai até ${ddmmaaaa(ultimoDia)}.` : 'Conta sem extrato no sistema: a 1ª busca vai 90 dias para trás.')}</span>
             {passo.n !== 3 && <>
-              <Button type="button" variant="outline" size="sm" className={cn(CONTROLE, 'shrink-0')} disabled={rodando || !ultima?.sucesso}
+              <Button type="button" variant="outline" size="sm" className={cn(BTN, 'shrink-0')} disabled={rodando || !ultima?.sucesso}
                 title={ultima?.sucesso ? 'Relê o último protocolo com sucesso: não gasta uma busca' : 'Ainda não há busca com sucesso nesta conta'}
                 onClick={() => void verUltima()} data-testid="trazer-tecnospeed-ultima">Ver a última busca</Button>
-              <Button type="button" size="sm" className={cn(CONTROLE, 'shrink-0')} disabled={rodando} onClick={() => void buscarAgora()} data-testid="trazer-tecnospeed-buscar">Buscar agora</Button>
+              <Button type="button" size="sm" className={cn(BTN, 'shrink-0')} disabled={rodando} onClick={() => void buscarAgora()} data-testid="trazer-tecnospeed-buscar">Buscar agora</Button>
             </>}
           </div>
           <div className="grid h-[34px] shrink-0 grid-cols-3 items-center gap-2 border-b px-4 text-[10px] tabular-nums" data-testid="trazer-tecnospeed-contagem">
@@ -133,19 +141,19 @@ export function TrazerDaTecnoSpeed({ contaId, contaNome, permitidaId, desabilita
             <table className="w-full border-separate border-spacing-0" style={{ tableLayout: 'fixed' }}>
               <colgroup><col style={{ width: '84px' }} /><col /><col style={{ width: '116px' }} /><col style={{ width: '180px' }} /></colgroup>
               <thead className="sticky top-0 z-10 bg-primary"><tr>
-                <th className={cn(TH_FONTES, 'text-left')}>Data</th><th className={cn(TH_FONTES, 'text-left')}>Nome no banco</th>
-                <th className={cn(TH_FONTES, 'text-right')}>Valor</th><th className={cn(TH_FONTES, 'text-left')}>Situação</th></tr></thead>
+                <th className={cn(TH, 'text-left')}>Data</th><th className={cn(TH, 'text-left')}>Nome no banco</th>
+                <th className={cn(TH, 'text-right')}>Valor</th><th className={cn(TH, 'text-left')}>Situação</th></tr></thead>
               <tbody>
                 {linhas.length === 0
-                  ? <tr><td colSpan={4} className={cn(TD_FONTES_TEXTO, 'text-muted-foreground')} data-testid="trazer-tecnospeed-vazio">{rodando ? 'esperando o banco…' : '—'}</td></tr>
+                  ? <tr><td colSpan={4} className={cn(TD_TEXTO, 'text-muted-foreground')} data-testid="trazer-tecnospeed-vazio">{rodando ? 'esperando o banco…' : '—'}</td></tr>
                   : linhas.map((m, i) => {
                     const s = situacaoNaPrevia(m);
                     return (
                       <tr key={`${m.data}-${i}`} data-testid="trazer-tecnospeed-linha" data-situacao={s.tipo}>
-                        <td className={cn(TD_FONTES_DATA, 'border-b border-border/60')}>{ddmmaaaa(m.data)}</td>
-                        <td className={cn(TD_FONTES_TEXTO, 'border-b border-border/60')} title={m.descricao}>{m.descricao || '—'}</td>
-                        <td className={cn(TD_FONTES_NUM, 'border-b border-border/60', m.valor < 0 ? 'text-destructive' : 'text-success')}>{formatMoeda(m.valor)}</td>
-                        <td className={cn(TD_FONTES_TEXTO, 'border-b border-border/60')} title={`${s.texto}\n${s.title}`}>{s.texto}</td>
+                        <td className={cn(TD_DATA, 'border-b border-border/60')}>{ddmmaaaa(m.data)}</td>
+                        <td className={cn(TD_TEXTO, 'border-b border-border/60')} title={m.descricao}>{m.descricao || '—'}</td>
+                        <td className={cn(TD_NUM, 'border-b border-border/60', m.valor < 0 ? 'text-destructive' : 'text-success')}>{formatMoeda(m.valor)}</td>
+                        <td className={cn(TD_TEXTO, 'border-b border-border/60')} title={`${s.texto}\n${s.title}`}>{s.texto}</td>
                       </tr>
                     );
                   })}
@@ -154,8 +162,8 @@ export function TrazerDaTecnoSpeed({ contaId, contaNome, permitidaId, desabilita
           </div>
           <div className="flex h-[40px] shrink-0 items-center gap-2 border-t px-4 text-[10px]">
             <span className="min-w-0 flex-1 truncate text-destructive" role={erroDaGravacao ? 'alert' : undefined} title={erroDaGravacao ?? undefined}>{erroDaGravacao ?? ''}</span>
-            <Button type="button" variant="outline" size="sm" className={cn(CONTROLE, 'shrink-0')} disabled={gravando} onClick={fechar}>Cancelar</Button>
-            <Button type="button" size="sm" className={cn(CONTROLE, 'shrink-0 bg-success px-4 font-semibold text-white hover:bg-success/90')}
+            <Button type="button" variant="outline" size="sm" className={cn(BTN, 'shrink-0')} disabled={gravando} onClick={fechar}>Cancelar</Button>
+            <Button type="button" size="sm" className={cn(BTN, 'shrink-0 bg-success px-4 font-semibold text-white hover:bg-success/90')}
               disabled={!previa || passo.n !== 3 || gravando || previa.novosParaSalvar === 0}
               title={previa && previa.novosParaSalvar === 0 ? MOTIVO_NADA_NOVO : undefined} onClick={() => void gravar()} data-testid="trazer-tecnospeed-gravar">
               {rotuloDoGravar(previa?.novosParaSalvar ?? 0)}</Button>

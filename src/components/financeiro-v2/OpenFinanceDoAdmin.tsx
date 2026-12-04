@@ -15,7 +15,7 @@
  */
 import { TestarConexaoSaida } from '@/components/financeiro-v2/TestarConexaoSaida';
 import { TecnoSpeedDoCliente } from '@/components/financeiro-v2/TecnoSpeedDoCliente';
-import { Segmentado } from '@/components/ui/segmentado';
+import { Abas } from '@/components/ui/abas';
 import { useCallback, useEffect, useState } from 'react';
 import { toast } from 'sonner';
 import { supabase } from '@/integrations/supabase/client';
@@ -228,18 +228,22 @@ export function OpenFinanceDoAdmin({ clienteId, pedido, onFechar, onMudou }: {
       </Dialog>
 
       <Dialog open={aberto} onOpenChange={(v) => { if (!v && ocupado !== 'desconectar') setAberto(false); }}>
-        <DialogContent className="max-w-[680px] text-[11px]" data-testid="openfinance-desconectar-dialogo">
-          <DialogHeader>
-            <DialogTitle className={TITULO_MODAL}>Bancos conectados</DialogTitle>
-            <DialogDescription className="text-[11px]">
-              {provedor === 'tecnospeed' && isAdmin
-                ? 'O Open Finance deste cliente pela TecnoSpeed: o pagador, a chave (só no cofre) e as contas. Só as contas criadas aqui entram.'
-                : 'As conexões do Open Finance deste cliente, como a Pluggy as vê — inclusive as tentativas que não completaram. Só as contas escolhidas entram.'}
-            </DialogDescription>
-          </DialogHeader>
-          {/* OF-TECNOSPEED-F5 — só o admin vê a aba da TecnoSpeed (pagador, chave, contas); os outros seguem só com a Pluggy */}
+        {/* OF-TECNOSPEED-F5b (Chat 04/12 06:25) — o modal no PADRÃO da casa: cabeçalho azul (bg-primary, 34px) e o X ÚNICO, o do Dialog, em BRANCO */}
+        <DialogContent className="max-w-[680px] gap-0 p-0 text-[11px] [&>button]:top-2.5 [&>button]:text-primary-foreground" data-testid="openfinance-desconectar-dialogo">
+          <div className="flex h-[34px] shrink-0 items-center bg-primary px-3 pr-10" data-testid="openfinance-cabecalho">
+            <DialogTitle className={`${TITULO_MODAL} truncate text-primary-foreground`}>Bancos conectados</DialogTitle>
+          </div>
+          <div className="flex min-h-0 flex-col gap-2 p-3">
+          <DialogDescription className="text-[10px]">
+            {provedor === 'tecnospeed' && isAdmin
+              ? 'O Open Finance deste cliente pela TecnoSpeed: o pagador, a chave (só no cofre) e as contas. Só as contas criadas aqui entram.'
+              : 'As conexões do Open Finance deste cliente, como a Pluggy as vê — inclusive as tentativas que não completaram. Só as contas escolhidas entram.'}
+          </DialogDescription>
+          {/* OF-TECNOSPEED-F5 — só o admin vê a aba da TecnoSpeed (pagador, chave, contas); os outros seguem só com a Pluggy.
+              F5b: é NAVEGAÇÃO (troca o conteúdo) → as Abas da casa (ABAS-PADRAO-01, opção A), nunca o Segmentado (alternador) */}
           {isAdmin && clienteId && (
-            <div data-testid="openfinance-provedor"><Segmentado valor={provedor} onEscolher={setProvedor} opcoes={[{ valor: 'pluggy', rotulo: 'Pluggy (hoje)' }, { valor: 'tecnospeed', rotulo: 'TecnoSpeed' }]} /></div>
+            <Abas valor={provedor} onEscolher={setProvedor} testId="openfinance-provedor" rotuloDaLista="Provedor do Open Finance"
+              opcoes={[{ valor: 'pluggy', rotulo: 'Pluggy (hoje)' }, { valor: 'tecnospeed', rotulo: 'TecnoSpeed' }]} />
           )}
           {isAdmin && clienteId && provedor === 'tecnospeed' ? <TecnoSpeedDoCliente clienteId={clienteId} /> : <>
           {/* OF-OAUTH-01 (Gabriel 19:27) — só o admin: testar a saída com IP fixo (sem credencial; só o status) */}
@@ -303,6 +307,7 @@ export function OpenFinanceDoAdmin({ clienteId, pedido, onFechar, onMudou }: {
               </div>
             </div>
           )}
+          </div>
         </DialogContent>
       </Dialog>
       {clienteId && conecta && <EscolherContasDoBanco clienteId={clienteId} itemId={escolher} onFechar={fecharEscolher} marcarFinais={finaisDaEscolha} />}

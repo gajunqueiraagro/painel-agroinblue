@@ -65,6 +65,8 @@ export function TecnoSpeedDoCliente({ clienteId }: { clienteId: string }) {
       .map((x: { id: string; nome_conta: string; nome_exibicao: string | null }) => ({ id: x.id, nome: x.nome_exibicao || x.nome_conta })));
   }, [clienteId]);
   useEffect(() => { void ler(); }, [ler]);
+  /* o par nunca sobrevive ao formulário: saiu da chave por qualquer caminho (outro botão, Cancelar, gravou) = os campos se limpam */
+  useEffect(() => { if (form !== 'chave') setChave({ id: '', segredo: '' }); }, [form]);
 
   const pagador = pagadores?.[0] ?? null;   // um vivo por ambiente; a borda usa o do ambiente dela
   const endereco = { rua: pag.rua, numero: pag.numero, bairro: pag.bairro, cidade: pag.cidade, uf: pag.uf, cep: pag.cep };
@@ -207,8 +209,9 @@ export function TecnoSpeedDoCliente({ clienteId }: { clienteId: string }) {
           </div>
         ) : form === 'chave' ? (
           <div className="flex items-center gap-1.5" data-testid="tecnospeed-form-chave">
-            <Input className={`${CAMPO} w-[170px]`} placeholder="Client ID" autoComplete="off" value={chave.id} onChange={(e) => setChave((x) => ({ ...x, id: e.target.value }))} data-testid="tecnospeed-client-id" />
-            <Input className={`${CAMPO} w-[170px]`} placeholder="Client Secret" type="password" autoComplete="new-password" value={chave.segredo} onChange={(e) => setChave((x) => ({ ...x, segredo: e.target.value }))} data-testid="tecnospeed-client-secret" />
+            {/* F5b (Chat 04/12 06:25): o Secret MASCARADO, sem autocompletar nem gerenciador de senha; nenhum dos dois volta à tela depois */}
+            <Input className={`${CAMPO} w-[170px]`} placeholder="Client ID" autoComplete="off" spellCheck={false} data-1p-ignore data-lpignore="true" value={chave.id} onChange={(e) => setChave((x) => ({ ...x, id: e.target.value }))} data-testid="tecnospeed-client-id" />
+            <Input className={`${CAMPO} w-[170px]`} placeholder="Client Secret" type="password" autoComplete="off" spellCheck={false} data-1p-ignore data-lpignore="true" value={chave.segredo} onChange={(e) => setChave((x) => ({ ...x, segredo: e.target.value }))} data-testid="tecnospeed-client-secret" />
             <Button size="sm" className={BTN} disabled={ocupado || !podeChave} title={motivoChave} onClick={() => void gravarChave()} data-testid="tecnospeed-gravar-chave">Gravar no cofre</Button>
             <Button size="sm" variant="ghost" className={BTN} onClick={() => { setForm(null); setChave({ id: '', segredo: '' }); }}>Cancelar</Button>
           </div>

@@ -14,8 +14,9 @@ const base = `http://127.0.0.1:${s.httpServer.address().port}`; const b = await 
 const LAT = '&lateral=1&cli=NJ%20Pecu%C3%A1ria&faz=Global';
 const MEDIR = [
   ['título do modal', '[role="dialog"] h2', 14, null],
-  ['abas Pluggy | TecnoSpeed (a faixa)', '[data-testid="openfinance-provedor"] > *', null, 26],
-  ['abas: fonte do botão', '[data-testid="openfinance-provedor"] button', 10, null],
+  ['cabeçalho azul do modal (F5b)', '[data-testid="openfinance-cabecalho"]', null, 34],
+  ['abas Pluggy | TecnoSpeed (Abas da casa)', '[data-testid="openfinance-provedor"]', null, 26],
+  ['abas: fonte da aba', '[data-testid="openfinance-provedor-tecnospeed"]', 10, null],
   ['título do bloco', '[data-testid="tecnospeed-pagador"] > div:first-child', 9.5, null],
   ['frase do pagador', '[data-testid="tecnospeed-pagador-frase"]', 10, null],
   ['frase da chave', '[data-testid="tecnospeed-chave-frase"]', 10, null],
@@ -41,8 +42,9 @@ const MEDIR_TRAZER = [
   ['faixa do passo', '[data-testid="trazer-tecnospeed-passo"]', 10, 40],
   ['frase do passo', '[data-testid="trazer-tecnospeed-frase"]', 10, null],
   ['contagem', '[data-testid="trazer-tecnospeed-contagem"]', 10, 34],
-  ['cabeçalho da tabela', '[data-testid="trazer-tecnospeed-modal"] thead tr', 9.5, 22],
-  ['linha da prévia', '[data-testid="trazer-tecnospeed-linha"]', null, 24],
+  ['cabeçalho azul do modal', '[data-testid="trazer-tecnospeed-cabecalho"]', null, 34],
+  ['cabeçalho da tabela', '[data-testid="trazer-tecnospeed-modal"] thead th', 9.5, 22],
+  ['linha da prévia', '[data-testid="trazer-tecnospeed-linha"] td', null, 24],
   ['célula Data', '[data-testid="trazer-tecnospeed-linha"] td:nth-child(1)', 9, null],
   ['célula Nome', '[data-testid="trazer-tecnospeed-linha"] td:nth-child(2)', 10, null],
   ['célula Valor', '[data-testid="trazer-tecnospeed-linha"] td:nth-child(3)', 10, null],
@@ -60,6 +62,18 @@ for (const [rotulo, url, medir, espera] of CENAS) {
     const okF = fMax == null || m.f <= fMax; const okH = h == null || Math.abs(m.h - h) < 0.6;
     if (!okF || !okH) falhas++;
     linhas.push(`| ${rotulo} | ${item} | ${m.f} | ${fMax ?? '—'} | ${m.h.toFixed(1)} | ${h ?? '—'} | ${okF && okH ? 'ok' : 'FORA'} |`);
+  }
+  if (rotulo !== 'trazer-limite') {
+    const pd = await p.evaluate((trazer) => {
+      const d = document.querySelector(trazer ? '[data-testid="trazer-tecnospeed-modal"]' : '[data-testid="openfinance-desconectar-dialogo"]'); if (!d) return null;
+      const xs = [...d.querySelectorAll('button')].filter((x) => x.querySelector('svg.lucide-x'));
+      const fundo = getComputedStyle(document.querySelector(trazer ? '[data-testid="trazer-tecnospeed-cabecalho"]' : '[data-testid="openfinance-cabecalho"]')).backgroundColor;
+      const segredo = document.querySelector('[data-testid="tecnospeed-client-secret"]');
+      return { xs: xs.length, corX: xs[0] ? getComputedStyle(xs[0]).color : '', fundo, segredo: segredo ? segredo.getAttribute('type') : null };
+    }, rotulo.startsWith('trazer'));
+    const okX = !!pd && pd.xs === 1 && pd.corX === 'rgb(255, 255, 255)';
+    linhas.push(`| ${rotulo} | X do modal: ${pd?.xs ?? 0} · cor ${pd?.corX ?? '—'} · cabeçalho ${pd?.fundo ?? '—'} | — | — | — | — | ${okX ? 'ok' : 'FORA'} |`); if (!okX) falhas++;
+    if (rotulo === 'form-chave') { const okS = pd?.segredo === 'password'; linhas.push(`| ${rotulo} | Client Secret type=${pd?.segredo ?? '—'} | — | — | — | — | ${okS ? 'ok' : 'FORA'} |`); if (!okS) falhas++; }
   }
   const sem = await p.evaluate(() => document.documentElement.scrollWidth > window.innerWidth);
   linhas.push(`| ${rotulo} | rolagem lateral da página | — | — | — | — | ${sem ? 'FORA' : 'ok'} |`); if (sem) falhas++;

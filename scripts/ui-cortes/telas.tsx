@@ -1316,7 +1316,7 @@ if (tela === 'mesclar') {
   montar(<div className="h-full"><FinV2ContasTab /></div>);
   if (q.get('of') === 'lista' || q.get('of') === 'tecnospeed') setTimeout(() => { const b = document.querySelector('[data-testid="openfinance-selo"]'); if (b instanceof HTMLElement) b.click(); }, 600);
   if (q.get('of') === 'tecnospeed') setTimeout(() => {
-    const b = [...document.querySelectorAll('[role="dialog"] button')].find((x) => (x.textContent ?? '').trim() === 'TecnoSpeed');
+    const b = document.querySelector('[data-testid="openfinance-provedor-tecnospeed"]');   /* F5b: a aba da casa (o rótulo vem 2x: a cópia em negrito) */
     if (b instanceof HTMLElement) b.click();
     if (q.get('form') === 'chave') setTimeout(() => (document.querySelector('[data-testid="tecnospeed-trocar-chave"]') as HTMLElement | null)?.click(), 200);
   }, 1100);
