@@ -115,10 +115,10 @@ export function PainelDeDecisao({ clienteId, linhas, indice, onIndice, estados, 
         <div className="grid min-h-0 flex-1 grid-cols-1 sm:grid-cols-[minmax(0,1fr)_330px]">
           <div className="flex min-h-[220px] min-w-0 flex-col border-b bg-muted/40 sm:border-b-0 sm:border-r" data-testid="bpo-painel-documento">
             <div className="flex h-[30px] shrink-0 items-center gap-1 px-2">
-              {vivos.length === 0 ? <span className="text-[11px] text-muted-foreground">sem NF nem boleto anexado</span>
+              {vivos.length === 0 ? <span className="text-[10px] text-muted-foreground">sem NF nem boleto anexado</span>
                 : vivos.map((d, i) => (
                   <button key={d.id} type="button" onClick={() => setDocSel(i)} aria-pressed={i === docSel}
-                    className={cn('h-[22px] shrink-0 rounded-full border px-2 text-[11px]', i === docSel ? 'border-primary bg-primary text-primary-foreground' : 'border-border')}>
+                    className={cn('h-[22px] shrink-0 rounded-full border px-2 text-[10px]', i === docSel ? 'border-primary bg-primary text-primary-foreground' : 'border-border')}>
                     {ROTULO_ESPECIE[d.especie] ?? 'Doc.'}{d.numero ? ` ${d.numero}` : ''}
                   </button>
                 ))}
@@ -126,12 +126,12 @@ export function PainelDeDecisao({ clienteId, linhas, indice, onIndice, estados, 
             <div className="min-h-0 flex-1">
               {doc && bytes && (doc.tipo ?? '').includes('pdf')
                 ? <VisualizadorDeDocumento embutido open bytes={bytes} nome={doc.nome} onFechar={() => {}} onNovaAba={() => {}} />
-                : <div className="flex h-full items-center justify-center text-[11px] text-muted-foreground">
+                : <div className="flex h-full items-center justify-center text-[10px] text-muted-foreground">
                     {lendoDoc ? 'Abrindo o documento…' : doc ? 'Documento sem visualização aqui (não é PDF).' : '—'}
                   </div>}
             </div>
           </div>
-          <div className="flex min-h-0 flex-col gap-2 overflow-hidden p-3 text-[12px]">
+          <div className="flex min-h-0 flex-col gap-2 overflow-hidden p-3 text-[10px]">
             <div className="text-[22px] font-bold tabular-nums text-destructive" data-testid="bpo-painel-valor">−{formatMoeda(linha?.valor ?? 0)}</div>
             <dl className="grid grid-cols-[86px_minmax(0,1fr)] gap-x-2 gap-y-1">
               <dt className="text-muted-foreground">Descrição</dt><dd className="break-words">{linha?.descricao || '—'}</dd>
@@ -145,13 +145,13 @@ export function PainelDeDecisao({ clienteId, linhas, indice, onIndice, estados, 
               <dt className="text-muted-foreground">Lançado por</dt>
               <dd>{lancadoPorTexto(a?.lancadoPor ? nomes.get(a.lancadoPor) ?? null : null, a?.lancadoEm ?? null)}</dd>
             </dl>
-            <div className="text-[11px] text-muted-foreground" data-testid="bpo-painel-anteriores">
+            <div className="text-[10px] text-muted-foreground" data-testid="bpo-painel-anteriores">
               {anteriores === null ? ' ' : anteriores.length === 0 ? 'Sem compras anteriores pagas deste fornecedor.'
                 : `Compras anteriores: ${anteriores.map((x) => `${x.data.slice(8, 10)}/${x.data.slice(5, 7)} ${formatMoeda(x.valor)}`).join(' · ')}`}
             </div>
             <Textarea value={comentario} onChange={(e) => { setComentario(e.target.value); setAviso(null); }} disabled={ocupado || !pode}
               placeholder="Comentário (obrigatório para recusar)" className="h-[56px] min-h-[56px] resize-none text-[11.5px]" data-testid="bpo-painel-comentario" />
-            <p className="min-h-[16px] text-[11px] text-destructive" data-testid="bpo-painel-aviso">
+            <p className="min-h-[16px] text-[10px] text-destructive" data-testid="bpo-painel-aviso">
               {aviso ?? (pode ? '' : a?.estado === 'aguardando' ? 'Quem lançou não aprova; só o aprovador decide.' : '')}
             </p>
           </div>

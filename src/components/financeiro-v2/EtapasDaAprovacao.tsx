@@ -28,7 +28,7 @@ export function EtapasDaAprovacao({ etapa, onEtapa, contagens, aprovadores, desd
         const ambar = e === 'aprovar' && c.n > 0;
         return (
           <button key={e} type="button" onClick={() => onEtapa(e)} data-testid={`cpr-etapa-${e}`} aria-pressed={ativa}
-            className={cn('flex h-[24px] shrink-0 items-center gap-1 rounded-full border px-2.5 text-[11px]',
+            className={cn('flex h-[22px] shrink-0 items-center gap-1 rounded-full border px-2.5 text-[10px]', /* UI-CLEAN-01: régua (botão até 10/22) */
               ativa ? (ambar ? 'border-amber-600 bg-amber-600 text-white' : 'border-primary bg-primary text-primary-foreground')
                 : ambar ? 'border-amber-300 bg-amber-50 text-amber-800' : 'border-border text-muted-foreground hover:bg-muted')}>
             <span>{ROTULO_DA_ETAPA[e]}</span>
@@ -37,7 +37,7 @@ export function EtapasDaAprovacao({ etapa, onEtapa, contagens, aprovadores, desd
         );
       })}
       {!compacto && (
-        <span className="ml-auto shrink-0 text-[11px] text-muted-foreground" data-testid="cpr-aprovacao-ligada"
+        <span className="ml-auto shrink-0 text-[10px] text-muted-foreground" data-testid="cpr-aprovacao-ligada"
           title={`Aprova: ${aprovadores.length ? aprovadores.join(', ') : 'ninguém marcado'}. ${regraDaAprovacao(desde, limite)}`}>
           Aprovação ligada · aprova {aprovadores.length ? (aprovadores[0] ?? '').split(/[\s@]+/)[0] : '—'}{aprovadores.length > 1 ? ` +${aprovadores.length - 1}` : ''} ⓘ
         </span>

@@ -223,7 +223,7 @@ const FONTE_DATA = 'text-[9px]';
 const FONTE_NF = 'text-[9px]';
 const FONTE_SECUNDARIA = 'text-[9px]';
 const FONTE_FINA = FONTE_DATA;
-const FONTE_QUANDO = 'text-[10.5px]';
+const FONTE_QUANDO = 'text-[9px]'; /* UI-CLEAN-01 (5): o "· em N dias" dentro do dia de 9,5 (régua: texto até 10) */
 /** CPR-LAYOUT-03 (ponto 8) — a Descrição fica com a sobra: o dobro do Fornecedor e do Subcentro, que param no tamanho do mock. */
 const ESTICA_DESCRICAO: CSSProperties = { flex: '2 1 0', minWidth: 0 };
 const ESTICA_FORNECEDOR: CSSProperties = { flex: '1 1 0', minWidth: 0, maxWidth: FORNECEDOR_MAXIMO_CPR };
@@ -1094,7 +1094,7 @@ export function ContasPagarReceberTab({ onIntensiveToggle, onAbrirFinanciamento,
           aprovadores={aprovacao.config?.aprovadores ?? []} desde={aprovacao.config?.desde ?? null} limite={aprovacao.config?.limite ?? null} />
       </div>
       {largura >= 1000 && <button type="button" onClick={() => setGuia({ aberto: true, passo: 0 })} data-testid="cpr-aprovacao-como-funciona"
-        className="flex h-[22px] shrink-0 items-center rounded-md border px-2 text-[10.5px] text-muted-foreground hover:bg-muted">Como funciona</button>}
+        className="flex h-[22px] shrink-0 items-center rounded-md border px-2 text-[10px] text-muted-foreground hover:bg-muted">Como funciona</button>}
     </div>
   ) : null;
 
@@ -2046,7 +2046,7 @@ export function ContasPagarReceberTab({ onIntensiveToggle, onAbrirFinanciamento,
               ) : (
               <Faixa
                 testId="cpr-total" regua={regua}
-                className={cn('sticky bottom-0 z-20 h-[24px] border-t-2 border-t-primary text-[11px] font-bold text-primary', FUNDO_FIM)}
+                className={cn('sticky bottom-0 z-20 h-[24px] border-t-2 border-t-primary text-[10px] font-bold text-primary', FUNDO_FIM)}
                 titulo={`Fim do período · ${format(parseISO(periodo.ate), 'dd/MM/yyyy')} · ${contagemDoRodapeCpr(fimDoPeriodo)}`}
                 dica={rodape.realizado ? 'período encerrado: o que saiu e o que entrou no período (realizado) e o saldo no fim dele'
                   : 'o que vem depois do Caixa inicial: Caixa inicial + a receber − a pagar = saldo no fim'}
@@ -2242,7 +2242,7 @@ function Faixa({ regua, className, titulo, quando, dica, valor, saldo, motivoSem
   selo?: ReactNode;
 }): ReactNode {
   return (
-    <div data-testid={testId} data-faixa className={cn('flex shrink-0 items-center gap-1 px-1.5 text-[11px] border-l-[3px] border-l-transparent', className)}>
+    <div data-testid={testId} data-faixa className={cn('flex shrink-0 items-center gap-1 px-1.5 text-[10px] border-l-[3px] border-l-transparent', className)} /* UI-CLEAN-01: régua até 10 */>
       <span className="uma-linha-que-rola min-w-0 flex-1" title={dica ? `${titulo}\n${dica}` : titulo}>
         {titulo}
         {quando && <span className={cn(FONTE_QUANDO, 'ml-1 font-normal opacity-80')}>· {quando}</span>}

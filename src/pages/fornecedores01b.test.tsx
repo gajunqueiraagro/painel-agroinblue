@@ -94,7 +94,7 @@ describe('FORN-01b — a paginação no pé do quadro, sem deslocar', () => {
     expect(quadro.contains(rodape)).toBe(true);
     expect(quadro.lastElementChild).toBe(rodape);
     expect(quadro.nextElementSibling).toBeNull();
-    expect(rodape.className).toContain('bg-primary');
+    expect(rodape.className).toContain('bg-tabela-cab'); /* UI-CLEAN-01 (9, D1): o rodapé da régua no azul das tabelas */
     expect(screen.getByTestId('intervalo-fornecedores').textContent).toBe('Mostrando 1–100 de 2.356');
     expect(screen.getByTestId('pagina-fornecedores').textContent).toBe('Página 1 de 24');
   });
