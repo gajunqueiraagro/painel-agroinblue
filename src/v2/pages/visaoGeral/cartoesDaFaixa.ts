@@ -29,7 +29,7 @@ export function cartoesDaFaixa(base: CartoesBase, extra: CartoesExtra, grupos: r
   else if (pec) lista[lista.indexOf(base.rebanho)] = { ...base.rebanho, detalhe: base.uaha.valor != null ? `lotação ${base.uaha.valor} ${base.uaha.unidade ?? ''}`.trim() : base.rebanho.detalhe };
   if (lista.length < 5) lista.splice(lista.indexOf(base.caixa), 0, extra.proximos30);
   /* sem pecuária, o Resultado não é "· pecuária": é o do ano (o da lavoura por safra ainda não chega aqui) */
-  if (!pec) lista = lista.map((c) => (c === base.resultado ? { ...c, titulo: 'Resultado do ano' } : c));
+  if (!pec) lista = lista.map((c) => (c === base.resultado ? { ...c, titulo: 'Resultado do ano', porque: null } : c));
   return lista;
 }
 

@@ -51,7 +51,7 @@ import { saldoConfere } from '@/lib/financeiro/conciliacaoCalc';
 import { historicoDoBanco } from '@/lib/conciliacao/historicoDoBanco';
 import { itensDoDia, contagemDoDia, contagensDaMesa, rotuloDoDia, type FiltroConferencia, type ItemConferencia } from '@/lib/conciliacao/conferenciaDoDia';
 import { TH_REGUA } from '@/components/ui/regua-tabela';
-import { Segmentado } from '@/components/ui/segmentado';
+import { Abas } from '@/components/ui/abas';
 import {
   TabelaExtratoDoMes, BotoesDoSemPar, EspStatusCell, fmtBRL, fmtData, corValReal,
   type EspOfx, type EspStatus,
@@ -278,7 +278,7 @@ export function AbaEvolucaoReal({ data, internos, onVerDia }: {
   const vazios = rows.filter((r) => !r.temLinha).length;
   const visiveis = comVazios ? rows : rows.filter((r) => r.temLinha);
   const larguras = [52, 104, 104, 104, 104, 96, 104, null];
-  const td = 'h-[19px] px-[5px] py-0 text-[10.5px] leading-[18px] whitespace-nowrap overflow-hidden';
+  const td = 'h-[19px] px-[5px] py-0 text-[10px] leading-[18px] whitespace-nowrap overflow-hidden';
   const num = cn(td, 'text-right tabular-nums');
   return (
     <div className="flex min-h-0 flex-1 flex-col border-t">
@@ -333,7 +333,7 @@ export function AbaEvolucaoReal({ data, internos, onVerDia }: {
         </table>
       </div>
       {/* ⚠ PRESO NO RODAPÉ e com fundo opaco: é a fronteira do que o banco cobre. "DATA DO EXTRATO" é o mesmo `extrato_fim` de sempre. */}
-      <div className="flex h-[23px] shrink-0 items-center gap-3.5 overflow-hidden whitespace-nowrap border-t bg-muted px-[5px] text-[10.5px]" data-testid="evolucao-rodape">
+      <div className="flex h-[23px] shrink-0 items-center gap-3.5 overflow-hidden whitespace-nowrap border-t bg-muted px-[5px] text-[10px]" data-testid="evolucao-rodape">
         <span className="shrink-0">Data do extrato {data.saldos.extrato_fim ? fmtData(data.saldos.extrato_fim) : '—'}
           {' · '}saldo final oficial (extrato){' '}<b className="tabular-nums">{fmtBRL(data.saldos.final_oficial)}</b></span>
         <span className="ml-auto shrink-0 text-[9.5px] text-muted-foreground"><span className="text-amber-700">âmbar</span> = dia em que a diferença muda</span>
@@ -1999,16 +1999,16 @@ function AbaConferencia({ data, dias, anoMes, nomeConta, clienteId, contaId, onA
           aparece aqui, em vermelho — nunca em toast. */}
       {desfazendoBloco && (
         <div className="shrink-0 border-t-2 border-t-destructive bg-card px-3.5 py-1.5" data-testid="passo-desfazer-bloco">
-          <div className="flex flex-wrap items-center gap-2 text-[11px]">
+          <div className="flex flex-wrap items-center gap-2 text-[10px]">
             <span className="font-semibold">Desfazer bloco</span>
             <span className="text-[10px] text-muted-foreground">os vínculos saem e cada lançamento volta ao status e à data de antes</span>
             <input value={motivoDesfazer} onChange={(e) => setMotivoDesfazer(e.target.value)} placeholder="Motivo *"
-              aria-label="Motivo do desfazer" className="h-[22px] w-64 rounded border px-1.5 text-[11px]" />
+              aria-label="Motivo do desfazer" className="h-[22px] w-64 rounded border px-1.5 text-[10px]" />
             <button type="button" onClick={() => { void desfazerBlocoAgora(); }} disabled={desfazendo}
-              className="h-[22px] rounded bg-destructive px-2 text-[11px] font-medium text-destructive-foreground disabled:opacity-50">
+              className="h-[22px] rounded bg-destructive px-2 text-[10px] font-medium text-destructive-foreground disabled:opacity-50">
               {desfazendo ? 'Desfazendo…' : 'Desfazer'}
             </button>
-            <button type="button" onClick={() => setDesfazendoBloco(null)} className="text-[11px] underline underline-offset-2 text-muted-foreground">Cancelar</button>
+            <button type="button" onClick={() => setDesfazendoBloco(null)} className="text-[10px] underline underline-offset-2 text-muted-foreground">Cancelar</button>
             <span className="text-[10px] text-destructive" data-testid="erro-desfazer-bloco">{erroDesfazer ?? ''}</span>
           </div>
         </div>
@@ -2018,7 +2018,7 @@ function AbaConferencia({ data, dias, anoMes, nomeConta, clienteId, contaId, onA
           ocuparia 30px de mesa para não dizer nada. Esc limpa. */}
       {(sel.extratos.size > 0 || sel.lancamentos.size > 0) && (
         <div className="shrink-0 border-t-2 border-t-[#E7C873] bg-primary px-3.5 py-1.5 text-primary-foreground">
-          <div className="flex flex-wrap items-center gap-x-4 gap-y-1 text-[11px]">
+          <div className="flex flex-wrap items-center gap-x-4 gap-y-1 text-[10px]">
             <span>
               marcados: {sel.extratos.size} extrato{sel.extratos.size === 1 ? '' : 's'}{' '}
               <span className="tabular-nums">{fmtBRL(somaExtratos)}</span>
@@ -2034,21 +2034,21 @@ function AbaConferencia({ data, dias, anoMes, nomeConta, clienteId, contaId, onA
               {paresExatos ? (
               <button type="button" disabled={gravando} onClick={() => { void conciliarExatas(); }} data-testid="barra-conciliar-exatas"
                 title="Concilia cada extrato marcado com a sua exata (par a par)"
-                className={cn('rounded px-2 py-0.5 text-[11px] font-medium',
+                className={cn('rounded px-2 py-0.5 text-[10px] font-medium',
                   !gravando ? 'bg-[#E7C873] text-foreground hover:bg-[#D9B95F]' : 'bg-primary-foreground/20 text-primary-foreground/50 cursor-not-allowed')}>
                 {gravando ? 'Conciliando…' : `Conciliar ${paresExatos.length} exata${paresExatos.length === 1 ? '' : 's'}`}
               </button>
               ) : (
               <button type="button" disabled={!podeConciliar || gravando} onClick={conciliar}
                 title={podeConciliar ? undefined : motivoBloqueio}
-                className={cn('rounded px-2 py-0.5 text-[11px] font-medium',
+                className={cn('rounded px-2 py-0.5 text-[10px] font-medium',
                   podeConciliar && !gravando ? 'bg-[#E7C873] text-foreground hover:bg-[#D9B95F]' : 'bg-primary-foreground/20 text-primary-foreground/50 cursor-not-allowed')}>
                 {gravando ? 'Conciliando…' : 'Conciliar'}
               </button>
               )}
               <button type="button" disabled={!sentido} onClick={abrirCasarDaBarra}
                 title={sentido ? undefined : motivoBloqueio}
-                className={cn('rounded px-2 py-0.5 text-[11px]',
+                className={cn('rounded px-2 py-0.5 text-[10px]',
                   sentido
                     ? 'bg-primary-foreground/20 hover:bg-primary-foreground/30'
                     : 'bg-primary-foreground/20 text-primary-foreground/50 cursor-not-allowed')}>
@@ -2059,7 +2059,7 @@ function AbaConferencia({ data, dias, anoMes, nomeConta, clienteId, contaId, onA
                 <button type="button" data-testid="barra-criar-transferencias"
                   onClick={() => setTransfLote([...sel.extratos].map((id) => extratoIndex.get(id)).filter((x): x is EspOfx => !!x)
                     .map(paraTransferencia).filter((x): x is MovimentoParaTransferencia => !!x))}
-                  className="rounded bg-primary-foreground/20 px-2 py-0.5 text-[11px] hover:bg-primary-foreground/30">
+                  className="rounded bg-primary-foreground/20 px-2 py-0.5 text-[10px] hover:bg-primary-foreground/30">
                   Criar transferências ({sel.extratos.size})…
                 </button>
               )}
@@ -2068,11 +2068,11 @@ function AbaConferencia({ data, dias, anoMes, nomeConta, clienteId, contaId, onA
               {sentido !== 'bloco' && sel.extratos.size >= 1 && sel.lancamentos.size >= 1 && (
                 <button type="button" onClick={() => abrirBloco('mais_antigo_primeiro')}
                   title="Abre o bloco com a regra Mais antigo primeiro: o último lançamento pode ficar parcial"
-                  className="rounded bg-primary-foreground/20 px-2 py-0.5 text-[11px] hover:bg-primary-foreground/30">
+                  className="rounded bg-primary-foreground/20 px-2 py-0.5 text-[10px] hover:bg-primary-foreground/30">
                   Mais antigo primeiro…
                 </button>
               )}
-              <button type="button" onClick={limpar} className="text-[11px] underline underline-offset-2 opacity-80 hover:opacity-100">
+              <button type="button" onClick={limpar} className="text-[10px] underline underline-offset-2 opacity-80 hover:opacity-100">
                 limpar
               </button>
             </span>
@@ -2366,13 +2366,13 @@ export function EspelhoConciliacaoTab({ clienteId, contaId, ano, mes, mostrarCan
      escolha em vez de somar o que não se soma. */
   if (!contaId) {
     return (
-      <div className="rounded-md border border-dashed bg-muted/10 px-3 py-6 text-center text-[11px] text-muted-foreground">
+      <div className="rounded-md border border-dashed bg-muted/10 px-3 py-6 text-center text-[10px] text-muted-foreground">
         Escolha uma conta no cabeçalho: o espelho compara o extrato de uma conta com o que o sistema pagou nela.
       </div>
     );
   }
   if (!data) {
-    return <div className="px-3 py-6 text-center text-[11px] text-muted-foreground">Carregando o espelho…</div>;
+    return <div className="px-3 py-6 text-center text-[10px] text-muted-foreground">Carregando o espelho…</div>;
   }
 
   const inicial = data.saldos.inicial ?? 0;
@@ -2449,8 +2449,9 @@ export function EspelhoConciliacaoTab({ clienteId, contaId, ano, mes, mostrarCan
       {/* ⚠ A FILEIRA SÓ NASCE AQUI QUANDO NINGUÉM A MONTOU FORA — PR-SISTEMA-BARRA-COMPACTA-01. É o que o modal faz. Na aba da
           Conciliação ela vive na barra de ações, onde não custa altura, e aí `onAbaChange` chega preenchido. P159a: o `Segmentado`. */}
       {!soConferencia && !onAbaChange && (
-        <div className="shrink-0 px-3 py-1">
-          <Segmentado valor={aba} onEscolher={setAba} altura={22}
+        <div className="shrink-0 px-3 pt-1">
+          {/* ABAS-PADRAO-01: as visões são NAVEGAÇÃO — o componente Abas da casa (o mesmo da barra da Conciliação) */}
+          <Abas<AbaEspelho> valor={aba} onEscolher={setAba} testId="espelho-subaba" rotuloDaLista="Visões da conciliação"
             opcoes={ABAS_ESPELHO.map((a) => ({ valor: a.key, rotulo: a.label }))} />
         </div>
       )}
@@ -2609,9 +2610,9 @@ export function EspelhoOfxSistemaModal({
     <Dialog open={open} onOpenChange={(v) => { if (!v) onClose(); }}>
       <DialogContent className="w-[96vw] max-w-[1600px] h-[92vh] p-0 gap-0 overflow-hidden flex flex-col [&>button.absolute]:hidden">
         <div className="flex h-10 shrink-0 items-center justify-between gap-2 bg-primary px-3.5 text-primary-foreground">
-          <span className="text-[13px] font-medium">Espelho OFX × Sistema</span>
+          <DialogTitle className="text-[14px] font-medium">Espelho OFX × Sistema</DialogTitle>
           <div className="flex items-center gap-3">
-            <span className="text-[11px] opacity-90 truncate max-w-[40vw]">
+            <span className="text-[10px] opacity-90 truncate max-w-[40vw]">
               {[nomeConta, rotuloMes].filter(Boolean).join(' · ')}
             </span>
             <button type="button" onClick={onClose} aria-label="Fechar"

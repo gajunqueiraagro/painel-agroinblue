@@ -80,16 +80,16 @@ export function BarraSecao({ area, secao, atalho, aviso, voltar, reservarVoltar 
       <div className="flex min-w-0 items-center gap-1.5">
         {voltar && (
           <button type="button" onClick={voltar.onVoltar} data-testid="barra-voltar"
-            className="shrink-0 rounded px-1.5 py-0.5 text-[11px] font-semibold leading-none text-white hover:bg-white/15"
+            className="shrink-0 rounded px-1.5 py-0.5 text-[10px] font-semibold leading-none text-white hover:bg-white/15"
             style={{ letterSpacing: '0.275px' }}>
             ‹ {voltar.rotulo}
           </button>
         )}
         {!voltar && reservarVoltar && (
-          <span aria-hidden data-testid="barra-voltar-reservado" className="invisible shrink-0 rounded px-1.5 py-0.5 text-[11px] font-semibold leading-none"
+          <span aria-hidden data-testid="barra-voltar-reservado" className="invisible shrink-0 rounded px-1.5 py-0.5 text-[10px] font-semibold leading-none"
             style={{ letterSpacing: '0.275px' }}>‹ Voltar</span>
         )}
-        <p className="min-w-0 truncate text-[11px] leading-none text-white" style={{ letterSpacing: '0.275px' }}>
+        <p className="min-w-0 truncate text-[10px] leading-none text-white" style={{ letterSpacing: '0.275px' }}>
           <span className="font-semibold">{area}</span>
           {/* PEC-ABAS-01 (gate de 05/11, 1000×600): com as abas na barra, a seção repete a aba marcada — abaixo de 1.100px ela sai e a
               área fica (o "Lançar movimentação" cortava 6px); de 1.100px para cima, como aprovado */}

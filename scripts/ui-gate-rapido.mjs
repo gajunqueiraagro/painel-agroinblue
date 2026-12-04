@@ -253,7 +253,7 @@ export function linhasAcrescentadasDeSrc(base = 'origin/proto') {
 export function telasDaReguaPelosArquivos(arquivos, linhasDoTelas = []) {
   const { telas } = telasDaBancada();
   const metade = Math.ceil(telas.size / 2);
-  const escolhidas = new Set(); const fora = [];
+  const escolhidas = new Set(); const fora = []; const soPeloCompartilhado = new Set();
   for (const a of arquivos) {
     if (COMPARTILHADOS.some((re) => re.test(a))) { fora.push(a); continue; }
     if (a === 'scripts/ui-cortes/telas.tsx') {
@@ -261,8 +261,11 @@ export function telasDaReguaPelosArquivos(arquivos, linhasDoTelas = []) {
       continue;
     }
     const ts = [...telas].filter(([, t]) => t.arquivos.has(a)).map(([n]) => n);
-    if (ts.length >= metade) { fora.push(a); continue; }
+    /* REGUA-UNICA-01 (Code 3, 03/12): arquivo que 3+ telas alcançam é COMPONENTE COMPARTILHADO — consertá-lo não "toca" as telas que só o
+       usam (elas vão ao relatório com o dono, não reprovam quem conserta o componente); a tela que tem arquivo PRÓPRIO no diff reprova inteira */
+    if (ts.length >= Math.min(metade, 3)) { fora.push(a); ts.forEach((t) => soPeloCompartilhado.add(t)); continue; }
     ts.forEach((t) => escolhidas.add(t));
   }
-  return { telas: escolhidas, fora };
+  for (const t of escolhidas) soPeloCompartilhado.delete(t);
+  return { telas: escolhidas, fora, soPeloCompartilhado };
 }

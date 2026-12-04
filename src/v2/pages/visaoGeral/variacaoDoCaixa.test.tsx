@@ -57,7 +57,10 @@ describe('o cartão: "—" com o ⓘ', () => {
 describe('trava na fonte (V2Home)', () => {
   const src = readFileSync('src/v2/pages/V2Home.tsx', 'utf8');
   it('o saldo da série passa pelo saldoOuNulo (o `?? null` não pega NaN) e o detalhe vem do variacaoDoCaixa', () => {
-    expect(src).toContain('saldoOuNulo(serieCaixa[mesNum])');
+    /* HOTFIX VG × CONCILIAÇÃO (Chat 16:05): o saldo é o da CONCILIAÇÃO (a mesma consulta, render-only), não mais a série do painel */
+    expect(src).toContain('const caixaDono = caixaDaConciliacao(resumosDoCaixa.map((q) => q.data ?? null));');
+    expect(src).toContain("consultaDoResumoMes(clienteAtual?.id");
+    expect(src).not.toContain('caixaReal.saidas   - totalSaidasExibidas');
     expect(src).not.toMatch(/serieCaixa\[[^\]]+\] \?\? null/);
     expect(src).toContain('detalhe: variacaoCaixa?.detalhe ?? null, porque: variacaoCaixa?.porque ?? null');
     expect(src).not.toContain('fmtRAbreviado(Math.abs(variacaoCaixa))');

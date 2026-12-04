@@ -70,7 +70,7 @@ async function abrir(nome: string, mes: string) {
     </QueryClientProvider>,
   );
   await screen.findByTestId('resumo-espelho');
-  fireEvent.click(screen.getByRole('button', { name: 'Conferência' }));
+  fireEvent.click(screen.getByRole('tab', { name: 'Conferência' }));
   return screen.findByTestId('modal-conferencia');
 }
 const linhaDoFechamento = (modal: HTMLElement, ddmm: string) => {

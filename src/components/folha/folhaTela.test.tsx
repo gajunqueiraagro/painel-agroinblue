@@ -235,7 +235,7 @@ function montarDialogo(funcionarioId: string, ajustar?: (f: Ficha) => Ficha, fic
 }
 async function abaSalario() {
   await waitFor(() => expect((screen.getByTestId('funcionario-nome') as HTMLInputElement).value).not.toBe(''));
-  fireEvent.click(within(screen.getByTestId('funcionario-dialog')).getByText('Salário e atuação'));
+  fireEvent.click(within(screen.getByTestId('funcionario-dialog')).getByRole('tab', { name: 'Salário e atuação' }));
   await screen.findByTestId('funcionario-aba-salario');
 }
 function digitarData(testid: string, ddmmaaaa: string) {
