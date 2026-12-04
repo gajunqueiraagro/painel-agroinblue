@@ -332,12 +332,15 @@ Resources:
                 Effect: Allow
                 Action: [secretsmanager:GetSecretValue, secretsmanager:PutSecretValue]
                 Resource: !Ref SegredoDeEnvio
-                Condition: { StringEquals: { 'aws:SourceVpce': !Ref CaminhoPrivadoSecrets } }
-              - Sid: OperationalPorPagador   # OF-TECNOSPEED-F5 (D3): um segredo por pagador; SO pelo endpoint privado (a trava vai na propria permissao)
+                # ⚠ aws:SourceVpc (a VPC), NUNCA !Ref CaminhoPrivadoSecrets: o endpoint ja aponta para este papel (a politica dele) e o papel
+                #   apontando de volta para o endpoint era a DEPENDENCIA CIRCULAR que a AWS recusou em 04/12 06:29. So o pedido que chega por
+                #   um endpoint DESTA VPC leva aws:SourceVpc; pela NAT/internet a condicao falha e a AWS nega.
+                Condition: { StringEquals: { 'aws:SourceVpc': !Ref Vpc } }
+              - Sid: OperationalPorPagador   # OF-TECNOSPEED-F5 (D3): um segredo por pagador; SO pela rede privada (a trava vai na propria permissao)
                 Effect: Allow
                 Action: [secretsmanager:GetSecretValue, secretsmanager:PutSecretValue, secretsmanager:CreateSecret, secretsmanager:TagResource]
                 Resource: !Sub 'arn:${AWS::Partition}:secretsmanager:${AWS::Region}:${AWS::AccountId}:secret:agro-of-saida/pagador/*'
-                Condition: { StringEquals: { 'aws:SourceVpce': !Ref CaminhoPrivadoSecrets } }
+                Condition: { StringEquals: { 'aws:SourceVpc': !Ref Vpc } }
               - Sid: GravarONonce
                 Effect: Allow
                 Action: dynamodb:PutItem
