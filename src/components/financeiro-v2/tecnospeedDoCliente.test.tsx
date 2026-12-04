@@ -3,7 +3,8 @@
  *   T1 sem pagador: a chave e a conta ficam desabilitadas, com o motivo · T2 a CHAVE: o par sai CIFRADO (o envelope abre com a privada da
  *   Lambda e só com ela; o segredo não aparece no pedido), os campos se limpam no envio e a frase "cadastrada em … · ambiente" volta do banco ·
  *   T3 a frase da chave e o estado da conta em palavras (nunca o valor da chave) · T4 Cartões: lista só os 4 dígitos que a borda devolveu e
- *   o "Ligar cartão" pede o cartão do sistema antes de sair · T5 (F5b) o par digitado e abandonado não sobrevive ao formulário
+ *   o "Ligar cartão" pede o cartão do sistema antes de sair · T5 (F5b) o par digitado e abandonado não sobrevive ao formulário ·
+ *   T6 (BUG 09:48) o login do usuário nos campos é recusado antes de sair
  */
 import { describe, expect, it, vi, beforeEach } from 'vitest';
 import { fireEvent, render, screen, waitFor } from '@testing-library/react';
@@ -18,7 +19,7 @@ vi.mock('@/integrations/supabase/client', () => {
     q.then = (ok: (v: unknown) => unknown, er: (e: unknown) => unknown) => fim().then(ok, er);
     return q;
   };
-  return { supabase: { from: consulta, functions: { invoke: async (_n: string, o: { body: Record<string, unknown> }) => {
+  return { supabase: { from: consulta, auth: { getUser: async () => ({ data: { user: { email: 'gestor.sintetico@exemplo.com.br' } }, error: null }) }, functions: { invoke: async (_n: string, o: { body: Record<string, unknown> }) => {
     banco.invocacoes.push(o.body);
     if (o.body.acao === 'chave_publica') return { data: { ok: true, publica: banco.publica, ambiente: 'homologacao' }, error: null };
     if (o.body.acao === 'chave') {
@@ -31,7 +32,7 @@ vi.mock('@/integrations/supabase/client', () => {
 });
 
 import { TecnoSpeedDoCliente } from './TecnoSpeedDoCliente';
-import { fraseDaChave, pagadoresDaTecnoSpeed, rotuloDoEstado } from '@/lib/openfinance/tecnospeedTela';
+import { autopreenchidoPeloNavegador, fraseDaChave, pagadoresDaTecnoSpeed, recusaDaChave, rotuloDoEstado } from '@/lib/openfinance/tecnospeedTela';
 
 const CLI = '43f32d07-dba8-4670-900c-bf645440c04a';
 const PAG = { id: 'p1', ambiente: 'homologacao', nome: 'Fazenda Sintética', documento_tipo: 'cpf', documento_final4: '4321', payer_cadastrado_em: '2026-12-04T12:00:00Z', operational_cadastrada_em: null, operational_por: null };
@@ -57,7 +58,7 @@ describe('OF-TECNOSPEED-F5 — a tela TecnoSpeed do cliente', () => {
     fireEvent.click(screen.getByTestId('tecnospeed-trocar-chave'));
     /* F5b: o Secret mascarado e sem autocompletar */
     expect(screen.getByTestId('tecnospeed-client-secret').getAttribute('type')).toBe('password');
-    expect(screen.getByTestId('tecnospeed-client-secret').getAttribute('autocomplete')).toBe('off');
+    expect(screen.getByTestId('tecnospeed-client-secret').getAttribute('autocomplete')).toBe('new-password');
     expect(screen.getByTestId('tecnospeed-client-id').getAttribute('autocomplete')).toBe('off');
     fireEvent.change(screen.getByTestId('tecnospeed-client-id'), { target: { value: 'id-sintetico-1' } });
     fireEvent.change(screen.getByTestId('tecnospeed-client-secret'), { target: { value: 'segredo-sintetico-XYZ' } });
@@ -114,5 +115,39 @@ describe('OF-TECNOSPEED-F5 — a tela TecnoSpeed do cliente', () => {
     expect(screen.getByTestId('tecnospeed-form-cartao').textContent).toContain('final 9876');
     expect(screen.getByTestId('tecnospeed-ligar-cartao')).toHaveProperty('disabled', true);
     expect(screen.getByTestId('tecnospeed-ligar-cartao').getAttribute('title')).toContain('cartão do sistema');
+  });
+  it('T6 (BUG 09:48) cara de login = recusa ANTES de cifrar: e-mail no Client ID, o próprio login, Secret curto; rótulos visíveis e nada com nome de login', async () => {
+    banco.tabelas.openfinance_pagadores = [PAG];
+    render(<TecnoSpeedDoCliente clienteId={CLI} />);
+    await waitFor(() => expect(screen.getByTestId('tecnospeed-trocar-chave')).toHaveProperty('disabled', false));
+    const tentar = async (id: string, segredo: string) => {
+      fireEvent.click(screen.getByTestId('tecnospeed-trocar-chave'));
+      fireEvent.change(screen.getByTestId('tecnospeed-client-id'), { target: { value: id } });
+      fireEvent.change(screen.getByTestId('tecnospeed-client-secret'), { target: { value: segredo } });
+      fireEvent.click(screen.getByTestId('tecnospeed-gravar-chave'));
+      await waitFor(() => expect(screen.getByTestId('tecnospeed-aviso')).toBeTruthy());
+      return screen.getByTestId('tecnospeed-aviso').textContent ?? '';
+    };
+    fireEvent.click(screen.getByTestId('tecnospeed-trocar-chave'));
+    expect(screen.getByLabelText('Client ID')).toBe(screen.getByTestId('tecnospeed-client-id'));
+    expect(screen.getByLabelText('Client Secret')).toBe(screen.getByTestId('tecnospeed-client-secret'));
+    for (const el of [screen.getByTestId('tecnospeed-client-id'), screen.getByTestId('tecnospeed-client-secret')]) {
+      expect(`${el.getAttribute('name')} ${el.id}`).not.toMatch(/email|user|login|password|senha/i);
+    }
+    fireEvent.click(screen.getByText('Cancelar'));
+    expect(await tentar('gestor.sintetico@exemplo.com.br', 'segredo-sintetico-bem-longo-123')).toContain('parece o seu login');
+    expect(await tentar('outro@qualquer.com', 'segredo-sintetico-bem-longo-123')).toContain('parece o seu login');
+    expect(await tentar('id-sintetico-1', 'curta77')).toContain('parece uma senha pessoal');
+    expect(banco.invocacoes).toEqual([]);   // nada saiu: nem a chave pública foi pedida
+  });
+  it('T7 (BUG 09:48) o autopreenchimento do navegador: detectado e recusado; motor que diz "sim" para tudo não conta', () => {
+    const el = (sim: boolean) => ({ matches: (q: string) => sim && q === ':-webkit-autofill' });
+    const vazio = () => ({ matches: () => false });
+    const mentiroso = () => ({ matches: () => true });
+    expect(autopreenchidoPeloNavegador(el(true), vazio)).toBe(true);
+    expect(autopreenchidoPeloNavegador(el(false), vazio)).toBe(false);
+    expect(autopreenchidoPeloNavegador(el(true), mentiroso)).toBe(false);
+    expect(recusaDaChave({ clientId: 'id-1', clientSecret: 'x'.repeat(40), emailDoLogin: null, autopreenchido: true })).toContain('preencheu estes campos sozinho');
+    expect(recusaDaChave({ clientId: 'id-1', clientSecret: 'x'.repeat(40), emailDoLogin: 'a@b.com', autopreenchido: false })).toBeNull();
   });
 });

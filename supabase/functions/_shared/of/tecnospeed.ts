@@ -95,15 +95,42 @@ const campo = (o: unknown, ...nomes: string[]): unknown => {
   return null;
 };
 
-/** a conta como a TecnoSpeed devolve: hash, link (uso único) e o estado do Open Finance */
-export function lerContaDaTecnoSpeed(corpo: string): { hash: string; link: string | null; status: string | null } | null {
-  const j = json(corpo);
-  const hash = campo(j, 'accountHash', 'hash');
-  if (typeof hash !== 'string' || !/^[A-Za-z0-9_-]{1,100}$/.test(hash)) return null;
+/** a conta como a TecnoSpeed devolve: hash, link (uso único) e o estado do Open Finance. A conta pode vir em QUALQUER nível (objeto, lista,
+ *  data, data.accounts… — homologação 04/12: criou e a leitura rasa não achou o hash): procura-se o 1º objeto com `accountHash` (ou `hash`)
+ *  até 4 níveis; com `alvo` (a conta pedida), prefere o objeto do MESMO número de conta (resposta em lista com várias). */
+type Alvo = { banco: string; agencia: string; conta: string };
+const HASH_OK = /^[A-Za-z0-9_-]{1,100}$/;
+function objetosComHash(v: unknown, prof = 0, acc: object[] = []): object[] {
+  if (prof > 4 || !v || typeof v !== 'object') return acc;
+  if (Array.isArray(v)) { for (const x of v) objetosComHash(x, prof + 1, acc); return acc; }
+  const h = Reflect.get(v, 'accountHash') ?? Reflect.get(v, 'hash');
+  if (typeof h === 'string' && HASH_OK.test(h)) acc.push(v);
+  for (const k of Object.keys(v)) { const x: unknown = Reflect.get(v, k); if (x && typeof x === 'object') objetosComHash(x, prof + 1, acc); }
+  return acc;
+}
+const soNum = (x: unknown) => (typeof x === 'string' || typeof x === 'number' ? String(x).replace(/\D/g, '') : '');
+export function lerContaDaTecnoSpeed(corpo: string, alvo?: Alvo): { hash: string; link: string | null; status: string | null } | null {
+  const todos = objetosComHash(json(corpo));
+  const doAlvo = alvo ? todos.find((o) => soNum(Reflect.get(o, 'accountNumber')) === alvo.conta.replace(/\D/g, '')
+    && (!Reflect.get(o, 'bankCode') || soNum(Reflect.get(o, 'bankCode')) === alvo.banco.replace(/\D/g, ''))) : undefined;
+  const j = doAlvo ?? (alvo && todos.length > 1 ? undefined : todos[0]);
+  if (!j) return null;
+  const hash = String(Reflect.get(j, 'accountHash') ?? Reflect.get(j, 'hash'));
   const link = campo(j, 'openfinanceLink', 'openFinanceLink', 'link');
   const of = campo(j, 'openfinance', 'openFinance');
   const st = campo(j, 'openfinanceStatus', 'openFinanceStatus', 'statusOpenfinance') ?? (of && typeof of === 'object' ? Reflect.get(of, 'status') : null) ?? campo(j, 'status');
   return { hash, link: typeof link === 'string' && /^https:\/\//.test(link) ? link : null, status: typeof st === 'string' ? st.slice(0, 40) : null };
+}
+
+/** a FORMA de uma resposta (só os NOMES dos campos, nunca os valores; até 3 níveis, 240 caracteres) — para a frase dizer o que veio */
+export function formaDoCorpo(corpo: string): string {
+  const f = (v: unknown, prof: number): string => {
+    if (Array.isArray(v)) return `[${v.length ? f(v[0], prof + 1) : ''}]`;
+    if (v && typeof v === 'object') return prof >= 3 ? '{…}' : `{${Object.keys(v).slice(0, 12).map((k) => { const x: unknown = Reflect.get(v, k); return x && typeof x === 'object' ? `${k}:${f(x, prof + 1)}` : k; }).join(',')}}`;
+    return typeof v;
+  };
+  const j = json(corpo);
+  return (j === null ? 'não é JSON' : f(j, 0)).slice(0, 240);
 }
 
 /* ─── 1. o PAGADOR (management) ─────────────────────────────────────────────────────────────────────────────────────────────────── */
@@ -177,16 +204,26 @@ export async function criarConta(pedido: PedidoConta, p: PecasTecnoSpeed): Promi
   if (pedido.simular === true) {
     return fim(200, true, `Vou criar na TecnoSpeed a conta do banco ${banco}, agência ${agencia}, conta final ${conta.slice(-4)} e gerar o link de autorização.`, { simulado: true });
   }
-  const corpo = JSON.stringify({ bankCode: banco, agency: agencia, agencyDigit: txt(pedido.agenciaDigito, 2) ?? undefined,
-    accountNumber: conta, accountNumberDigit: txt(pedido.contaDigito, 2) ?? undefined, statementActived: true });
+  /* EM LISTA (homologação 04/12: 422 "Corpo da requisição deve ser do tipo um(a) array") — uma conta por pedido */
+  const corpo = JSON.stringify([{ bankCode: banco, agency: agencia, agencyDigit: txt(pedido.agenciaDigito, 2) ?? undefined,
+    accountNumber: conta, accountNumberDigit: txt(pedido.contaDigito, 2) ?? undefined, statementActived: true }]);
   let r: RespostaDoProvedor;
   try { r = await p.saida({ metodo: 'POST', caminho: '/api/v1/account', corpo, pagador: g.chave_interna }); } catch (x) { return fim(502, false, fraseDaFalha(falhaDe(x))); }
-  if (r.status < 200 || r.status > 299) {
-    const motivo = motivoDoProvedor(r.status, r.corpo);
+  const alvo = { banco, agencia, conta };
+  const motivo = r.status < 200 || r.status > 299 ? motivoDoProvedor(r.status, r.corpo) : null;
+  /* já existe lá (um pedido anterior criou e a resposta não foi lida): a conta se acha na LISTA das contas do pagador */
+  const jaExiste = (r.status === 409 || r.status === 422) && !!motivo && /j[áa] (existe|cadastrad)|already|duplicad/i.test(motivo);
+  if ((r.status < 200 || r.status > 299) && !jaExiste) {
     return fim(502, false, `A TecnoSpeed recusou a conta (HTTP ${r.status}${motivo ? `: ${motivo}` : ''}). Nada foi gravado aqui.`, { http: r.status });
   }
-  const lida = lerContaDaTecnoSpeed(r.corpo);
-  if (!lida) return fim(502, false, 'A TecnoSpeed criou a conta, mas não consegui ler a resposta (sem accountHash). Me mande este texto; nada foi gravado aqui.');
+  let lida = jaExiste ? null : lerContaDaTecnoSpeed(r.corpo, alvo);
+  let forma = jaExiste ? '' : formaDoCorpo(r.corpo);
+  if (!lida) {
+    let l: RespostaDoProvedor | null = null;
+    try { l = await p.saida({ metodo: 'GET', caminho: '/api/v1/account', pagador: g.chave_interna }); } catch { l = null; }
+    if (l && l.status >= 200 && l.status <= 299) { lida = lerContaDaTecnoSpeed(l.corpo, alvo); if (!lida) forma = `${forma} · lista: ${formaDoCorpo(l.corpo)}`; }
+  }
+  if (!lida) return fim(502, false, `A TecnoSpeed ${jaExiste ? 'diz que a conta já existe' : 'criou a conta'}, mas não achei o accountHash na resposta (forma: ${forma || '—'}). Nada foi gravado aqui.`);
   const w = await p.rpc('_fn_openfinance_tecnospeed_conta_gravar', { p_pagador: g.id, p_account_hash: lida.hash, p_tipo: 'BANK', p_final4: null, p_rotulo: rotulo,
     p_conta_bancaria: contaSistema, p_status: lida.status, p_link: !!lida.link, p_autor: autor, p_simular: false });
   if (w.error) {

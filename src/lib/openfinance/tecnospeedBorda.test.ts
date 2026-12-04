@@ -8,7 +8,7 @@
  *   aceite da Lambda marca no banco; recusa = nada marcado; sem pagador = nada sai
  */
 import { describe, expect, it } from 'vitest';
-import { motivoDoProvedor, cadastrarPagador, chaveInternaDoPagador, chavePublica, criarConta, estadoDaConta, gravarChaveDoPagador, lerContaDaTecnoSpeed, type PecasTecnoSpeed, type PagadorDoBanco } from '../../../supabase/functions/_shared/of/tecnospeed';
+import { formaDoCorpo, motivoDoProvedor, cadastrarPagador, chaveInternaDoPagador, chavePublica, criarConta, estadoDaConta, gravarChaveDoPagador, lerContaDaTecnoSpeed, type PecasTecnoSpeed, type PagadorDoBanco } from '../../../supabase/functions/_shared/of/tecnospeed';
 import { FalhaDaSaida } from '../../../supabase/functions/_shared/of/clienteSaida';
 
 const CLI = '43f32d07-dba8-4670-900c-bf645440c04a';
@@ -17,7 +17,8 @@ const PERM = '99999999-8888-7777-6666-555555555555';
 const DOC = '12345678901';
 const END = { rua: 'Rua Sintética', numero: '10', bairro: 'Centro', cidade: 'Cidade Teste', uf: 'mg', cep: '38.000-000' };
 
-function pecas(o: { admin?: boolean; ambiente?: 'producao' | 'homologacao' | null; pagador?: PagadorDoBanco | null; resposta?: { status: number; corpo: string }; falha?: string } = {}) {
+function pecas(o: { admin?: boolean; ambiente?: 'producao' | 'homologacao' | null; pagador?: PagadorDoBanco | null; resposta?: { status: number; corpo: string }; falha?: string;
+  respostas?: Array<{ status: number; corpo: string }> } = {}) {
   const saidas: Array<{ metodo: string; caminho: string; corpo?: string; pagador?: string }> = [];
   const rpcs: Array<{ nome: string; args: Record<string, unknown> }> = [];
   const p: PecasTecnoSpeed = {
@@ -27,7 +28,7 @@ function pecas(o: { admin?: boolean; ambiente?: 'producao' | 'homologacao' | nul
     saida: async (x) => {
       saidas.push(x);
       if (o.falha) throw new FalhaDaSaida(o.falha);
-      return o.resposta ?? { status: 201, corpo: '{}' };
+      return o.respostas?.shift() ?? o.resposta ?? { status: 201, corpo: '{}' };
     },
     rpc: async (nome, args) => { rpcs.push({ nome, args }); return { data: { ok: true, id: PERM }, error: null }; },
     pagadorVivo: async () => (o.pagador === undefined ? null : o.pagador),
@@ -97,7 +98,10 @@ describe('OF-TECNOSPEED-F3 — a borda TecnoSpeed', () => {
     const r = await criarConta(pedido, a.p);
     expect(r.corpo).toMatchObject({ ok: true, link: LINK, status_of: 'PENDING', permitida_id: PERM });
     expect(a.saidas[0]).toMatchObject({ metodo: 'POST', caminho: '/api/v1/account', pagador: PAG.chave_interna });
-    expect(JSON.parse(a.saidas[0].corpo ?? '{}')).toMatchObject({ bankCode: '341', agency: '0001', accountNumber: '123456', statementActived: true });
+    /* EM LISTA (o 422 de homologação: "deve ser do tipo array"), uma conta */
+    const enviada = JSON.parse(a.saidas[0].corpo ?? '[]');
+    expect(Array.isArray(enviada) && enviada.length === 1).toBe(true);
+    expect(enviada[0]).toMatchObject({ bankCode: '341', agency: '0001', accountNumber: '123456', statementActived: true });
     expect(a.rpcs).toHaveLength(1);
     expect(a.rpcs[0].args).toMatchObject({ p_account_hash: 'hashSint1', p_tipo: 'BANK', p_link: true, p_status: 'PENDING', p_conta_bancaria: CONTA_SIS });
     expect(JSON.stringify(a.rpcs)).not.toContain(LINK);
@@ -113,6 +117,9 @@ describe('OF-TECNOSPEED-F3 — a borda TecnoSpeed', () => {
     expect(a.rpcs).toHaveLength(0);
     expect(lerContaDaTecnoSpeed('{"data":{"accountHash":"h2","openFinanceLink":"https://x.exemplo/1","status":"ACTIVE"}}')).toEqual({ hash: 'h2', link: 'https://x.exemplo/1', status: 'ACTIVE' });
     expect(lerContaDaTecnoSpeed('{"accountHash":"h 3"}')).toBeNull();
+    /* a resposta em lista (ou data: [...]): a 1ª conta */
+    expect(lerContaDaTecnoSpeed('[{"accountHash":"h5","openfinanceLink":"https://x.exemplo/5"}]')).toMatchObject({ hash: 'h5', link: 'https://x.exemplo/5' });
+    expect(lerContaDaTecnoSpeed('{"data":[{"accountHash":"h6"}]}')?.hash).toBe('h6');
     expect(lerContaDaTecnoSpeed('{"accountHash":"h4","openfinanceLink":"javascript:x"}')?.link).toBeNull();
   });
 
@@ -168,5 +175,29 @@ describe('OF-TECNOSPEED-F3 — a borda TecnoSpeed', () => {
     expect(motivoDoProvedor(500, '{"message":"interno"}')).toBeNull();
     expect(motivoDoProvedor(422, 'não é json')).toBeNull();
     expect(motivoDoProvedor(422, '{"outra":"coisa"}')).toBeNull();
+  });
+  it('B11 a conta em QUALQUER nível da resposta; sem hash na resposta = procura na LISTA (GET) pelo número; já existe = a lista; nada = a FORMA sem valores', async () => {
+    const base = { token: 't', clienteId: CLI, banco: '341', agencia: '0001', conta: '123456', contaBancariaId: CONTA_SIS, rotulo: 'x' };
+    /* aninhada */
+    expect(lerContaDaTecnoSpeed('{"data":{"accounts":[{"accountHash":"h7","openfinanceLink":"https://x.exemplo/7"}]}}')).toMatchObject({ hash: 'h7', link: 'https://x.exemplo/7' });
+    /* resposta sem hash → a lista acha pelo número */
+    const a = pecas({ pagador: PAG, respostas: [{ status: 201, corpo: '{"message":"ok"}' },
+      { status: 200, corpo: '{"data":[{"accountHash":"outra","accountNumber":"999"},{"accountHash":"h8","accountNumber":"123456","bankCode":"341"}]}' }] });
+    const r = await criarConta(base, a.p);
+    expect(r.corpo.ok).toBe(true);
+    expect(a.saidas.map((x) => `${x.metodo} ${x.caminho}`)).toEqual(['POST /api/v1/account', 'GET /api/v1/account']);
+    expect(a.rpcs.find((x) => x.nome === '_fn_openfinance_tecnospeed_conta_gravar')?.args.p_account_hash).toBe('h8');
+    /* já existe lá → a lista */
+    const b = pecas({ pagador: PAG, respostas: [{ status: 422, corpo: '{"message":"Conta já cadastrada"}' }, { status: 200, corpo: '[{"accountHash":"h9","accountNumber":"123456"}]' }] });
+    expect((await criarConta(base, b.p)).corpo.ok).toBe(true);
+    expect(b.rpcs.find((x) => x.nome === '_fn_openfinance_tecnospeed_conta_gravar')?.args.p_account_hash).toBe('h9');
+    /* nada: a frase diz a FORMA (só nomes), nunca valores; nada gravado */
+    const c = pecas({ pagador: PAG, respostas: [{ status: 201, corpo: '{"conta":{"numero":"123456","segredoSintetico":"valor-xyz"}}' }, { status: 200, corpo: '{"itens":[]}' }] });
+    const rc = await criarConta(base, c.p);
+    expect(rc.corpo.ok).toBe(false);
+    expect(String(rc.corpo.frase)).toContain('forma: {conta:{numero,segredoSintetico}} · lista: {itens:[]}');
+    expect(String(rc.corpo.frase)).not.toContain('valor-xyz');
+    expect(c.rpcs.some((x) => x.nome === '_fn_openfinance_tecnospeed_conta_gravar')).toBe(false);
+    expect(formaDoCorpo('não json')).toBe('não é JSON');
   });
 });

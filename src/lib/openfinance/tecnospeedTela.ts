@@ -54,3 +54,31 @@ export function rotuloDoEstado(estado: string | null): { rotulo: string; cor: st
   if (['REVOKED', 'REVOGADO', 'EXPIRED', 'EXPIRADO', 'ERROR', 'FAILED', 'INACTIVE'].includes(e)) return { rotulo: e.toLowerCase(), cor: 'text-rose-700' };
   return { rotulo: e.toLowerCase(), cor: 'text-muted-foreground' };
 }
+
+/* ─── OF-F5 BUG 04/12 09:48 — o Chrome AUTOPREENCHEU a chave com o LOGIN do usuário (e-mail + a senha salva). A chave da TecnoSpeed nunca
+ * se parece com um login: Client ID sem "@" e sem espaço, Client Secret longo. Parecer login = recusa ANTES de cifrar/enviar (nada sai). ─── */
+/** o Client Secret de verdade é longo; senha pessoal costuma ser curta (a do caso tinha 7) */
+export const MINIMO_DO_SECRET = 16;
+export const FRASE_PARECE_LOGIN = 'Isso parece o seu login (o navegador pode ter preenchido sozinho). Cole o Client ID do Portal da TecnoSpeed.';
+export const FRASE_SECRET_CURTO = `O Client Secret do Portal é longo (${MINIMO_DO_SECRET}+ caracteres): isso parece uma senha pessoal. Cole o Client Secret da aplicação Operational.`;
+export const FRASE_AUTOPREENCHIDO = 'O navegador preencheu estes campos sozinho. Apague e COLE o Client ID e o Client Secret do Portal.';
+
+/** a recusa da chave antes de sair do navegador (nulo = pode cifrar e enviar) */
+export function recusaDaChave(o: { clientId: string; clientSecret: string; emailDoLogin: string | null; autopreenchido: boolean }): string | null {
+  const id = o.clientId.trim(); const segredo = o.clientSecret.trim();
+  if (o.autopreenchido) return FRASE_AUTOPREENCHIDO;
+  if (id.includes('@') || /\s/.test(id) || (o.emailDoLogin && id.toLowerCase() === o.emailDoLogin.trim().toLowerCase())) return FRASE_PARECE_LOGIN;
+  if (segredo.length < MINIMO_DO_SECRET) return FRASE_SECRET_CURTO;
+  return null;
+}
+
+/** o campo foi preenchido SOZINHO pelo navegador? (`:autofill`, ou `:-webkit-autofill` no Chrome/Safari). Um motor que diz "sim" até para um
+ *  campo vazio recém-criado não é confiável (o jsdom diz) — aí não se usa; o motor que não conhece a pseudo-classe lança e conta como "não". */
+type ComMatches = { matches: (seletor: string) => boolean };
+export function autopreenchidoPeloNavegador(el: ComMatches | null, criar: () => ComMatches = () => document.createElement('input')): boolean {
+  if (!el) return false;
+  for (const sel of [':autofill', ':-webkit-autofill']) {
+    try { if (criar().matches(sel)) continue; if (el.matches(sel)) return true; } catch { /* desconhecida neste navegador */ }
+  }
+  return false;
+}
