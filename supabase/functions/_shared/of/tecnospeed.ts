@@ -135,9 +135,12 @@ export async function cadastrarPagador(pedido: PedidoPagador, p: PecasTecnoSpeed
     return fim(200, true, `Vou cadastrar na TecnoSpeed (${ambiente === 'producao' ? 'produção' : 'homologação'}): ${nome} · ${doc.length === 11 ? 'CPF' : 'CNPJ'} final ${doc.slice(-4)}.`,
       { simulado: true, chave_interna: chave, ambiente });
   }
-  /* [conferir na doc] os nomes do corpo do POST /api/v1/payer (doc de 27/11: name, cpfCnpj, endereço, statementActived) */
+  /* O ENDEREÇO VAI NA RAIZ do corpo (homologação 04/12 09:2x: com `address: {…}` a TecnoSpeed respondeu 422 "Campo neighborhood é
+     obrigatório"). `neighborhood` está CONFIRMADO pela própria recusa; o número e o CEP vão nas duas grafias usuais (number/addressNumber,
+     zipCode/zipcode) até a recusa seguinte ou a doc confirmarem — aí sai a que sobrar. */
+  const complemento = txt(e.complemento, 60) ?? undefined;
   const corpo = JSON.stringify({ name: nome, cpfCnpj: doc, statementActived: true,
-    address: { street: rua, number: numero, complement: txt(e.complemento, 60) ?? undefined, neighborhood: bairro, city: cidade, state: uf, zipCode: cep } });
+    street: rua, number: numero, addressNumber: numero, complement: complemento, neighborhood: bairro, city: cidade, state: uf, zipCode: cep, zipcode: cep });
   let r: RespostaDoProvedor;
   try { r = await p.saida({ metodo: 'POST', caminho: '/api/v1/payer', corpo }); } catch (x) { return fim(502, false, fraseDaFalha(falhaDe(x))); }
   if (r.status < 200 || r.status > 299) {
