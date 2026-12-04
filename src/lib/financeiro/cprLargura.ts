@@ -51,7 +51,9 @@ export const DA_APROVACAO_CPR: Readonly<Required<Pick<Regua, 'sel' | 'aprov' | '
 /* CPR-REGUA-04 (2) (Gabriel 06:14) — a data começa ~8px depois do texto da linha do dia: Comp. leva o recuo DENTRO da coluna (44 + 8);
    (3) o selo do Status a 9px com 4px de cada lado: "Programado" ~56 + 8 → 66 */
 export const RECUO_DA_DATA_CPR = 8;
-const FIXAS: Readonly<Pick<Regua, 'comp' | 'venc' | 'banco' | 'nf' | 'status' | 'forma'>> = { comp: 44 + RECUO_DA_DATA_CPR, venc: 0, banco: 60, nf: 58, status: 66, forma: 40 };
+/* UI-CLEAN-01 (6, Gabriel 15:42) — Comp. e Venc. VOLTAM como colunas (R1: competência antes do vencimento): Comp. "12/26" (MM/AA, 9px ~24px)
+   e Venc. "04/12/26" (DD/MM/AA ~36px) → 32 + recuo e 44; a sobra sai das de texto (Descrição/Fornecedor levam "…" + title). */
+const FIXAS: Readonly<Pick<Regua, 'comp' | 'venc' | 'banco' | 'nf' | 'status' | 'forma'>> = { comp: 32 + RECUO_DA_DATA_CPR, venc: 44, banco: 60, nf: 58, status: 66, forma: 40 };
 /** O ampliado é a MESMA régua + Safra e Faz. (P152, Gabriel 28/10 15:34, D2). */
 const DO_AMPLIADO: Readonly<Pick<Regua, 'safra' | 'faz'>> = { safra: 56, faz: 26 };
 /** A coluna Valor e a Saldo do mock (118px) — o piso. */

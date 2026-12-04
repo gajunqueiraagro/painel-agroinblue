@@ -89,7 +89,9 @@ export function BarraSecao({ area, secao, atalho, aviso, voltar, reservarVoltar 
           <span aria-hidden data-testid="barra-voltar-reservado" className="invisible shrink-0 rounded px-1.5 py-0.5 text-[10px] font-semibold leading-none"
             style={{ letterSpacing: '0.275px' }}>‹ Voltar</span>
         )}
-        <p className="min-w-0 truncate text-[10px] leading-none text-white" style={{ letterSpacing: '0.275px' }}>
+        {/* UI-CLEAN-01 (2) — o "g" de "pagar" CORTADO: `truncate` (overflow hidden) com `leading-none` (caixa de 10px) corta a perna das
+            letras (g, p, q, j, y). A caixa tem a altura da letra INTEIRA (13px); a barra é de 32px, nada anda. */}
+        <p className="min-w-0 truncate text-[10px] leading-[13px] text-white" style={{ letterSpacing: '0.275px' }}>
           <span className="font-semibold">{area}</span>
           {/* PEC-ABAS-01 (gate de 05/11, 1000×600): com as abas na barra, a seção repete a aba marcada — abaixo de 1.100px ela sai e a
               área fica (o "Lançar movimentação" cortava 6px); de 1.100px para cima, como aprovado */}

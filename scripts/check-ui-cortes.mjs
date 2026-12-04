@@ -120,6 +120,12 @@ const naExibir = (acao) => async (p) => {
   if (comExibir) { await p.keyboard.press('Escape'); await p.waitForTimeout(300); }
 };
 const clicarTexto = (txt) => async (p) => { await p.getByText(txt, { exact: true }).first().click(); await p.waitForTimeout(500); };
+/* UI-CLEAN-01 (3) — o período do CPR SÓ pelo calendário: abre o gatilho, o atalho do popup compacto ([data-atalho]) e Aplicar */
+const periodoDoCpr = (atalho) => async (p) => {
+  await p.locator('[data-testid="cpr-periodo"]').first().click(); await p.waitForTimeout(300);
+  await p.locator(`[data-testid="cpr-periodo-popup"] [data-atalho="${atalho}"]`).first().click();
+  await p.getByRole('button', { name: 'Aplicar' }).first().click(); await p.waitForTimeout(500);
+};
 /* CONC-CRIAR-COM-NOTA-01 — o "Criar lançamento" da estação, a aba Documentos e (com `ler`) a NF SINTÉTICA da bancada solta no "Ler a NF" */
 const criarComNota = (ler) => async (p) => {
   await clicarRotulo(/^Criar lançamento$/)(p);
@@ -1971,7 +1977,7 @@ const CENARIOS = [
     ];
   })(),
   /* P106 — a tela abre em "Mês atual": o período futuro é o botão "Mês futuro" */
-  { nome: 'cpr-futuro', url: 'tela=cpr&v=futuro', tamanhos: TAMANHOS_DO_CONSORCIO, antes: clicarTexto('Mês futuro') },
+  { nome: 'cpr-futuro', url: 'tela=cpr&v=futuro', tamanhos: TAMANHOS_DO_CONSORCIO, antes: periodoDoCpr('proximo-mes') },
   /* CAD-CONTAS-BANCARIAS-01 — Financeiro › Contas bancárias nos sete tamanhos: a lista do mock, o pior caso (nome, banco e gerente longos,
      saldo de 999.999.999,99), com as inativas, e o modal (780x500) em cada aba, editando e criando */
   /* FIN-VISAO-GERAL-01 PR 3 — a Visão Geral nos três tamanhos do gate + os dois do mock (1130x580 e 1440x860), nos três modos, com 24
@@ -2189,9 +2195,9 @@ const CENARIOS = [
     soRegras: ['corte', 'quebra', 'numero', 'sobreposicao', 'italico', 'cabecalho', 'data', 'valor', 'altura', 'tabela'] },
   /* CPR-AJUSTES-20-10c — período encerrado: o grupo "Saem hoje · fora do saldo do período" DEPOIS do Fim do período (rolado até ele) */
   /* P106 — o período encerrado é o botão "Mês anterior" (os dois vencidos do bancada caem nele) */
-  { nome: 'cpr-encerrado', url: 'tela=cpr&v=encerrado', tamanhos: TAMANHOS_DO_CONSORCIO, antes: clicarTexto('Mês anterior') },
+  { nome: 'cpr-encerrado', url: 'tela=cpr&v=encerrado', tamanhos: TAMANHOS_DO_CONSORCIO, antes: periodoDoCpr('mes-passado') },
   { nome: 'cpr-encerrado-saem-hoje', url: 'tela=cpr&v=encerrado', tamanhos: TAMANHOS_DO_CONSORCIO, regiao: '[data-testid="cpr-grupo-saem_hoje"]',
-    antes: async (p) => { await clicarTexto('Mês anterior')(p);
+    antes: async (p) => { await periodoDoCpr('mes-passado')(p);
       await p.locator('[data-testid="cpr-grupo-saem_hoje"]').first().scrollIntoViewIfNeeded(); await p.waitForTimeout(400); } },
   { nome: 'cpr-ampliado', url: 'tela=cpr', tamanhos: TAMANHOS_DO_CONSORCIO, antes: clicar('[data-testid="cpr-ampliar"]') },
   /* CPR-LARGURA-01 (Gabriel 03/11 19:50) — a lista cabe a 1.280, 1.440 e 1.920 sem barra horizontal, cada número inteiro na sua célula; o

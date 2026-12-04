@@ -1117,25 +1117,18 @@ export function ContasPagarReceberTab({ onIntensiveToggle, onAbrirFinanciamento,
       ]}
     />
   );
-  const ctlAtalho = (
-    <Segmentado
-      valor={atalho}
-      onEscolher={escolherAtalho}
-      altura={22}
-      /* UI-PERIODO-01 (regra de 26/10): os 3 botões de mês ficam; o "Escolher datas" é o gatilho do componente (ctlDatas, logo ao lado) */
-      opcoes={ATALHOS_CPR.filter((a) => a.valor !== 'datas').map((a) => ({ valor: a.valor, rotulo: a.rotulo }))}
-    />
-  );
+  /* UI-CLEAN-01 (3) — o `ctlAtalho` (Mês anterior · Mês atual · Mês futuro) SAIU: o período é só o calendário (regra de 03/12) */
   /* UI-PERIODO-01 — o gatilho do componente único: diz "Escolher datas" nos 3 atalhos de mês e o intervalo quando as datas foram
      escolhidas; o intervalo em vigor fica sempre à vista, pequeno, ao lado (as datas que o período cobre) */
   const ctlDatas = (
     <>
       <span data-testid="cpr-datas">
-        <SeletorDePeriodo testid="cpr-periodo" valor={atalho === 'datas' ? periodo : null} onChange={escolherDatas} rotuloVazio="Escolher datas" atividades={AS_DUAS_ATIVIDADES}
-          padrao={periodoDoAtalho('atual', hojeIso)}
-          className={atalho === 'datas' ? 'border-primary bg-primary text-primary-foreground hover:border-primary [&_svg]:text-primary-foreground' : undefined} />
+        {/* UI-CLEAN-01 (3, Gabriel 15:42) — o período SÓ pelo calendário (regra de 03/12): o intervalo em vigor no próprio gatilho e o popup
+            COMPACTO da casa (o do Financeiro, 420px); os botões Mês anterior/atual/futuro saíram */}
+        <SeletorDePeriodo testid="cpr-periodo" valor={periodo} onChange={escolherDatas} atividades={AS_DUAS_ATIVIDADES} compacto
+          padrao={periodoDoAtalho('atual', hojeIso)} className="h-[22px] text-[10px]" />
       </span>
-      <span className="text-[10px] tabular-nums text-muted-foreground" data-testid="cpr-intervalo">{dataCurta(periodo.de)} – {dataCurta(periodo.ate)}</span>
+      <span className="sr-only" data-testid="cpr-intervalo">{dataCurta(periodo.de)} – {dataCurta(periodo.ate)}</span>
     </>
   );
   /* o seletor de conta: cada opção diz o total A PAGAR e a contagem daquela conta no recorte atual */
@@ -1486,7 +1479,7 @@ export function ContasPagarReceberTab({ onIntensiveToggle, onAbrirFinanciamento,
             onClick={() => setVencidosAbertos(true)}
             onKeyDown={(e) => { if (e.key === 'Enter' || e.key === ' ') { e.preventDefault(); setVencidosAbertos(true); } }}
             title="Os vencidos em aberto contam no saldo de hoje. Clique para ver a lista."
-            className={cn('flex h-[22px] w-full shrink-0 cursor-pointer items-center gap-1 border-b border-l-[3px] border-l-[#b91c1c]/60 px-1.5 hover:bg-muted/50', FONTE_LINHA)}>
+            className={cn('flex h-[18px] w-full shrink-0 cursor-pointer items-center gap-1 border-b border-l-[3px] border-l-[#b91c1c]/60 px-1.5 hover:bg-muted/50', FONTE_LINHA) /* UI-CLEAN-01 (4): 22 → 18 */}>
             <span className={cn('min-w-0 flex-1 truncate', COR_SINAL.neg)} title={textoDosVencidosNoDia(g.vencidosHoje.contas)} data-reticencias-com-title="">
               {textoDosVencidosNoDia(g.vencidosHoje.contas)}
             </span>
@@ -1567,7 +1560,7 @@ export function ContasPagarReceberTab({ onIntensiveToggle, onAbrirFinanciamento,
             onKeyDown={(e) => { if ((e.key === 'Enter' || e.key === ' ') && catalogosProntos && !abrindo) { e.preventDefault(); abrirNaEtapa(l.id); } }}
             title={catalogosProntos ? (paga && l.data_pagamento ? `Abrir o lançamento · pago em ${format(parseISO(l.data_pagamento), 'dd/MM/yyyy')}` : 'Abrir o lançamento') : 'Carregando os catálogos…'}
             className={cn(
-              'flex h-[22px] w-full shrink-0 cursor-pointer items-center gap-1 border-b px-1.5 text-left', FONTE_LINHA,
+              'flex h-[18px] w-full shrink-0 cursor-pointer items-center gap-1 border-b px-1.5 text-left', FONTE_LINHA, /* UI-CLEAN-01 (4): linha 22 → 18, a fonte igual */
               'transition-colors hover:bg-muted/50 aria-disabled:cursor-default',
               /* A faixa de 3px do destaque: `border-l-[3px]` em TODAS as linhas, transparente nas comuns (A27). */
               'border-l-[3px]',
@@ -1590,7 +1583,7 @@ export function ContasPagarReceberTab({ onIntensiveToggle, onAbrirFinanciamento,
             {/* P152 — as datas em dd/mm/aa; Venc. em vermelho no vencido. CPR-LAYOUT-03 (ponto 1): 10,5px; a coluna Pgto. saiu (a data
                 do pagamento vai no `title` da linha paga, que já está no dia do pagamento) */}
             <span style={{ ...larg(regua.comp), paddingLeft: RECUO_DA_DATA_CPR }} className={cn(FONTE_DATA, 'whitespace-nowrap tabular-nums text-muted-foreground')} data-celula-data>
-              {l.data_competencia ? format(parseISO(l.data_competencia), 'dd/MM/yy') : '—'}
+              {l.data_competencia ? format(parseISO(l.data_competencia), 'MM/yy') : '—' /* UI-CLEAN-01 (6): competência em MM/AA (regra de lista 13:21) */}
             </span>
             {/* CPR-LAYOUT-04 — a coluna Venc. SAI (a data está na faixa do dia): só desenha com largura na régua */}
             {regua.venc > 0 && (
@@ -1709,7 +1702,7 @@ export function ContasPagarReceberTab({ onIntensiveToggle, onAbrirFinanciamento,
       {g.tipo === 'dia' && (
         <Faixa
           testId={g.hoje ? 'cpr-saldo-do-dia-hoje' : 'cpr-saldo-do-dia'} regua={regua}
-          className={cn('h-[22px] border-b-[1.5px] border-b-primary/50 text-[11px] font-bold text-primary', FUNDO_DIA)}
+          className="h-[18px] border-b border-border bg-muted/40 text-[9.5px] font-semibold text-muted-foreground" /* UI-CLEAN-01 (5): cinza claro, menor (era 22px · 11 negrito azul) */
           titulo={`Saldo em ${format(parseISO(g.chave), 'dd/MM/yyyy')}`}
           dica={g.hoje ? 'hoje: o realizado de hoje (já no caixa), os vencidos (contam no saldo de hoje) e o que vence hoje' : undefined}
           valor={etapaAtiva ? somaDaEtapa(g.linhas) : g.receber - g.pagar} saldo={semSaldo ? undefined : g.saldo}
@@ -1769,7 +1762,6 @@ export function ContasPagarReceberTab({ onIntensiveToggle, onAbrirFinanciamento,
         <div className="shrink-0 space-y-1 px-4 pb-1 pt-1">
           <div data-testid="cpr-barra-ampliada" className="flex h-[26px] flex-nowrap items-center gap-1.5 whitespace-nowrap">
             {ctlVisao}
-            {ctlAtalho}
             {ctlDatas}
             {ctlConta}
             {ctlSegmento}
@@ -1806,52 +1798,35 @@ export function ContasPagarReceberTab({ onIntensiveToggle, onAbrirFinanciamento,
 
       {/* ── CABEÇALHO CONGELADO (A21 + A3 + A26) — `shrink-0`, fora do scrollport ── */}
       {!ampliado && (<>
-      {/* CPR-REGUA-01 (Gabriel 01/12 17:16) — o cabeçalho NAVY padrão (`CabecalhoDaTela`, o mesmo de Lançamentos): uma linha de 40px; o
-          subtítulo explicativo vai no ⓘ (title), não ocupa linha. A conta escolhida e o "carregando…" à direita, na mesma linha. */}
-      <CabecalhoDaTela testId="cpr-cabecalho-navy"
-        titulo={<span className="inline-flex items-center gap-1.5">Contas a pagar/receber
-          <span className="cursor-help text-[10px] font-normal text-[#9FB0C8]" data-testid="cpr-como-ler"
-            title="O que vence, quando, somando todas as contas — pelo vencimento, não pelo pagamento">ⓘ</span></span>}
-        acoes={<>
-          {isFetching && <span className="text-[10px] text-[#9FB0C8]">carregando…</span>}
-          {/* a conta escolhida fica escrita no cabeçalho enquanto o filtro estiver ligado ("se escolher banco, tem que aparecer ali") */}
-          {contaSel != null && (
-            <span data-testid="cpr-conta-no-cabecalho" title={nomeConta(contaSel)}
-              className="uma-linha-que-rola max-w-[260px] rounded-md bg-white/15 px-2 py-[2px] text-[11px] font-medium text-white">
-              Conta: {nomeConta(contaSel)}
-            </span>
-          )}
-        </>} />
-      <div className="shrink-0 px-4 pt-1.5 pb-1.5 space-y-1.5">
+      {/* UI-CLEAN-01 (1, Gabriel 15:42) — SEM a faixa navy de título: "Contas a pagar/receber" já está no caminho da barra azul de cima. O ⓘ,
+          o "carregando…" e a conta escolhida moram na barra 1 (CPR-REGUA-01: "se escolher banco, tem que aparecer ali"). */}
+      <div className="shrink-0 space-y-1 px-2 pb-1 pt-1">
 
         {/* BARRA 1 — UMA linha, sem quebra: visão · período (atalho + as duas datas) · conta. */}
         <div className="flex flex-nowrap items-center gap-2 whitespace-nowrap" data-testid="cpr-barra-periodo">
           {ctlVisao}
-          {ctlAtalho}
           {ctlDatas}
-          <div className="min-w-0 flex-1" />
           <span className="text-[10px] text-muted-foreground">Conta</span>
           {ctlConta}
+          {/* CPR-REGUA-01 ("se escolher banco, tem que aparecer ali") — a conta escolhida escrita na barra (a faixa navy saiu) */}
+          {contaSel != null && (
+            <span data-testid="cpr-conta-no-cabecalho" title={nomeConta(contaSel)}
+              className="uma-linha-que-rola max-w-[220px] rounded-md bg-primary/10 px-2 text-[10px] font-medium leading-[18px] text-primary">
+              Conta: {nomeConta(contaSel)}
+            </span>
+          )}
+          {isFetching && <span className="text-[10px] text-muted-foreground">carregando…</span>}
+          <div className="min-w-0 flex-1" />
+          <span className="cursor-help text-[10px] text-muted-foreground" data-testid="cpr-como-ler"
+            title="O que vence, quando, somando todas as contas — pelo vencimento, não pelo pagamento">ⓘ</span>
         </div>
 
         {/* CARTÕES — cinco, 40px, rótulo + valor; o valor NUNCA corta. Os números saem todos de `recorte` (o dono) e não
             dependem da visão nem do segmento. ZERO É R$ 0,00, nunca "—". */}
-        <div className="grid grid-cols-[1.75fr_1fr_1fr_1fr_1.94fr] gap-1.5" data-testid="cpr-cartoes">
-          <CardResumo
-            testId="cpr-card-vencidos"
-            rotulo="Vencidos"
-            contagem={`· ${contas(recorte.cartoes.vencidos.pagar.contas)}`}
-            titulo={`Vencidos a pagar: ${formatMoeda(recorte.cartoes.vencidos.pagar.valor)} em ${contas(recorte.cartoes.vencidos.pagar.contas)} · vencidos a receber: ${formatMoeda(recorte.cartoes.vencidos.receber.valor)} em ${contas(recorte.cartoes.vencidos.receber.contas)} · todos contam no saldo de hoje · ${recorte.vencidos.anteriores.pagar.contas + recorte.vencidos.anteriores.receber.contas} não apareceram no extrato já conciliado (confirme se ainda vão acontecer)`}
-            valor={formatMoeda(recorte.cartoes.vencidos.pagar.valor)}
-            classeValor={recorte.cartoes.vencidos.pagar.valor > 0 ? 'text-destructive' : 'text-muted-foreground'}
-            borda="border-l-destructive"
-            /* os DOIS lados à vista: o valor é o vencido a pagar; à direita do rótulo, o vencido a receber (some quando é zero).
-               Não depende do segmento nem da visão. */
-            lado={recorte.cartoes.vencidos.receber.valor > 0
-              ? [{ rotulo: 'a receber', valor: '', classe: 'text-success' }, { rotulo: '', valor: formatMoeda(recorte.cartoes.vencidos.receber.valor), classe: 'text-success' }]
-              : undefined}
-          />
-          <CardResumo
+        {/* UI-CLEAN-01 (8, D2) — os cinco cartões viram UMA linha de 26px: os mesmos números do dono (`recorte`, `serie`, `caixa`), os mesmos
+            títulos; cada valor no seu lugar, nenhum some. Os vencidos (o cartão + a faixa vermelha de antes) vão para a ponta, com os botões. */}
+        <div className="flex h-[26px] items-stretch overflow-hidden whitespace-nowrap rounded-md border border-border bg-card" data-testid="cpr-cartoes">
+          <CardResumo emLinha
             testId="cpr-card-receber"
             rotulo="A receber"
             contagem={`· ${recorte.cartoes.periodo.receber.contas}`}
@@ -1860,7 +1835,7 @@ export function ContasPagarReceberTab({ onIntensiveToggle, onAbrirFinanciamento,
             classeValor={recorte.cartoes.periodo.receber.valor > 0 ? 'text-success' : 'text-muted-foreground'}
             borda="border-l-success"
           />
-          <CardResumo
+          <CardResumo emLinha
             testId="cpr-card-pagar"
             rotulo="A pagar"
             contagem={`· ${recorte.cartoes.periodo.pagar.contas}`}
@@ -1873,7 +1848,7 @@ export function ContasPagarReceberTab({ onIntensiveToggle, onAbrirFinanciamento,
           />
           {/* MÍNIMO — o menor saldo da série (da partida ao fim), do dono. Rótulo curto que NÃO corta: "Mínimo ▼ · DD/MM" (a data
               é número). Sem saldo em caixa: "Mínimo" e "—". */}
-          <CardResumo
+          <CardResumo emLinha
             testId="cpr-card-saldo"
             rotulo="Mínimo"
             contagem={serie.menor ? `${serie.menor.valor < 0 ? '▼' : '▲'} · ${serie.menor.data ? format(parseISO(serie.menor.data), 'dd/MM') : 'hoje'}` : undefined}
@@ -1883,7 +1858,7 @@ export function ContasPagarReceberTab({ onIntensiveToggle, onAbrirFinanciamento,
             classeValor={serie.menor ? (serie.menor.valor < 0 ? COR_SINAL.neg : COR_SINAL.pos) : 'text-muted-foreground'}
             borda="border-l-muted-foreground"
           />
-          <CardResumo
+          <CardResumo emLinha
             testId="cpr-card-caixa"
             rotulo={caixaDeUmaConta ? `Caixa · ${nomeConta(contaSel)}` : contaSel === SEM_CONTA ? 'Caixa · todas as contas' : 'Caixa'}
             titulo={caixaDeUmaConta
@@ -1900,6 +1875,32 @@ export function ContasPagarReceberTab({ onIntensiveToggle, onAbrirFinanciamento,
               title: `${n.rotulo} ${n.valor} — ${n.detalhe}${n.aConferir && n.aConferir.length > 0 ? ` · conferir: ${n.aConferir.join(', ')}` : ''}`,
             }))}
           />
+          {/* os VENCIDOS na ponta (CPR-LAYOUT-03: fora da tabela): o cartão de sempre + "Resolver ▸" e "Ver e confirmar ▸" quando o
+              período contém hoje (a faixa vermelha de 30px de antes, com a frase inteira no title) */}
+          <div className="ml-auto flex flex-none items-center gap-1 border-l border-l-destructive/30 bg-destructive/5 pr-1" data-testid="cpr-faixa-vencidos"
+            title={faixaDosVencidos ? `${contas(faixaDosVencidos.contas)} vencida${faixaDosVencidos.contas === 1 ? '' : 's'} em aberto: a pagar ${formatMoeda(faixaDosVencidos.pagar)}${faixaDosVencidos.receber > 0 ? ` · a receber ${formatMoeda(faixaDosVencidos.receber)}` : ''} · contam no saldo de hoje${faixaDosVencidos.foraDoExtrato > 0 ? ` · ${faixaDosVencidos.foraDoExtrato} não apareceram no extrato já conciliado` : ''}` : undefined}>
+            <CardResumo emLinha
+              testId="cpr-card-vencidos"
+              rotulo="Vencidos"
+              contagem={`· ${contas(recorte.cartoes.vencidos.pagar.contas)}`}
+              titulo={`Vencidos a pagar: ${formatMoeda(recorte.cartoes.vencidos.pagar.valor)} em ${contas(recorte.cartoes.vencidos.pagar.contas)} · vencidos a receber: ${formatMoeda(recorte.cartoes.vencidos.receber.valor)} em ${contas(recorte.cartoes.vencidos.receber.contas)} · todos contam no saldo de hoje · ${recorte.vencidos.anteriores.pagar.contas + recorte.vencidos.anteriores.receber.contas} não apareceram no extrato já conciliado (confirme se ainda vão acontecer)`}
+              valor={formatMoeda(recorte.cartoes.vencidos.pagar.valor)}
+              classeValor={recorte.cartoes.vencidos.pagar.valor > 0 ? 'text-destructive' : 'text-muted-foreground'}
+              borda="border-l-destructive"
+              /* os DOIS lados à vista: o valor é o vencido a pagar; à direita do rótulo, o vencido a receber (some quando é zero).
+                 Não depende do segmento nem da visão. */
+              lado={recorte.cartoes.vencidos.receber.valor > 0
+                ? [{ rotulo: 'a receber', valor: '', classe: 'text-success' }, { rotulo: '', valor: formatMoeda(recorte.cartoes.vencidos.receber.valor), classe: 'text-success' }]
+                : undefined}
+            />
+            {faixaDosVencidos && (<>
+              {/* VENCIDOS-RESOLVER-01 — a lista que propõe a baixa de cada vencido (extrato, duplicado, cartão, contrato, sem pista) */}
+              <button type="button" data-testid="cpr-resolver-vencidos" onClick={() => setResolverAberto(true)}
+                className="flex h-[20px] shrink-0 items-center rounded-md border border-primary bg-primary px-2 text-[10px] text-primary-foreground hover:bg-primary/90">Resolver ▸</button>
+              <button type="button" data-testid="cpr-ver-vencidos" onClick={() => setVencidosAbertos(true)}
+                className="flex h-[20px] shrink-0 items-center rounded-md border bg-card px-2 text-[10px] hover:bg-muted">Ver e confirmar ▸</button>
+            </>)}
+          </div>
         </div>
 
         {/* CPR-REGUA-04 (1) (Gabriel 06:03) — a faixa "A pagar por conta" SAIU: o saldo por conta vive no ⓘ/Saldos e o filtro de conta no seletor */}
@@ -1953,7 +1954,7 @@ export function ContasPagarReceberTab({ onIntensiveToggle, onAbrirFinanciamento,
           clienteId={clienteId} ligado={aprovacao.ligado}
           onLigou={(t) => { toast.success(t); void queryClient.invalidateQueries({ queryKey: ['bpo-config-cpr', clienteId] }); }} />
       )}
-      <div className="min-h-0 flex-1 px-4 pb-2">
+      <div className="min-h-0 flex-1 px-2 pb-2">{/* UI-CLEAN-01 (7): 16 → 8px da barra lateral (UI-ESPACO-01) */}
         <div className="flex h-full min-h-0 flex-col rounded-lg border border-border bg-card shadow-[0_1px_3px_0_rgb(0_0_0/0.04)]">
           {visao === 'fluxo' ? (
             /* ⚠ AS MESMAS CONTAS EM ABERTO QUE A SÉRIE DO SALDO SOMA, dos dois lados; o segmento só escolhe as barras.
@@ -1974,26 +1975,7 @@ export function ContasPagarReceberTab({ onIntensiveToggle, onAbrirFinanciamento,
           {/* CPR-LAYOUT-03 (pontos 2–3) — OS VENCIDOS SAEM DA TABELA: uma faixa de 1 linha no topo, com quantos e quanto, e o "Ver e
               confirmar" (abre a lista). Só num período que contém hoje: em mês futuro ela não aparece. Eles seguem contando no saldo de
               hoje (a linha-resumo no dia de hoje) até o Gabriel decidir o "confirmar" (D1 do relatório). */}
-          {faixaDosVencidos && (
-            <div data-testid="cpr-faixa-vencidos"
-              className="flex h-[30px] shrink-0 items-center gap-2 border-b border-l-4 border-l-[#b42318] px-3 text-[12px]">
-              <span className="h-[7px] w-[7px] shrink-0 rounded-full bg-[#b42318]" aria-hidden />
-              <span className="uma-linha-que-rola min-w-0 flex-1"
-                title={`${contas(faixaDosVencidos.contas)} vencida${faixaDosVencidos.contas === 1 ? '' : 's'} em aberto: a pagar ${formatMoeda(faixaDosVencidos.pagar)}${faixaDosVencidos.receber > 0 ? ` · a receber ${formatMoeda(faixaDosVencidos.receber)}` : ''} · contam no saldo de hoje${faixaDosVencidos.foraDoExtrato > 0 ? ` · ${faixaDosVencidos.foraDoExtrato} não apareceram no extrato já conciliado` : ''}`}>
-                <b>{faixaDosVencidos.contas} {faixaDosVencidos.contas === 1 ? 'vencido' : 'vencidos'}</b>
-                {' em aberto · '}
-                <b className={COR_SINAL.neg}>{formatMoeda(faixaDosVencidos.pagar)}</b>
-                {faixaDosVencidos.receber > 0 && <>{' · '}<b className={COR_SINAL.pos}>+{formatMoeda(faixaDosVencidos.receber)} a receber</b></>}
-                {' · contam no saldo de hoje'}
-                {faixaDosVencidos.foraDoExtrato > 0 && <span className="text-muted-foreground">{` · ${faixaDosVencidos.foraDoExtrato} fora do extrato conciliado`}</span>}
-              </span>
-              {/* VENCIDOS-RESOLVER-01 — a lista que propõe a baixa de cada vencido (extrato, duplicado, cartão, contrato, sem pista) */}
-              <button type="button" data-testid="cpr-resolver-vencidos" onClick={() => setResolverAberto(true)}
-                className="flex h-[22px] shrink-0 items-center rounded-md border border-primary bg-primary px-2.5 text-[11px] text-primary-foreground hover:bg-primary/90">Resolver vencidos ▸</button>
-              <button type="button" data-testid="cpr-ver-vencidos" onClick={() => setVencidosAbertos(true)}
-                className="flex h-[22px] shrink-0 items-center rounded-md border px-2.5 text-[12px] hover:bg-muted">Ver e confirmar ▸</button>
-            </div>
-          )}
+          {/* UI-CLEAN-01 (8) — a faixa dos vencidos subiu para a ponta da linha de resumo (cpr-faixa-vencidos) */}
 
           {statusLigados.length === 0 ? (
             <Vazio texto="Nenhum status selecionado — ligue ao menos um acima" />
@@ -2014,7 +1996,7 @@ export function ContasPagarReceberTab({ onIntensiveToggle, onAbrirFinanciamento,
               {/* CABEÇALHO DE COLUNA — navy, 22px, a régua do modo. */}
               <div data-testid="cpr-cabecalho" className={cn(
                 'sticky top-0 z-20 flex h-[22px] shrink-0 items-center gap-1 px-1.5',
-                'text-[9.5px] font-semibold bg-primary text-primary-foreground',
+                'text-[9.5px] font-semibold bg-tabela-cab text-primary-foreground', /* UI-CLEAN-01 (9, D1) */
                 'border-l-[3px] border-l-transparent',
               )}>
                 {/* CPR-LAYOUT-03 — TODA coluna ordena (clique; de novo inverte); padrão: Venc. crescente. O Saldo corre na ordem desenhada. */}
@@ -2149,7 +2131,7 @@ const contas = (n: number) => `${n} ${n === 1 ? 'conta' : 'contas'}`;
  * valores (os cinco totais, o "a receber" e as duas linhas do caixa). Quem mexer mede de novo. ⚠ A entrelinha é explícita (12px e 18px): com `leading-none` + `truncate` a descendente do "g" de "A pagar"
  * era cortada pela caixa do texto.
  */
-function CardResumo({ rotulo, contagem, classeContagem, titulo, valor, classeValor, borda, lado, testId }: {
+function CardResumo({ rotulo, contagem, classeContagem, titulo, valor, classeValor, borda, lado, testId, emLinha }: {
   rotulo: string;
   /** A contagem ("· 237") — NÚMERO: não corta; quem cede é o texto do rótulo. */
   contagem?: string;
@@ -2162,7 +2144,22 @@ function CardResumo({ rotulo, contagem, classeContagem, titulo, valor, classeVal
   /** Até DUAS linhas pequenas à direita (rótulo curto + valor). Os valores nunca cortam. */
   lado?: { rotulo: string; valor: string; classe?: string; title?: string }[];
   testId?: string;
+  /** UI-CLEAN-01 (8, D2) — o MESMO cartão numa linha de 26px: rótulo · contagem · valor · os dois "lados", lado a lado, sem caixa própria */
+  emLinha?: boolean;
 }) {
+  if (emLinha) return (
+    <div data-testid={testId} className="flex flex-none items-center gap-1 border-r border-border px-2 text-[10px] leading-[14px] last:border-r-0" title={titulo ?? rotulo}>
+      <span className="text-muted-foreground" data-testid={testId ? `${testId}-rotulo` : undefined}>{rotulo}</span>
+      {contagem && <span className={cn('whitespace-pre tabular-nums text-muted-foreground', classeContagem)} data-testid={testId ? `${testId}-contagem` : undefined}>{contagem}</span>}
+      <span data-testid={testId ? `${testId}-valor` : undefined} data-valor-do-cartao className={cn('text-[11px] font-semibold tabular-nums', classeValor)}>{valor}</span>
+      {(lado ?? []).slice(0, 2).map((l, i) => (
+        <span key={i} title={l.title} className={cn('text-[9.5px]', l.classe ?? 'text-muted-foreground')}>
+          {l.rotulo}{l.rotulo && l.valor ? ' ' : ''}
+          {l.valor && <span data-valor-do-cartao data-testid={testId ? `${testId}-lado-${i}` : undefined} className="tabular-nums">{l.valor}</span>}
+        </span>
+      ))}
+    </div>
+  );
   return (
     <div data-testid={testId} className={cn('flex min-w-0 h-[40px] items-center gap-1 rounded-md border border-l-[3px] px-1 py-[3px]', borda)}>
       <div className="min-w-0 flex-1">
@@ -2225,7 +2222,8 @@ function FaixaDoDia({ titulo, quando, hoje }: { titulo: string; quando: string; 
   /* CPR-LAYOUT-03 (ponto 7) — o título do dia a 12px negrito, como no mock; o aviso dos vencidos saiu daqui (mora na faixa do topo) */
   return (
     <div data-faixa data-testid={hoje ? 'cpr-faixa-hoje' : 'cpr-faixa-dia'}
-      className={cn('sticky top-[42px] z-10 flex h-[22px] shrink-0 items-end border-b border-l-[3px] border-l-transparent bg-card px-1.5 pb-[2px] text-[11px] font-bold text-primary',
+      /* UI-CLEAN-01 (5, Gabriel 15:42) — o dia em CINZA CLARO e menor (20px · 9,5 · 600; era 22 · 11 negrito azul no branco), como o SALDOinBLUE */
+      className={cn('sticky top-[42px] z-10 flex h-[20px] shrink-0 items-center border-b border-l-[3px] border-l-transparent bg-muted px-1.5 text-[9.5px] font-semibold text-muted-foreground',
         hoje && 'border-l-primary')}>
       <span className="uma-linha-que-rola min-w-0 flex-1" title={[titulo, quando].filter(Boolean).join(' · ')}>
         <span>{titulo}</span>

@@ -37,7 +37,7 @@ export interface RodapeRolaInterna {
 }
 
 /** o fundo do cabeçalho: sem cor própria, o navy da régua (`bg-primary`); com cor (o painel da Conciliação tem o escuro dele), inline */
-export const FUNDO_DO_CABECALHO = 'bg-primary';
+export const FUNDO_DO_CABECALHO = 'bg-tabela-cab'; /* UI-CLEAN-01 (D1): o azul próprio das tabelas */
 /** D1 (Gabriel 26/11) — o rodapé de total é CINZA (o fundo dos totais), texto escuro, qualquer que seja o cabeçalho. */
 export const FUNDO_DO_RODAPE = '#e9edf3';
 const pintura = (cor: string | undefined) => (cor ? { classe: '', style: { background: cor } } : { classe: FUNDO_DO_CABECALHO, style: undefined });

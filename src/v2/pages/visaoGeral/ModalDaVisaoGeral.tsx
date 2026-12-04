@@ -21,7 +21,7 @@ export function ModalDaVisaoGeral({ aberto, onFechar, titulo, largura = 'w-[640p
       <DialogContent className={cn(largura, 'max-w-[95vw] max-h-[90vh] flex flex-col grid-cols-[minmax(0,1fr)] gap-0 overflow-hidden p-0 [&>button.absolute]:hidden')}
         data-testid={testid}>
         <div className="flex h-9 shrink-0 items-center justify-between gap-2 bg-primary px-3 text-primary-foreground" data-testid="vg-modal-faixa">
-          <DialogTitle className={cn('min-w-0 truncate font-semibold leading-none', CLASSE_REGUA.tituloModal)}>{titulo}</DialogTitle>
+          <DialogTitle className={cn('min-w-0 truncate font-semibold leading-[1.3]', CLASSE_REGUA.tituloModal) /* UI-CLEAN-01 (2): truncate + leading-none cortava g/p/q */}>{titulo}</DialogTitle>
           <button type="button" onClick={onFechar} aria-label="Fechar" className="flex-none rounded p-0.5 opacity-80 hover:bg-primary-foreground/10 hover:opacity-100"
             data-testid="vg-modal-fechar">
             <X className="h-3.5 w-3.5" />

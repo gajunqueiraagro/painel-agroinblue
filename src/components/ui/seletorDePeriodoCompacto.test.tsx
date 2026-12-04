@@ -83,10 +83,11 @@ describe('o popup compacto', () => {
     expect([...screen.getByTestId('seletor-de-periodo-atalhos').querySelectorAll('[data-atalho]')].map((b) => b.textContent))
       .toEqual(['Ano pass.', 'Este ano', 'Próx. ano', 'Safra']);
   });
-  it('a DRE pecuária usa o compacto; o Financeiro não', () => {
+  it('a DRE pecuária e o CPR (UI-CLEAN-01, Gabriel 15:42: "compactar o popup") usam o compacto; o Painel por período não', () => {
     const ler = (f: string) => readFileSync(resolve(__dirname, '../..', f), 'utf8');
     expect(ler('pages/AgriDreLavouraTab.tsx')).toContain('<SeletorDePeriodo testid="dre-pec-periodo" porMes compacto');
-    for (const f of ['components/financeiro-v2/PainelPeriodoTab.tsx', 'components/financeiro-v2/ContasPagarReceberTab.tsx']) {
+    expect(ler('components/financeiro-v2/ContasPagarReceberTab.tsx')).toMatch(/<SeletorDePeriodo testid="cpr-periodo" [^>]*compacto/);
+    for (const f of ['components/financeiro-v2/PainelPeriodoTab.tsx']) {
       const t = ler(f);
       const usa = t.slice(t.indexOf('<SeletorDePeriodo testid="'), t.indexOf('/>', t.indexOf('<SeletorDePeriodo testid="')));
       expect(usa).not.toContain('compacto');

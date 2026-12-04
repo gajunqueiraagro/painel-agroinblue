@@ -44,8 +44,9 @@ describe('a lista cabe a 1.280px', () => {
     /* HOTFIX CPR-REGUA (02/12): Banco 56, NF 62, texto mínimo 75 */
     /* CPR-REGUA-03: moldura 15 (px-1.5), Comp. 44, Banco 60, NF 58, Status 62 */
     /* CPR-REGUA-04: Comp. 44 + 8 de recuo da data, Status 66 (o selo a 9 com 4px de lado) */
-    expect(larguraMinimaCpr(reguaDaCpr(false, 0))).toBe(15 + (52 + 60 + 58 + 40 + 66 + 118 + 118) + 3 * 75 + 4 * 9);
-    expect(reguaDaCpr(false, 0)).toMatchObject({ comp: 52, venc: 0, banco: 60 });
+    /* UI-CLEAN-01 (6, Gabriel 15:42): Comp. VOLTA a MM/AA (32 + 8 de recuo) e Venc. VOLTA (DD/MM/AA, 44) — R1: competência antes do vencimento */
+    expect(larguraMinimaCpr(reguaDaCpr(false, 0))).toBe(15 + (40 + 44 + 60 + 58 + 40 + 66 + 118 + 118) + 3 * 75 + 4 * 10);
+    expect(reguaDaCpr(false, 0)).toMatchObject({ comp: 40, venc: 44, banco: 60 });
   });
   /* HOTFIX CPR-REGUA (Gabriel 02/12 14:21, a tela dele: 1168 com a barra lateral ABERTA — a lista tem 990px; com a aprovação pedia 1.146) */
   it('a 1168 com a barra aberta (990px de lista): cabe COM a aprovação, até 99.999.999,99', () => {
@@ -97,7 +98,7 @@ describe('CPR-REGUA-03 (Gabriel 02/12 17:55) — a régua da homologação', () 
     expect(r.status).toBe(66);
     expect(larguraMinimaCpr(r)).toBeLessThanOrEqual(990);
     /* o recuo: a lista sem aprovação no mínimo = 15 de moldura (px-1.5 + o filete) */
-    expect(larguraMinimaCpr(reguaDaCpr(false, 0)) - (52 + 60 + 58 + 40 + 66 + 118 + 118) - 3 * 75 - 4 * 9).toBe(15);
+    expect(larguraMinimaCpr(reguaDaCpr(false, 0)) - (40 + 44 + 60 + 58 + 40 + 66 + 118 + 118) - 3 * 75 - 4 * 10).toBe(15);
   });
 });
 
@@ -105,7 +106,7 @@ describe('CPR-REGUA-04 (Gabriel 03/12 06:03 / 06:14) — o recuo da data e os se
   const tela = readFileSync(resolve(__dirname, '../../components/financeiro-v2/ContasPagarReceberTab.tsx'), 'utf8');
   it('(2) a data começa 8px depois do texto da linha do dia: o recuo mora DENTRO da Comp. (célula e cabeçalho)', () => {
     expect(RECUO_DA_DATA_CPR).toBe(8);
-    expect(reguaDaCpr(false, 0).comp).toBe(44 + RECUO_DA_DATA_CPR);
+    expect(reguaDaCpr(false, 0).comp).toBe(32 + RECUO_DA_DATA_CPR); /* UI-CLEAN-01: Comp. em MM/AA */
     expect(tela).toContain('<span style={{ ...larg(regua.comp), paddingLeft: RECUO_DA_DATA_CPR }}');
     expect(tela).toContain("{cabecalhoOrdenavel('comp', { ...larg(regua.comp), paddingLeft: RECUO_DA_DATA_CPR })}");
   });

@@ -203,10 +203,10 @@ describe('as telas do passo 2 ligadas ao componente', () => {
     expect(dre).toContain("(id === 'este-ano' ? intervaloDoPeriodo(periodoDoAno(");
     expect(dre).not.toMatch(/<SeletorPeriodoPecuaria/);
   });
-  it('CPR: os 3 botões de mês (sem o "Escolher datas" no Segmentado) e o componente com rótulo "Escolher datas"', () => {
+  it('CPR (UI-CLEAN-01, regra de 03/12): SEM os 3 botões de mês; o componente com o intervalo em vigor no gatilho', () => {
     const cpr = ler('components/financeiro-v2/ContasPagarReceberTab.tsx');
-    expect(cpr).toContain("opcoes={ATALHOS_CPR.filter((a) => a.valor !== 'datas')");
-    expect(cpr).toMatch(/<SeletorDePeriodo testid="cpr-periodo" valor=\{atalho === 'datas' \? periodo : null\} onChange=\{escolherDatas\} rotuloVazio="Escolher datas"/);
+    expect(cpr).not.toContain("opcoes={ATALHOS_CPR.filter((a) => a.valor !== 'datas')");
+    expect(cpr).toMatch(/<SeletorDePeriodo testid="cpr-periodo" valor=\{periodo\} onChange=\{escolherDatas\}/);
     expect(cpr).not.toContain('<DatePicker');
   });
 });

@@ -39,7 +39,7 @@ export function CabecalhoDaTela<T extends string>({
       <div className="flex min-w-0 items-center gap-3" style={{ height: ALTURA_DO_CABECALHO }}>
         <h2 className="shrink-0 whitespace-nowrap text-[15px] font-semibold leading-none text-white">{titulo}</h2>
         {subtitulo && (
-          <span className={`min-w-0 overflow-hidden whitespace-nowrap text-[12px] leading-none text-[#9FB0C8] ${meses ? 'hidden 2xl:block 2xl:max-w-[260px]' : 'flex-1'}`}
+          <span className={`min-w-0 overflow-hidden whitespace-nowrap text-[12px] leading-[16px] text-[#9FB0C8] ${meses ? 'hidden 2xl:block 2xl:max-w-[260px]' : 'flex-1'}`}
             title={subtitulo} data-testid="cabecalho-subtitulo">{subtitulo}</span>
         )}
         {meses ? <div className="min-w-0 flex-1">{meses}</div> : !subtitulo && <span className="flex-1" />}

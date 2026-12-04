@@ -14,6 +14,9 @@
     --popover-foreground: 222 47% 11%;
     --primary: 213 52% 24%;
     --primary-foreground: 0 0% 100%;
+    /* UI-CLEAN-01 (D1, Gabriel 04/12 15:42): o CABEÇALHO e o rodapé das TABELAS num token próprio — o meio-termo entre o --primary
+       (#1d3a5d, escuro demais) e o azul do SALDOinBLUE (#084c7d): #144471. Botões e textos seguem no --primary. */
+    --tabela-cabecalho: 209 70% 26%;
     /* A barra de topo do sistema — PR-BARRA-FINANCAS-01. Medido em getComputedStyle no
        Financas (10/09/2026): rgb(8, 76, 125) = #084C7D. Escrito em HSL porque e' a forma que
        o resto da paleta usa e que o `hsl(var(--x))` do Tailwind le' — `8 76 125` e' RGB e
@@ -300,7 +303,7 @@
 }
 
 .financeiro-table-head th {
-  background: hsl(var(--primary));
+  background: hsl(var(--tabela-cabecalho));
   color: hsl(var(--primary-foreground));
   box-shadow: inset 0 -1px 0 hsl(var(--primary-foreground) / 0.12);
 }
