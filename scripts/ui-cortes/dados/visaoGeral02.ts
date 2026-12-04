@@ -406,6 +406,14 @@ function dreLavoura(safraId: string): Reg {
   };
 }
 
+/* VG-AJUSTES-02 item 3 — o "Próximos 30 dias" (SINTÉTICO) */
+const FORN_P30 = [
+  { id: 'fp1', cliente_id: CLI, nome: 'Cooperativa Agroindustrial Exemplo do Centro-Oeste Ltda' }, { id: 'fp2', cliente_id: CLI, nome: 'Posto Exemplo Ltda' },
+  { id: 'fp3', cliente_id: CLI, nome: 'Arrendador Exemplo' }, { id: 'fp4', cliente_id: CLI, nome: 'Máquinas Exemplo S/A' },
+  { id: 'fp5', cliente_id: CLI, nome: 'Nutrição Animal Exemplo' }, { id: 'fp6', cliente_id: CLI, nome: 'Frigorífico Exemplo S A' },
+  { id: 'fp7', cliente_id: CLI, nome: 'Florestal Exemplo Ltda' },
+];
+
 /* ── o banco ───────────────────────────────────────────────────────────────────── */
 const CACHE_ZOOT = zootCache();
 const SALDOS = saldosBancarios();
@@ -435,13 +443,6 @@ const TABELAS: Record<string, Reg[]> = {
   nota_fiscal: [],
 };
 
-/* VG-AJUSTES-02 item 3 — o "Próximos 30 dias" (SINTÉTICO) */
-const FORN_P30 = [
-  { id: 'fp1', cliente_id: CLI, nome: 'Cooperativa Agroindustrial Exemplo do Centro-Oeste Ltda' }, { id: 'fp2', cliente_id: CLI, nome: 'Posto Exemplo Ltda' },
-  { id: 'fp3', cliente_id: CLI, nome: 'Arrendador Exemplo' }, { id: 'fp4', cliente_id: CLI, nome: 'Máquinas Exemplo S/A' },
-  { id: 'fp5', cliente_id: CLI, nome: 'Nutrição Animal Exemplo' }, { id: 'fp6', cliente_id: CLI, nome: 'Frigorífico Exemplo S A' },
-  { id: 'fp7', cliente_id: CLI, nome: 'Florestal Exemplo Ltda' },
-];
 const somaDiasP30 = (iso: string, n: number) => { const d = new Date(`${iso}T12:00:00`); d.setDate(d.getDate() + n); return `${d.getFullYear()}-${pad(d.getMonth() + 1)}-${pad(d.getDate())}`; };
 function listaP30(a: Reg): unknown {
   const f = (a.p_filtros ?? {}) as Reg; const de = String(f.de ?? ''); const ate = String(f.ate ?? ''); const saida = String(f.tipo_operacao) === '2-Saídas';

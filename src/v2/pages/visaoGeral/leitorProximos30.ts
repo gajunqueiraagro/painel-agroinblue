@@ -71,6 +71,13 @@ export function filtrosDos30Dias(hoje: string, tipo: '1-Entradas' | '2-Saídas',
 export const ordemDoMaior = (tipo: '1-Entradas' | '2-Saídas') => ({ campo: 'valor', dir: tipo === '2-Saídas' ? 'asc' : 'desc' });
 
 /** o selo da origem de um a receber (o mock: "OC", "recorrência"). PURA. */
+/** o selo é CURTO (cabe inteiro ao lado do nome, nunca corta); a frase inteira vai no title (régua 04/12: "pede 163px, tem 112") */
+export const SELO_EXPLICADO: Readonly<Record<string, string>> = {
+  contrato: 'saldo do contrato · recurso próprio (dívida real, não é pago direto pelo financiamento)',
+  OC: 'operação comercial',
+  'recorrência': 'lançamento da recorrência',
+};
+
 export function seloDaOrigem(origem: string | null): string | null {
   if (origem === 'operacao_comercial') return 'OC';
   if (origem === 'recorrencia') return 'recorrência';
@@ -101,7 +108,7 @@ export function separarVencidos(lista: readonly VencidoProposto[], ids: Readonly
   for (const v of jaPagos) porCaso[v.caso] = (porCaso[v.caso] ?? 0) + 1;
   const maiores = [...abertos].sort((a, b) => b.valor - a.valor || (a.vencimento ?? '').localeCompare(b.vencimento ?? '')).slice(0, quantos)
     .map((v): LinhaP30 => ({ id: v.id, vencimento: (v.vencimento ?? '').slice(0, 10), fornecedor: v.fornecedor, descricao: v.descricao, conta: v.conta,
-      valor: v.valor, entrada: false, selo: v.caso === 'saldo_contrato' ? 'saldo do contrato · recurso próprio' : null }));
+      valor: v.valor, entrada: false, selo: v.caso === 'saldo_contrato' ? 'contrato' : null }));
   return { abertos: { n: abertos.length, valor: soma(abertos) }, jaPagos: { n: jaPagos.length, valor: soma(jaPagos), porCaso }, maiores };
 }
 

@@ -14,7 +14,7 @@
  */
 import { useEffect, useRef, useState } from 'react';
 import { cn } from '@/lib/utils';
-import { DESCONTA_JA_PAGOS, QUANTOS, type DadosProximos30, type LinhaP30 } from './leitorProximos30';
+import { DESCONTA_JA_PAGOS, QUANTOS, SELO_EXPLICADO, type DadosProximos30, type LinhaP30 } from './leitorProximos30';
 
 export type { DadosProximos30 } from './leitorProximos30';
 
@@ -77,13 +77,18 @@ export function LinhasProximos30({ dados, hoje, onAbrir, onIrCpr }: {
 
   const linha = (l: LinhaP30 | undefined, i: number, grupo: string) => {
     if (!l) return <tr key={`${grupo}-vazia-${i}`} className="h-[20px]" aria-hidden><td colSpan={colunas} /></tr>;
-    const tudo = [dma(l.vencimento), l.fornecedor ?? 'sem fornecedor', l.descricao, l.conta ?? 'sem conta', fmtNatureza(l.valor, l.entrada)].filter(Boolean).join(' · ');
+    const tudo = [dma(l.vencimento), l.fornecedor ?? 'sem fornecedor', l.selo ? (SELO_EXPLICADO[l.selo] ?? l.selo) : null, l.descricao, l.conta ?? 'sem conta', fmtNatureza(l.valor, l.entrada)].filter(Boolean).join(' · ');
     return (
       <tr key={l.id} className="h-[20px] cursor-pointer border-t border-border/50 hover:bg-muted/40" onClick={() => onAbrir?.(l.id)} title={tudo}
         data-testid={`vg-p30-linha-${grupo}`}>
         <td className={cn('whitespace-nowrap px-1 text-[9px] tabular-nums', corDaData(l.vencimento, hoje))} data-testid="vg-p30-data">{dma(l.vencimento)}</td>
-        <td className="truncate whitespace-nowrap px-1" title={tudo}>
-          {l.fornecedor ?? 'sem fornecedor'}{l.selo && <span className="ml-1 rounded bg-slate-200 px-1 text-[9px] text-slate-700">{l.selo}</span>}
+        <td className="px-1">
+          {/* o nome cede ("…" com ele inteiro no title); o selo fica inteiro ao lado, fora do corte */}
+          <div className="flex min-w-0 items-center">
+            <span className="min-w-0 truncate whitespace-nowrap" title={l.fornecedor ?? 'sem fornecedor'}>{l.fornecedor ?? 'sem fornecedor'}</span>
+            {l.selo && <span className="ml-1 flex-none whitespace-nowrap rounded bg-slate-200 px-1 text-[9px] text-slate-700" title={SELO_EXPLICADO[l.selo] ?? l.selo}
+              data-testid="vg-p30-selo">{l.selo}</span>}
+          </div>
         </td>
         {largo && <td className="truncate whitespace-nowrap px-1" title={l.descricao ?? ''}>{l.descricao ?? ''}</td>}
         {largo && <td className={cn('truncate whitespace-nowrap px-1', !l.conta && 'text-muted-foreground')} title={l.conta ?? 'sem conta'}>{l.conta ?? 'sem conta'}</td>}
@@ -120,7 +125,7 @@ export function LinhasProximos30({ dados, hoje, onAbrir, onIrCpr }: {
           nota={dados && dados.vencidoReceber.n > 0 ? `${fmtNatureza(dados.vencidoReceber.valor, true)} vencido (${dados.vencidoReceber.n})` : ''} testid="vg-p30-a-receber" />
         <Numero rotulo={dados ? `A pagar · ${dados.aPagar.n}` : 'A pagar'} valor={fmtNatureza(dados?.aPagar.valor, false)} cor={corDoValor(false)} porque={porque}
           nota={dados && dados.vencidoPagar.n > 0 ? `${fmtNatureza(dados.vencidoPagar.valor, false)} vencido (${dados.vencidoPagar.n})` : ''} testid="vg-p30-a-pagar" />
-        <Numero rotulo={dados ? `Saldo projetado em ${dma(dados.janela.ate).slice(0, 5)}` : 'Saldo projetado'} valor={fmtSaldo(dados?.saldoProjetado)}
+        <Numero rotulo={dados ? `Saldo em ${dma(dados.janela.ate).slice(0, 5)}` : 'Saldo projetado'} valor={fmtSaldo(dados?.saldoProjetado)}
           cor={dados?.saldoProjetado == null ? undefined : dados.saldoProjetado < 0 ? 'text-red-600' : 'text-emerald-600'}
           porque={semCaixa ? PORQUE_SEM_CAIXA_NA_FAZENDA : porque ?? 'caixa de hoje + a receber − a pagar, com os vencidos (a regra da Contas a pagar e receber)'}
           nota={dados ? 'vencidos inclusive' : ''} testid="vg-p30-saldo" />
@@ -134,7 +139,7 @@ export function LinhasProximos30({ dados, hoje, onAbrir, onIrCpr }: {
           {fixo(dados?.maioresVencidos ?? [], QUANTOS.vencidos).map((l, i) => linha(l, i, 'vencido'))}
           {mais(Math.max(0, (dados?.vencidoPagar.n ?? 0) - QUANTOS.vencidos), `e mais ${Math.max(0, (dados?.vencidoPagar.n ?? 0) - QUANTOS.vencidos)} em aberto`, 'vg-p30-mais-vencidos')}
           <tr className="h-[20px] border-t border-border/50 text-muted-foreground" data-testid="vg-p30-ja-pagos">
-            <td colSpan={colunas - 1} className="truncate whitespace-nowrap px-1" title={jp ? `${fraseJp} — o banco mostra como pagos; ${porqueJp}` : ''}>
+            <td colSpan={colunas - 1} className="truncate whitespace-nowrap px-1" title={jp ? `${fraseJp} › Resolver — o banco mostra como pagos; ${porqueJp}` : ''}>
               {jp && jp.n > 0 ? <button type="button" className="hover:underline" onClick={onIrCpr}>{fraseJp} › Resolver</button> : ' '}
             </td>
             <td className={cn('whitespace-nowrap px-1 text-right tabular-nums', jp && jp.n > 0 && corDoValor(false))}>{jp && jp.n > 0 ? fmtNatureza(jp.valor, false) : ''}</td>
@@ -148,8 +153,8 @@ export function LinhasProximos30({ dados, hoje, onAbrir, onIrCpr }: {
         </tbody>
       </table>
       <div className="flex h-[24px] items-center justify-end gap-3 border-t border-border/60 px-1" data-testid="vg-p30-rodape">
-        <button type="button" className="text-primary hover:underline" onClick={onIrCpr}>Ver em Contas a pagar ›</button>
-        <button type="button" className="text-primary hover:underline" onClick={onIrCpr}>Ver em Contas a receber ›</button>
+        {/* os dois levavam à MESMA tela e quebravam em 2 linhas no bloco estreito (30px > 24 a 1000) — um só, numa linha */}
+        <button type="button" className="whitespace-nowrap text-primary hover:underline" onClick={onIrCpr}>Ver em Contas a pagar e receber ›</button>
       </div>
     </div>
   );

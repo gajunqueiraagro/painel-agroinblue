@@ -9,7 +9,7 @@ import { describe, it, expect, vi } from 'vitest';
 import { fireEvent, render, screen, within } from '@testing-library/react';
 import { readFileSync } from 'node:fs';
 import { LinhasProximos30, corDaData, corDoValor, fmtNatureza } from './ProximosTrintaDias';
-import { QUANTOS, maioresAReceber, ordemDoMaior, saldoProjetado, separarVencidos, vesperaDe, type DadosProximos30 } from './leitorProximos30';
+import { QUANTOS, SELO_EXPLICADO, maioresAReceber, ordemDoMaior, saldoProjetado, separarVencidos, vesperaDe, type DadosProximos30 } from './leitorProximos30';
 import { PrecisaDeAtencao } from './AtencaoEAtalhos';
 import type { VencidoProposto } from '@/lib/financeiro/vencidos';
 
@@ -24,7 +24,8 @@ describe('os vencidos pelo caso do banco (Chat 10:05: não alardear dívida que 
   it('os já pagos (extrato · cartão · pago direto · duplicado) saem da dívida e dos maiores; o saldo do contrato fica, com o selo', () => {
     const r = separarVencidos(lista, null);
     expect(r.maiores.map((l) => l.id)).toEqual(['semecat', 'inpasa', 'iguacu']);
-    expect(r.maiores[0].selo).toBe('saldo do contrato · recurso próprio');
+    expect(r.maiores[0].selo).toBe('contrato');
+    expect(SELO_EXPLICADO.contrato).toMatch(/^saldo do contrato · recurso próprio/);
     expect(r.abertos).toEqual({ n: 3, valor: 338926 });
     expect(r.jaPagos).toEqual({ n: 4, valor: 117900.02, porCaso: { pago_direto: 1, extrato: 1, cartao: 1, duplicado: 1 } });
   });
