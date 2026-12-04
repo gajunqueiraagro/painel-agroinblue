@@ -22,6 +22,9 @@ import { Switch } from '@/components/ui/switch';
 import { Textarea } from '@/components/ui/textarea';
 import { BlocoFormulario, CorpoFormulario, GRADE_FORMULARIO, REGUA_CAMPO, Rotulo } from '@/components/ui/bloco-formulario';
 import { Abas } from '@/components/ui/abas';
+import { fraseDoTitular, planoDoTitular, rotuloDaPessoa, titularInicial, type EscolhaDoTitular, type PessoaDoCliente } from '@/lib/financeiro/titularDaConta';
+
+const OUTRO_TITULAR = '__outro__';
 import { CLASSE_REGUA } from '@/lib/ui/regua';
 
 /* CONTAS-REGUA (Chat 04/12 08:14): a tela Contas inteira na RÉGUA ÚNICA — o campo é o token `controle` (24 / 10) por cima do REGUA_CAMPO
@@ -112,13 +115,30 @@ export function ContaBancariaModal({ aberto, onFechar, clienteId, clienteNome, c
   const [arquivo, setArquivo] = useState<File | null>(null);
   const [gravando, setGravando] = useState(false);
   const [erro, setErro] = useState<string | null>(null);
+  /* CONTA-TITULAR-LIVRE (Chat 04/12 14:56): o titular da conta é escolhido LIVREMENTE entre as pessoas do cliente (produtor ou terceiro do
+     cadastro) ou "outro titular" (vira terceiro); grava pelo dono do banco (fn_fiscal_conta_titular_gravar) — nunca o texto solto (a trava recusava) */
+  const pessoas = useQuery({
+    queryKey: ['pessoas-do-cliente', clienteId], enabled: aberto && !!clienteId,
+    queryFn: async (): Promise<PessoaDoCliente[]> => {
+      // eslint-disable-next-line @typescript-eslint/no-explicit-any -- idioma documentado
+      const { data, error } = await (supabase as any).from('fiscal_titulares').select('id, nome, documento, papel, ativo').eq('cliente_id', clienteId).order('nome');
+      if (error) throw error;
+      return (Array.isArray(data) ? data : []).filter((p: PessoaDoCliente) => p.ativo !== false);
+    },
+  });
+  const listaPessoas = useMemo(() => pessoas.data ?? [], [pessoas.data]);
+  const titularAntes = useMemo(() => titularInicial(conta, listaPessoas), [conta, listaPessoas]);
+  const [escolha, setEscolha] = useState<EscolhaDoTitular | null>(null);
+  const titularAgora: EscolhaDoTitular = escolha ?? titularAntes;
+  const planoTitular = planoDoTitular(titularAntes, titularAgora, listaPessoas);
+  const fraseTitular = fraseDoTitular(titularAgora);
 
   useEffect(() => {
     if (!aberto) return;
     const f0 = formularioDaConta(conta, fazendas[0]?.id ?? '', internaAtual);
     /* CONTAS-BANCARIAS-AJUSTES-01 (c): a conta nova já vem com o próximo código livre do tipo (2 dígitos; editável) */
     setForm(conta ? f0 : { ...f0, codigo: proximoCodigoLivre(contas, tipoContaDoFormulario(f0, null)) });
-    setAba(abaInicial); setNovoNome(''); setArquivo(null); setErro(null);
+    setAba(abaInicial); setNovoNome(''); setArquivo(null); setErro(null); setEscolha(null);
     // eslint-disable-next-line react-hooks/exhaustive-deps -- reabre o formulario quando o modal abre ou troca de conta
   }, [aberto, conta?.id]);
 
@@ -149,7 +169,7 @@ export function ContaBancariaModal({ aberto, onFechar, clienteId, clienteNome, c
     : previaInativar.isLoading ? 'a conferência da inativação (lendo…)'
     : !previaInativar.data ? 'a conferência da inativação (não consegui conferir; tente de novo)'
     : !previaInativar.data.pode ? fraseDaPreviaInativar(previaInativar.data) : null;
-  const faltas = pendenciaDaInativacao ? [...faltasDoCadastro, pendenciaDaInativacao] : faltasDoCadastro;
+  const faltas = [...faltasDoCadastro, ...(pendenciaDaInativacao ? [pendenciaDaInativacao] : []), ...(fraseTitular ? [`o titular (${fraseTitular})`] : [])];
   const campoInativaRuim = !form.ativa && !nova && (!inativaDesdeValida(form.inativaDesde) || (!!previaInativar.data && !previaInativar.data.pode));
   const tituloInativa = form.ativa ? 'A conta está ativa.' : nova ? 'A conta nova nasce ativa.'
     : previaInativar.data ? listaDaPreviaInativar(previaInativar.data)
@@ -160,7 +180,7 @@ export function ContaBancariaModal({ aberto, onFechar, clienteId, clienteNome, c
     const depois = { ...f, tipo: v };
     return nova && f.codigo.trim() === antes ? { ...depois, codigo: proximoCodigoLivre(contas, tipoContaDoFormulario(depois, conta)) } : depois;
   });
-  const nadaMudou = !nova && Object.keys(diff).length === 0 && !arquivo;
+  const nadaMudou = !nova && Object.keys(diff).length === 0 && !arquivo && planoTitular.passo === 'nada';
 
   /* ─── leituras ─────────────────────────────────────────────────────────── */
   const painel = useQuery({
@@ -239,6 +259,21 @@ export function ContaBancariaModal({ aberto, onFechar, clienteId, clienteNome, c
         const { data, error } = await (supabase as any).rpc('fn_conta_bancaria_salvar', { p_cliente_id: clienteId, p_conta_id: contaId, p_dados: diff });
         if (error) { setErro(error.message || 'Não foi possível salvar a conta.'); return; }
         contaId = (data as { id?: string } | null)?.id ?? contaId;
+      }
+      /* o titular, pelo dono do banco (depois da conta existir): criar o terceiro, se for "outro titular", e vincular */
+      if (contaId && planoTitular.passo !== 'nada') {
+        let titularId: string | null = planoTitular.passo === 'vincular' ? planoTitular.titularId : null;
+        if (planoTitular.passo === 'criar_e_vincular') {
+          // eslint-disable-next-line @typescript-eslint/no-explicit-any -- idioma documentado: o `.rpc` do repo
+          const t = await (supabase as any).rpc('fn_fiscal_titular_gravar', { p_cliente_id: clienteId, p_titular_id: null,
+            p_dados: { nome: planoTitular.nome, documento: planoTitular.documento, papel: 'terceiro' }, p_simular: false });
+          if (t.error) { setErro(`Conta salva, mas o titular não: ${t.error.message}`); return; }
+          titularId = (t.data as { titular_id?: string } | null)?.titular_id ?? null;
+        }
+        // eslint-disable-next-line @typescript-eslint/no-explicit-any -- idioma documentado: o `.rpc` do repo
+        const v = await (supabase as any).rpc('fn_fiscal_conta_titular_gravar', { p_conta_id: contaId, p_titular_id: titularId, p_simular: false });
+        if (v.error) { setErro(`Conta salva, mas o titular não: ${v.error.message}`); return; }
+        void qc.invalidateQueries({ queryKey: ['pessoas-do-cliente', clienteId] });
       }
       const mes = (diff.mes_inicio as string | undefined) ?? conta?.mes_inicio ?? null;
       if (arquivo && contaId && mes) {
@@ -384,8 +419,27 @@ export function ContaBancariaModal({ aberto, onFechar, clienteId, clienteNome, c
                   {campo('agencia', 'Agência', { desabilitado: caixa })}
                   {campo('contaComDigito', 'Conta e dígito', { desabilitado: caixa, placeholder: '00000-0' })}
                 </>)}
-                {campo('titular', 'Titular', { span: 'col-span-2' })}
-                {campo('titularDocumento', 'CPF ou CNPJ do titular')}
+                {/* CONTA-TITULAR-LIVRE: a pessoa do cliente (com busca) ou "outro titular" (nome + CPF/CNPJ); o mesmo lugar e tamanho (nada se desloca) */}
+                <div className="col-span-2 min-w-0" data-testid="campo-titular">
+                  <Rotulo texto="Titular" />
+                  {titularAgora.modo === 'outro'
+                    ? <div className="relative"><Input className={cn(CAMPO, fraseTitular && 'border-destructive')} value={titularAgora.nome} placeholder="nome do titular (outra pessoa)"
+                        onChange={e => setEscolha({ modo: 'outro', nome: e.target.value, documento: titularAgora.documento })} data-testid="campo-titular-outro-nome" />
+                        <button type="button" className="absolute right-2 top-1/2 -translate-y-1/2 text-[9px] text-primary underline" onClick={() => setEscolha({ modo: 'nenhum' })}
+                          data-testid="campo-titular-voltar-lista">escolher da lista</button></div>
+                    : <SearchableSelect value={titularAgora.modo === 'cadastro' ? titularAgora.titularId : ''} semTodos allValue="" allLabel="Selecione"
+                        placeholder={pessoas.isLoading ? 'lendo as pessoas do cliente…' : 'Selecione'} dense triggerClassName={CAMPO}
+                        options={[...listaPessoas.map(p => ({ value: p.id, label: rotuloDaPessoa(p) })), { value: OUTRO_TITULAR, label: 'Outro titular (pessoa fora do cadastro)…' }]}
+                        onValueChange={v => setEscolha(v === OUTRO_TITULAR ? { modo: 'outro', nome: '', documento: '' } : v ? { modo: 'cadastro', titularId: v } : { modo: 'nenhum' })} />}
+                </div>
+                <label className="min-w-0" data-testid="campo-titular-documento">
+                  <Rotulo texto="CPF ou CNPJ do titular" />
+                  {titularAgora.modo === 'outro'
+                    ? <Input className={cn(CAMPO, 'tabular-nums', fraseTitular && 'border-destructive')} value={titularAgora.documento} placeholder="000.000.000-00" title={fraseTitular ?? undefined}
+                        onChange={e => setEscolha({ modo: 'outro', nome: titularAgora.nome, documento: e.target.value })} data-testid="campo-titular-outro-documento" />
+                    : <Input className={cn(CAMPO, 'tabular-nums')} disabled readOnly
+                        value={titularAgora.modo === 'cadastro' ? (listaPessoas.find(p => p.id === titularAgora.titularId)?.documento ?? '') : ''} placeholder="vem da pessoa escolhida" />}
+                </label>
                 {/* NF-CARTAO-SUGERE-01 (D1) — no cartão, a Chave Pix (que ele não usa) dá lugar à BANDEIRA, no mesmo lugar e tamanho; vazia, o
                     nome do cartão sugere ("pelo nome: Visa · usar") */}
                 {cartao ? (

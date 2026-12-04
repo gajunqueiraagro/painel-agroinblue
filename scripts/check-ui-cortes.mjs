@@ -1433,7 +1433,7 @@ const CENARIOS = [
       { nome: 'lotes-ficha-carimbo', url: URL, tamanhos: T, regiao: '[data-testid="ficha-do-lote"]', antes: async (p) => { await lista(p);
         await p.locator('[data-testid="lote-nome"]', { hasText: /^7R$/ }).first().click(); await p.locator('[data-testid="ficha-do-lote"]').waitFor(); await p.waitForTimeout(600); } },
       { nome: 'lotes-ficha-historico', url: URL, tamanhos: T, regiao: '[data-testid="ficha-do-lote"]', antes: async (p) => { await ficha(p);
-        await p.locator('[data-testid="ficha-do-lote"]').getByRole('button', { name: /^Histórico$/ }).click();
+        await p.locator('[data-testid="ficha-do-lote"]').getByRole('tab', { name: /^Histórico$/ }).click();
         await p.locator('[data-testid="linha-historico"]').first().waitFor(); await p.waitForTimeout(400); } },
     ];
   })(),
@@ -2157,6 +2157,14 @@ const CENARIOS = [
   { nome: 'contas-of-conectar', url: 'tela=contas&barra=32&of=conectar', tamanhos: TAMANHOS_DO_CONTRATO.filter(([w]) => w >= 1000), regiao: '[data-testid="openfinance-conectar-linha"]',
     antes: async (p) => { await p.locator('[data-testid="openfinance-termo-aceito"]').waitFor(); await p.waitForTimeout(300); } },
   /* OPENFINANCE-PRONTO-NJ-01 (1)+(7) — "Bancos conectados" como a Pluggy vê: nome, Empresa, os 4 estados e a frase inteira das que não completaram */
+  /* OF-TERMO-01 — a página do TITULAR (sem login; celular 390×844 e computador) e o passo "Termo" na aba TecnoSpeed (com e sem o produtor ligado).
+     EXCEÇÃO DECLARADA (Chat 04/12 "exceção ok — só a página pública /termo/<token> (celular, produtor)"): a página pública mede pela RÉGUA DO
+     TOQUE (MOBILE-01: texto ≤ 16, rótulo ≤ 13, título ≤ 20, alvo ≥ 44px) — é o mock aprovado 13:43, para o produtor no celular, fora do sistema.
+     O passo "Termo" DENTRO do sistema segue a régua normal (as cenas contas-of-tecnospeed-termo, sem exceção). */
+  { nome: 'termo-of', url: 'tela=termo-of', tamanhos: [[390, 844], [750, 483], [1000, 600], [1168, 700], [1440, 800]], reguaDoToque: true },
+  { nome: 'termo-of-assinado', url: 'tela=termo-of&estado=assinado', tamanhos: [[390, 844], [1168, 700]], reguaDoToque: true },
+  { nome: 'contas-of-tecnospeed-termo', url: 'tela=contas&barra=32&of=tecnospeed', tamanhos: TAMANHOS_DO_CONTRATO.filter(([w]) => w >= 1000), regiao: '[data-testid="termo-do-of"]' },
+  { nome: 'contas-of-tecnospeed-termo-sem', url: 'tela=contas&barra=32&of=tecnospeed&termo=sem', tamanhos: TAMANHOS_DO_CONTRATO.filter(([w]) => w >= 1000), regiao: '[data-testid="termo-do-of"]' },
   { nome: 'contas-of-lista', url: 'tela=contas&barra=32&of=lista', tamanhos: TAMANHOS_DO_CONTRATO, regiao: '[data-testid="openfinance-desconectar-dialogo"]',
     visivelNaTela: { sels: ['[data-testid="openfinance-conexao-frase"]'], inteirosEm: ['[data-testid="openfinance-conexoes"]'] },
     antes: async (p) => { await p.locator('[data-testid="openfinance-conexao"]').first().waitFor(); await p.waitForTimeout(300); } },

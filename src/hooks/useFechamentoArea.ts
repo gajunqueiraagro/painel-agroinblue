@@ -2,6 +2,7 @@ import { useQuery } from '@tanstack/react-query';
 import { supabase } from '@/integrations/supabase/client';
 import { isOperacionalPecuaria } from '@/lib/pastos/tiposUso';
 import { useFazendasPecuariaAtivas } from '@/hooks/useFazendasPecuariaAtivas';
+import { areaDeDaLista, lerAreaDosPastosNoMes, type AreaDoPastoNoMes } from '@/lib/pastos/areaDoPastoNoMes';
 
 /**
  * PR-PC100-AREAS-01 — repartição por DESTINO, na ordem das quatro famílias da
@@ -65,6 +66,62 @@ export interface SnapshotAreaFazendaMes {
 
 const zeroDestinos = (): Record<DestinoArea, number> =>
   Object.fromEntries(DESTINOS_AREA.map(d => [d, 0])) as Record<DestinoArea, number>;
+
+/** Uma linha de `fechamento_pastos` com o tipo de uso do mês e o cadastro do pasto. */
+export interface LinhaDoPastoNoFechamento {
+  fazenda_id: string;
+  ano_mes: string;
+  tipo_uso_mes: string | null;
+  pasto_id: string;
+  pasto: { tipo_uso: string | null } | null;
+}
+
+const ehObjeto = (v: unknown): v is Record<string, unknown> => typeof v === 'object' && v !== null && !Array.isArray(v);
+const textoOuNulo = (v: unknown): string | null => (typeof v === 'string' ? v : null);
+
+/** As linhas lidas de `fechamento_pastos` (PostgREST) → `LinhaDoPastoNoFechamento`; linha sem fazenda/mês/pasto fica fora. PURA. */
+export function lerLinhasDoPasto(v: readonly unknown[]): LinhaDoPastoNoFechamento[] {
+  return v.flatMap((r) => {
+    if (!ehObjeto(r) || typeof r.fazenda_id !== 'string' || typeof r.ano_mes !== 'string' || typeof r.pasto_id !== 'string') return [];
+    const pasto = ehObjeto(r.pasto) ? { tipo_uso: textoOuNulo(r.pasto.tipo_uso) } : null;
+    return [{ fazenda_id: r.fazenda_id, ano_mes: r.ano_mes, tipo_uso_mes: textoOuNulo(r.tipo_uso_mes), pasto_id: r.pasto_id, pasto }];
+  });
+}
+
+/**
+ * VG-AREA-FONTE-UNICA-01 (Gabriel 04/12 07:47) — a pecuária e os destinos de cada (fazenda, mês) pela área VIGENTE NO MÊS (`areaDe`, o
+ * mapa de `fn_pastos_area_do_mes`: mês com P1 = a área congelada do membro; senão a vigência), NUNCA a de hoje (`pastos.area_produtiva_ha`).
+ * ⚠ POR QUE: P11 (72,80 → 66,50) e P12A / P12 B/C/D (126,40 + 56 → 54,36 + 124,20) mudaram de área a partir de 01/11; lida a de hoje,
+ * out/26 da NJ perdia 10,14 ha de pecuária e o bloco deixava de fechar com a Área produtiva (4.821 + 279 + 823 ≠ 5.933).
+ * Pasto sem área no mapa: o (fazenda, mês) inteiro sai do recálculo (`semArea`) e o chamador usa a coluna do snapshot — nunca a de hoje.
+ * PURA.
+ */
+export function somarPeloMesVigente(linhas: readonly LinhaDoPastoNoFechamento[], areaDe: AreaDoPastoNoMes): {
+  pec: Map<string, number>; destinos: Map<string, Record<DestinoArea, number>>; semArea: Set<string>;
+} {
+  const pec = new Map<string, number>();
+  const destinos = new Map<string, Record<DestinoArea, number>>();
+  const semArea = new Set<string>();
+  const SET_DESTINOS = new Set<string>(DESTINOS_AREA);
+  for (const row of linhas) {
+    const key = `${row.fazenda_id}|${row.ano_mes}`;
+    const lida = areaDe(row.pasto_id, row.ano_mes);
+    if (lida === undefined) { semArea.add(key); continue; }
+    const area = Number(lida) || 0;
+    if (area <= 0) continue;
+    const tipoEfetivo: string | null = row.tipo_uso_mes || row.pasto?.tipo_uso || null;
+    /* Tipo fora da lista oficial (legado, 'divergencia') NÃO entra em destino algum (PR-PC100-AREAS-01). */
+    if (tipoEfetivo && SET_DESTINOS.has(tipoEfetivo)) {
+      let acc = destinos.get(key);
+      if (!acc) { acc = zeroDestinos(); destinos.set(key, acc); }
+      for (const d of DESTINOS_AREA) if (d === tipoEfetivo) acc[d] += area;
+    }
+    if (!isOperacionalPecuaria(tipoEfetivo)) continue;
+    pec.set(key, (pec.get(key) || 0) + area);
+  }
+  for (const k of semArea) { pec.delete(k); destinos.delete(k); }
+  return { pec, destinos, semArea };
+}
 
 export interface UseSnapshotAreaAnualResult {
   areaMensal: number[];
@@ -156,7 +213,7 @@ export function useSnapshotAreaAnual(
       // Snapshots historicos ficam intactos; apenas a leitura do hook usa a regra oficial nova.
       let pastosQuery = supabase
         .from('fechamento_pastos')
-        .select('fazenda_id, ano_mes, tipo_uso_mes, pasto:pastos!inner(area_produtiva_ha, tipo_uso)')
+        .select('fazenda_id, ano_mes, tipo_uso_mes, pasto_id, pasto:pastos!inner(tipo_uso)')
         .eq('cliente_id', clienteId!)
         .eq('status', 'fechado')
         .gte('ano_mes', `${ano}-01`)
@@ -227,7 +284,20 @@ export function useSnapshotAreaAnual(
       // Flag explicita de sucesso da query de pastos. NAO usar Map.size como proxy:
       // um cliente pode legitimamente ter zero pastos operacionais pecuarios em todo o ano,
       // e nesse caso o resultado correto eh zero, nao fallback ao snapshot antigo.
-      const pastosQueryOk = !pastosRes.error && Array.isArray(pastosRes.data);
+      /* VG-AREA-FONTE-UNICA-01 — a área de cada pasto em cada mês vem do banco (`fn_pastos_area_do_mes`), uma leitura para o ano. Falhou =
+         o recálculo inteiro degrada para a coluna do snapshot (a área do fechamento), nunca para a área de hoje. */
+      type PastoRow = LinhaDoPastoNoFechamento;
+      const pastosRows: PastoRow[] = !pastosRes.error && Array.isArray(pastosRes.data) ? lerLinhasDoPasto(pastosRes.data) : [];
+      const fazendasDasLinhas = [...new Set(pastosRows.map((r) => r.fazenda_id))];
+      let areaDe: AreaDoPastoNoMes | null = null;
+      if (!pastosRes.error && fazendasDasLinhas.length > 0) {
+        try {
+          areaDe = areaDeDaLista(await lerAreaDosPastosNoMes(fazendasDasLinhas, `${ano}-01`, `${ano}-12`));
+        } catch (e) {
+          console.warn('[useFechamentoArea] área do mês falhou; usando area_pecuaria_ha do snapshot como fallback:', e);
+        }
+      }
+      const pastosQueryOk = !pastosRes.error && Array.isArray(pastosRes.data) && (fazendasDasLinhas.length === 0 || areaDe !== null);
       if (pastosRes.error) {
         console.warn(
           '[useFechamentoArea] query fechamento_pastos falhou; usando area_pecuaria_ha do snapshot como fallback:',
@@ -235,42 +305,11 @@ export function useSnapshotAreaAnual(
         );
       }
 
-      // Construir mapa de area pecuaria recalculada por (fazenda_id, ano_mes 'YYYY-MM').
-      // Aplicar isOperacionalPecuaria ao tipo efetivo = COALESCE(tipo_uso_mes, tipo_uso).
-      // PR-PC100-AREAS-01 — a MESMA varredura alimenta agora dois mapas: o da
-      // pecuária (inalterado) e o da repartição por destino, que não filtra nada
-      // e é a base das quatro famílias no bloco "ÁREAS — USO DO SOLO" do PC-100.
-      const pecRecalcPorFazendaMes = new Map<string, number>();
-      const destinoPorFazendaMes = new Map<string, Record<DestinoArea, number>>();
-      const SET_DESTINOS = new Set<string>(DESTINOS_AREA);
-      if (pastosQueryOk) {
-        type PastoRow = {
-          fazenda_id: string;
-          ano_mes: string;
-          tipo_uso_mes: string | null;
-          pasto: { area_produtiva_ha: number | null; tipo_uso: string | null } | null;
-        };
-        const pastosRows = (pastosRes.data ?? []) as unknown as PastoRow[];
-        for (const row of pastosRows) {
-          const tipoEfetivo: string | null =
-            row.tipo_uso_mes || row.pasto?.tipo_uso || null;
-          const area = Number(row.pasto?.area_produtiva_ha) || 0;
-          if (area <= 0) continue;
-          const key = `${row.fazenda_id}|${row.ano_mes}`;
-
-          // Repartição por destino — sem filtro de família. Tipo fora da lista
-          // oficial (legado, 'divergencia') NÃO entra em destino algum: entraria
-          // como família inventada e a soma deixaria de fechar com os pastos.
-          if (tipoEfetivo && SET_DESTINOS.has(tipoEfetivo)) {
-            let acc = destinoPorFazendaMes.get(key);
-            if (!acc) { acc = zeroDestinos(); destinoPorFazendaMes.set(key, acc); }
-            acc[tipoEfetivo as DestinoArea] += area;
-          }
-
-          if (!isOperacionalPecuaria(tipoEfetivo)) continue;
-          pecRecalcPorFazendaMes.set(key, (pecRecalcPorFazendaMes.get(key) || 0) + area);
-        }
-      }
+      // Mapa de área pecuária recalculada por (fazenda_id, ano_mes 'YYYY-MM') e o da repartição por destino (PR-PC100-AREAS-01), pela
+      // área VIGENTE no mês (`somarPeloMesVigente`).
+      const somados = pastosQueryOk && areaDe ? somarPeloMesVigente(pastosRows, areaDe) : null;
+      const pecRecalcPorFazendaMes = somados?.pec ?? new Map<string, number>();
+      const destinoPorFazendaMes = somados?.destinos ?? new Map<string, Record<DestinoArea, number>>();
 
       const data = snapRes.data;
 

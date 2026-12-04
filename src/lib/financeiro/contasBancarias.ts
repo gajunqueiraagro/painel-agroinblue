@@ -332,7 +332,8 @@ export function dadosDoFormulario(f: FormularioConta): Record<string, unknown> {
     tipo_conta: caixa ? 'cc' : f.tipo,
     banco: caixa ? BANCO_CAIXA : t(f.banco),
     agencia: caixa ? null : t(f.agencia), numero_conta: caixa ? null : t(numero), conta_digito: caixa ? null : t(digito),
-    titular_nome: t(f.titular), titular_documento: t(f.titularDocumento), chave_pix: t(f.chavePix), observacao: t(f.observacao),
+    /* CONTA-TITULAR-LIVRE: o titular NÃO vai no salvar da conta (o banco o recusa solto): grava pela fn_fiscal_conta_titular_gravar, no modal */
+    chave_pix: t(f.chavePix), observacao: t(f.observacao),
     gerente_nome: t(f.gerenteNome), gerente_telefone: t(f.gerenteTelefone), gerente_celular: t(f.gerenteCelular),
     gerente_email: t(f.gerenteEmail), gerente_desde: t(f.gerenteDesde),
     agencia_endereco: t(f.agenciaEndereco), agencia_cidade_uf: t(f.agenciaCidadeUf), agencia_telefone: t(f.agenciaTelefone),

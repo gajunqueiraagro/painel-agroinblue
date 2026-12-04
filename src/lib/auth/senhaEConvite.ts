@@ -8,6 +8,7 @@
  *   · "Esqueci minha senha" responde SEMPRE a mesma frase (não revela quem tem login).
  */
 import { FRASE_SENHA_FRACA, SENHA_MINIMA, problemaDaSenha } from '../../../supabase/functions/_shared/regraDaSenha';
+import { FRASE_CAPTCHA } from './turnstile';
 
 /** A página que recebe o link do e-mail (fora da guarda de login; ver o `AppRouter`). */
 export const CAMINHO_DEFINIR_SENHA = '/definir-senha';
@@ -74,6 +75,8 @@ export function fraseDoErroDoLink(mensagem: string | null | undefined): string {
 export function fraseDoErroDoLogin(mensagem: string | null | undefined): string {
   const m = (mensagem ?? '').toLowerCase();
   if (m.includes('invalid login credentials')) return 'E-mail ou senha incorretos.';
+  /* SEGURANCA-02 S5 · D5b: o Auth com CAPTCHA ligado recusa a tentativa sem token válido */
+  if (m.includes('captcha')) return FRASE_CAPTCHA;
   if (m.includes('email not confirmed')) return 'Este e-mail ainda não foi confirmado. Abra o link do convite que chegou por e-mail.';
   if (m.includes('banned') || m.includes('user is banned')) return 'Este acesso está desativado. Fale com o administrador.';
   return 'Não consegui entrar agora. Tente de novo em instantes.';

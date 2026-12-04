@@ -56,7 +56,8 @@ describe('VISAO-GERAL-04 — V3 a V7', () => {
     expect(screen.getByTestId('vg-atencao-mes').textContent).toBe('set/26');
     expect(V2HOME).toContain('const revalidarDoMes = aRevalidar.pendentes.filter(r => r.anoMes <= anoMesVG);');
     expect(V2HOME).toContain('...revalidarDoMes.map((r): ItemAtencao => {');
-    expect(V2HOME).toContain('<PrecisaDeAtencao itens={atencaoVG} mes={mesDaAtencaoVG}');
+    /* VG-AJUSTES-02 item 3: a lista ganhou os vencidos (logo depois da Conciliação); o mês segue no cabeçalho */
+    expect(V2HOME).toMatch(/<PrecisaDeAtencao itens=\{\[[^\n]*\.\.\.atencaoVG[^\n]*\]\} mes=\{mesDaAtencaoVG\}/);
   });
 
   it('V4: a Área sem a rosca e só com as áreas que a fazenda tem', () => {

@@ -11,3 +11,7 @@ verify_jwt = false
 # aqui para o gateway também barrar; dentro dela, a guarda `_shared/exigirMembro.ts` (membro ativo ou admin).
 [functions.extract-caderno]
 verify_jwt = true
+# OF-TERMO-01 (04/12) — a página do TERMO do Open Finance é PÚBLICA (o titular abre pelo link, sem login): quem protege é o TOKEN de uso
+# único (48 hex, só o hash no banco, 7 dias). As ações do admin (gerar/baixar o PDF) conferem o JWT e o admin DENTRO da função.
+[functions.of-termo]
+verify_jwt = false
