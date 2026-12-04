@@ -30,7 +30,7 @@ import { BlocosPorAtividade } from '@/v2/pages/visaoGeral/BlocosPorAtividade';
 import { blocosDoPerfil, type PerfilDaVisao } from '@/v2/pages/visaoGeral/matrizDosPerfis';
 import { LinhasProximos30 } from '@/v2/pages/visaoGeral/ProximosTrintaDias';
 import { useProximos30 } from '@/v2/pages/visaoGeral/leitorProximos30';
-import { cartoesDaFaixa, useLavouraDoCartao } from '@/v2/pages/visaoGeral/cartoesDaFaixa';
+import { cartaoDaLavoura, cartoesDaFaixa, useLavouraDoCartao } from '@/v2/pages/visaoGeral/cartoesDaFaixa';
 import { simboloDaUnidade } from '@/lib/agri/colheita';
 import { hojeLocal } from '@/lib/datas/hojeLocal';
 import { CLASSE_REGUA } from '@/lib/ui/regua';
@@ -855,10 +855,8 @@ export function V2Home({ ano, mes, viewMode = 'mes', onViewModeChange, onIrPara,
   const cartoesNaFaixa = cartoesDaFaixa(
     { area: pegar('area'), rebanho: pegar('rebanho'), uaha: pegar('uaha'), caixa: pegar('caixa'), resultado: pegar('resultado') },
     {
-      lavoura: { id: 'lavoura', titulo: 'Lavoura', unidade: 'ha',
-        valor: lavouraDoCartao.areaPlantada != null ? fmtN(lavouraDoCartao.areaPlantada, 0) : null, detalhe: colhidoTexto,
-        porque: lavouraDoCartao.areaPlantada == null ? 'sem talhão plantado na safra do mês'
-          : lavouraDoCartao.safra ? `área plantada na safra ${lavouraDoCartao.safra}` : null, abrir: 'Abrir DRE agrícola', onAbrir: () => irPara('dre') },
+      /* VG-AREA-FONTE-UNICA-01 — a área do cartão é a do bloco "Área no mês" (uma fonte só) */
+      lavoura: cartaoDaLavoura(areaAgri, lavouraDoCartao.safra, colhidoTexto, (v) => fmtN(v, 0), () => irPara('dre')),
       silvicultura: { id: 'silvicultura', titulo: 'Floresta', unidade: 'ha', valor: areaSilvi != null ? fmtN(areaSilvi, 0) : null,
         detalhe: null, porque: 'idade e volume: ainda sem leitor (ponto de ligação)', abrir: 'Abrir mapa', onAbrir: () => irPara('mapa-geo-pastos') },
       proximos30: { id: 'proximos30', titulo: 'A pagar em 30 dias', valor: proximos30.data ? fmtRAbreviado(proximos30.data.aPagar.valor) : null,
@@ -1687,7 +1685,8 @@ export function V2Home({ ano, mes, viewMode = 'mes', onViewModeChange, onIrPara,
           className="h-full" testid="vg-safra-andamento" acao={abasDoMeio}>
           <div className="col-span-2 -mt-1 space-y-0.5 text-[10px] tabular-nums">
             <div className="flex items-baseline justify-between gap-3 text-[10px] font-semibold text-foreground" data-testid="vg-safra-area">
-              <span>Área plantada</span><span>{lavouraDoCartao.areaPlantada != null ? `${fmtN(lavouraDoCartao.areaPlantada, 0)} ha` : '—'}</span></div>
+              {/* VG-AREA-FONTE-UNICA-01 / VG-AJUSTES-02 item 2 — a mesma área do bloco "Área no mês" e do cartão (era a soma dos talhões: 466) */}
+              <span>Área de lavoura</span><span>{areaAgri != null ? `${fmtN(areaAgri, 0)} ha` : '—'}</span></div>
             <div className="flex items-baseline justify-between gap-3 text-muted-foreground" data-testid="vg-safra-colhido">
               <span>Colhido</span><span>{colhidoTexto ?? '—'}</span></div>
             {/* ⚠ PONTOS DE LIGAÇÃO (Chat 11:20: "o que não tiver leitor = '—'"): plantio/colheita por talhão, estoque e contratos/barter */}
