@@ -411,6 +411,7 @@ const CENARIOS = [
      cabecalho do dia em janela estreita) — frente CPR-SEM-CORTE-01. Tirar a `regiao` mede a tela inteira. */
   /* CPR-SEM-CORTE-01 (CPR-AJUSTES-20-10) — a CPR INTEIRA, lista e Ampliado, nos sete tamanhos: nada de "…" */
   { nome: 'cpr-lista', url: 'tela=cpr', tamanhos: TAMANHOS_DO_CONSORCIO },
+  { nome: 'cpr-barra-real', url: 'tela=cpr&barra=32', tamanhos: TAMANHOS_DO_CONSORCIO },
   /* BPO-FUNCIONAR-01 — a aprovação DENTRO da CPR: as etapas no topo; "Para aprovar" (a régua da casa + seleção + barra), os cartões no celular,
      o painel de decisão (o documento ao lado) e "Para pagar" */
   { nome: 'cpr-bpo-tudo', url: 'tela=cpr&bpo=1', tamanhos: TAMANHOS_DO_CONSORCIO },
