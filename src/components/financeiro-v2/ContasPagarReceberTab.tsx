@@ -1352,7 +1352,7 @@ export function ContasPagarReceberTab({ onIntensiveToggle, onAbrirFinanciamento,
           </span>
           <span className="flex shrink-0 items-baseline gap-1" title={`a pagar ainda estimado: ${recorte.aPagarEstimado.qtd} ${recorte.aPagarEstimado.qtd === 1 ? 'conta' : 'contas'} · ${tituloDoSelo}`}>
             <span className={COR_ESTIMADO}>estimado</span>
-            <span className={cn('whitespace-nowrap text-[10px] font-medium tabular-nums', COR_ESTIMADO)} data-valor-estimado>▼ {formatMoeda(recorte.aPagarEstimado.valor / 100)}</span>
+            <span className={cn('whitespace-nowrap text-[10px] font-medium tabular-nums', COR_SINAL.neg)} data-valor-estimado>▼ {formatMoeda(recorte.aPagarEstimado.valor / 100)}</span>
           </span>
         </>
       )}
@@ -1537,9 +1537,10 @@ export function ContasPagarReceberTab({ onIntensiveToggle, onAbrirFinanciamento,
           ? <span data-testid="cpr-selo-vencido" title={`vencido em ${l.data_vencimento ? format(parseISO(l.data_vencimento), 'dd/MM/yyyy') : '—'}: conta no saldo de hoje · confirme se ainda vai acontecer`}
               className="h-[14px] shrink-0 whitespace-nowrap rounded bg-red-100 px-1 text-[9px] leading-[14px] text-red-700">vencido</span>
           : null;
-        /* CPR-LAYOUT-03 (pontos 4+6) — UMA coluna Valor: a receber "+" verde, a pagar "−" vermelho (estimado em âmbar), sem "R$" */
+        /* CPR-LAYOUT-03 (pontos 4+6) — UMA coluna Valor: a receber "+" verde, a pagar "−" vermelho, sem "R$". UI-CLEAN-01 (Chat 16:36, R4): a cor do
+           valor é a da NATUREZA também no estimado — o "estimado" se mostra pelo selo âmbar da descrição, nunca pelo valor */
         const celValor = (
-          <span data-valor-da-linha style={larg(regua.valor)} className={cn('whitespace-nowrap text-right tabular-nums', estimada ? COR_ESTIMADO : receber ? COR_SINAL.pos : COR_SINAL.neg, foraDoCaixa && 'opacity-50')}
+          <span data-valor-da-linha style={larg(regua.valor)} className={cn('whitespace-nowrap text-right tabular-nums', receber ? COR_SINAL.pos : COR_SINAL.neg, foraDoCaixa && 'opacity-50')}
             title={paga ? 'já paga — está no realizado do dia do pagamento' : foraDoCaixa ? 'ponta em conta que não entra no saldo em caixa — não soma; a outra ponta é o que mexe no saldo' : undefined}>
             {valorComSinal(receber ? valor : -valor)}
           </span>
