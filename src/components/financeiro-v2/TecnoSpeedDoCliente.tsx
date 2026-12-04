@@ -18,6 +18,8 @@ import { contasDaTecnoSpeed, fraseDaChave, pagadoresDaTecnoSpeed, ROTULO_DO_AMBI
 
 const BTN = 'h-[22px] px-2 text-[10px]';
 const CAMPO = 'h-[22px] px-1.5 text-[10px]';
+/** os botões DENTRO da linha da tabela: a mesma régua (22 / 10), sem a folga lateral do botão solto */
+const BTN_LINHA = 'h-[22px] px-1 text-[10px]';
 const dataCurta = (iso: string | null) => (iso ? new Date(iso).toLocaleDateString('pt-BR', { day: '2-digit', month: '2-digit', year: 'numeric' }) : '—');
 
 type Resposta = { ok: boolean; frase: string; corpo: Record<string, unknown> };
@@ -167,7 +169,8 @@ export function TecnoSpeedDoCliente({ clienteId }: { clienteId: string }) {
         </div>
         <div className="min-h-0 flex-1 overflow-y-auto rounded border">
           <table className="w-full table-fixed border-collapse">
-            <colgroup><col /><col style={{ width: 132 }} /><col style={{ width: 72 }} /><col style={{ width: 140 }} /></colgroup>
+            {/* F5b régua (Chat 07:22): a Conta fica com a sobra (Estado/Desde/ações no justo, medidos a 1168) */}
+            <colgroup><col /><col style={{ width: 108 }} /><col style={{ width: 62 }} /><col style={{ width: 112 }} /></colgroup>
             <thead className="sticky top-0 bg-primary"><tr className="h-[22px] text-left text-[9.5px] font-medium text-primary-foreground">
               <th className="px-1">Conta</th><th className="px-1">Estado no banco</th><th className="px-1">Desde</th><th /></tr></thead>
             <tbody>
@@ -178,8 +181,8 @@ export function TecnoSpeedDoCliente({ clienteId }: { clienteId: string }) {
                     <td className={`whitespace-nowrap px-1 ${rotuloDoEstado(c.estado).cor}`}>● {rotuloDoEstado(c.estado).rotulo}</td>
                     <td className="px-1 text-[9px] tabular-nums text-muted-foreground">{dataCurta(c.desde)}</td>
                     <td className="whitespace-nowrap px-1 text-right">{c.tipo === 'BANK' && <>
-                      <Button size="sm" variant="ghost" className={BTN} disabled={ocupado} onClick={() => void verEstado(c.id)} data-testid="tecnospeed-ver-estado">Ver estado</Button>
-                      <Button size="sm" variant="ghost" className={BTN} disabled={ocupado} title="Os cartões que a autorização desta conta liberou (demoram um pouco mais que o extrato)"
+                      <Button size="sm" variant="ghost" className={BTN_LINHA} disabled={ocupado} onClick={() => void verEstado(c.id)} data-testid="tecnospeed-ver-estado">Ver estado</Button>
+                      <Button size="sm" variant="ghost" className={BTN_LINHA} disabled={ocupado} title="Os cartões que a autorização desta conta liberou (demoram um pouco mais que o extrato)"
                         onClick={() => void verCartoes(c.id)} data-testid="tecnospeed-cartoes">Cartões</Button></>}</td>
                   </tr>))}
             </tbody>

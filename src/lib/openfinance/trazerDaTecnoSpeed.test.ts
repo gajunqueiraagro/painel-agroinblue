@@ -5,7 +5,7 @@
  */
 import { describe, expect, it } from 'vitest';
 import { estadoDoProtocolo } from '../../../supabase/functions/_shared/of/tecnospeed';
-import { fonteDaTecnoSpeed, fraseDaUltimaBusca, periodoDaBusca } from './trazerDaTecnoSpeed';
+import { bloqueioPelaUltima, fonteDaTecnoSpeed, fraseDaProximaBusca, fraseDaUltimaBusca, fraseDoRecebido, periodoDaBusca, SELO_DA_SITUACAO } from './trazerDaTecnoSpeed';
 
 export const RESPOSTA_SINTETICA = {
   statement: {
@@ -39,5 +39,22 @@ describe('OF-TECNOSPEED-F5c — trazer do banco pela TecnoSpeed', () => {
     expect(fraseDaUltimaBusca(null)).toBeNull();
     expect(fraseDaUltimaBusca({ criado_em: '2026-12-04T15:00:00Z', sucesso: true })).toBe('Última busca com sucesso: 04/12/2026 12:00');
     expect(fraseDaUltimaBusca({ criado_em: '2026-12-04T15:00:00Z', sucesso: null })).toContain('em andamento');
+  });
+  it('R4 (régua 07:22) a frase do bloqueio é curta e inteira; a última com sucesso há < 6 h bloqueia até ela + 6 h', () => {
+    expect(fraseDaProximaBusca('2026-12-04T16:42:00Z')).toBe('Próxima busca: 04/12 13:42');
+    expect(fraseDaProximaBusca(null)).toBeNull();
+    expect(fraseDaProximaBusca('lixo')).toBeNull();
+    const agora = Date.parse('2026-12-04T15:00:00Z');
+    expect(bloqueioPelaUltima({ criado_em: '2026-12-04T12:00:00Z', sucesso: true }, agora)).toBe('2026-12-04T18:00:00.000Z');
+    expect(bloqueioPelaUltima({ criado_em: '2026-12-04T08:00:00Z', sucesso: true }, agora)).toBeNull();     // passou de 6 h
+    expect(bloqueioPelaUltima({ criado_em: '2026-12-04T12:00:00Z', sucesso: false }, agora)).toBeNull();    // falhou: não conta
+    expect(bloqueioPelaUltima(null, agora)).toBeNull();
+  });
+
+  it('R5 (régua 07:22) "O banco mandou N movimentos" sem "(s)"; o selo da situação é curto', () => {
+    expect(fraseDoRecebido(40, 0)).toBe('O banco mandou 40 movimentos. Confira e grave.');
+    expect(fraseDoRecebido(1, 0)).toBe('O banco mandou 1 movimento. Confira e grave.');
+    expect(fraseDoRecebido(40, 2)).toBe('O banco mandou 40 movimentos; 2 repetidos ficaram fora.');
+    expect(Object.values(SELO_DA_SITUACAO).every((t) => t.length <= 13)).toBe(true);
   });
 });

@@ -49,7 +49,7 @@ describe('OF-TECNOSPEED-F5c — o modal Trazer do banco (TecnoSpeed)', () => {
   });
 
   it('M2 recusada pelo limite: a frase fica e nada vai à prévia', async () => {
-    banco.buscar = null;
+    banco.buscar = { ok: false, motivo: 'intervalo_6h', proxima_em: new Date(Date.now() + 3 * 3600e3).toISOString(), frase: 'O banco só permite uma busca a cada 6 horas por conta. Próxima busca possível: amanhã.' };
     const p = props();
     vi.spyOn(console, 'error').mockImplementation(() => {});
     render(<TrazerDaTecnoSpeed {...p} />);
@@ -59,6 +59,9 @@ describe('OF-TECNOSPEED-F5c — o modal Trazer do banco (TecnoSpeed)', () => {
     await waitFor(() => expect(banco.invocacoes).toHaveLength(1));
     expect(p.aoFonte).not.toHaveBeenCalled();
     expect(banco.invocacoes.some((i) => i.acao === 'resultado')).toBe(false);
+    /* régua 07:22: a frase curta e inteira (a hora) e o "Buscar agora" DESABILITADO enquanto bloqueado */
+    await waitFor(() => expect(screen.getByTestId('trazer-tecnospeed-frase').textContent).toMatch(/^Próxima busca: \d{2}\/\d{2} \d{2}:\d{2}$/));
+    expect(screen.getByTestId('trazer-tecnospeed-buscar')).toHaveProperty('disabled', true);
   });
 
   it('M3 "Ver a última busca" relê o protocolo com sucesso e NÃO pede busca nova', async () => {

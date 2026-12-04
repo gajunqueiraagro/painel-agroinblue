@@ -75,6 +75,30 @@ for (const [rotulo, url, medir, espera] of CENAS) {
     linhas.push(`| ${rotulo} | X do modal: ${pd?.xs ?? 0} · cor ${pd?.corX ?? '—'} · cabeçalho ${pd?.fundo ?? '—'} | — | — | — | — | ${okX ? 'ok' : 'FORA'} |`); if (!okX) falhas++;
     if (rotulo === 'form-chave') { const okS = pd?.segredo === 'password'; linhas.push(`| ${rotulo} | Client Secret type=${pd?.segredo ?? '—'} | — | — | — | — | ${okS ? 'ok' : 'FORA'} |`); if (!okS) falhas++; }
   }
+  /* Chat 07:22 — NADA CORTADO onde é informação (a frase, a situação, a conta) + o estado do botão, a folga Valor|Situação e a moldura */
+  const ch = await p.evaluate((rotulo) => {
+    const cortado = (sel) => [...document.querySelectorAll(sel)].filter((e) => e.scrollWidth > e.clientWidth + 1).length;
+    const r = {};
+    if (rotulo.startsWith('trazer')) {
+      r.fraseCortada = cortado('[data-testid="trazer-tecnospeed-frase"]');
+      r.fraseTexto = document.querySelector('[data-testid="trazer-tecnospeed-frase"]')?.textContent ?? '';
+      r.situacaoCortada = cortado('[data-testid="trazer-tecnospeed-situacao"]');
+      r.buscarDesabilitado = document.querySelector('[data-testid="trazer-tecnospeed-buscar"]')?.disabled ?? null;
+      const ths = [...document.querySelectorAll('[data-testid="trazer-tecnospeed-modal"] thead th')];
+      const v = ths.find((t) => t.textContent === 'Valor'); const st = ths.find((t) => t.textContent === 'Situação');
+      r.folga = v && st ? Math.round(st.getBoundingClientRect().left + parseFloat(getComputedStyle(st).paddingLeft) - (v.getBoundingClientRect().right - parseFloat(getComputedStyle(v).paddingRight))) : null;
+      const m = document.querySelector('[data-testid="trazer-tecnospeed-modal"]'); const cs = m ? getComputedStyle(m) : null;
+      /* outline VISÍVEL = estilo ≠ none E cor não transparente (o outline-none do Tailwind 3 é '2px solid transparent': invisível) */
+      r.moldura = cs ? `${cs.outlineStyle === 'none' || cs.outlineColor === 'rgba(0, 0, 0, 0)' || parseFloat(cs.outlineWidth) === 0 ? 'sem-contorno' : 'contorno ' + cs.outlineColor}/${/rgb\(59, 130, 246\)|rgb\(29, 58, 93\)/.test(cs.boxShadow) ? 'anel-azul' : 'sem-anel'}` : null;
+    } else {
+      r.contaCortada = cortado('[data-testid="tecnospeed-conta"] td:nth-child(1)');
+      r.estadoCortado = cortado('[data-testid="tecnospeed-conta"] td:nth-child(2)');
+    }
+    return r;
+  }, rotulo);
+  const okCh = (ch.fraseCortada ?? 0) === 0 && (ch.situacaoCortada ?? 0) === 0 && (ch.contaCortada ?? 0) === 0 && (ch.estadoCortado ?? 0) === 0
+    && (rotulo !== 'trazer-limite' || ch.buscarDesabilitado === true) && (ch.folga == null || ch.folga >= 8) && (ch.moldura == null || ch.moldura === 'sem-contorno/sem-anel');
+  linhas.push(`| ${rotulo} | cortes/estado: ${JSON.stringify(ch).replace(/\|/g, '/')} | — | — | — | — | ${okCh ? 'ok' : 'FORA'} |`); if (!okCh) falhas++;
   const sem = await p.evaluate(() => document.documentElement.scrollWidth > window.innerWidth);
   linhas.push(`| ${rotulo} | rolagem lateral da página | — | — | — | — | ${sem ? 'FORA' : 'ok'} |`); if (sem) falhas++;
   await p.screenshot({ path: path.join(PASTA, `${rotulo}-1168.png`) });

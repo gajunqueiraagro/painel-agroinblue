@@ -22,7 +22,7 @@ import { cn } from '@/lib/utils';
 import type { FonteDoExtrato } from '@/lib/financeiro/parser/fonteDoExtrato';
 import { ddmmaaaa } from '@/lib/openfinance/extratoDoBanco';
 import { contagemDaPrevia, MOTIVO_NADA_NOVO, rotuloDoGravar, situacaoNaPrevia, type MovimentoDaPrevia } from '@/lib/openfinance/trazerDoBanco';
-import { fonteDaTecnoSpeed, fraseDaUltimaBusca, periodoDaBusca, RELER_RESULTADO_MS, RELER_RESULTADO_NO_MAXIMO } from '@/lib/openfinance/trazerDaTecnoSpeed';
+import { bloqueioPelaUltima, fonteDaTecnoSpeed, fraseDaProximaBusca, fraseDaUltimaBusca, fraseDoRecebido, periodoDaBusca, RELER_RESULTADO_MS, RELER_RESULTADO_NO_MAXIMO, SELO_DA_SITUACAO } from '@/lib/openfinance/trazerDaTecnoSpeed';
 
 const hojeEmBrasilia = () => new Intl.DateTimeFormat('en-CA', { timeZone: 'America/Sao_Paulo' }).format(new Date());
 type Ultima = { unique_id: string; criado_em: string; sucesso: boolean | null } | null;
@@ -32,8 +32,9 @@ async function borda(corpo: Record<string, unknown>): Promise<{ ok: boolean; fra
     const { data, error } = await supabase.functions.invoke('openfinance-tecnospeed', { body: corpo });
     if (error) {
       let frase = 'Não consegui falar com a borda do Open Finance agora.';
-      try { const ctx = Reflect.get(error, 'context'); if (ctx && typeof ctx.json === 'function') { const j = await ctx.json(); if (j && typeof j.frase === 'string') frase = j.frase; } } catch { /* sem corpo */ }
-      return { ok: false, frase, corpo: {} };
+      let corpoDaRecusa: Record<string, unknown> = {};
+      try { const ctx = Reflect.get(error, 'context'); if (ctx && typeof ctx.json === 'function') { const j = await ctx.json(); if (j && typeof j === 'object') { corpoDaRecusa = j; if (typeof j.frase === 'string') frase = j.frase; } } } catch { /* sem corpo */ }
+      return { ok: false, frase, corpo: corpoDaRecusa };
     }
     const c: Record<string, unknown> = data && typeof data === 'object' ? data : {};
     return { ok: c.ok === true, frase: typeof c.frase === 'string' ? c.frase : '', corpo: c };
@@ -51,7 +52,9 @@ export function TrazerDaTecnoSpeed({ contaId, contaNome, permitidaId, desabilita
   const [aberto, setAberto] = useState(false);
   const [ultima, setUltima] = useState<Ultima>(null);
   const [ultimoDia, setUltimoDia] = useState<string | null>(null);
-  const [passo, setPasso] = useState<{ n: 1 | 2 | 3; frase: string; erro?: boolean }>({ n: 1, frase: '' });
+  const [passo, setPasso] = useState<{ n: 1 | 2 | 3; frase: string; erro?: boolean; recebido?: { repetidas: number } }>({ n: 1, frase: '' });
+  /* F5c régua: bloqueado (6 h desde a última com sucesso, ou a recusa da borda com proxima_em) = "Buscar agora" desabilitado + a hora inteira */
+  const [bloqueadoAte, setBloqueadoAte] = useState<string | null>(null);
   const [rodando, setRodando] = useState(false);
   const vivo = useRef(true);
   useEffect(() => { vivo.current = true; return () => { vivo.current = false; }; }, []);
@@ -65,7 +68,9 @@ export function TrazerDaTecnoSpeed({ contaId, contaNome, permitidaId, desabilita
     if (!vivo.current) return;
     setUltimoDia(!u.error && u.data && u.data.length > 0 ? String(u.data[0].data_movimento).slice(0, 10) : null);
     const l = !p.error && Array.isArray(p.data) && p.data.length > 0 ? p.data[0] : null;
-    setUltima(l && typeof l.unique_id === 'string' ? { unique_id: l.unique_id, criado_em: String(l.criado_em), sucesso: typeof l.sucesso === 'boolean' ? l.sucesso : null } : null);
+    const ul: Ultima = l && typeof l.unique_id === 'string' ? { unique_id: l.unique_id, criado_em: String(l.criado_em), sucesso: typeof l.sucesso === 'boolean' ? l.sucesso : null } : null;
+    setUltima(ul);
+    setBloqueadoAte(bloqueioPelaUltima(ul, Date.now()));
   };
   useEffect(() => { if (aberto) void lerContexto(); /* eslint-disable-next-line react-hooks/exhaustive-deps -- relê ao abrir */ }, [aberto, contaId, permitidaId]);
 
@@ -81,7 +86,7 @@ export function TrazerDaTecnoSpeed({ contaId, contaNome, permitidaId, desabilita
         if ('frase' in res) { setPasso({ n: 3, frase: res.frase, erro: true }); return; }
         const falha = await aoFonte(res.fonte, `TecnoSpeed · protocolo ${uid}`, periodo.corte ?? periodo.de);
         if (falha) { setPasso({ n: 3, frase: falha, erro: true }); return; }
-        setPasso({ n: 3, frase: `O banco mandou ${res.relatorio.recebidas} movimento(s)${f.repetidas ? `; ${f.repetidas} já vistos pela TecnoSpeed ficaram fora` : ''}. Confira e grave.` });
+        setPasso({ n: 3, frase: '', recebido: { repetidas: f.repetidas } });   /* a frase sai na tela da MESMA fonte das contagens (a prévia) */
         return;
       }
       setPasso({ n: 2, frase: `O banco está preparando o extrato… (${Math.round(((i + 1) * RELER_RESULTADO_MS) / 1000)} s)` });
@@ -95,7 +100,11 @@ export function TrazerDaTecnoSpeed({ contaId, contaNome, permitidaId, desabilita
     const periodo = periodoDaBusca(ultimoDia, hojeEmBrasilia());
     setPasso({ n: 1, frase: 'Pedindo ao banco…' });
     const r = await borda({ acao: 'buscar', permitida_id: permitidaId, de: periodo.de, ate: periodo.ate });
-    if (!r.ok || typeof r.corpo.unique_id !== 'string') { setPasso({ n: 1, frase: r.frase, erro: true }); setRodando(false); return; }
+    if (!r.ok || typeof r.corpo.unique_id !== 'string') {
+      const prox = typeof r.corpo.proxima_em === 'string' ? r.corpo.proxima_em : null;
+      if (prox) setBloqueadoAte(prox);
+      setPasso({ n: 1, frase: fraseDaProximaBusca(prox) ?? r.frase, erro: true }); setRodando(false); return;
+    }
     setPasso({ n: 2, frase: 'Busca pedida. O banco está preparando o extrato…' });
     await esperar(r.corpo.unique_id, periodo);
     setRodando(false);
@@ -112,26 +121,31 @@ export function TrazerDaTecnoSpeed({ contaId, contaNome, permitidaId, desabilita
   const conta = previa ? contagemDaPrevia(previa.movimentos, previa.novosParaSalvar) : null;
   const linhas = passo.n === 3 && previa ? previa.movimentos : [];
   const fraseUltima = fraseDaUltimaBusca(ultima);
+  const bloqueado = bloqueadoAte !== null && new Date(bloqueadoAte).getTime() > Date.now();
+  const fraseDoPasso = passo.recebido && previa ? fraseDoRecebido(previa.movimentos.length, passo.recebido.repetidas)
+    : passo.frase || (bloqueado ? fraseDaProximaBusca(bloqueadoAte) : null) || fraseUltima;
 
   return (
     <>
       <Button type="button" size="sm" className={cn(CONTROLE, 'shrink-0')} disabled={desabilitado} onClick={() => setAberto(true)} data-testid="trazer-tecnospeed">Trazer do banco</Button>
       <Dialog open={aberto} onOpenChange={(v) => { if (!v) fechar(); }}>
         {/* F5b/F5c (Chat 04/12 06:25): o modal no PADRÃO da casa — cabeçalho azul 34px e o X ÚNICO (o do Dialog) em BRANCO */}
-        <DialogContent className="flex h-[min(520px,90vh)] max-w-[min(720px,95vw)] flex-col gap-0 overflow-hidden p-0 [&>button]:top-2.5 [&>button]:text-primary-foreground" data-testid="trazer-tecnospeed-modal">
+        <DialogContent className="flex h-[min(520px,90vh)] max-w-[min(720px,95vw)] flex-col gap-0 overflow-hidden p-0 [&>button]:top-2.5 [&>button]:text-primary-foreground focus:outline-none focus-visible:outline-none" data-testid="trazer-tecnospeed-modal">
           <div className="flex h-[34px] shrink-0 items-center bg-primary px-4 pr-10" data-testid="trazer-tecnospeed-cabecalho">
             <DialogTitle className={cn(TITULO_MODAL, 'truncate text-primary-foreground')} title={`Trazer do banco · ${contaNome}`}>Trazer do banco · {contaNome}</DialogTitle>
           </div>
           <DialogDescription className="flex h-[24px] shrink-0 items-center border-b px-4 text-[10px]">Pela TecnoSpeed: até 4 buscas por dia, uma a cada 6 horas. Ver a última busca não gasta.</DialogDescription>
           <div className="flex h-[40px] shrink-0 items-center gap-2 border-b px-4 text-[10px]" data-testid="trazer-tecnospeed-passo">
             <span className="flex-none font-semibold">{passo.n === 1 ? '1 · Pedir ao banco' : passo.n === 2 ? '2 · Esperando o banco' : '3 · Conferir e gravar'}</span>
-            <span className={cn('min-w-0 flex-1 truncate', passo.erro ? 'text-destructive' : 'text-muted-foreground')} title={passo.frase || fraseUltima || undefined}
-              data-testid="trazer-tecnospeed-frase">{passo.frase || fraseUltima || (ultimoDia ? `O extrato no sistema vai até ${ddmmaaaa(ultimoDia)}.` : 'Conta sem extrato no sistema: a 1ª busca vai 90 dias para trás.')}</span>
+            <span className={cn('min-w-0 flex-1 truncate', passo.erro ? 'text-destructive' : 'text-muted-foreground')} title={fraseDoPasso || undefined}
+              data-testid="trazer-tecnospeed-frase">{fraseDoPasso || (ultimoDia ? `O extrato no sistema vai até ${ddmmaaaa(ultimoDia)}.` : 'Conta sem extrato no sistema: a 1ª busca vai 90 dias para trás.')}</span>
             {passo.n !== 3 && <>
               <Button type="button" variant="outline" size="sm" className={cn(BTN, 'shrink-0')} disabled={rodando || !ultima?.sucesso}
                 title={ultima?.sucesso ? 'Relê o último protocolo com sucesso: não gasta uma busca' : 'Ainda não há busca com sucesso nesta conta'}
                 onClick={() => void verUltima()} data-testid="trazer-tecnospeed-ultima">Ver a última busca</Button>
-              <Button type="button" size="sm" className={cn(BTN, 'shrink-0')} disabled={rodando} onClick={() => void buscarAgora()} data-testid="trazer-tecnospeed-buscar">Buscar agora</Button>
+              <Button type="button" size="sm" className={cn(BTN, 'shrink-0')} disabled={rodando || bloqueado}
+                title={bloqueado ? `${fraseDaProximaBusca(bloqueadoAte)} (a TecnoSpeed permite 4 por dia, uma a cada 6 h). "Ver a última busca" não gasta.` : undefined}
+                onClick={() => void buscarAgora()} data-testid="trazer-tecnospeed-buscar">Buscar agora</Button>
             </>}
           </div>
           <div className="grid h-[34px] shrink-0 grid-cols-3 items-center gap-2 border-b px-4 text-[10px] tabular-nums" data-testid="trazer-tecnospeed-contagem">
@@ -139,13 +153,13 @@ export function TrazerDaTecnoSpeed({ contaId, contaNome, permitidaId, desabilita
           </div>
           <div className="min-h-0 flex-1 overflow-y-auto px-4">
             <table className="w-full border-separate border-spacing-0" style={{ tableLayout: 'fixed' }}>
-              <colgroup><col style={{ width: '84px' }} /><col /><col style={{ width: '116px' }} /><col style={{ width: '180px' }} /></colgroup>
+              <colgroup><col style={{ width: '84px' }} /><col /><col style={{ width: '116px' }} /><col style={{ width: '16px' }} /><col style={{ width: '112px' }} /></colgroup>
               <thead className="sticky top-0 z-10 bg-primary"><tr>
                 <th className={cn(TH, 'text-left')}>Data</th><th className={cn(TH, 'text-left')}>Nome no banco</th>
-                <th className={cn(TH, 'text-right')}>Valor</th><th className={cn(TH, 'text-left')}>Situação</th></tr></thead>
+                <th className={cn(TH, 'text-right')}>Valor</th><th aria-hidden /><th className={cn(TH, 'text-left')}>Situação</th></tr></thead>
               <tbody>
                 {linhas.length === 0
-                  ? <tr><td colSpan={4} className={cn(TD_TEXTO, 'text-muted-foreground')} data-testid="trazer-tecnospeed-vazio">{rodando ? 'esperando o banco…' : '—'}</td></tr>
+                  ? <tr><td colSpan={5} className={cn(TD_TEXTO, 'text-muted-foreground')} data-testid="trazer-tecnospeed-vazio">{rodando ? 'esperando o banco…' : '—'}</td></tr>
                   : linhas.map((m, i) => {
                     const s = situacaoNaPrevia(m);
                     return (
@@ -153,7 +167,9 @@ export function TrazerDaTecnoSpeed({ contaId, contaNome, permitidaId, desabilita
                         <td className={cn(TD_DATA, 'border-b border-border/60')}>{ddmmaaaa(m.data)}</td>
                         <td className={cn(TD_TEXTO, 'border-b border-border/60')} title={m.descricao}>{m.descricao || '—'}</td>
                         <td className={cn(TD_NUM, 'border-b border-border/60', m.valor < 0 ? 'text-destructive' : 'text-success')}>{formatMoeda(m.valor)}</td>
-                        <td className={cn(TD_TEXTO, 'border-b border-border/60')} title={`${s.texto}\n${s.title}`}>{s.texto}</td>
+                        <td aria-hidden className="border-b border-border/60" />
+                        <td className={cn(TD_TEXTO, 'border-b border-border/60')} title={`${s.texto}\n${s.title}`} data-testid="trazer-tecnospeed-situacao">
+                          {SELO_DA_SITUACAO[s.tipo]}{s.tipo === 'diferente' && <span className="ml-1 cursor-help text-muted-foreground" aria-label={s.title}>ⓘ</span>}</td>
                       </tr>
                     );
                   })}

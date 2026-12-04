@@ -2472,7 +2472,7 @@ if (tela === 'mesclar') {
       if (nome !== 'openfinance-tecnospeed') return { data: null, error: { message: 'sem função na bancada' } };
       const acao = op?.body?.acao;
       if (acao === 'buscar') return v === 'limite'
-        ? { data: { ok: false, frase: 'O banco só permite uma busca a cada 6 horas por conta. Próxima busca possível: 04/12/2026, 18:00.' }, error: null }
+        ? { data: { ok: false, motivo: 'intervalo_6h', proxima_em: new Date(Date.now() + 5 * 3600e3).toISOString(), frase: 'O banco só permite uma busca a cada 6 horas por conta. Próxima busca possível: 04/12/2026, 18:00.' }, error: null }
         : { data: { ok: true, unique_id: 'uq-sint-1', tipo: 'BANK' }, error: null };
       return { data: { ok: true, pronto: true, status: 'SUCCESS', resposta: { statement: { status: 'SUCCESS', transaction: {
         credit: [{ transactionId: 'tx-1', date: hoje, amount: '99999999.99', description: NOME(1) }], debit: [] } } } }, error: null };
