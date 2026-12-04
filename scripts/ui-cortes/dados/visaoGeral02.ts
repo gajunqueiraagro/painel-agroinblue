@@ -102,7 +102,7 @@ const snapshotsArea = (): Reg[] => {
   const out: Reg[] = [];
   for (const m of mesesAte(MES_ATUAL)) for (const [fid, s] of Object.entries(SNAP)) {
     out.push({ fazenda_id: fid, cliente_id: CLI, ano_mes: `${ANO}-${pad(m)}-01`, area_total_ha: s.total, area_pecuaria_ha: s.pec,
-      area_agricultura_ha: s.agri, area_produtiva_ha: s.pec + s.agri, area_silvicultura_ha: s.silvi, area_reserva_ha: s.reserva,
+      area_agricultura_ha: s.agri, area_produtiva_ha: s.pec + s.agri + s.silvi /* VG-AREA-FONTE-UNICA-01: a produtiva do banco inclui a floresta (NJ out/26: 4.831 + 279 + 823 = 5.933) */, area_silvicultura_ha: s.silvi, area_reserva_ha: s.reserva,
       area_app_ha: s.app, area_benfeitorias_ha: s.benf, area_outras_ha: s.outras });
   }
   return out;
@@ -461,6 +461,13 @@ export const bancoVG02 = {
         : { novo: 2, ligado: 5, sem_par: 1, descartado: 0, substituido: 0 } };
       case 'fn_estoque_graos_resumo': return [{ cultura: 'amendoim', saldo: 5400, valor: 756000, colhido: 21000, entregue: 15600, recebido: 0 }];
       case 'fn_dre_lavoura': return dreLavoura(String(a.p_safra_id ?? ''));
+      /* VG-AREA-FONTE-UNICA-01 — a área de cada pasto em cada mês (a do banco: congelada no P1, senão a vigência); sintético = a do cadastro */
+      case 'fn_pastos_area_do_mes': {
+        const faz = new Set(Array.isArray(a.p_fazendas) ? a.p_fazendas.map(String) : []);
+        const de = Number(String(a.p_de ?? '').slice(5, 7)); const ate = Number(String(a.p_ate ?? '').slice(5, 7));
+        return PASTOS.filter((p) => faz.has(p.fazenda_id)).flatMap((p) => mesesAte(12).filter((m) => m >= de && m <= ate)
+          .map((m) => ({ pasto_id: p.id, fazenda_id: p.fazenda_id, ano_mes: `${ANO}-${pad(m)}`, area_ha: p.area, fonte: 'vigencia' })));
+      }
       default: return null;
     }
   },
