@@ -77,7 +77,7 @@ describe('Cadastros › Produtores', () => {
     expect(screen.getByTestId('produtor-nome')).toHaveProperty('value', 'Produtora Sintética');
     fireEvent.click(screen.getByTestId('produtores-novo'));
     await waitFor(() => expect(screen.getByTestId('produtor-nome')).toHaveProperty('value', ''));
-    const fazendas = screen.getByRole('button', { name: /Fazendas e participação/ });
+    const fazendas = screen.getByTestId('produtor-guia-fazendas');
     expect(fazendas).toHaveProperty('disabled', true);
     expect(fazendas.getAttribute('title')).toBe('salve o produtor primeiro');
   });
@@ -128,7 +128,7 @@ describe('Cadastros › Produtores', () => {
   it('T5 a composição: ✎ abre a fazenda inteira; a prévia manda o 1º dia do mês e todos os titulares', async () => {
     montar();
     await screen.findByTestId('produtor-nome');
-    fireEvent.click(screen.getByRole('button', { name: /Fazendas e participação/ }));
+    fireEvent.click(screen.getByTestId('produtor-guia-fazendas'));
     const linha = await screen.findByTestId('produtor-fazenda');
     expect(linha.textContent).toContain('Terceiro Sintético 50%');
     fireEvent.click(within(linha).getByTitle('editar a composição desta fazenda'));
@@ -155,13 +155,17 @@ describe('Cadastros › Produtores', () => {
     expect(gravar.getAttribute('title')).toBe('nada muda: não há o que gravar');
   });
 
-  it('T7 abaixo de 1200px: abas com o nome curto (o inteiro no title) e o botão da ficha só com o ícone (o nome do produtor cabe)', async () => {
+  it('T7 (PRODUTORES-TELA-02) abas POR EXTENSO em qualquer largura (o longo no title); abaixo de 1200px o botão da ficha só com o ícone', async () => {
     Object.defineProperty(window, 'innerWidth', { configurable: true, writable: true, value: 1126 });
     montar();
     await screen.findAllByTestId('produtores-item');
     const guia = screen.getByTestId('produtor-guia-fazendas');
-    expect(guia.textContent).toMatch(/^Fazendas\b/);
-    expect(guia.textContent).not.toContain('participação');
+    expect(guia.textContent).toMatch(/^Fazendas/);
+    expect(guia.getAttribute('title')).toContain('Fazendas e participação');
+    for (const [v, nome] of [['identificacao', 'Identificação'], ['contabilidade', 'Contabilidade'], ['certificado', 'Certificado']] as const) {
+      expect(screen.getByTestId(`produtor-guia-${v}`).textContent).toContain(nome);
+    }
+    expect(screen.getByTestId('produtor-guia-identificacao').textContent).not.toContain('Ident.');
     const botao = screen.getByTestId('produtor-ficha-cadastro');
     expect(botao.textContent?.trim()).toBe('');
     expect(botao.getAttribute('aria-label')).toBe('Emitir ficha de cadastro');
@@ -177,14 +181,14 @@ describe('Cadastros › Produtores', () => {
       '[&_.border-input:not([class*=amber]):not([class*=destructive])]:border-[#aab6c4]', '[&_.border-input:focus-visible]:border-[#1F3A5F]',
     ]));
     expect(classe).not.toContain('bg-muted');
-    fireEvent.click(screen.getByRole('button', { name: /Fiscal e Reforma/ }));
+    fireEvent.click(screen.getByTestId('produtor-guia-fiscal'));
     const receita = await screen.findByTestId('produtor-receita-limite');
     expect(receita.className).not.toMatch(/\bborder\b/);
   });
   it('T10 LIMPEZA-TELAS-01 item 3: os modais de composição e de acordo de rateio levam as três camadas da ficha (campo branco, borda escura, foco azul)', async () => {
     montar();
     await screen.findByTestId('produtor-nome');
-    fireEvent.click(screen.getByRole('button', { name: /Fazendas e participação/ }));
+    fireEvent.click(screen.getByTestId('produtor-guia-fazendas'));
     const camadas = ['bg-[#e9edf2]', '[&_.border-input]:bg-white', '[&_.border-input:focus-visible]:border-[#1F3A5F]'];
     const miolo = (d: HTMLElement) => d.querySelector('[data-campos-da-ficha]');
     fireEvent.click(within(await screen.findByTestId('produtor-fazenda')).getByTitle('editar a composição desta fazenda'));

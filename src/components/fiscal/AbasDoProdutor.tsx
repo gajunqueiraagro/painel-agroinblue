@@ -8,6 +8,7 @@
  * certificado é da frente FISCAL-DFE-01 (só o lugar, apagado).
  */
 import { useMemo, useState } from 'react';
+import { consultarCep, fraseDoCep, fraseDoDocumento, fraseDoEmail, mascararAoDigitar, mascararCep, UFS_OFICIAIS, type CepAchado } from '@/lib/validadores';
 import { Plus, X } from 'lucide-react';
 import { Dialog, DialogContent, DialogDescription, DialogTitle } from '@/components/ui/dialog';
 import { Button } from '@/components/ui/button';
@@ -48,18 +49,47 @@ type SetForm = <K extends keyof FormTitular>(k: K, v: FormTitular[K]) => void;
 type Frases = Partial<Record<CampoPendente, string>>;
 const AMBAR = 'border-amber-500 ring-1 ring-amber-400/60';
 /** A frase curta embaixo do campo: lugar SEMPRE reservado (12px), vazio quando nada falta — nada se desloca ao gravar. */
-function FraseDoCampo({ texto, testid }: { texto?: string; testid?: string }) {
-  return <p className="h-[12px] truncate text-[9.5px] leading-[12px] text-amber-700" title={texto} data-testid={testid}>{texto ?? ''}</p>;
+function FraseDoCampo({ texto, formato, info, testid }: { texto?: string; formato?: string | null; info?: string | null; testid?: string }) {
+  /* PRODUTORES-TELA-02: formato errado (vermelho) manda; depois a pendência do banco (âmbar); senão a informação (cinza, ex.: o CEP achado) */
+  const t = formato ?? texto ?? info ?? '';
+  return <p className={cn('h-[12px] whitespace-nowrap text-[9px] leading-[12px]', formato ? 'text-destructive' : texto ? 'text-amber-700' : 'text-muted-foreground')}
+    title={t || undefined} data-testid={testid}>{t}</p>;
 }
 type Previa = (titulo: string, pedido: Pedido, depois?: (r: unknown) => void) => Promise<string | null>;
 
 /* ── Identificação ─────────────────────────────────────────────────────────────────────────────────────────────────────────── */
-export function AbaIdentificacao({ form, set, erros, fazendas, frases = {} }: {
+export function AbaIdentificacao({ form, set, erros, fazendas, frases = {}, consultaCep = consultarCep }: {
   form: FormTitular; set: SetForm; erros: Partial<Record<'nome' | 'documento' | 'ies', string>>;
   fazendas: ReadonlyArray<{ id: string; nome: string }>; frases?: Frases;
+  /** a consulta de CEP (injetável: o teste nunca vai à rede) */
+  consultaCep?: (cep: string) => Promise<CepAchado | null>;
 }) {
-  /* o endereço incompleto marca só as partes VAZIAS do formulário (a pendência é do banco; a parte que falta, o próprio campo mostra) */
-  const faltaEnd = (v: string) => !!frases.endereco && !v.trim();
+  /* a parte do endereço que falta: o banco diz (a frase por campo); o campo vazio fica âmbar */
+  const falta = (c: 'endereco' | 'numero' | 'bairro' | 'municipio' | 'uf' | 'cep') => !!(frases[c] || frases.endereco) && !String(form[c] ?? '').trim();
+  /* PRODUTORES-TELA-02 (09:39): o FORMATO na digitação — a frase diz o que está errado NO campo (validadores únicos); aparece depois de sair do campo */
+  const [tocados, setTocados] = useState<ReadonlySet<string>>(new Set());
+  const tocar = (c: string) => setTocados(t => new Set(t).add(c));
+  const formato = {
+    documento: tocados.has('documento') ? fraseDoDocumento(form.documento) : null,
+    email: tocados.has('email') ? fraseDoEmail(form.email_fiscal) : null,
+    cep: tocados.has('cep') ? fraseDoCep(form.cep) : null,
+    numero: tocados.has('numero') && form.numero.trim().length > 20 ? 'até 20 caracteres (sem número: s/n)' : null,
+  };
+  const [cepInfo, setCepInfo] = useState<string | null>(null);
+  const mudarCep = (v: string) => {
+    const m = mascararCep(v);
+    set('cep', m);
+    setCepInfo(null);
+    if (m.replace(/\D/g, '').length !== 8) return;
+    setCepInfo('consultando o CEP…');
+    void consultaCep(m).then((achado) => {
+      if (!achado) { setCepInfo('não achei este CEP: preencha à mão'); return; }
+      set('municipio', achado.municipio); set('uf', achado.uf);
+      if (!form.bairro.trim() && achado.bairro) set('bairro', achado.bairro);
+      if (!form.endereco.trim() && achado.logradouro) set('endereco', achado.logradouro);
+      setCepInfo(`achado: ${achado.municipio}/${achado.uf}`);
+    });
+  };
   const tipo = tipoDoDocumento(form.documento);
   const pf = tipo !== 'PJ';
   const mudarIe = (i: number, campo: 'uf' | 'ie' | 'fazenda_id', v: string) =>
@@ -78,8 +108,9 @@ export function AbaIdentificacao({ form, set, erros, fazendas, frases = {} }: {
           <div>
             <div className="flex items-center"><Rotulo texto={tipo === 'PJ' ? 'CNPJ' : tipo === 'PF' ? 'CPF' : 'CPF ou CNPJ'} obrig className="mb-0.5" />
               <Info texto="Obrigatório. O CNPJ pode ser alfanumérico (12 posições 0-9/A-Z + 2 dígitos). O dígito é conferido ao salvar." /></div>
-            <Input value={form.documento} onChange={e => set('documento', e.target.value)}
-              className={cn(REGUA_CAMPO, 'tabular-nums', erros.documento && 'border-destructive')} placeholder="000.000.000-00" data-testid="produtor-documento" />
+            <Input value={form.documento} onChange={e => set('documento', mascararAoDigitar(e.target.value))} onBlur={() => tocar('documento')}
+              className={cn(REGUA_CAMPO, 'tabular-nums', (erros.documento || formato.documento) && 'border-destructive')} placeholder="000.000.000-00" data-testid="produtor-documento" />
+            <FraseDoCampo formato={formato.documento ?? erros.documento} testid="produtor-frase-documento" />
           </div>
           <div>
             <Rotulo texto={tipo === 'PJ' ? 'Razão social' : 'Nome completo'} obrig />
@@ -122,21 +153,47 @@ export function AbaIdentificacao({ form, set, erros, fazendas, frases = {} }: {
       </BlocoFormulario>
 
       <BlocoFormulario titulo="Contato fiscal">
-        <div className={cn(GRADE_FORMULARIO, 'grid-cols-[minmax(0,1fr)_minmax(0,1.4fr)]')}>
+        <div className={cn(GRADE_FORMULARIO, 'grid-cols-[minmax(0,1fr)]')}>
           <div data-campo-pendente="email_fiscal"><Rotulo texto="E-mail que recebe as notas" />
-            <Input value={form.email_fiscal} onChange={e => set('email_fiscal', e.target.value)} className={cn(REGUA_CAMPO, frases.email_fiscal && AMBAR)} />
-            <FraseDoCampo texto={frases.email_fiscal} testid="produtor-frase-email" /></div>
-          <div data-campo-pendente="endereco"><Rotulo texto="Endereço fiscal" />
-            <Input value={form.endereco} onChange={e => set('endereco', e.target.value)} className={cn(REGUA_CAMPO, faltaEnd(form.endereco) && AMBAR)} />
-            <FraseDoCampo texto={frases.endereco} testid="produtor-frase-endereco" /></div>
+            <Input value={form.email_fiscal} onChange={e => set('email_fiscal', e.target.value)} onBlur={() => tocar('email')}
+              className={cn(REGUA_CAMPO, formato.email ? 'border-destructive' : frases.email_fiscal && AMBAR)} data-testid="produtor-email" />
+            <FraseDoCampo texto={frases.email_fiscal} formato={formato.email} testid="produtor-frase-email" /></div>
         </div>
-        <div className={cn(GRADE_FORMULARIO, 'mt-1 grid-cols-[minmax(0,1fr)_70px_100px]')}>
-          <div><Rotulo texto="Município" /><Input value={form.municipio} onChange={e => set('municipio', e.target.value)} className={cn(REGUA_CAMPO, faltaEnd(form.municipio) && AMBAR)} /></div>
-          <div>
+      </BlocoFormulario>
+      {/* PRODUTORES-TELA-02 (Chat 09:37/09:39, mock v1 aprovado): o ENDEREÇO FISCAL em partes — o mesmo vai à TecnoSpeed (o pagador do Open
+          Finance) e às notas. CEP com máscara e consulta (preenche município/UF; falhou = manual); o bairro com o atalho "Zona Rural"; o nº com "s/n" */}
+      <BlocoFormulario titulo="Endereço fiscal" dica="o mesmo vai à TecnoSpeed (Open Finance) e às notas">
+        <div className={cn(GRADE_FORMULARIO, 'grid-cols-[140px_minmax(0,1fr)_190px_70px]')}>
+          <div data-campo-pendente="cep"><Rotulo texto="CEP" />
+            <Input value={form.cep} onChange={e => mudarCep(e.target.value)} inputMode="numeric" placeholder="00000-000" onBlur={() => tocar('cep')}
+              className={cn(REGUA_CAMPO, 'tabular-nums', formato.cep ? 'border-destructive' : falta('cep') && AMBAR)} data-testid="produtor-cep" />
+            <FraseDoCampo texto={frases.cep} formato={formato.cep} info={cepInfo} testid="produtor-frase-cep" /></div>
+          <div data-campo-pendente="endereco"><Rotulo texto="Logradouro" />
+            <Input value={form.endereco} onChange={e => set('endereco', e.target.value)} placeholder="rua, rodovia, estrada…"
+              className={cn(REGUA_CAMPO, falta('endereco') && AMBAR)} data-testid="produtor-logradouro" />
+            <FraseDoCampo texto={frases.endereco} testid="produtor-frase-endereco" /></div>
+          <div data-campo-pendente="bairro">
+            <div className="flex items-center"><Rotulo texto="Bairro" className="mb-0.5" />
+              {!form.bairro.trim() && <button type="button" className="ml-auto text-[9px] text-primary underline" onClick={() => set('bairro', 'Zona Rural')}
+                title="endereço rural: o bairro costuma ser Zona Rural" data-testid="produtor-bairro-zona-rural">Zona Rural · usar</button>}</div>
+            <Input value={form.bairro} onChange={e => set('bairro', e.target.value)} placeholder="bairro ou localidade"
+              className={cn(REGUA_CAMPO, falta('bairro') && AMBAR)} data-testid="produtor-bairro" />
+            <FraseDoCampo texto={frases.bairro} testid="produtor-frase-bairro" /></div>
+          <div data-campo-pendente="numero"><Rotulo texto="Nº" />
+            <Input value={form.numero} onChange={e => set('numero', e.target.value)} placeholder="s/n" onBlur={() => tocar('numero')}
+              className={cn(REGUA_CAMPO, 'tabular-nums', formato.numero ? 'border-destructive' : falta('numero') && AMBAR)} data-testid="produtor-numero" />
+            <FraseDoCampo texto={frases.numero ? 'falta (use s/n)' : undefined} formato={formato.numero} testid="produtor-frase-numero" /></div>
+        </div>
+        <div className={cn(GRADE_FORMULARIO, 'grid-cols-[minmax(0,1fr)_70px]')}>
+          <div data-campo-pendente="municipio"><Rotulo texto="Município" />
+            <Input value={form.municipio} onChange={e => set('municipio', e.target.value)} className={cn(REGUA_CAMPO, falta('municipio') && AMBAR)} data-testid="produtor-municipio" />
+            <FraseDoCampo texto={frases.municipio} testid="produtor-frase-municipio" /></div>
+          <div data-campo-pendente="uf">
             <Rotulo texto="UF" />
-            <SearchableSelect value={form.uf} onValueChange={v => set('uf', v)} allLabel="—" allValue="" options={UFS.map(u => ({ value: u, label: u }))} triggerClassName={cn(REGUA_CAMPO, faltaEnd(form.uf) && AMBAR)} />
+            <SearchableSelect value={form.uf} onValueChange={v => set('uf', v)} allLabel="—" allValue="" options={UFS_OFICIAIS.map(u => ({ value: u, label: u }))}
+              triggerClassName={cn(REGUA_CAMPO, falta('uf') && AMBAR)} />
+            <FraseDoCampo texto={frases.uf ? 'falta' : undefined} testid="produtor-frase-uf" />
           </div>
-          <div><Rotulo texto="CEP" /><Input value={form.cep} onChange={e => set('cep', e.target.value)} className={cn(REGUA_CAMPO, 'tabular-nums', faltaEnd(form.cep) && AMBAR)} placeholder="00000-000" /></div>
         </div>
       </BlocoFormulario>
       <p className="text-[10px] text-muted-foreground">CPF/CNPJ e nome são obrigatórios. O resto falta como aviso ("cadastro incompleto"): nada é bloqueado.</p>

@@ -13,9 +13,8 @@
 import { useEffect, useMemo, useState } from 'react';
 import { ChevronDown, ChevronRight, FileDown, Plus, UserRound } from 'lucide-react';
 import { Button } from '@/components/ui/button';
-import { Segmentado } from '@/components/ui/segmentado';
+import { Abas } from '@/components/ui/abas';
 import { Popover, PopoverContent, PopoverTrigger } from '@/components/ui/popover';
-import { TextoReservado } from '@/components/ui/regua-tabela';
 import { useCliente } from '@/contexts/ClienteContext';
 import { useFazenda } from '@/contexts/FazendaContext';
 import { useLarguraDaJanela } from '@/hooks/useLarguraDaJanela';
@@ -28,7 +27,7 @@ import { documentoNaTabela } from '@/lib/fiscal/documentoNaTabela';
 import { baixarFichas, fichaDoProdutor, pendentesDoCliente } from '@/lib/fiscal/fichaDeCadastro';
 import { carregarLogoBase64 } from '@/lib/pdf/pdfChassi';
 import { hojeLocal } from '@/lib/datas/hojeLocal';
-import { ABAS_COM_PENDENCIA, frasesPorCampo, pendenciasDaFicha, pendenciasPorAba, type AbaDaFicha, type CampoPendente } from '@/lib/fiscal/pendenciasDoProdutor';
+import { frasesPorCampo, pendenciasDaFicha, pendenciasPorAba, resumoDasPendencias, type AbaDaFicha, type CampoPendente } from '@/lib/fiscal/pendenciasDoProdutor';
 import { useAcordos, useCondicoesFuturas, useContasDoCliente, useImoveis, useProdutoresApi, useTitulares } from '@/hooks/useProdutores';
 import { useGestoComPrevia } from './PreviaDoBanco';
 import { AbaCertificado, AbaContas, AbaFiscal, AbaGrupo, AbaIdentificacao } from './AbasDoProdutor';
@@ -76,17 +75,17 @@ export function ProdutoresTela({ onIrParaContabilidade, contabil }: { onIrParaCo
           <Plus className="size-3.5" /> Produtor
         </Button>
       </div>
-      <div className="grid min-h-0 flex-1 grid-cols-[clamp(220px,24vw,300px)_minmax(0,1fr)] gap-2 px-4 pb-2 pt-1">
+      <div className="grid min-h-0 flex-1 grid-cols-[clamp(240px,27vw,330px)_minmax(0,1fr)] gap-2 px-4 pb-2 pt-1">
         {/* A LISTA — duas linhas de altura fixa por titular; só ela rola */}
         <section className="flex min-h-0 flex-col overflow-hidden rounded-lg border bg-card" data-testid="produtores-lista">
           <div className="flex h-[28px] shrink-0 items-center justify-between border-b px-2.5 text-[11px] font-semibold">
             <span>Produtores</span>
             <span className="text-[10px] font-normal tabular-nums text-muted-foreground">{titulares.length}</span>
           </div>
-          {/* uma TABELA de uma coluna: o nome longo termina em "…" com o texto inteiro no title da célula (REGRA DE CORTE); o documento nunca corta */}
+          {/* PRODUTORES-TELA-02 (2): a lista é LISTA (não tabela: a régua da linha é 24 e o item tem 2 linhas) — o NOME INTEIRO na 1ª linha (quebra
+              se precisar; fora de tabela nada de "…"), o documento mascarado e os selos na 2ª */}
           <div className="min-h-0 flex-1 overflow-y-auto py-0.5">
-            <table className="w-full table-fixed border-collapse">
-              <tbody>
+            <ul data-testid="produtores-lista">
                 {titulares.map(t => {
                   const selo = seloDoTitular(t, futuras.get(t.id) ?? null);
                   const linha = linhaDoTitular(t);
@@ -96,42 +95,33 @@ export function ProdutoresTela({ onIrParaContabilidade, contabil }: { onIrParaCo
                   const resto = linha.startsWith(docInteiro) ? linha.slice(docInteiro.length) : '';
                   const inteiro = `${t.nome} · ${doc}${resto}${t.pendencias.length ? ` · cadastro incompleto: ${t.pendencias.join(', ')}` : ''}`;
                   return (
-                    <tr key={t.id}>
-                      <td className="p-0" title={inteiro}>
+                    <li key={t.id} title={inteiro}>
                         <button type="button" onClick={() => setSelecionado(t.id)} data-testid="produtores-item"
-                          className={cn('grid h-[38px] w-full grid-cols-[minmax(0,1fr)_auto] content-center gap-x-2 border-l-[3px] px-2.5 text-left hover:bg-muted/50',
+                          className={cn('flex w-full flex-col gap-0.5 border-l-[3px] px-2.5 py-1 text-left hover:bg-muted/50',
                             t.id === selecionado ? 'border-l-primary bg-primary/5' : 'border-l-transparent', !t.ativo && 'opacity-60')}>
-                          {/* linha 1: o nome (cede) e os selos; linha 2: o documento inteiro, sempre (a 918 ele passava por baixo do selo) */}
-                          <span className="truncate text-[11px] font-semibold leading-[15px]">{t.nome}</span>
-                          <span className="flex items-center gap-1 justify-self-end">
-                            <span className={cn('whitespace-nowrap rounded px-1 text-[9.5px] font-semibold leading-[14px]', TOM[selo.tom])}>{selo.texto}</span>
-                            <span className={cn('rounded px-1 text-[9.5px] font-semibold leading-[14px]', TAG_TIPO[t.tipo])}>{t.tipo}</span>
-                          </span>
-                          <span className="col-span-2 flex min-w-0 text-[10px] leading-[15px] text-muted-foreground">
-                            <span className="flex-none whitespace-nowrap tabular-nums">{doc}</span>
-                            <span className="min-w-0 truncate whitespace-pre">{resto}</span>
-                            {t.pendencias.length ? <span className="flex-none whitespace-pre text-amber-700"> · incompleto</span> : null}
+                          <span className="text-[10px] font-semibold leading-[13px]">{t.nome}</span>
+                          <span className="flex min-w-0 flex-wrap items-center gap-1 text-[9.5px] leading-[14px] text-muted-foreground">
+                            <span className="whitespace-nowrap tabular-nums">{doc}</span>
+                            <span className={cn('whitespace-nowrap rounded px-1 text-[9px] font-semibold', TOM[selo.tom])}>{selo.texto}</span>
+                            <span className={cn('rounded px-1 text-[9px] font-semibold', TAG_TIPO[t.tipo])}>{t.tipo}</span>
+                            {t.pendencias.length ? <span className="whitespace-nowrap rounded bg-amber-50 px-1 text-[9px] font-semibold text-amber-700">incompleto</span> : null}
                           </span>
                         </button>
-                      </td>
-                    </tr>
+                    </li>
                   );
                 })}
                 {titulares.length === 0 && (
-                  <tr><td className="px-2.5 py-4 text-center text-[10px] text-muted-foreground">
+                  <li className="px-2.5 py-4 text-center text-[10px] text-muted-foreground">
                     {isLoading ? 'Carregando…' : error ? 'Não consegui ler os produtores. Tente de novo.' : 'Nenhum produtor cadastrado: use “+ Produtor”.'}
-                  </td></tr>
+                  </li>
                 )}
                 {selecionado === 'novo' && (
-                  <tr><td className="p-0">
-                    <div className="grid h-[38px] grid-cols-[minmax(0,1fr)_auto] content-center border-l-[3px] border-l-primary bg-primary/5 px-2.5">
-                      <span className="text-[11px] font-semibold leading-[15px]">Novo produtor</span>
-                      <span className="text-[10px] leading-[15px] text-muted-foreground">ainda não gravado</span>
-                    </div>
-                  </td></tr>
+                  <li className="flex flex-col gap-0.5 border-l-[3px] border-l-primary bg-primary/5 px-2.5 py-1">
+                    <span className="text-[10px] font-semibold leading-[13px]">Novo produtor</span>
+                    <span className="text-[9.5px] leading-[14px] text-muted-foreground">ainda não gravado</span>
+                  </li>
                 )}
-              </tbody>
-            </table>
+            </ul>
           </div>
         </section>
 
@@ -243,13 +233,13 @@ function FichaDoProdutor({ titular, titulares, futura, clienteId, cliente, aoCri
   const curtas = useLarguraDaJanela() < 1200;
   const abas: Array<{ valor: Aba; rotulo: string; curto?: string; desabilitada?: boolean; title?: string; n?: number }> = [
     /* CONTADOR-CONTATOS-01: a 7ª aba (Contabilidade) — abaixo de 1200px os curtos encolhem para as sete caberem a 750px (o nome inteiro no title) */
-    { valor: 'identificacao', rotulo: 'Identificação', curto: 'Ident.' },
+    { valor: 'identificacao', rotulo: 'Identificação' },
     { valor: 'fazendas', rotulo: 'Fazendas e participação', curto: 'Fazendas', desabilitada: novo, title: novo ? motivoNovo : undefined, n: titular?.fazendas.length },
     { valor: 'fiscal', rotulo: 'Fiscal e Reforma', curto: 'Fiscal', desabilitada: novo, title: novo ? motivoNovo : undefined },
     { valor: 'contas', rotulo: 'Contas bancárias', curto: 'Contas', desabilitada: novo, title: novo ? motivoNovo : undefined, n: titular?.contas.length },
     /* CONTADOR-CONTATOS-01: o escritório de contabilidade do cliente (o mesmo para todos os produtores), só leitura + link para Cadastros › Contabilidade */
-    { valor: 'contabilidade', rotulo: 'Contabilidade', curto: 'Contab.', desabilitada: novo || terceiro, title: novo ? motivoNovo : terceiro ? 'o escritório de contabilidade é do produtor' : undefined },
-    { valor: 'certificado', rotulo: 'Certificado digital', curto: 'Certif.' },
+    { valor: 'contabilidade', rotulo: 'Contabilidade', curto: 'Contabilidade', desabilitada: novo || terceiro, title: novo ? motivoNovo : terceiro ? 'o escritório de contabilidade é do produtor' : undefined },
+    { valor: 'certificado', rotulo: 'Certificado digital', curto: 'Certificado' },
     { valor: 'grupo', rotulo: 'Grupo', desabilitada: novo || terceiro, title: novo ? motivoNovo : terceiro ? 'o grupo é só do produtor' : undefined, n: titular?.grupo.length },
   ];
   const tipo = titular?.tipo ?? tipoDoDocumento(form.documento);
@@ -266,7 +256,7 @@ function FichaDoProdutor({ titular, titulares, futura, clienteId, cliente, aoCri
             <PopoverTrigger asChild>
               <button type="button" className="inline-flex min-w-0 flex-none items-center gap-1 whitespace-nowrap rounded px-1 text-[10px] text-amber-700 hover:bg-amber-50 focus-visible:outline-none focus-visible:ring-1 focus-visible:ring-amber-600"
                 title="ver o que falta" data-testid="produtor-pendencias-botao">
-                cadastro incompleto: <span className="tabular-nums">{pendencias.length}</span>
+                cadastro incompleto: <b data-testid="produtor-pendencias-resumo">{resumoDasPendencias(titular.pendencias)}</b>
                 <span className="inline-flex h-[12px] w-[12px] items-center justify-center rounded-full border border-current text-[8px] font-bold leading-none">i</span>
               </button>
             </PopoverTrigger>
@@ -308,15 +298,12 @@ function FichaDoProdutor({ titular, titulares, futura, clienteId, cliente, aoCri
           </PopoverContent>
         </Popover>
       </div>
-      <div className="flex h-[32px] shrink-0 items-center border-b px-3">
-        <Segmentado altura={22} fonte={10} valor={aba} onEscolher={setAba} opcoes={abas.map(a => ({
-          valor: a.valor, desabilitada: a.desabilitada,
-          title: a.title ?? ([curtas && a.curto ? a.rotulo : '', curtas && porAba[a.valor] ? `${porAba[a.valor]} pendência(s)` : ''].filter(Boolean).join(' · ') || undefined),
-          rotulo: <span data-testid={`produtor-guia-${a.valor}`}>{curtas && a.curto ? a.curto : a.rotulo}{a.n != null && <> <TextoReservado texto={a.desabilitada ? '' : String(a.n)} reserva="99" className="ml-0.5 text-[9.5px] opacity-80" /></>}
-            {/* o ponto âmbar + nº de pendências da aba: lugar sempre reservado nas abas que podem ter (nada se desloca ao gravar) */}
-            {/* estreita (< 1200px): as seis abas mal cabem a 750px e o ponto encostava na aba vizinha — o nº vai só no title da aba
-                (o "cadastro incompleto: N" do cabeçalho segue na tela) */}
-            {ABAS_COM_PENDENCIA.has(a.valor) && !curtas && <TextoReservado texto={porAba[a.valor] ? `● ${porAba[a.valor]}` : ''} reserva="● 9" className="ml-1 text-[9.5px] text-amber-600" />}</span>,
+      {/* PRODUTORES-TELA-02 (3): as Abas da casa (ABAS-PADRAO-01), o nome POR EXTENSO (o longo no title, com as pendências da aba); o contador
+          é o número da aba (fazendas, contas, grupo); as pendências estão no cabeçalho ("cadastro incompleto: bairro · CEP") e no title */}
+      <div className="shrink-0 px-2 pt-1">
+        <Abas valor={aba} onEscolher={setAba} testId="produtor-guia" rotuloDaLista="Abas do produtor" opcoes={abas.map(a => ({
+          valor: a.valor, rotulo: a.curto ?? a.rotulo, desabilitada: a.desabilitada, contador: a.desabilitada ? null : a.n ?? null,
+          title: a.title ?? ([a.rotulo, porAba[a.valor] ? `${porAba[a.valor]} pendência(s)` : ''].filter(Boolean).join(' · ') || undefined),
         }))} />
       </div>
       {/* o miolo de cada aba troca de propósito (outros blocos): título, abas e rodapé ficam medidos. Ele ROLA no lugar dele: a 918×516 a

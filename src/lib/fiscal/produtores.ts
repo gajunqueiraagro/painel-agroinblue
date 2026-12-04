@@ -27,8 +27,8 @@ export interface ParticipacaoDoTitular {
 export interface EmpresaDoGrupo { empresa_id: string; empresa: string; participacao: number; atividade: string | null; entra_no_limite: boolean }
 export interface Titular {
   id: string; nome: string; documento: string; documento_formatado: string; tipo: Tipo; papel: Papel; cnpj_produtor: string | null;
-  nascimento: string | null; email_fiscal: string | null; endereco: string | null; municipio: string | null; uf: string | null; cep: string | null;
-  regime_ir: RegimeIr | null; ativo: boolean; ies: IeDoTitular[]; fazendas: ParticipacaoDoTitular[];
+  nascimento: string | null; email_fiscal: string | null; endereco: string | null; numero: string | null; bairro: string | null; municipio: string | null;
+  uf: string | null; cep: string | null; regime_ir: RegimeIr | null; ativo: boolean; ies: IeDoTitular[]; fazendas: ParticipacaoDoTitular[];
   condicao_ibs: { condicao: CondicaoIbs; desde: string | null; motivo: string | null } | null;
   grupo: EmpresaDoGrupo[]; contas: Array<{ conta_id: string; conta: string }>; acordos: number; pendencias: string[];
 }
@@ -63,7 +63,8 @@ export function titularDaLinha(r: Linha): Titular {
   return {
     id: String(r.id ?? ''), nome: txt(r.nome) ?? '', documento: txt(r.documento) ?? '', documento_formatado: txt(r.documento_formatado) ?? txt(r.documento) ?? '',
     tipo: r.tipo === 'PJ' ? 'PJ' : 'PF', papel: r.papel === 'terceiro' ? 'terceiro' : 'produtor', cnpj_produtor: txt(r.cnpj_produtor),
-    nascimento: txt(r.nascimento), email_fiscal: txt(r.email_fiscal), endereco: txt(r.endereco), municipio: txt(r.municipio), uf: txt(r.uf),
+    nascimento: txt(r.nascimento), email_fiscal: txt(r.email_fiscal), endereco: txt(r.endereco), numero: txt(r.numero), bairro: txt(r.bairro),
+    municipio: txt(r.municipio), uf: txt(r.uf),
     cep: txt(r.cep), regime_ir: umDe(REGIMES, r.regime_ir), ativo: r.ativo !== false,
     ies: linhas(r.ies).map(i => ({ uf: txt(i.uf) ?? '', ie: txt(i.ie) ?? '', fazenda_id: txt(i.fazenda_id) })),
     fazendas: linhas(r.fazendas).map(f => ({
@@ -162,17 +163,19 @@ export const somaDaFazenda = (partes: ReadonlyArray<{ participacao: number }>): 
 /* ── o formulário da ficha (Identificação + regime do IR) ─────────────────────────────────────────────────────────────────── */
 export interface FormTitular {
   nome: string; documento: string; papel: Papel; cnpj_produtor: string; nascimento: string; email_fiscal: string; endereco: string;
-  municipio: string; uf: string; cep: string; regime_ir: RegimeIr | ''; ies: IeDoTitular[];
+  /* PRODUTORES-TELA-02: o endereço em partes (lote 119910: o Gravar aceita número e bairro) */
+  numero: string; bairro: string; municipio: string; uf: string; cep: string; regime_ir: RegimeIr | ''; ies: IeDoTitular[];
 }
 export const FORM_VAZIO: FormTitular = {
-  nome: '', documento: '', papel: 'produtor', cnpj_produtor: '', nascimento: '', email_fiscal: '', endereco: '', municipio: '', uf: '', cep: '',
+  nome: '', documento: '', papel: 'produtor', cnpj_produtor: '', nascimento: '', email_fiscal: '', endereco: '', numero: '', bairro: '', municipio: '', uf: '', cep: '',
   regime_ir: '', ies: [],
 };
 export function formDoTitular(t: Titular | null): FormTitular {
   if (!t) return { ...FORM_VAZIO, ies: [] };
   return {
     nome: t.nome, documento: t.documento_formatado, papel: t.papel, cnpj_produtor: t.cnpj_produtor ?? '', nascimento: t.nascimento ?? '',
-    email_fiscal: t.email_fiscal ?? '', endereco: t.endereco ?? '', municipio: t.municipio ?? '', uf: t.uf ?? '', cep: t.cep ?? '',
+    email_fiscal: t.email_fiscal ?? '', endereco: t.endereco ?? '', numero: t.numero ?? '', bairro: t.bairro ?? '', municipio: t.municipio ?? '', uf: t.uf ?? '',
+    cep: t.cep ?? '',
     regime_ir: t.regime_ir ?? '', ies: t.ies.map(i => ({ ...i })),
   };
 }
@@ -188,7 +191,7 @@ const iesIguais = (a: readonly IeDoTitular[], b: readonly IeDoTitular[]): boolea
 /** O `p_dados` da `fn_fiscal_titular_gravar`: no NOVO, tudo; na edição, só o que mudou (chave ausente = o banco mantém; vazio = limpa). */
 export function dadosDoForm(antes: FormTitular | null, depois: FormTitular): Record<string, unknown> {
   const campos: Array<keyof Omit<FormTitular, 'ies'>> = ['nome', 'documento', 'papel', 'nascimento', 'email_fiscal', 'endereco',
-    'municipio', 'uf', 'cep', 'regime_ir'];
+    'numero', 'bairro', 'municipio', 'uf', 'cep', 'regime_ir'];
   const d: Record<string, unknown> = {};
   for (const c of campos) {
     const v = depois[c].trim();
@@ -213,7 +216,7 @@ export function pendenciasDoForm(f: FormTitular): Partial<Record<'nome' | 'docum
 export interface Previa { frase: string; linhas: string[]; avisos: string[]; nadaMuda: boolean }
 const ROTULO_CAMPO: Record<string, string> = {
   nome: 'Nome', documento: 'CPF/CNPJ', papel: 'Papel', cnpj_produtor: 'CNPJ do produtor PF', nascimento: 'Nascimento', email_fiscal: 'E-mail que recebe as notas',
-  endereco: 'Endereço', municipio: 'Município', uf: 'UF', cep: 'CEP', regime_ir: 'Regime do IR', ativo: 'Ativo', ies: 'Inscrições estaduais',
+  endereco: 'Logradouro', numero: 'Número', bairro: 'Bairro', municipio: 'Município', uf: 'UF', cep: 'CEP', regime_ir: 'Regime do IR', ativo: 'Ativo', ies: 'Inscrições estaduais',
   produtor_id: 'Produtor', terceiro_id: 'Terceiro', fazenda_id: 'Fazenda', parte_produtor: 'Parte do produtor', documento_em: 'Documento em nome de',
   como_paga: 'Como paga', palavras: 'Palavras da sugestão', vigencia_inicio: 'Início', vigencia_fim: 'Fim', observacao: 'Observação',
 };
