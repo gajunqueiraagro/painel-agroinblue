@@ -256,7 +256,8 @@ export async function estadoDaConta(pedido: { token: string | null; permitidaId:
     await p.rpc('_fn_openfinance_tecnospeed_conta_gravar', { p_pagador: g.id, p_account_hash: c.account_id, p_tipo: 'BANK', p_final4: null, p_rotulo: 'conta',
       p_conta_bancaria: null, p_status: lida.status, p_link: false, p_autor: autor, p_simular: false });
   }
-  return fim(200, true, lida.status ? `Estado no Open Finance: ${lida.status}.` : 'A TecnoSpeed não informou o estado ainda.', { status_of: lida.status });
+  /* BUG 10:48: a conta já criada e ainda PENDENTE — se a TecnoSpeed devolve o link, ele volta à TELA (o "Copiar link" da linha; nunca ao banco) */
+  return fim(200, true, lida.status ? `Estado no Open Finance: ${lida.status}.` : 'A TecnoSpeed não informou o estado ainda.', { status_of: lida.status, link: lida.link });
 }
 
 /* ─── OF-TECNOSPEED-F4 — o EXTRATO: protocolo (gasta crédito; o limite é do banco: 4/dia de Brasília + 6 h, BANK e CREDIT_CARD separados) →

@@ -1,6 +1,6 @@
 // CONTAS-OF-LINHA-01 — os 5 estados da coluna "Open Finance" de Contas bancárias (sintético).
 import { describe, expect, it } from 'vitest';
-import { bancoDaConta, estadoNaLinha, finaisDaConta, FRASE_CARTAO_EM_BREVE, FRASE_INVESTIMENTO_SEM_OF, itemPedeOTitular, linkVivo, textoDoEstado } from './openfinanceNaLinha';
+import { bancoDaConta, bancosConectados, estadoNaLinha, estadoTecnoSpeed, finaisDaConta, FRASE_CARTAO_EM_BREVE, FRASE_INVESTIMENTO_SEM_OF, itemPedeOTitular, linkVivo, textoDoEstado } from './openfinanceNaLinha';
 import type { EventoDaFila } from './openfinanceTela';
 
 const BANCOS = [
@@ -100,5 +100,26 @@ describe('o tipo da conta manda no Conectar', () => {
   it('ligada segue mostrando o estado da ligação, qualquer que seja o tipo', () => {
     const permitidas = [{ item_id: 'it1', conta_bancaria_id: 'k', final4: '1234', ativo: true }];
     expect(estadoNaLinha(conta('k', 'BB', 'cartao'), { ...vazio, permitidas }).tipo).toBe('conectado');
+  });
+});
+
+describe('OF DUAS VERDADES (Chat 04/12 10:49) — a conta da TecnoSpeed na linha e no selo', () => {
+  const ts = (conta_bancaria_id: string, status_of: string | null, account_id: string) =>
+    ({ item_id: 'chave-do-pagador', conta_bancaria_id, final4: null, ativo: true, provedor: 'tecnospeed', status_of, account_id });
+  it('N1 pendente = "Aguardando o titular" (nunca Conectado); ativo = Conectado; estado estranho = "⚠ Ver no banco"', () => {
+    const permitidas = [ts('a', 'PENDENTE_ATIVACAO', 'h1'), ts('b', 'ATIVO', 'h2'), ts('c', 'REVOGADO', 'h3')];
+    expect(estadoNaLinha(conta('a', 'Sicredi'), { ...vazio, permitidas })).toEqual({ tipo: 'aguardando' });
+    expect(estadoNaLinha(conta('b', 'Sicredi'), { ...vazio, permitidas }).tipo).toBe('conectado');
+    expect(estadoNaLinha(conta('c', 'Sicredi'), { ...vazio, permitidas })).toEqual({ tipo: 'erro_of', status: 'REVOGADO' });
+    expect(textoDoEstado({ tipo: 'aguardando' }).texto).toBe('Aguardando o titular');
+    expect(estadoTecnoSpeed(null)).toBe('aguardando');
+    expect(estadoTecnoSpeed('active')).toBe('ativo');
+  });
+  it('N2 o selo conta pela MESMA regra: pendente não conta; duas contas TecnoSpeed ativas do mesmo pagador = 2; a Pluggy por item', () => {
+    const permitidas = [ts('a', 'PENDENTE_ATIVACAO', 'h1'), ts('b', 'ATIVO', 'h2'), ts('c', 'ATIVO', 'h3'),
+      { item_id: 'it9', conta_bancaria_id: 'd', final4: null, ativo: true }, { item_id: 'it9', conta_bancaria_id: 'e', final4: null, ativo: true }];
+    const linhas = ['a', 'b', 'c', 'd', 'e'].map(id => ({ contaId: id, estado: estadoNaLinha(conta(id, 'Sicredi'), { ...vazio, permitidas }) }));
+    expect(bancosConectados(permitidas, linhas)).toBe(3);   // h2 + h3 (TecnoSpeed) + it9 (Pluggy)
+    expect(bancosConectados(permitidas, linhas.filter(l => l.contaId === 'a'))).toBe(0);
   });
 });
