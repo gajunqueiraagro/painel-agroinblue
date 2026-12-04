@@ -132,7 +132,8 @@ describe('VISAO-GERAL-04 — sem espaço sobrando', () => {
   it('a linha de baixo: 3 blocos de largura igual (os do perfil), na mesma altura; a Área na coluna da direita, com o resto da altura', () => {
     expect(V2HOME).toContain('<div className="grid grid-cols-1 items-stretch gap-1.5 min-[1000px]:grid-cols-[repeat(3,minmax(0,1fr))]" data-testid="vg-linha-caixa">');
     expect(V2HOME).toMatch(/subtitle="regime de caixa · sem transferências"\s*className="h-full"/);
-    expect(V2HOME).toMatch(/subtitle="cabeças · Evolução do rebanho"\s*className="h-full" testid="vg-rebanho"/);
+    /* VG-AJUSTES-02 item 2: com abas o subtítulo sai (título fixo); uma atividade só, o de sempre */
+    expect(V2HOME).toMatch(/subtitle=\{tituloComAbas \? undefined : 'cabeças · Evolução do rebanho'\}\s*className="h-full" testid="vg-rebanho"/);
     expect(V2HOME).toMatch(/subtitle="a pagar e a receber · vencimento" className="h-full" testid="vg-proximos-30"/);
     expect(V2HOME).toMatch(/title=\{isPeriodo \? 'Área média no período' : 'Área no mês'\}\s*className="h-full"/);
     const linhaCaixa = V2HOME.slice(V2HOME.indexOf('data-testid="vg-linha-caixa"'), V2HOME.indexOf('<TabelaFazendasVG'));
