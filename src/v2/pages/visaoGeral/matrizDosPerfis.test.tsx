@@ -52,24 +52,11 @@ describe('os blocos ligados', () => {
 });
 
 describe('Próximos 30 dias', () => {
-  it('sem o leitor: TODA linha "—" com o porquê no title (nunca zero)', () => {
-    render(<LinhasProximos30 dados={null} />);
-    for (const id of ['vg-p30-a-pagar', 'vg-p30-prontos', 'vg-p30-faltando', 'vg-p30-a-receber', 'vg-p30-saldo']) {
-      const l = screen.getByTestId(id);
-      expect(l.lastElementChild?.textContent).toBe('—');
-      expect(l.getAttribute('title')).toBe(PORQUE_SEM_PROXIMOS_30);
+  it('sem o leitor: TODO número "—" com o porquê no title (nunca zero); o resto em proximos30.test.tsx', () => {
+    render(<LinhasProximos30 dados={null} hoje="2026-12-04" />);
+    for (const id of ['vg-p30-caixa', 'vg-p30-a-pagar', 'vg-p30-a-receber', 'vg-p30-saldo']) {
+      expect(screen.getByTestId(`${id}-valor`).textContent).toBe('—');
+      expect(screen.getByTestId(id).getAttribute('title')).toBe(PORQUE_SEM_PROXIMOS_30);
     }
-  });
-
-  it('com o dado: a pagar com "−", a receber sem sinal, a contagem no rótulo; zero é "0" (valor real) e sem title', () => {
-    render(<LinhasProximos30 dados={{ aPagar: { n: 14, valor: 96420 }, prontos: { n: 9, valor: 61300 }, faltando: { n: 5, valor: 35120 },
-      aReceber: { n: 0, valor: 0 }, saldoProjetado: -1234 }} />);
-    const t = (id: string) => [screen.getByTestId(id).firstElementChild?.textContent, screen.getByTestId(id).lastElementChild?.textContent];
-    expect(t('vg-p30-a-pagar')).toEqual(['A pagar · 14', '−96.420']);
-    expect(t('vg-p30-prontos')).toEqual(['prontos (verde) · 9', '−61.300']);
-    expect(t('vg-p30-faltando')).toEqual(['faltando (âmbar) · 5', '−35.120']);
-    expect(t('vg-p30-a-receber')).toEqual(['A receber · 0', '0']);
-    expect(t('vg-p30-saldo')).toEqual(['Saldo projetado', '−1.234']);
-    expect(screen.getByTestId('vg-p30-saldo').getAttribute('title')).toBeNull();
   });
 });
