@@ -9,7 +9,7 @@
  */
 import { CAMPO_DA_FICHA, BOTAO_DA_FICHA } from './camposDaFicha';
 import { useMemo, useState } from 'react';
-import { consultarCep, fraseDoCep, fraseDoDocumento, fraseDoEmail, mascararAoDigitar, mascararCep, UFS_OFICIAIS, type CepAchado } from '@/lib/validadores';
+import { consultarCep, fraseDoCep, fraseDoDocumento, fraseDoEmail, fraseDoTelefone, mascararAoDigitar, mascararCep, mascararTelefone, UFS_OFICIAIS, type CepAchado } from '@/lib/validadores';
 import { Plus, X } from 'lucide-react';
 import { Dialog, DialogContent, DialogDescription, DialogTitle } from '@/components/ui/dialog';
 import { Button } from '@/components/ui/button';
@@ -72,9 +72,18 @@ export function AbaIdentificacao({ form, set, erros, fazendas, frases = {}, cons
   /* PRODUTORES-TELA-02 (09:39): o FORMATO na digitação — a frase diz o que está errado NO campo (validadores únicos); aparece depois de sair do campo */
   const [tocados, setTocados] = useState<ReadonlySet<string>>(new Set());
   const tocar = (c: string) => setTocados(t => new Set(t).add(c));
-  const formato = {
+  const formato: Record<string, string | null> = {
     documento: tocados.has('documento') ? fraseDoDocumento(form.documento) : null,
     email: tocados.has('email') ? fraseDoEmail(form.email_fiscal) : null,
+    /* PRODUTORES-CONTATOS-01: os contatos pessoais e o representante — o mesmo validador único, depois de sair do campo */
+    email_pessoal: tocados.has('email_pessoal') ? fraseDoEmail(form.email_pessoal) : null,
+    celular: tocados.has('celular') ? fraseDoTelefone(form.celular) : null,
+    telefone_fixo: tocados.has('telefone_fixo') ? fraseDoTelefone(form.telefone_fixo) : null,
+    contato_alt_celular: tocados.has('contato_alt_celular') ? fraseDoTelefone(form.contato_alt_celular) : null,
+    contato_alt_email: tocados.has('contato_alt_email') ? fraseDoEmail(form.contato_alt_email) : null,
+    rep_cpf: tocados.has('rep_cpf') && form.rep_cpf.trim() ? (soDocumento(form.rep_cpf).length !== 11 ? 'CPF: 11 dígitos' : fraseDoDocumento(form.rep_cpf)) : null,
+    rep_email: tocados.has('rep_email') ? fraseDoEmail(form.rep_email) : null,
+    rep_celular: tocados.has('rep_celular') ? fraseDoTelefone(form.rep_celular) : null,
     cep: tocados.has('cep') ? fraseDoCep(form.cep) : null,
     numero: tocados.has('numero') && form.numero.trim().length > 20 ? 'até 20 caracteres (sem número: s/n)' : null,
   };
@@ -95,6 +104,22 @@ export function AbaIdentificacao({ form, set, erros, fazendas, frases = {}, cons
   };
   const tipo = tipoDoDocumento(form.documento);
   const pf = tipo !== 'PJ';
+  /* PRODUTORES-CONTATOS-01: um campo de contato = rótulo + input + a frase (formato do validador único, ou a pendência do banco); telefone e CPF
+     mascarados ao digitar; e-mail com o teclado de e-mail */
+  type ChaveContato = 'email_pessoal' | 'celular' | 'telefone_fixo' | 'contato_alt_nome' | 'contato_alt_relacao' | 'contato_alt_celular' | 'contato_alt_email'
+    | 'rep_nome' | 'rep_cpf' | 'rep_cargo' | 'rep_email' | 'rep_celular';
+  const campoContato = (k: ChaveContato, rotulo: string, o: { email?: boolean; telefone?: boolean; cpf?: boolean; ambar?: boolean; frase?: string; placeholder?: string } = {}) => {
+    const erro: string | null = formato[k] ?? null;
+    return (
+      <div className="min-w-0" data-campo-pendente={k === 'email_pessoal' ? 'email_pessoal' : undefined}>
+        <Rotulo texto={rotulo} />
+        <Input value={form[k]} inputMode={o.email ? 'email' : o.telefone || o.cpf ? 'numeric' : undefined} placeholder={o.placeholder ?? (o.telefone ? 'com DDD' : o.cpf ? '000.000.000-00' : undefined)}
+          onChange={e => set(k, o.telefone ? mascararTelefone(e.target.value) : o.cpf ? mascararAoDigitar(e.target.value) : e.target.value)} onBlur={() => tocar(k)}
+          className={cn(CAMPO_DA_FICHA, (o.telefone || o.cpf) && 'tabular-nums', erro ? 'border-destructive' : o.ambar && AMBAR)} data-testid={`produtor-${k.replace(/_/g, '-')}`} />
+        <FraseDoCampo texto={o.frase} formato={erro} testid={`produtor-frase-${k.replace(/_/g, '-')}`} />
+      </div>
+    );
+  };
   const mudarIe = (i: number, campo: 'uf' | 'ie' | 'fazenda_id', v: string) =>
     set('ies', form.ies.map((x, j) => (j === i ? { ...x, [campo]: campo === 'fazenda_id' ? (v || null) : v } : x)));
   return (
@@ -131,7 +156,11 @@ export function AbaIdentificacao({ form, set, erros, fazendas, frases = {}, cons
             <DatePicker value={form.nascimento} onChange={v => set('nascimento', v ?? '')} className={cn(CAMPO_DA_FICHA, frases.nascimento && AMBAR)} />
             <FraseDoCampo texto={pf ? frases.nascimento : undefined} testid="produtor-frase-nascimento" />
           </div>
-          <div />
+          {/* PRODUTORES-CONTATOS-01: como a gente chama ("Rita"); na PJ, o nome fantasia/de uso */}
+          <div>
+            <Rotulo texto={pf ? 'Nome de uso' : 'Nome fantasia'} />
+            <Input value={form.nome_uso} onChange={e => set('nome_uso', e.target.value)} className={CAMPO_DA_FICHA} data-testid="produtor-nome-uso" />
+          </div>
         </div>
       </BlocoFormulario>
 
@@ -155,7 +184,41 @@ export function AbaIdentificacao({ form, set, erros, fazendas, frases = {}, cons
         </div>
       </BlocoFormulario>
 
-      <BlocoFormulario titulo="Contato fiscal">
+      {/* PRODUTORES-CONTATOS-01 (Chat 15:31; lista cadastros-padrao-produtor-campos, seção 2): os contatos PESSOAIS, separados do Contato fiscal
+          (o das notas, do contador). O termo do Open Finance vai para o e-mail pessoal (PF) ou o do representante (PJ). */}
+      <BlocoFormulario titulo="Contatos pessoais" dica="o termo do Open Finance vai para o e-mail pessoal">
+        {/* três linhas: cabe a 918 (o e-mail nunca corta) */}
+        <div className={cn(GRADE_FORMULARIO, 'grid-cols-[minmax(0,1fr)_118px_132px]')}>
+          {campoContato('email_pessoal', 'E-mail pessoal', { email: true, ambar: !!frases.email_pessoal, frase: frases.email_pessoal })}
+          {campoContato('celular', 'Celular / WhatsApp', { telefone: true })}
+          <div><Rotulo texto="Preferência de contato" />
+            <Segmentado altura={24} fonte={10} valor={form.contato_preferencia} onEscolher={v => set('contato_preferencia', v === form.contato_preferencia ? '' : v)} opcoes={[
+              { valor: 'email', rotulo: 'E-mail', title: 'avisos e o termo por e-mail' },
+              { valor: 'whatsapp', rotulo: 'WhatsApp', title: 'avisos pelo WhatsApp do celular' },
+            ]} /></div>
+        </div>
+        <div className={cn(GRADE_FORMULARIO, 'mt-1 grid-cols-[118px_minmax(0,1fr)_110px]')}>
+          {campoContato('telefone_fixo', 'Telefone fixo', { telefone: true })}
+          {campoContato('contato_alt_nome', 'Contato alternativo')}
+          {campoContato('contato_alt_relacao', 'Relação', { placeholder: 'filha, gerente' })}
+        </div>
+        <div className={cn(GRADE_FORMULARIO, 'mt-1 grid-cols-[118px_minmax(0,1fr)]')}>
+          {campoContato('contato_alt_celular', 'Celular do contato', { telefone: true })}
+          {campoContato('contato_alt_email', 'E-mail do contato', { email: true })}
+        </div>
+      </BlocoFormulario>
+      {!pf && (
+        <BlocoFormulario titulo="Representante legal" dica="quem assina o termo do Open Finance pela empresa">
+          <div className={cn(GRADE_FORMULARIO, 'grid-cols-[minmax(0,1fr)_120px_120px_minmax(0,1fr)_120px]')} data-campo-pendente="rep_nome">
+            {campoContato('rep_nome', 'Nome', { ambar: !!frases.rep_nome && !form.rep_nome.trim(), frase: frases.rep_nome })}
+            {campoContato('rep_cpf', 'CPF', { cpf: true, ambar: !!frases.rep_nome && !form.rep_cpf.trim() })}
+            {campoContato('rep_cargo', 'Cargo', { placeholder: 'sócio, diretor' })}
+            {campoContato('rep_email', 'E-mail', { email: true, ambar: !!frases.rep_nome && !form.rep_email.trim() })}
+            {campoContato('rep_celular', 'Celular', { telefone: true })}
+          </div>
+        </BlocoFormulario>
+      )}
+      <BlocoFormulario titulo="Contato fiscal" dica="o das notas (contador)">
         <div className={cn(GRADE_FORMULARIO, 'grid-cols-[minmax(0,1fr)]')}>
           <div data-campo-pendente="email_fiscal"><Rotulo texto="E-mail que recebe as notas" />
             <Input value={form.email_fiscal} onChange={e => set('email_fiscal', e.target.value)} onBlur={() => tocar('email')}

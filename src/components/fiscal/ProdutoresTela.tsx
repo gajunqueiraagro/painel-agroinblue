@@ -27,7 +27,7 @@ import { documentoNaTabela } from '@/lib/fiscal/documentoNaTabela';
 import { baixarFichas, fichaDoProdutor, pendentesDoCliente } from '@/lib/fiscal/fichaDeCadastro';
 import { carregarLogoBase64 } from '@/lib/pdf/pdfChassi';
 import { hojeLocal } from '@/lib/datas/hojeLocal';
-import { frasesPorCampo, pendenciasDaFicha, pendenciasPorAba, resumoDasPendencias, type AbaDaFicha, type CampoPendente } from '@/lib/fiscal/pendenciasDoProdutor';
+import { finalidadeDe, frasesPorCampo, itemCurto, pendenciasDaFicha, pendenciasPorAba, resumoDasPendencias, type AbaDaFicha, type CampoPendente } from '@/lib/fiscal/pendenciasDoProdutor';
 import { useAcordos, useCondicoesFuturas, useContasDoCliente, useImoveis, useProdutoresApi, useTitulares } from '@/hooks/useProdutores';
 import { useGestoComPrevia } from './PreviaDoBanco';
 import { AbaCertificado, AbaContas, AbaFiscal, AbaGrupo, AbaIdentificacao } from './AbasDoProdutor';
@@ -263,12 +263,13 @@ function FichaDoProdutor({ titular, titulares, futura, clienteId, cliente, aoCri
             </PopoverTrigger>
             <PopoverContent align="start" className="w-[280px] p-1.5" data-testid="produtor-pendencias-lista">
               <p className="px-1.5 pb-1 text-[10px] text-muted-foreground">O que falta (aviso; nada é bloqueado)</p>
+              {/* PRODUTORES-CONTATOS-01 (Chat 15:31): cada item diz PARA QUE falta (Open Finance · nota · LCDPR · IBS/CBS) */}
               <ul>
                 {pendencias.map(p => (
-                  <li key={p.texto}>
+                  <li key={p.texto} data-finalidade={finalidadeDe(p.texto)}>
                     <button type="button" onClick={() => irPara(p.aba, p.campo)} disabled={!p.aba} data-testid="produtor-pendencia"
                       className="grid h-[22px] w-full grid-cols-[minmax(0,1fr)_auto] items-center gap-2 rounded px-1.5 text-left text-[10px] hover:bg-muted disabled:cursor-default disabled:hover:bg-transparent">
-                      <span className="truncate" title={p.texto}>{p.texto}</span>
+                      <span className="truncate" title={p.texto}><span className="text-muted-foreground">para {finalidadeDe(p.texto)}: </span>{itemCurto(p.texto)}</span>
                       <span className="inline-flex items-center whitespace-nowrap text-[9.5px] text-primary">{p.aba ? <>{ROTULO_ABA[p.aba]}<ChevronRight className="h-3 w-3" /></> : ''}</span>
                     </button>
                   </li>

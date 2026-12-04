@@ -6,7 +6,7 @@
  */
 export type AbaDaFicha = 'identificacao' | 'fazendas' | 'fiscal' | 'contas' | 'contabilidade' | 'certificado' | 'grupo';
 export type CampoPendente = 'ies' | 'nascimento' | 'email_fiscal' | 'endereco' | 'numero' | 'bairro' | 'municipio' | 'uf' | 'cep' | 'regime_ir'
-  | 'condicao_ibs' | 'fazendas';
+  | 'condicao_ibs' | 'fazendas' | 'email_pessoal' | 'rep_nome';
 
 /** Os textos EXATOS do `_fn_fiscal_titular_pendencias` (117290) e onde cada um se resolve. */
 export const ONDE_RESOLVER: Readonly<Record<string, { aba: AbaDaFicha; campo: CampoPendente }>> = {
@@ -25,6 +25,9 @@ export const ONDE_RESOLVER: Readonly<Record<string, { aba: AbaDaFicha; campo: Ca
   'Sem fazenda': { aba: 'fazendas', campo: 'fazendas' },
   /* 115380: o CNPJ é de cada estabelecimento — resolve-se na lista de inscrições estaduais */
   'Sem CNPJ do estabelecimento': { aba: 'identificacao', campo: 'ies' },
+  /* PRODUTORES-CONTATOS-01 (lote 119940): o que o termo do Open Finance precisa (para quem o termo vai) */
+  'Falta para o Open Finance: e-mail pessoal': { aba: 'identificacao', campo: 'email_pessoal' },
+  'Falta para o Open Finance: representante legal (nome, CPF e e-mail)': { aba: 'identificacao', campo: 'rep_nome' },
 };
 
 /** As abas onde alguma pendência mora (o lugar do ponto âmbar fica reservado só nelas). */
@@ -57,10 +60,41 @@ export function frasesPorCampo(pendencias: readonly string[]): Partial<Record<Ca
 /** PRODUTORES-TELA-02 (5) — o "cadastro incompleto" DIZ o que falta, curto: "bairro · CEP" (até 3; o resto vira "+N"). O texto inteiro do banco
  *  segue na lista do ⓘ. Texto desconhecido entra como veio. */
 const CURTO: Readonly<Record<string, string>> = {
-  'Sem inscrição estadual': 'IE', 'Sem data de nascimento': 'nascimento', 'Sem e-mail fiscal': 'e-mail', 'Endereço fiscal incompleto': 'endereço',
+  'Sem inscrição estadual': 'IE', 'Sem data de nascimento': 'nascimento', 'Sem e-mail fiscal': 'e-mail das notas', 'Endereço fiscal incompleto': 'endereço',
   'Endereço sem logradouro': 'logradouro', 'Endereço sem número (use s/n)': 'número', 'Endereço sem bairro': 'bairro', 'Endereço sem município': 'município',
   'Endereço sem UF': 'UF', 'Endereço sem CEP': 'CEP', 'Sem regime do IR': 'regime do IR', 'Sem condição no IBS/CBS': 'IBS/CBS', 'Sem fazenda': 'fazenda',
+  'Sem CNPJ do estabelecimento': 'CNPJ do estabelecimento',
+  'Falta para o Open Finance: e-mail pessoal': 'e-mail pessoal (Open Finance)',
+  'Falta para o Open Finance: representante legal (nome, CPF e e-mail)': 'representante legal (Open Finance)',
 };
+/** PRODUTORES-CONTATOS-01 (Chat 15:31: "o aviso diz PARA QUE falta") — cada texto do banco vai para a sua finalidade; o desconhecido fica em "outros".
+ *  Só agrupa (o texto continua o do banco, na lista do ⓘ). */
+export type Finalidade = 'o Open Finance' | 'a nota' | 'o LCDPR' | 'o IBS/CBS' | 'outros';
+const PREFIXO_OF = 'Falta para o Open Finance: ';
+const FINALIDADE: Readonly<Record<string, Finalidade>> = {
+  'Sem inscrição estadual': 'a nota', 'Sem e-mail fiscal': 'a nota', 'Sem CNPJ do estabelecimento': 'a nota',
+  'Endereço sem logradouro': 'a nota', 'Endereço sem número (use s/n)': 'a nota', 'Endereço sem bairro': 'a nota', 'Endereço sem município': 'a nota',
+  'Endereço sem UF': 'a nota', 'Endereço sem CEP': 'a nota',
+  'Sem data de nascimento': 'o LCDPR', 'Sem regime do IR': 'o LCDPR', 'Sem fazenda': 'o LCDPR',
+  'Sem condição no IBS/CBS': 'o IBS/CBS',
+};
+const ORDEM_FINALIDADE: readonly Finalidade[] = ['o Open Finance', 'a nota', 'o LCDPR', 'o IBS/CBS', 'outros'];
+export function finalidadeDe(texto: string): Finalidade {
+  if (texto.startsWith(PREFIXO_OF)) return 'o Open Finance';
+  return Object.prototype.hasOwnProperty.call(FINALIDADE, texto) ? FINALIDADE[texto] : 'outros';
+}
+/** o item curto de cada texto ("bairro", "e-mail pessoal") */
+export function itemCurto(texto: string): string {
+  if (texto.startsWith(PREFIXO_OF)) return texto.slice(PREFIXO_OF.length);
+  return Object.prototype.hasOwnProperty.call(CURTO, texto) ? CURTO[texto] : texto;
+}
+/** "falta para o Open Finance: e-mail pessoal · a nota: bairro, CEP · o LCDPR: fazenda" (a ordem: Open Finance, nota, LCDPR, IBS/CBS, outros) */
+export function resumoPorFinalidade(pendencias: readonly string[]): string {
+  const grupos = new Map<Finalidade, string[]>();
+  for (const p of pendencias) { const f = finalidadeDe(p); grupos.set(f, [...(grupos.get(f) ?? []), itemCurto(p)]); }
+  const partes = ORDEM_FINALIDADE.filter(f => grupos.has(f)).map(f => `${f}: ${(grupos.get(f) ?? []).join(', ')}`);
+  return partes.length ? `falta para ${partes.join(' · ')}` : '';
+}
 export function resumoDasPendencias(pendencias: readonly string[], maximo = 3): string {
   const curtos = pendencias.map(p => (Object.prototype.hasOwnProperty.call(CURTO, p) ? CURTO[p] : p));
   return curtos.length <= maximo ? curtos.join(' · ') : `${curtos.slice(0, maximo).join(' · ')} +${curtos.length - maximo}`;

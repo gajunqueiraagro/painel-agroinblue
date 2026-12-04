@@ -54,13 +54,13 @@ function montar(titulares: Titular[] = [PENDENTE, COMPLETO], largura = 1440) {
 
 describe('PROD-PENDENCIAS-VISIVEIS-01', () => {
   it('V1 o mapa conhece exatamente os textos da função do banco', () => {
-    /* a definição VIGENTE é a do lote 119910 (PRODUTORES-TELA-02: o endereço item a item) */
-    const sql = readFileSync('supabase/migrations/20261028119910_produtores_tela_02_numero_bairro.sql', 'utf8');
+    /* a definição VIGENTE é a do lote 119940 (PRODUTORES-CONTATOS-01: + o que falta para o Open Finance) */
+    const sql = readFileSync('supabase/migrations/20261028119940_produtores_contatos_pessoais.sql', 'utf8');
     const i = sql.indexOf('function public._fn_fiscal_titular_pendencias');
     expect(i).toBeGreaterThan(0);
     const corpo = sql.slice(i, sql.indexOf('$function$;', i));
     const textos = [...corpo.matchAll(/then '([^']+)' end/g)].map(m => m[1]);
-    expect(textos.length).toBe(13);
+    expect(textos.length).toBe(15);
     expect([...textos].sort()).toEqual(Object.keys(ONDE_RESOLVER).sort());
   });
 
@@ -75,11 +75,12 @@ describe('PROD-PENDENCIAS-VISIVEIS-01', () => {
     montar();
     const botao = await screen.findByTestId('produtor-pendencias-botao');
     /* PRODUTORES-TELA-02 (5): o cabeçalho DIZ o que falta */
-    expect(screen.getByTestId('produtor-pendencias-resumo').textContent).toBe('e-mail · regime do IR · fazenda');
+    expect(screen.getByTestId('produtor-pendencias-resumo').textContent).toBe('e-mail das notas · regime do IR · fazenda');
     fireEvent.click(botao);
     const lista = await screen.findByTestId('produtor-pendencias-lista');
     const itens = within(lista).getAllByTestId('produtor-pendencia');
-    expect(itens.map(i => i.textContent)).toEqual(['Sem e-mail fiscalIdentificação', 'Sem regime do IRFiscal', 'Sem fazendaFazendas']);
+    /* PRODUTORES-CONTATOS-01: cada item diz PARA QUE falta */
+    expect(itens.map(i => i.textContent)).toEqual(['para a nota: e-mail das notasIdentificação', 'para o LCDPR: regime do IRFiscal', 'para o LCDPR: fazendaFazendas']);
     expect(screen.getByTestId('produtor-frase-email').textContent).toBe('Sem e-mail fiscal');
     fireEvent.click(itens[1]);
     await waitFor(() => expect(screen.getByTestId('produtor-aba-fiscal-miolo')).toBeTruthy());

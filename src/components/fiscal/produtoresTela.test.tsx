@@ -70,6 +70,36 @@ beforeEach(() => {
 });
 
 describe('Cadastros › Produtores', () => {
+  it('T12 (PRODUTORES-CONTATOS-01) PF: "Contatos pessoais" separados do Contato fiscal, sem representante; telefone mascarado; e-mail ruim = frase; o que falta para o OF fica âmbar; o Gravar leva o contato', async () => {
+    montar([{ ...VERA, pendencias: ['Falta para o Open Finance: e-mail pessoal'] }, { ...HIGINO }]);
+    const email = await screen.findByTestId('produtor-email-pessoal');
+    expect(screen.queryByTestId('produtor-rep-nome')).toBeNull();
+    expect(email.className).toContain('border-amber-500');
+    expect(screen.getByTestId('produtor-frase-email-pessoal').textContent).toBe('Falta para o Open Finance: e-mail pessoal');
+    fireEvent.change(email, { target: { value: 'sem-arroba' } }); fireEvent.blur(email);
+    expect(screen.getByTestId('produtor-frase-email-pessoal').textContent).not.toBe('Falta para o Open Finance: e-mail pessoal');
+    expect(email.className).toContain('border-destructive');
+    fireEvent.change(email, { target: { value: 'rita@exemplo.com.br' } });
+    fireEvent.change(screen.getByTestId('produtor-celular'), { target: { value: '34998765432' } });
+    expect(screen.getByTestId('produtor-celular')).toHaveProperty('value', '(34) 99876-5432');
+    fireEvent.click(screen.getByTestId('produtor-salvar'));
+    await waitFor(() => expect(gravarTitular).toHaveBeenLastCalledWith('cli', 't-vera', { email_pessoal: 'rita@exemplo.com.br', celular: '(34) 99876-5432' }, true));
+    expect(screen.getByTestId('produtor-email')).toHaveProperty('value', 'fiscal@teste.com.br');
+  });
+
+  it('T13 (PRODUTORES-CONTATOS-01) PJ: o "Representante legal" aparece; CPF inválido = frase; a pendência do OF marca o nome', async () => {
+    const EMPRESA = titularDaLinha({ id: 't-pj', nome: 'Agro Sintética Ltda', documento: '11222333000181', documento_formatado: '11.222.333/0001-81', tipo: 'PJ',
+      papel: 'produtor', ativo: true, ies: [], fazendas: [], grupo: [], contas: [], acordos: 0, pendencias: ['Falta para o Open Finance: representante legal (nome, CPF e e-mail)'] });
+    montar([EMPRESA]);
+    const nome = await screen.findByTestId('produtor-rep-nome');
+    expect(nome.className).toContain('border-amber-500');
+    const cpf = screen.getByTestId('produtor-rep-cpf');
+    fireEvent.change(cpf, { target: { value: '39053344704' } }); fireEvent.blur(cpf);
+    expect(screen.getByTestId('produtor-frase-rep-cpf').textContent).not.toBe('');
+    fireEvent.change(cpf, { target: { value: '39053344705' } });
+    expect(screen.getByTestId('produtor-frase-rep-cpf').textContent).toBe('');
+  });
+
   it('T1 a lista com o selo; abre no primeiro; o novo só tem a Identificação', async () => {
     montar();
     const itens = await screen.findAllByTestId('produtores-item');

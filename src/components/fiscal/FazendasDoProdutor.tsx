@@ -63,9 +63,11 @@ export function AbaFazendas({ titular, titulares, fazendas, imoveis, composicao,
     <div className="flex min-h-0 flex-1 flex-col gap-1.5" data-testid="produtor-aba-fazendas">
       <div className={cn(QUADRO_FICHA, 'max-h-[132px] shrink-0')}>
         <table className="w-full table-fixed border-collapse">
-          <colgroup><col /><col style={{ width: 140 }} /><col style={{ width: 86 }} /><col style={{ width: 70 }} /><col style={{ width: 82 }} /><col /><col style={{ width: 20 }} /></colgroup>
+          {/* PRODUTORES-TELA-02 régua (Chat 15:22): uma informação por coluna — NIRF | CCIR | CAR (antes juntos no 'Imóvel', cortado) */}
+          <colgroup><col /><col style={{ width: 72 }} /><col style={{ width: 36 }} /><col style={{ width: 32 }} /><col style={{ width: 86 }} /><col style={{ width: 70 }} /><col style={{ width: 82 }} /><col /><col style={{ width: 20 }} /></colgroup>
           <thead className="text-primary-foreground"><tr>
-            <th className={TH_FICHA}>Fazenda</th><th className={TH_FICHA}>Imóvel</th>
+            <th className={TH_FICHA}>Fazenda</th><th className={TH_FICHA} title="o NIRF do imóvel (Receita)">NIRF</th>
+            <th className={cn(TH_FICHA, 'text-center')} title="o CCIR do imóvel (INCRA) está no cadastro?">CCIR</th><th className={cn(TH_FICHA, 'text-center')} title="o CAR do imóvel está no cadastro?">CAR</th>
             <th className={TH_FICHA}><span className="inline-flex items-center">Condição<Info texto="Proprietário, condômino, arrendatário, parceiro ou comodatário. Vai para o LCDPR, no cadastro do imóvel." /></span></th>
             <th className={TH_FICHA_NUM}><span className="inline-flex items-center">Particip.<Info texto="Parte do produtor nas receitas e despesas da fazenda. O livro caixa dele leva essa parte de cada lançamento, a não ser que o lançamento diga outra coisa." /></span></th>
             <th className={TH_FICHA}>Vigência</th><th className={cn(TH_FICHA, 'truncate')} title="Divide com: os outros titulares desta fazenda">Divide com</th><th className={TH_FICHA} />
@@ -73,12 +75,14 @@ export function AbaFazendas({ titular, titulares, fazendas, imoveis, composicao,
           <tbody>
             {titular.fazendas.map(f => {
               const im = imovelDe.get(f.fazenda_id);
-              const imovel = im ? [im.nirf ? `NIRF ${im.nirf}` : 'sem NIRF', `CCIR ${im.ccir ? '✓' : '—'}`, `CAR ${im.car ? '✓' : '—'}`].join(' · ') : '—';
               const divide = comQuemDivide(f.fazenda_id, titular.id, composicao);
               return (
                 <tr key={f.fazenda_id} className="border-b border-border/40" data-testid="produtor-fazenda">
                   <td className={TD_REGUA_TEXTO} title={f.fazenda}>{f.fazenda}</td>
-                  <td className={TD_REGUA_TEXTO} title={imovel}>{imovel}</td>
+                  <td className={cn(TD_REGUA, 'whitespace-nowrap tabular-nums')} data-testid="produtor-fazenda-nirf">{im?.nirf ?? '—'}</td>
+                  <td className={cn(TD_REGUA, 'text-center', !im ? 'text-muted-foreground' : im.ccir ? 'text-emerald-700' : 'text-rose-700')} title={!im ? 'sem cadastro do imóvel' : im.ccir ? 'CCIR no cadastro' : 'sem CCIR no cadastro'}
+                    data-testid="produtor-fazenda-ccir">{im ? (im.ccir ? '✓' : '✗') : '—'}</td>
+                  <td className={cn(TD_REGUA, 'text-center', !im ? 'text-muted-foreground' : im.car ? 'text-emerald-700' : 'text-rose-700')} title={!im ? 'sem cadastro do imóvel' : im.car ? 'CAR no cadastro' : 'sem CAR no cadastro'}>{im ? (im.car ? '✓' : '✗') : '—'}</td>
                   <td className={TD_REGUA_TEXTO}>{ROTULO_CONDICAO_IMOVEL[f.condicao]}</td>
                   <td className={cn(TD_REGUA_NUM, 'font-semibold')}>{pct(f.participacao)}</td>
                   <td className={cn(TD_REGUA, 'whitespace-nowrap tabular-nums')} title={f.ate ? `até ${mesBR(f.ate)}` : undefined}>desde {mesBR(f.desde)}</td>
@@ -90,7 +94,7 @@ export function AbaFazendas({ titular, titulares, fazendas, imoveis, composicao,
                 </tr>
               );
             })}
-            {titular.fazendas.length === 0 && <tr><td colSpan={7} className={cn(TD_REGUA, 'py-3 text-center text-muted-foreground')}>sem participação em fazenda</td></tr>}
+            {titular.fazendas.length === 0 && <tr><td colSpan={9} className={cn(TD_REGUA, 'py-3 text-center text-muted-foreground')}>sem participação em fazenda</td></tr>}
           </tbody>
         </table>
       </div>
@@ -104,10 +108,12 @@ export function AbaFazendas({ titular, titulares, fazendas, imoveis, composicao,
       {ehProdutor && titular.fazendas.length > 0 && (
         <BlocoFormulario titulo="O que o financeiro desta fazenda registra" className="shrink-0"
           acao={<Info texto="Escolha como o financeiro foi lançado. Assim o livro caixa nunca divide duas vezes." />}>
-          <div className="max-h-[76px] overflow-y-auto">
+          {/* régua (Chat 15:22): a 3ª linha saía cortada (a linha real mede 27: o segmentado com a borda) — linha FIXA de 28 e o quadro de 3 linhas
+              exatas (84); a 4ª em diante rola por dentro */}
+          <div className="max-h-[84px] overflow-y-auto" data-testid="produtor-registra-quadro">
             <table className="w-full table-fixed border-collapse"><colgroup><col style={{ width: 158 }} /><col /></colgroup><tbody>
             {titular.fazendas.map(f => (
-              <tr key={f.fazenda_id} className="h-[26px]" data-testid="produtor-registra">
+              <tr key={f.fazenda_id} className="h-[28px]" data-testid="produtor-registra">
                 <td className="truncate pr-2 text-[10px]" title={f.fazenda}>{f.fazenda}</td>
                 <td>
                 <Segmentado altura={22} fonte={10} valor={f.registra} onEscolher={v => { if (v !== f.registra) void trocarRegistra(f.fazenda_id, v); }} opcoes={[
