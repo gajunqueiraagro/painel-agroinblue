@@ -18,7 +18,9 @@ describe('PreviaDoLoteDialog', () => {
     expect(executar).toHaveBeenCalledWith(true, '', false);
     expect(screen.getByTestId('previa-lote-resumo').textContent).toContain('1 mudam');
     expect([...document.querySelectorAll('tr[data-situacao]')].map((t) => t.getAttribute('data-situacao'))).toEqual(['muda', 'fora']);
-    expect(screen.getByText('fica de fora: Já realizado.')).toBeTruthy();
+    /* Chat 16:58: o motivo CURTO na coluna e a frase inteira do banco no title */
+    const fora = screen.getByText('fica de fora: já realizado');
+    expect(fora.getAttribute('title')).toBe('fica de fora: Já realizado.');
     const aplicar = screen.getByTestId('previa-lote-aplicar');
     expect(aplicar.hasAttribute('disabled')).toBe(true);           // sem motivo não grava
     fireEvent.change(screen.getByTestId('previa-lote-motivo'), { target: { value: 'duplicados do extrato' } });

@@ -44,7 +44,18 @@ export interface Recusa { id: string; codigo: string; frase: string }
 /** a resposta lida da RPC, nas duas ações */
 export interface RespostaDoLote { simulado: boolean; mudam: string[]; recusas: Recusa[]; gesto: string | null;
   /** o cancelar: há pago/conciliado entre os que mudam → aplicar só com "Entendi" (o banco recusa sem) */
-  precisaEntendi?: boolean; pagos?: string[] }
+  precisaEntendi?: boolean; pagos?: string[];
+  /** o que se desfaz em cada pago/conciliado (a porta devolve): o pagamento (data, conta) e os extratos casados — o aviso forte das 14:07 */
+  desfaz?: Record<string, Desfaz> }
+export interface Desfaz { pagamentoEm: string | null; conta: string | null; extratos: { data: string | null; valor: number; historico: string }[] }
+
+/** o motivo CURTO na coluna (a frase inteira do banco vai no title) — Chat 16:58: "fica de fora: título de OC" */
+export const MOTIVO_CURTO: Readonly<Record<string, string>> = {
+  titulo_oc: 'título de OC', oc: 'título de OC', ja_cancelado: 'já excluído', ja_excluido: 'já excluído', excluido: 'já excluído',
+  ja_realizado: 'já realizado', conciliado: 'conciliado', mes_fechado: 'mês fechado (LCDPR)', perfil: 'perfil do cliente', sem_conta: 'sem conta',
+  sem_data: 'sem data', outro_status: 'outro status', nao_encontrado: 'não encontrado', parcela: 'parcela de compra', split: 'desmembramento',
+  rebanho: 'do rebanho', historico: 'histórico', banco: 'o banco recusa',
+};
 
 const ehObj = (x: unknown): x is Record<string, unknown> => typeof x === 'object' && x !== null && !Array.isArray(x);
 const lerRecusas = (x: unknown): Recusa[] => (Array.isArray(x) ? x : []).flatMap((r) => (ehObj(r) && typeof r.id === 'string'
@@ -70,34 +81,51 @@ export function lerRespostaDoCancelar(r: unknown): RespostaDoLote {
     gesto: typeof r.gesto === 'string' ? r.gesto : null,
     precisaEntendi: linhas.some((l) => !recusa(l) && l.pago === true),
     pagos: linhas.filter((l) => !recusa(l) && l.pago === true).map((l) => String(l.id)),
+    desfaz: Object.fromEntries(linhas.filter((l) => !recusa(l) && l.pago === true).map((l) => {
+      const d = ehObj(l.desfaz) ? l.desfaz : {};
+      const pg = ehObj(d.pagamento) ? d.pagamento : null;
+      const ext = (Array.isArray(d.conciliacao) ? d.conciliacao : []).filter(ehObj).map((e) => ({
+        data: typeof e.data === 'string' ? e.data : null, valor: Number(e.valor) || 0, historico: typeof e.historico === 'string' ? e.historico : '' }));
+      return [String(l.id), { pagamentoEm: pg && typeof pg.em === 'string' ? pg.em : null, conta: pg && typeof pg.conta === 'string' ? pg.conta : null, extratos: ext }];
+    })),
   };
 }
 
 /** a linha da prévia: o lançamento da página + a situação que o banco deu */
 export interface LinhaDaPrevia {
-  id: string; competencia: string | null; vencimento: string | null; descricao: string; valor: number;
-  situacao: 'muda' | 'fora'; motivo: string | null;
+  id: string; competencia: string | null; vencimento: string | null; descricao: string;
+  /** o valor SEM sinal; a natureza diz o sinal e a cor (R4: saída vermelha "−", entrada verde "+") */
+  valor: number; saida: boolean;
+  situacao: 'muda' | 'fora'; motivo: string | null; motivoCurto: string | null;
 }
-export interface LancamentoDaPagina { id: string; data_competencia?: string | null; data_vencimento?: string | null; descricao?: string | null; valor?: number | string | null }
+export interface LancamentoDaPagina { id: string; data_competencia?: string | null; data_vencimento?: string | null; descricao?: string | null;
+  valor?: number | string | null; tipo_operacao?: string | null }
 
 /** As linhas da prévia, na ordem da seleção: o que muda primeiro, depois o que fica de fora (com a frase do banco). Id que o banco não
  *  devolveu em nenhum dos dois lados (não deveria acontecer) vai "fora" com "o banco não respondeu por este" — nunca some. */
 export function linhasDaPrevia(resp: RespostaDoLote, selecionados: readonly LancamentoDaPagina[]): LinhaDaPrevia[] {
   const mudam = new Set(resp.mudam);
-  const fora = new Map(resp.recusas.map((r) => [r.id, r.frase || r.codigo]));
-  const linha = (l: LancamentoDaPagina, situacao: 'muda' | 'fora', motivo: string | null): LinhaDaPrevia => ({
-    id: l.id, competencia: l.data_competencia ?? null, vencimento: l.data_vencimento ?? null, descricao: l.descricao ?? '',
-    valor: Number(l.valor) || 0, situacao, motivo,
+  const fora = new Map(resp.recusas.map((r) => [r.id, r]));
+  const linha = (l: LancamentoDaPagina, situacao: 'muda' | 'fora', motivo: string | null, curto: string | null): LinhaDaPrevia => {
+    const v = Number(l.valor) || 0;
+    /* a natureza: o tipo da operação (2-Saídas / 1-Entradas); sem tipo, o sinal gravado */
+    const saida = l.tipo_operacao ? l.tipo_operacao.startsWith('2') : v < 0;
+    return { id: l.id, competencia: l.data_competencia ?? null, vencimento: l.data_vencimento ?? null, descricao: l.descricao ?? '',
+      valor: Math.abs(v), saida, situacao, motivo, motivoCurto: curto };
+  };
+  const a = selecionados.filter((l) => mudam.has(l.id)).map((l) => linha(l, 'muda', null, null));
+  const b = selecionados.filter((l) => !mudam.has(l.id)).map((l) => {
+    const r = fora.get(l.id);
+    const frase = r ? (r.frase || r.codigo) : 'o banco não respondeu por este';
+    return linha(l, 'fora', frase, r ? (MOTIVO_CURTO[r.codigo] ?? frase) : 'sem resposta');
   });
-  const a = selecionados.filter((l) => mudam.has(l.id)).map((l) => linha(l, 'muda', null));
-  const b = selecionados.filter((l) => !mudam.has(l.id)).map((l) => linha(l, 'fora', fora.get(l.id) ?? 'o banco não respondeu por este'));
   return [...a, ...b];
 }
 
 /** "8 mudam · 7 ficam de fora" — a contagem da prévia, com os motivos agrupados (o maior primeiro) */
 export function resumoDaPrevia(linhas: readonly LinhaDaPrevia[]): { mudam: number; fora: number; motivos: { motivo: string; n: number }[] } {
   const motivos = new Map<string, number>();
-  for (const l of linhas) if (l.situacao === 'fora' && l.motivo) motivos.set(l.motivo, (motivos.get(l.motivo) ?? 0) + 1);
+  for (const l of linhas) { const m = l.motivoCurto ?? l.motivo; if (l.situacao === 'fora' && m) motivos.set(m, (motivos.get(m) ?? 0) + 1); }
   return { mudam: linhas.filter((l) => l.situacao === 'muda').length, fora: linhas.filter((l) => l.situacao === 'fora').length,
     motivos: [...motivos.entries()].map(([motivo, n]) => ({ motivo, n })).sort((x, y) => y.n - x.n) };
 }

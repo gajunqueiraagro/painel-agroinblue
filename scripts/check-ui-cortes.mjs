@@ -4199,7 +4199,9 @@ function medir(regiao) {
            (banco) e o Extrato do sistema) escreve dd/mm SEM o ano — o mês está no cabeçalho da tela e a data só na 1ª linha do dia. Ali,
            e só ali, dd/mm passa; qualquer outra forma segue acusada. */
         const diaMes = tb.hasAttribute('data-dia-mes') && /^\d{2}\/\d{2}$/.test(t);
-        if (t && t !== '—' && t !== '-' && !diaMes && !/^\d{2}\/\d{2}\/\d{4}$/.test(t)) achados.push({ regra: 'data', texto: `${th.textContent.trim()}: ${t}` });
+        /* REGRA DE LISTA (Chat 04/12 13:21, soberana): em lista a data é compacta — DD/MM/AA (e MM/AA na competência); dd/mm/aaaa segue valendo */
+        const compacta = !tb.hasAttribute('data-dia-mes') && (/^\d{2}\/\d{2}\/\d{2}$/.test(t) || (/^comp/i.test(th.textContent.trim()) && /^\d{2}\/\d{2}$/.test(t)));
+        if (t && t !== '—' && t !== '-' && !diaMes && !compacta && !/^\d{2}\/\d{2}\/\d{4}$/.test(t)) achados.push({ regra: 'data', texto: `${th.textContent.trim()}: ${t}` });
       }
     });
   }
@@ -4412,6 +4414,7 @@ try {
     <tbody>${Array.from({ length: 30 }, () => '<tr><td>x</td></tr>').join('')}</tbody></table></div></div>
     <table data-dia-mes=""><thead><tr><th>Data</th></tr></thead><tbody><tr><td>01/10</td></tr><tr><td>01/10/26</td></tr></tbody></table>
     <table><thead><tr><th>Data</th></tr></thead><tbody><tr><td>02/10</td></tr></tbody></table>
+    <table><thead><tr><th>Comp.</th><th>Venc.</th></tr></thead><tbody><tr><td>10/26</td><td>03/10/26</td></tr></tbody></table>
     <div style="height:300px;overflow:auto"><div style="height:200px">bloco de cima</div>${['Empilhada A', 'Empilhada B'].map((n) => `<table><thead style="position:sticky;top:0;background:#fff"><tr><th>${n}</th></tr></thead>
     <tbody>${Array.from({ length: 6 }, () => '<tr><td>y</td></tr>').join('')}</tbody></table>`).join('')}</div>`);
   /* e a rolagem (FIN-CONSORCIO-02): um modal com conteudo mais alto que a caixa tem de ser acusado */
@@ -4471,6 +4474,8 @@ try {
   const diaMesAceitoErrado = daPagina0.some((a) => a.regra === 'data' && a.texto === 'Data: 01/10');
   const diaMesCurto0 = daPagina0.some((a) => a.regra === 'data' && a.texto === 'Data: 01/10/26');
   const diaMesFora0 = daPagina0.some((a) => a.regra === 'data' && a.texto === 'Data: 02/10');
+  /* REGRA DE LISTA (13:21): Venc. DD/MM/AA e Comp. MM/AA passam numa lista comum */
+  const compactaAcusada0 = daPagina0.some((a) => a.regra === 'data' && (a.texto === 'Venc.: 03/10/26' || a.texto === 'Comp.: 10/26'));
   /* P121 — o clamp em N linhas dentro de célula com o texto inteiro no title passa; fora de tabela segue acusado */
   const clampAceitoErrado = daPagina0.some((a) => a.texto.includes('Clamp aceito'));
   const clampFora0 = daPagina0.some((a) => a.regra === 'reticencias' && a.texto.includes('Clamp recusado'));
@@ -4546,6 +4551,7 @@ try {
     console.error(`check-ui-cortes: AUTO-TESTE DA LISTA SEM PULO FALHOU (faixa que aparece: ${JSON.stringify(semPuloMau0)}, faixa reservada: ${JSON.stringify(semPuloBom0)})`); process.exit(2);
   }
   if (aceitoErrado || !seco0 || !doc0 || clampAceitoErrado || !clampFora0) { console.error(`check-ui-cortes: AUTO-TESTE DA REGRA DE CORTE FALHOU (aceito acusado: ${aceitoErrado}, corte seco: ${seco0}, documento: ${doc0}, clamp na célula acusado: ${clampAceitoErrado}, clamp fora achado: ${clampFora0})`); process.exit(2); }
+  if (compactaAcusada0) { console.error('check-ui-cortes: AUTO-TESTE DA DATA COMPACTA FALHOU (DD/MM/AA ou MM/AA da regra de lista acusados)'); process.exit(2); }
   if (diaMesAceitoErrado || !diaMesCurto0 || !diaMesFora0) { console.error(`check-ui-cortes: AUTO-TESTE DA DATA dd/mm FALHOU (aceito acusado: ${diaMesAceitoErrado}, dd/mm/aa na lista: ${diaMesCurto0}, dd/mm fora da lista: ${diaMesFora0})`); process.exit(2); }
   await p0.close();
   if (!['reticencias', 'corte', 'quebra', 'data', 'cabecalho', 'altura', 'rolagem', 'valor', 'tabela', 'sobreposicao', 'italico', 'numero'].every((r) => prova.includes(r))

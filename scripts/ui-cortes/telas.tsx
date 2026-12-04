@@ -587,7 +587,9 @@ if (tela === 'mesclar') {
       : fn === 'fn_fin_v2_lista_pagina' ? paginaDaBancada(VOL ? VOL.lancamentos : LANCAMENTOS, a)
       /* LANC-ACOES-MASSA-01 fatia 1 — a prévia do Excluir/Marcar realizado: a 1ª fica de fora com a frase longa do banco (o pior caso), o resto muda */
       : fn === 'fn_lancamentos_cancelar' ? { ok: false, simulado: a.p_simular, precisa_entendi: true, cancelados: 0,
-        linhas: (a.p_ids ?? []).map((id: string, i: number) => ({ id, pago: i === 1, recusa: i === 0
+        linhas: (a.p_ids ?? []).map((id: string, i: number) => ({ id, pago: i === 1,
+          desfaz: i === 1 ? { pagamento: { em: '2026-10-03', conta: 'Banco Alfa', valor: 99999999.99 }, conciliacao: [{ data: '2026-10-03', valor: 99999999.99, historico: 'PIX SINTETICO FRETE' }] } : {},
+          recusa: i === 0
           ? { motivo: 'titulo_oc', frase: 'Título de operação comercial — desfaça pelo Desfazer compromisso' } : null })) }
       : fn === 'fn_lancamentos_realizar_lote' ? { simulado: a.p_simular, mudam: (a.p_itens ?? []).slice(1).map((i: any) => ({ id: i.id })), gesto: null,
         recusas: (a.p_itens ?? []).slice(0, 1).map((i: any) => ({ id: i.id, codigo: 'mes_fechado', frase: 'Exercício 2026 entregue no LCDPR: o consultor reabre com motivo.' })) }

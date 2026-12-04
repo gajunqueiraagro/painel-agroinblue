@@ -12,8 +12,8 @@ import { QUADRO_REGUA, TH_REGUA } from '@/components/ui/regua-tabela';
 import { linhasDaPrevia, resumoDaPrevia, type LancamentoDaPagina, type RespostaDoLote } from '@/lib/financeiro/acoesEmMassa';
 import { cn } from '@/lib/utils';
 
-/* o vencimento em dd/mm/aaaa (a regra de data do check:ui-cortes em <table>; a regra de lista das 13:21 pede DD/MM/AA — conflito levado ao Chat) */
-const dataCurta = (iso: string | null) => (iso && /^\d{4}-\d{2}-\d{2}/.test(iso) ? `${iso.slice(8, 10)}/${iso.slice(5, 7)}/${iso.slice(0, 4)}` : '—');
+/* as datas da LISTA em DD/MM/AA (regra de lista das 13:21, Chat 16:58) */
+const dataCurta = (iso: string | null) => (iso && /^\d{4}-\d{2}-\d{2}/.test(iso) ? `${iso.slice(8, 10)}/${iso.slice(5, 7)}/${iso.slice(2, 4)}` : '—');
 const mesCurto = (iso: string | null) => (iso && /^\d{4}-\d{2}/.test(iso) ? `${iso.slice(5, 7)}/${iso.slice(2, 4)}` : '—');
 const brl = (v: number) => Math.abs(v).toLocaleString('pt-BR', { minimumFractionDigits: 2, maximumFractionDigits: 2 });
 
@@ -62,7 +62,7 @@ export function PreviaDoLoteDialog({ titulo, rotuloDoBotao, destrutivo, pedeMoti
   };
   return (
     <Dialog open onOpenChange={(o) => { if (!o && !gravando) onClose(); }}>
-      <DialogContent className="flex h-[min(520px,95vh)] w-[min(860px,97vw)] max-w-none flex-col gap-0 overflow-hidden p-0" data-testid={testId} data-painel-por-cima>
+      <DialogContent className="flex h-[min(520px,95vh)] w-[min(860px,97vw)] max-w-none flex-col gap-0 overflow-hidden p-0 [&>button]:top-2.5 [&>button]:text-primary-foreground [&>button]:opacity-100" data-testid={testId} data-painel-por-cima>
         <div className="flex h-9 shrink-0 items-center bg-primary px-3.5 pr-10">
           <DialogTitle className="text-[13px] font-semibold leading-[16px] text-primary-foreground">{titulo}</DialogTitle>
           <DialogDescription className="sr-only">A prévia do banco: quem muda e quem fica de fora, antes de gravar.</DialogDescription>
@@ -78,7 +78,7 @@ export function PreviaDoLoteDialog({ titulo, rotuloDoBotao, destrutivo, pedeMoti
           <div className={cn(QUADRO_REGUA, 'min-h-0 flex-1')}>
             <div className="min-h-0 flex-1 overflow-auto">
               <table className="w-full table-fixed border-collapse">
-                <colgroup><col className="w-[40px]" /><col className="w-[60px]" /><col /><col className="w-[96px]" /><col className="w-[230px]" /></colgroup>
+                <colgroup><col className="w-[40px]" /><col className="w-[52px]" /><col /><col className="w-[96px]" /><col className="w-[280px]" /></colgroup>
                 <thead className="sticky top-0 z-[1] bg-primary"><tr>
                   <th className={cn(TH_REGUA, 'text-left')}>Comp.</th><th className={cn(TH_REGUA, 'text-left')}>Venc.</th>
                   <th className={cn(TH_REGUA, 'text-left')}>Descrição</th><th className={cn(TH_REGUA, 'text-right')}>Valor</th>
@@ -89,10 +89,25 @@ export function PreviaDoLoteDialog({ titulo, rotuloDoBotao, destrutivo, pedeMoti
                     <td className="px-1 text-[9px] tabular-nums">{mesCurto(l.competencia)}</td>
                     <td className="px-1 text-[9px] tabular-nums">{dataCurta(l.vencimento)}</td>
                     <td className="truncate px-1" title={l.descricao}>{l.descricao || '—'}</td>
-                    <td className={cn('px-1 text-right tabular-nums', l.situacao === 'muda' && (l.valor < 0 ? 'text-destructive' : 'text-[#15803d]'))}>
-                      {l.valor < 0 ? '−' : '+'}{brl(l.valor)}</td>
-                    <td className="truncate px-1" title={l.situacao === 'muda' ? (resp?.pagos?.includes(l.id) ? 'muda · pago: desfaz o pagamento' : 'muda') : `fica de fora: ${l.motivo}`}>
-                      {l.situacao === 'muda' ? <><b className="text-[#1e6b3a]">muda</b>{resp?.pagos?.includes(l.id) && <span className="text-destructive"> · pago</span>}</> : `fica de fora: ${l.motivo}`}</td>
+                    {/* R4: a cor e o sinal pela NATUREZA (saída vermelha "−", entrada verde "+"), nunca pelo número gravado */}
+                    <td className={cn('px-1 text-right tabular-nums', l.situacao === 'muda' && (l.saida ? 'text-destructive' : 'text-[#15803d]'))}>
+                      {l.saida ? '−' : '+'}{brl(l.valor)}</td>
+                    {(() => {
+                      /* o pago/conciliado MOSTRA o que se desfaz (decisão 14:07, aviso forte): a data e a conta do pagamento e o extrato casado */
+                      const d = resp?.desfaz?.[l.id];
+                      const desfazTxt = d ? ['desfaz pgto', d.pagamentoEm ? dataCurta(d.pagamentoEm) : null, d.conta,
+                        d.extratos.length ? `· ${d.extratos.length} extrato${d.extratos.length === 1 ? '' : 's'}` : null].filter(Boolean).join(' ') : '';
+                      const desfazTitulo = d ? `desfaz o pagamento${d.pagamentoEm ? ` de ${dataCurta(d.pagamentoEm)}` : ''}${d.conta ? ` em ${d.conta}` : ''}`
+                        + d.extratos.map((e) => `\nextrato ${dataCurta(e.data)} · ${brl(e.valor)} · ${e.historico}`).join('') : '';
+                      const titulo = l.situacao === 'muda' ? (d ? `muda · ${desfazTitulo}` : 'muda') : `fica de fora: ${l.motivo}`;
+                      return (
+                        <td className="truncate px-1" title={titulo} data-testid={d ? `${testId}-desfaz` : undefined}>
+                          {l.situacao === 'muda'
+                            ? <><b className="text-[#1e6b3a]">muda</b>{d && <span className="text-destructive"> · {desfazTxt}</span>}</>
+                            : `fica de fora: ${l.motivoCurto ?? l.motivo}`}
+                        </td>
+                      );
+                    })()}
                   </tr>
                 ))}</tbody>
               </table>
