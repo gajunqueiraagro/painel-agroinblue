@@ -41,6 +41,28 @@ export function chaveInternaDoPagador(clienteId: string, ambiente: Ambiente): st
 }
 
 /** a falha da Lambda/provedor em frase (nunca o corpo do provedor) */
+/** o MOTIVO de uma recusa de VALIDAÇÃO do provedor (só 400/409/422): só os campos de mensagem (message/error/errors/details/field), nunca o
+ *  corpo inteiro nem cabeçalho; sequência de 6+ dígitos vira "…" (documento, conta); até 240 caracteres. Sem mensagem = nulo. */
+export function motivoDoProvedor(status: number, corpo: string): string | null {
+  if (status !== 400 && status !== 409 && status !== 422) return null;
+  let j: unknown; try { j = JSON.parse(corpo); } catch { return null; }
+  const partes: string[] = [];
+  const pegar = (v: unknown, prof: number) => {
+    if (prof > 3 || partes.length >= 6 || v == null) return;
+    if (typeof v === 'string') { if (v.trim()) partes.push(v.trim()); return; }
+    if (Array.isArray(v)) { for (const x of v) pegar(x, prof + 1); return; }
+    if (typeof v === 'object') {
+      const campo = ['field', 'campo', 'property', 'path'].map((k) => Reflect.get(v, k)).find((x) => typeof x === 'string');
+      const msg = ['message', 'mensagem', 'msg', 'error', 'erro', 'detail', 'description'].map((k) => Reflect.get(v, k)).find((x) => typeof x === 'string');
+      if (typeof msg === 'string' && msg.trim()) partes.push(typeof campo === 'string' ? `${campo}: ${msg.trim()}` : msg.trim());
+      for (const k of ['errors', 'erros', 'details', 'detalhes', 'violations']) pegar(Reflect.get(v, k), prof + 1);
+    }
+  };
+  pegar(j, 0);
+  const t = [...new Set(partes)].join('; ').replace(/\d{6,}/g, '…').slice(0, 240);
+  return t || null;
+}
+
 export function fraseDaFalha(falha: string): string {
   const f: Record<string, string> = {
     credencial: 'A TecnoSpeed recusou a chave deste passo (confira se a chave é do ambiente certo e se foi colada inteira).',
@@ -118,7 +140,10 @@ export async function cadastrarPagador(pedido: PedidoPagador, p: PecasTecnoSpeed
     address: { street: rua, number: numero, complement: txt(e.complemento, 60) ?? undefined, neighborhood: bairro, city: cidade, state: uf, zipCode: cep } });
   let r: RespostaDoProvedor;
   try { r = await p.saida({ metodo: 'POST', caminho: '/api/v1/payer', corpo }); } catch (x) { return fim(502, false, fraseDaFalha(falhaDe(x))); }
-  if (r.status < 200 || r.status > 299) return fim(502, false, `A TecnoSpeed recusou o cadastro do pagador (HTTP ${r.status}). Nada foi gravado aqui.`, { http: r.status });
+  if (r.status < 200 || r.status > 299) {
+    const motivo = motivoDoProvedor(r.status, r.corpo);
+    return fim(502, false, `A TecnoSpeed recusou o cadastro do pagador (HTTP ${r.status}${motivo ? `: ${motivo}` : ''}). Nada foi gravado aqui.`, { http: r.status });
+  }
   const g = await p.rpc('_fn_openfinance_pagador_gravar', { ...args, p_simular: false });
   if (g.error) return fim(500, false, 'A TecnoSpeed cadastrou, mas não consegui gravar aqui. Tente de novo: o cadastro lá não se repete.');
   return fim(200, true, 'Pagador cadastrado na TecnoSpeed. Próximo passo: gerar a chave operational dele no Portal e cadastrá-la aqui.', { novo: true, chave_interna: chave, ambiente });
@@ -153,7 +178,10 @@ export async function criarConta(pedido: PedidoConta, p: PecasTecnoSpeed): Promi
     accountNumber: conta, accountNumberDigit: txt(pedido.contaDigito, 2) ?? undefined, statementActived: true });
   let r: RespostaDoProvedor;
   try { r = await p.saida({ metodo: 'POST', caminho: '/api/v1/account', corpo, pagador: g.chave_interna }); } catch (x) { return fim(502, false, fraseDaFalha(falhaDe(x))); }
-  if (r.status < 200 || r.status > 299) return fim(502, false, `A TecnoSpeed recusou a conta (HTTP ${r.status}). Nada foi gravado aqui.`, { http: r.status });
+  if (r.status < 200 || r.status > 299) {
+    const motivo = motivoDoProvedor(r.status, r.corpo);
+    return fim(502, false, `A TecnoSpeed recusou a conta (HTTP ${r.status}${motivo ? `: ${motivo}` : ''}). Nada foi gravado aqui.`, { http: r.status });
+  }
   const lida = lerContaDaTecnoSpeed(r.corpo);
   if (!lida) return fim(502, false, 'A TecnoSpeed criou a conta, mas não consegui ler a resposta (sem accountHash). Me mande este texto; nada foi gravado aqui.');
   const w = await p.rpc('_fn_openfinance_tecnospeed_conta_gravar', { p_pagador: g.id, p_account_hash: lida.hash, p_tipo: 'BANK', p_final4: null, p_rotulo: rotulo,

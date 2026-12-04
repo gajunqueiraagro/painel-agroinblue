@@ -8,7 +8,7 @@
  *   aceite da Lambda marca no banco; recusa = nada marcado; sem pagador = nada sai
  */
 import { describe, expect, it } from 'vitest';
-import { cadastrarPagador, chaveInternaDoPagador, chavePublica, criarConta, estadoDaConta, gravarChaveDoPagador, lerContaDaTecnoSpeed, type PecasTecnoSpeed, type PagadorDoBanco } from '../../../supabase/functions/_shared/of/tecnospeed';
+import { motivoDoProvedor, cadastrarPagador, chaveInternaDoPagador, chavePublica, criarConta, estadoDaConta, gravarChaveDoPagador, lerContaDaTecnoSpeed, type PecasTecnoSpeed, type PagadorDoBanco } from '../../../supabase/functions/_shared/of/tecnospeed';
 import { FalhaDaSaida } from '../../../supabase/functions/_shared/of/clienteSaida';
 
 const CLI = '43f32d07-dba8-4670-900c-bf645440c04a';
@@ -65,7 +65,8 @@ describe('OF-TECNOSPEED-F3 — a borda TecnoSpeed', () => {
     const rec = await cadastrarPagador({ token: 't', clienteId: CLI, nome: 'Fazenda Sintética', documento: DOC, endereco: END }, c.p);
     expect(rec.corpo.ok).toBe(false);
     expect(c.rpcs.map((r) => r.args.p_simular)).toEqual([true]);
-    expect(JSON.stringify(rec)).not.toContain('cpf sintético');
+    /* 04/12 07:5x: a recusa de VALIDAÇÃO traz o motivo do provedor (só mensagens; ver B10) — o corpo inteiro nunca */
+    expect(rec.corpo.frase).toContain('HTTP 422: cpf sintético');
     const d = pecas({ falha: 'credencial' });
     expect((await cadastrarPagador({ token: 't', clienteId: CLI, nome: 'F', documento: DOC, endereco: END }, d.p)).corpo.frase).toContain('recusou a chave');
     expect((await cadastrarPagador({ token: 't', clienteId: CLI, nome: 'F', documento: '123', endereco: END }, pecas().p)).status).toBe(400);
@@ -155,5 +156,14 @@ describe('OF-TECNOSPEED-F3 — a borda TecnoSpeed', () => {
     expect((await gravarChaveDoPagador({ token: 't', clienteId: CLI, envelope: ENV }, c.p)).status).toBe(409);
     expect(c.saidas).toHaveLength(0);
     expect((await gravarChaveDoPagador({ token: 't', clienteId: CLI, envelope: '{"client_secret":"em claro"}' }, pecas({ pagador: PAG }).p)).status).toBe(400);
+  });
+  it('B10 recusa de VALIDAÇÃO (422): a frase traz o motivo do provedor (só as mensagens; dígitos longos mascarados); 5xx nunca traz corpo', async () => {
+    const c = pecas({ resposta: { status: 422, corpo: '{"message":"Validation failed","errors":[{"field":"cpfCnpj","message":"documento 11222333000181 inválido"},{"field":"address.zipCode","message":"obrigatório"}],"token":"x-sintetico"}' } });
+    const r = await cadastrarPagador({ token: 't', clienteId: CLI, nome: 'F', documento: DOC, endereco: END }, c.p);
+    expect(r.corpo.frase).toBe('A TecnoSpeed recusou o cadastro do pagador (HTTP 422: Validation failed; cpfCnpj: documento … inválido; address.zipCode: obrigatório). Nada foi gravado aqui.');
+    expect(JSON.stringify(r)).not.toContain('x-sintetico');
+    expect(motivoDoProvedor(500, '{"message":"interno"}')).toBeNull();
+    expect(motivoDoProvedor(422, 'não é json')).toBeNull();
+    expect(motivoDoProvedor(422, '{"outra":"coisa"}')).toBeNull();
   });
 });
