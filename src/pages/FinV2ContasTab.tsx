@@ -29,8 +29,7 @@ import { ContasExportMenu } from '@/components/financeiro-v2/ContasExportMenu';
 import { OpenFinanceDoAdmin, SeloOpenFinance, usePodeOpenFinance, usePodeConectarOpenFinance, type PedidoOpenFinance } from '@/components/financeiro-v2/OpenFinanceDoAdmin';
 import { MOTIVO_SO_PROPRIETARIO } from '@/lib/openfinance/openfinanceTela';
 import { useOpenFinanceDasContas } from '@/hooks/useOpenFinanceDasContas';
-import { conexoesDoCliente } from '@/lib/openfinance/openfinanceTela';
-import { bancoDaConta, estadoNaLinha, finaisDaConta, textoDoEstado, type EstadoNaLinha } from '@/lib/openfinance/openfinanceNaLinha';
+import { bancoDaConta, bancosConectados, estadoNaLinha, finaisDaConta, textoDoEstado, type EstadoNaLinha } from '@/lib/openfinance/openfinanceNaLinha';
 import {
   agenciaNaLista, bancoNaLista, colunasDaListaEscondidas, contaNaLista, faixasDaLista, filtrarContas, LARGURAS_DA_LISTA, nomeDaConta,
   resumoDoCadastro, rodapeDosTipos, situacaoNaLista,
@@ -68,7 +67,6 @@ export function FinV2ContasTab() {
   const [pedidoOF, setPedidoOF] = useState<PedidoOpenFinance | null>(null);
   const fecharPedidoOF = useCallback(() => setPedidoOF(null), []);
   const of = useOpenFinanceDasContas(clienteId, podeOF);
-  const nConectados = of.dados && clienteId ? conexoesDoCliente(of.dados.eventos, clienteId).length : null;
   const [contas, setContas] = useState<ContaBancariaCadastro[]>([]);
   const [bancos, setBancos] = useState<BancoReferencia[]>([]);
   const [carregando, setCarregando] = useState(false);
@@ -134,6 +132,8 @@ export function FinV2ContasTab() {
   const L = LARGURAS_DA_LISTA;
   const estadoDa = (c: ContaBancariaCadastro): EstadoNaLinha | null => (of.dados
     ? estadoNaLinha(c, { bancos, ...of.dados, agoraIso: new Date().toISOString() }) : null);
+  /* OF DUAS VERDADES (Chat 04/12 10:49): o selo do topo conta pela MESMA regra das linhas (a TecnoSpeed pendente não conta como conectada) */
+  const nConectados = of.dados && clienteId ? bancosConectados(of.dados.permitidas, contas.map(c => ({ contaId: c.id, estado: estadoDa(c) }))) : null;
   const pedirConectar = (c: ContaBancariaCadastro) => setPedidoOF({ tipo: 'conectar',
     banco: bancoDaConta(c, bancos)?.nome_curto ?? (c.banco ?? 'banco'), contaNome: nomeDaConta(c), finais: finaisDaConta(c) });
 
@@ -261,6 +261,9 @@ function CelulaOpenFinance({ estado, erro, conecta, onConectar, onReconectar }: 
     <td title={titulo} data-testid="of-linha" data-estado="conectado" className={cn(TD, 'tabular-nums')}>
       <span className="mr-[5px] inline-block h-[6px] w-[6px] rounded-full bg-emerald-600 align-[1px]" aria-hidden />{texto.replace(/^● /, '')}
     </td>);
+  /* OF DUAS VERDADES (10:49): a conta da TecnoSpeed pendente = âmbar "Aguardando o titular"; o estado estranho = "⚠ Ver no banco" (a frase no title) */
+  if (estado.tipo === 'aguardando' || estado.tipo === 'erro_of') return (
+    <td title={titulo} data-testid="of-linha" data-estado={estado.tipo} className={cn(TD, 'max-w-0 truncate text-amber-700 dark:text-amber-400')}>{texto}</td>);
   return <td title={titulo} data-testid="of-linha" data-estado={estado.tipo} className={cn(TD, 'tabular-nums', CINZA)}>{texto}</td>;
 }
 

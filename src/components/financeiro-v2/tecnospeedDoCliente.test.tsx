@@ -7,10 +7,11 @@
  *   T6 (BUG 09:48) o login do usuário nos campos é recusado antes de sair
  */
 import { describe, expect, it, vi, beforeEach } from 'vitest';
-import { fireEvent, render, screen, waitFor } from '@testing-library/react';
+import { fireEvent, render, screen, waitFor, within } from '@testing-library/react';
 import { abrirPar, gerarChavesDeEnvio } from '../../../supabase/functions/_shared/of/envelopeChave';
 
-const banco = vi.hoisted(() => ({ tabelas: {} as Record<string, unknown[]>, invocacoes: [] as Array<Record<string, unknown>>, publica: '' }));
+const banco = vi.hoisted(() => ({ tabelas: {} as Record<string, unknown[]>, invocacoes: [] as Array<Record<string, unknown>>, publica: '',
+  contaResposta: null as unknown }));
 vi.mock('@/integrations/supabase/client', () => {
   const consulta = (t: string) => {
     const q: Record<string, unknown> = {};
@@ -27,6 +28,8 @@ vi.mock('@/integrations/supabase/client', () => {
       return { data: { ok: true, frase: 'Chave cadastrada no cofre.' }, error: null };
     }
     if (o.body.acao === 'cartoes') return { data: { ok: true, frase: '2 cartão(ões) neste banco.', cartoes: ['9876', '1111'] }, error: null };
+    if (o.body.acao === 'conta') return banco.contaResposta ?? { data: { ok: false, frase: 'A TecnoSpeed recusou a conta (HTTP 422: Conta já cadastrada). Nada foi gravado aqui.' }, error: null };
+    if (o.body.acao === 'estado') return { data: { ok: true, frase: 'Estado no Open Finance: PENDENTE_ATIVACAO.', status_of: 'PENDENTE_ATIVACAO', link: 'https://staging.exemplo/link-sintetico' }, error: null };
     return { data: { ok: true }, error: null };
   } } } };
 });
@@ -38,7 +41,7 @@ const CLI = '43f32d07-dba8-4670-900c-bf645440c04a';
 const PAG = { id: 'p1', ambiente: 'homologacao', nome: 'Fazenda Sintética', documento_tipo: 'cpf', documento_final4: '4321', payer_cadastrado_em: '2026-12-04T12:00:00Z', operational_cadastrada_em: null, operational_por: null };
 
 describe('OF-TECNOSPEED-F5 — a tela TecnoSpeed do cliente', () => {
-  beforeEach(() => { banco.tabelas = {}; banco.invocacoes = []; });
+  beforeEach(() => { banco.tabelas = {}; banco.invocacoes = []; banco.contaResposta = null; });
 
   it('T1 sem pagador: chave e conta desabilitadas, com o motivo', async () => {
     render(<TecnoSpeedDoCliente clienteId={CLI} />);
@@ -149,5 +152,35 @@ describe('OF-TECNOSPEED-F5 — a tela TecnoSpeed do cliente', () => {
     expect(autopreenchidoPeloNavegador(el(true), mentiroso)).toBe(false);
     expect(recusaDaChave({ clientId: 'id-1', clientSecret: 'x'.repeat(40), emailDoLogin: null, autopreenchido: true })).toContain('preencheu estes campos sozinho');
     expect(recusaDaChave({ clientId: 'id-1', clientSecret: 'x'.repeat(40), emailDoLogin: 'a@b.com', autopreenchido: false })).toBeNull();
+  });
+
+  it('T8 (BUG 10:48) "Criar e gerar link" recusado: a frase aparece DENTRO do formulário (nunca some calada) e o formulário fica', async () => {
+    banco.tabelas.openfinance_pagadores = [{ ...PAG, operational_cadastrada_em: '2026-12-04T13:42:00Z', operational_por: 'u1' }];
+    banco.tabelas.financeiro_contas_bancarias = [{ id: 'sis-1', nome_conta: 'Itaú Sintético', nome_exibicao: null, tipo_conta: 'cc' }];
+    render(<TecnoSpeedDoCliente clienteId={CLI} />);
+    await waitFor(() => expect(screen.getByTestId('tecnospeed-nova-conta')).toHaveProperty('disabled', false));
+    fireEvent.click(screen.getByTestId('tecnospeed-nova-conta'));
+    expect(screen.getByTestId('tecnospeed-frase-form').textContent).toBe('');
+    fireEvent.change(screen.getByTestId('tecnospeed-banco'), { target: { value: '341' } });
+    fireEvent.change(screen.getByTestId('tecnospeed-agencia'), { target: { value: '0001' } });
+    fireEvent.change(screen.getByTestId('tecnospeed-conta-numero'), { target: { value: '123456' } });
+    fireEvent.click(within(screen.getByTestId('tecnospeed-conta-sistema')).getByRole('button'));
+    fireEvent.click(within(await screen.findByTestId('searchable-select-painel')).getByText('Itaú Sintético'));
+    await waitFor(() => expect(screen.getByTestId('tecnospeed-criar-conta')).toHaveProperty('disabled', false));
+    fireEvent.click(screen.getByTestId('tecnospeed-criar-conta'));
+    await waitFor(() => expect(screen.getByTestId('tecnospeed-frase-form').textContent).toContain('Conta já cadastrada'));
+    expect(screen.getByTestId('tecnospeed-form-conta')).toBeTruthy();   // o formulário fica (o dado digitado não se perde)
+    expect(screen.getByTestId('tecnospeed-frase-form').className).toContain('text-rose-700');
+  });
+
+  it('T9 (BUG 10:48) a conta já criada e pendente: "Ver estado" traz o link e a LINHA oferece "Copiar link"', async () => {
+    banco.tabelas.openfinance_pagadores = [{ ...PAG, operational_cadastrada_em: '2026-12-04T13:42:00Z', operational_por: 'u1' }];
+    banco.tabelas.openfinance_contas_permitidas = [{ id: 'ts-1', rotulo: '341 · cc final 3456 → Itaú', tipo: 'BANK', status_of: 'PENDENTE_ATIVACAO', criado_em: '2026-12-04T14:00:00Z' }];
+    render(<TecnoSpeedDoCliente clienteId={CLI} />);
+    await waitFor(() => expect(screen.getByTestId('tecnospeed-ver-estado')).toBeTruthy());
+    expect(screen.queryByTestId('tecnospeed-copiar-link-linha')).toBeNull();
+    fireEvent.click(screen.getByTestId('tecnospeed-ver-estado'));
+    await waitFor(() => expect(screen.getByTestId('tecnospeed-copiar-link-linha')).toBeTruthy());
+    expect(banco.invocacoes.at(-1)).toEqual({ acao: 'estado', permitida_id: 'ts-1' });
   });
 });
