@@ -375,6 +375,8 @@ const CENARIOS = [
     antes: async (p) => { await p.waitForTimeout(900); if (!(await p.getByTestId('sem-safra').count())) throw new Error('sem o aviso "sem safra — escolha"'); } },
   { nome: 'lancamento-resumo-longo', url: 'tela=lancamento&m=editar&v=sal&resumo=longo', alturasComo: 'tela=lancamento&m=editar&v=sal' },
   /* NOTA-PAGA-POR-TERCEIRO-01 — "Quem paga" na aba Pagamento de uma saída Programada: Nós (o de sempre), Terceiro (o formulário) e já marcado */
+  /* CONTA-INATIVA-NO-LANCAMENTO-01 — o Editar com a conta INATIVADA: o nome + 'inativa' no gatilho e no Resumo (nunca o id) */
+  { nome: 'lancamento-conta-inativa', url: 'tela=lancamento&m=editar&v=sal&inativa=1' },
   { nome: 'lancamento-terceiro-nos', url: 'tela=lancamento&m=editar&v=sal', antes: clicarTexto('Pagamento') },
   { nome: 'lancamento-terceiro-escolher', url: 'tela=lancamento&m=editar&v=sal', antes: async (p) => { await clicarTexto('Pagamento')(p);
     await p.locator('[data-testid="quem-paga"] button', { hasText: /^Terceiro/ }).click(); await p.waitForTimeout(300); } },

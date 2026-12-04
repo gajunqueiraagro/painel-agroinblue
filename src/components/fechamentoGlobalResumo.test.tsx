@@ -323,11 +323,11 @@ describe('FECH-AREA-GLOBAL-LAYOUT-01 — SeletorPeriodo.legendaComoDica (opciona
     expect(screen.getByTestId('seletor-periodo-legenda').textContent).toBe('FechadoPendente');
     expect(screen.queryByTestId('seletor-periodo-legenda-dica')).toBeNull();
   });
-  it('com a prop: o ⓘ de lugar fixo (30px) com o texto no title, e a lista some', () => {
+  it('com a prop: o ⓘ de lugar fixo (24px, a régua) com o texto no title, e a lista some', () => {
     render(<SeletorPeriodo modo="ano-mes" modoUnico periodo={mesUnico(2031, 3)} onPeriodoChange={vi.fn()} tomPorMes={tons} legenda={LEG} legendaComoDica="o texto" />);
     const d = screen.getByTestId('seletor-periodo-legenda-dica');
     expect(d.getAttribute('title')).toBe('o texto');
-    expect(d.className).toContain('w-[30px]');
+    expect(d.className).toContain('w-[24px]');
     expect(d.className).toContain('shrink-0');
     expect(d.className).not.toMatch(/(^|\s)hidden(\s|$)/);
     expect(screen.queryByTestId('seletor-periodo-legenda')).toBeNull();

@@ -238,6 +238,9 @@ interface Props {
   lancamento?: LancamentoV2 | null;
   fazendas: Fazenda[];
   contas: ContaBancariaV2[];
+  /** CONTA-INATIVA-NO-LANCAMENTO-01 (Gabriel 15:13) — as contas INATIVAS do cliente: nunca são opção para lançamento novo; dão o NOME à conta
+   *  já gravada (gatilho com selo 'inativa', Resumo '… · inativa') e o Salvar aceita a conta gravada (o passado continua valendo). */
+  contasInativas?: ContaBancariaV2[];
   classificacoes: ClassificacaoItem[];
   fornecedores: FornecedorV2[];
   safras?: Safra[];
@@ -672,7 +675,7 @@ function getMonthLabel(dateStr: string): string {
 const REGRA_DA_NF_LIDA: RegraDeAceite = { tipos: ['xml', 'pdf'] };
 
 export function LancamentoV2Dialog({
-  open, carregando, onClose, onSave, onDelete, lancamento: lancamentoDaProp, fazendas, contas, classificacoes,
+  open, carregando, onClose, onSave, onDelete, lancamento: lancamentoDaProp, fazendas, contas, contasInativas, classificacoes,
   fornecedores, safras, defaultFazendaId, onCriarFornecedor, prefill: prefillDaProp, lockedFields: travasDaProp, onLancamentoCriado,
   ocultarParcelamento, parceladoDoExtrato, tiposOperacaoPermitidos, origemOC,
   referenciaOperacionalInfo, excelContext, permiteEditarFavorecidoOC, onAbrirOperacaoOC, onAbrirContrato, onTrocarLancamento, onAbrirFuncionario,
@@ -812,6 +815,9 @@ export function LancamentoV2Dialog({
   }, [open, lancamento?.id, clienteAtual?.id, anexarBoletos, caixaAberta]);
   const navigate = useNavigate();
   const isEdit = !!lancamento;
+  /* CONTA-INATIVA-NO-LANCAMENTO-01 — as ativas (opções) + as inativas (só o nome do gravado) para DIZER o nome; a gravada é a do lançamento aberto */
+  const contasConhecidas = useMemo(() => [...contas, ...(contasInativas ?? []).filter((i) => !contas.some((c) => c.id === i.id))], [contas, contasInativas]);
+  const ehInativa = (id: string | null | undefined) => !!id && !contas.some((c) => c.id === id) && !!contasInativas?.some((c) => c.id === id);
   /* NOTA-PAGA-POR-TERCEIRO-01 — Terceiro escolhido ou já marcado desliga a Forma de pagamento */
   const [quemPaga, setQuemPaga] = useState<QuemPaga>('nos');
   // PR-SAFE-0 — título originado da Operação Comercial: valor/favorecido/classificação/tipo
@@ -910,7 +916,7 @@ export function LancamentoV2Dialog({
     fornecedor: (id: string) => fornecedores.find((f) => f.id === id)?.nome,
     /* `nome_exibicao` é o rótulo que o operador vê nos seletores; `nome_conta` é o
        cadastro. A frase usa o mesmo nome que a tela mostra em todo lugar. */
-    conta: (id: string) => { const c = contas.find((x) => x.id === id); return c?.nome_exibicao ?? c?.nome_conta; },
+    conta: (id: string) => { const c = contasConhecidas.find((x) => x.id === id); return c?.nome_exibicao ?? c?.nome_conta; },
     fazenda: (id: string) => fazendas.find((f) => f.id === id)?.nome,
     /* P116 — a classificação e a safra entram na frase, pelo nome que o seletor mostra */
     classificacao: (id: string) => classificacoes.find((c) => c.id === id)?.subcentro,
@@ -1989,8 +1995,10 @@ export function LancamentoV2Dialog({
   const resumoFmtData = (d: string) => (d ? d.split('-').reverse().join('/') : null);
   const resumoFavorecido = fornecedorPorId(favorecidoId)?.nome ?? null;
   const resumoFazenda = fazendas.find(f => f.id === fazendaId)?.nome ?? null;
-  const resumoContaOrigem = (() => { const c = contas.find(x => x.id === contaOrigemId); return c ? (c.nome_exibicao ?? c.nome_conta) : null; })();
-  const resumoContaDestino = (() => { const c = contas.find(x => x.id === contaDestinoId); return c ? (c.nome_exibicao ?? c.nome_conta) : null; })();
+  /* CONTA-INATIVA-NO-LANCAMENTO-01 — a conta inativa gravada aparece no Resumo com o nome e '· inativa' (nunca '—') */
+  const nomeNoResumo = (id: string) => { const c = contasConhecidas.find(x => x.id === id); return c ? `${c.nome_exibicao ?? c.nome_conta}${ehInativa(id) ? ' · inativa' : ''}` : null; };
+  const resumoContaOrigem = nomeNoResumo(contaOrigemId);
+  const resumoContaDestino = nomeNoResumo(contaDestinoId);
   const resumoSafra = (safras ?? []).find(s => s.id === safraId)?.nome ?? null;
   /* RESUMO-LANC-02 (D1, Gabriel 30/11) — a safra da competência, no NOVO com o campo vazio: a MESMA pergunta do campo (`_fn_safra_da_competencia`,
      resposta guardada na sessão: não volta ao banco), mostrada "sugerida" no Resumo. O banco grava a mesma ao salvar (P138). */
@@ -2050,7 +2058,7 @@ export function LancamentoV2Dialog({
     data: dataVencimento || dataCompetencia, contaId: (isEntrada ? contaDestinoId : contaOrigemId) || null, numeroDocumento: notaFiscal.trim() || null,
     temDocumento: temDocumentoNoForm, ativo: open && !modoOC && !isTransferencia && formaPagamentoParc === 'avista',
   });
-  const nomeDaContaPorId = (id: string) => { const c = contas.find((x) => x.id === id); return c ? (c.nome_exibicao ?? c.nome_conta) : null; };
+  const nomeDaContaPorId = (id: string) => { const c = contasConhecidas.find((x) => x.id === id); return c ? (c.nome_exibicao ?? c.nome_conta) : null; };
   const [duplicataDispensada, setDuplicataDispensada] = useState<string | null>(null);
   const [avisosAbertos, setAvisosAbertos] = useState(false); // UI-MODAL-AVISOS-01
   const parDuplicata = paresDuplicata.find((x) => x.parId !== duplicataDispensada) ?? null;
@@ -2322,15 +2330,18 @@ export function LancamentoV2Dialog({
     }
 
     // 3. Conta de origem precisa existir em contas[] quando preenchida
+    /* CONTA-INATIVA-NO-LANCAMENTO-01 — a conta INATIVA que já estava gravada neste lançamento vale (o passado não se reescreve); a troca
+       PARA uma inativa nunca chega aqui (ela não é opção), e o banco barra a data depois da inativação (trg_00_conta_inativa) */
+    const gravadaValida = (id: string, gravada: string | null | undefined) => contas.some(c => c.id === id) || (ehInativa(id) && id === gravada);
     if (contaOrigemId && contaOrigemId !== '__none__'
-        && !contas.some(c => c.id === contaOrigemId)) {
+        && !gravadaValida(contaOrigemId, lancamento?.conta_bancaria_id)) {
       toast.error('Conta de origem inválida — selecione uma conta cadastrada.');
       return;
     }
 
     // 4. Conta de destino precisa existir em contas[] quando preenchida
     if (contaDestinoId && contaDestinoId !== '__none__'
-        && !contas.some(c => c.id === contaDestinoId)) {
+        && !gravadaValida(contaDestinoId, lancamento?.conta_destino_id)) {
       toast.error('Conta de destino inválida — selecione uma conta cadastrada.');
       return;
     }
@@ -3599,6 +3610,7 @@ export function LancamentoV2Dialog({
                   <div className="col-span-3" data-campo-pendente="conta">
                     <Label className={REGUA_ROTULO}>Conta origem *</Label>
                     <ContaBancariaSelect
+                    inativas={contasInativas}
                       value={contaOrigemId}
                       onValueChange={setContaOrigemId}
                       contas={contas}
@@ -3612,6 +3624,7 @@ export function LancamentoV2Dialog({
                   <div className="col-span-3">
                     <Label className={REGUA_ROTULO}>Conta destino *</Label>
                     <ContaBancariaSelect
+                    inativas={contasInativas}
                       value={contaDestinoId}
                       onValueChange={setContaDestinoId}
                       contas={contas}
@@ -3627,6 +3640,7 @@ export function LancamentoV2Dialog({
                 <div className="col-span-6" data-campo-pendente="conta">
                   <Label className={REGUA_ROTULO}>Conta destino *</Label>
                   <ContaBancariaSelect
+                    inativas={contasInativas}
                     value={contaDestinoId}
                     onValueChange={setContaDestinoId}
                     contas={contas}
@@ -3640,6 +3654,7 @@ export function LancamentoV2Dialog({
                 <div className="col-span-6" data-campo-pendente="conta">
                   <Label className={cn(REGUA_ROTULO, 'flex items-center')}>Conta origem *<MarcaContaSugerida sugestao={sugestaoConta} contaId={contaOrigemId} /></Label>
                   <ContaBancariaSelect
+                    inativas={contasInativas}
                     primeiros={sugestaoConta?.ordem}
                     value={contaOrigemId}
                     onValueChange={trocarContaOrigem}
@@ -4009,7 +4024,7 @@ export function LancamentoV2Dialog({
                      Geral libera o Parcelar na hora; a RPC recebe o mesmo status); a conciliação é a do banco */
                   situacao={{ status: statusTransacao, dataPagamento: dataPagamento || null, conciliadoEm: lancamento.conciliado_em }}
                   vencimentoAtual={lancamento.data_vencimento}
-                  conta={(() => { const c = contas.find((x) => x.id === lancamento.conta_bancaria_id); return c ? { id: c.id, nome: c.nome_exibicao || c.nome_conta, cartao: c.tipo_conta === 'cartao' } : null; })()}
+                  conta={(() => { const c = contasConhecidas.find((x) => x.id === lancamento.conta_bancaria_id); return c ? { id: c.id, nome: c.nome_exibicao || c.nome_conta, cartao: c.tipo_conta === 'cartao' } : null; })()}
                   onParcelado={() => { void qc.invalidateQueries(); onClose(); }}
                   onAbrirParcela={onTrocarLancamento ? trocarDeParcela : undefined}
                   numeroDocumento={lancamento.numero_documento ?? null}

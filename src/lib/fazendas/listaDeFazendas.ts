@@ -155,7 +155,7 @@ export function linhasDaLista(e: EntradaDaLista): LinhaDaFazenda[] {
         { item: 'IE', ok: !vazio(c?.ie) }, { item: 'matrícula', ok: c?.area_total_ha != null && c.area_total_ha > 0 }, { item: 'KMZ', ok: !!e.comKmz?.has(f.id) },
       ],
       areas: (() => {
-        const t = (tipo: string) => ag.familias.flatMap(x => x.tipos).filter(x => x.tipo === tipo).flatMap(x => x.pastos).reduce((s, p) => s + (p.area_produtiva_ha ?? 0), 0);
+        const t = (tipo: string) => ag.familias.flatMap(x => x.tipos).filter(x => x.tipo === tipo).flatMap(x => x.pastos).reduce((s, p) => s + areaNoMesOuHoje(p, undefined), 0);
         const fam = (g: string) => ag.familias.find(x => x.grupo === g)?.somaHa ?? 0;
         return { pecuaria: fam('pecuaria'), agricultura: fam('agricultura'), silvicultura: fam('silvicultura'), app: t('app'), reserva: t('reserva'), benfeitorias: fam('infraestrutura') };
       })(),
