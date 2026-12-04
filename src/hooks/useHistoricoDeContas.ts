@@ -23,6 +23,10 @@ export function historicoDoBanco(r: unknown): HistoricoDeContas | null {
     ...(Array.isArray(r.ultimas) ? { ultimas: lista(r.ultimas).flatMap((u) => (typeof u.id === 'string' && typeof u.data === 'string'
       ? [{ id: u.id, data: u.data, contaId: typeof u.conta_id === 'string' ? u.conta_id : null, valor: Number(u.valor) || 0,
         status: typeof u.status === 'string' ? u.status : '', nf: typeof u.nf === 'string' ? u.nf : null, loja: typeof u.loja === 'string' ? u.loja : null }] : [])) } : {}),
+    /* SUGESTAO-CNPJ-FAZENDA-01 (MOCK) — o degrau da fazenda da nota; ausente no banco de hoje = fora da resposta (só o fornecedor) */
+    ...(ehObj(r.fazenda) && typeof r.fazenda.nome === 'string' ? { fazenda: { nome: r.fazenda.nome,
+      contas: lista(r.fazenda.contas).flatMap((f) => (typeof f.conta_id === 'string' && typeof f.n === 'number'
+        ? [{ contaId: f.conta_id, n: f.n, ultimo: typeof f.ultimo === 'string' ? f.ultimo : '' }] : [])) } } : {}),
   };
 }
 

@@ -4381,6 +4381,12 @@ if (tela === 'mesclar') {
     parcelas: [], liberacoes: [] }
     /* NF-CARTAO-SUGERE-02 — o histórico do fornecedor da nota no cartão (SINTÉTICO): o selo "sugerido · histórico", o "Por que esta conta?"
        e os chips "Últimas compras" (2 contas, as 10 últimas com a loja) aparecem no modal real */
+    /* SUGESTAO-CNPJ-FAZENDA-01 (MOCK) — `notafazenda`: as CONTAGENS do NJ · Unipetro (FASE 0 04/12; só números, sem nome nem CNPJ): 12 m no fornecedor
+       BB 45 · Sicredi Lavoura 29 · Cartão 1; na fazenda da nota (Retiro do Indaiá) Sicredi Lavoura 27 · BB 1. `&degrau=fornecedor`: sem a fazenda (o de hoje) */
+    : v === 'notafazenda' && fn === 'fn_conta_sugerida_historico' ? { desde: '2025-12-04', meses: 12, irmaos: 1,
+        fornecedor: [{ conta_id: 'nj-bb', n: 45, ultimo: '2026-11-25' }, { conta_id: 'nj-sl', n: 29, ultimo: '2026-12-03' }, { conta_id: 'nj-ct', n: 1, ultimo: '2026-03-16' }], atividade: [],
+        ...(q.get('degrau') === 'fornecedor' ? {} : { fazenda: { nome: 'Retiro do Indaiá', contas: [{ conta_id: 'nj-sl', n: 27, ultimo: '2026-12-03' }, { conta_id: 'nj-bb', n: 1, ultimo: '2026-05-04' }] } }),
+        ultimas: [] }
     : (v === 'notacartao' || v === 'notasugere') && fn === 'fn_conta_sugerida_historico' ? { desde: '2025-12-02', meses: 12, irmaos: 2,
         fornecedor: [{ conta_id: 'elo', n: 22, ultimo: '2026-11-24' }, { conta_id: 'sic', n: 3, ultimo: '2026-06-08' }], atividade: [],
         ultimas: Array.from({ length: 10 }, (_, i) => ({ id: `u${i}`, data: `2026-${String(11 - i).padStart(2, '0')}-2${i % 9}`, conta_id: i === 9 ? 'sic' : 'elo',
@@ -4397,6 +4403,14 @@ if (tela === 'mesclar') {
     })() : null };
 
 const FAZENDAS = [{ id: 'f-pur', nome: 'Faz. Exemplo' }, { id: 'f-exp', nome: 'Faz. Exemplo Dois' }] as any;
+/* SUGESTAO-CNPJ-FAZENDA-01 (MOCK) — os nomes de conta/fazenda/subcentro do caso do Gabriel (print 07:54); sem agência, conta, CNPJ */
+const FAZENDAS_NJ = [{ id: 'nj-pur', nome: 'Faz. Pureza' }, { id: 'nj-ret', nome: 'Retiro do Indaiá' }] as any;
+const contaNj = (id: string, nome: string, tipo: string | null) => ({ id, nome_conta: nome, banco: null, fazenda_id: 'nj-pur', tipo_conta: tipo, codigo_conta: null,
+  nome_exibicao: nome, agencia: null, numero_conta: null, conta_digito: null });
+const CONTAS_NJ = [contaNj('nj-bb', 'Banco do Brasil', null), contaNj('nj-sl', 'Sicredi Lavoura', null), contaNj('nj-ct', 'Cartão BB - Ourocard Visa', 'cartao')] as any;
+const COMB_AGR = { id: 'pl-comb-agr', plano_conta_id: 'pl-comb-agr', subcentro: 'Combustível Máquinas Agricultura', centro_custo: 'Máquinas', grupo_custo: 'Operações Mecanizadas',
+  macro_custo: 'Custeio Produtivo', tipo_operacao: '2-Saídas', escopo_negocio: 'agricultura' } as any;
+const COMB_PEC = { ...COMB_AGR, id: 'pl-comb-pec', plano_conta_id: 'pl-comb-pec', subcentro: 'Combustível Máquinas Pecuária', escopo_negocio: 'pecuaria' } as any;
 /* CONTA-INATIVA-NO-LANCAMENTO-01 — `&inativa=1`: o Editar de um lançamento cuja conta foi INATIVADA (o caso do Gabriel 15:13, NJ: 'Troca Interruptor
    e Limpeza Motobomba' · Basmotors · 05/09/2025 · R$ 118,00 · Realizado · 'Sicredi Pecuária') — o gatilho com o nome + 'inativa', o Resumo '… · inativa' */
 const INATIVA = q.get('inativa') === '1';
@@ -4725,7 +4739,7 @@ if (v === 'ref') props.referenciaOperacionalInfo = { fornecedor_texto: 'AGROPECU
       props.documentosAntesDeSalvar = true;
       renderizar();
     })();
-  } else if (v === 'notapdf' || v === 'notachave' || v === 'notacartao' || v === 'notasugere' || v === 'notacoluna') {
+  } else if (v === 'notapdf' || v === 'notachave' || v === 'notacartao' || v === 'notasugere' || v === 'notafazenda' || v === 'notacoluna') {
     void (async () => {
       const { jsPDF } = await import('jspdf');
       const { PAGINAS_DANFE_SINTETICO, danfeSinteticoSemDuplicata, danfeSinteticoFaturaEmColuna } = await import('@/lib/financeiro/nfe/__fixtures__/danfeSintetico');
@@ -4737,7 +4751,7 @@ if (v === 'ref') props.referenciaOperacionalInfo = { fornecedor_texto: 'AGROPECU
       const doc = emPe ? new jsPDF({ orientation: 'portrait', unit: 'pt', format: [595.28, 841.89] }) : new jsPDF({ orientation: 'landscape', unit: 'pt', format: [841.89, 595.28] });
       if (emPe) for (const it of danfeSinteticoFaturaEmColuna()[0]) { doc.setFontSize(Math.max(4, it.h)); doc.text(it.str, it.x, 841.89 - it.y); }
       else if (v === 'notachave') { doc.setFillColor(214, 211, 204); doc.rect(40, 40, 760, 515, 'F'); }
-      else for (const it of (v === 'notacartao' || v === 'notasugere' ? danfeSinteticoSemDuplicata() : PAGINAS_DANFE_SINTETICO)[0]) { doc.setFontSize(Math.max(4, it.h * 1.15)); doc.text(it.str, it.x, 595.28 - it.y); }
+      else for (const it of (v === 'notacartao' || v === 'notasugere' || v === 'notafazenda' ? danfeSinteticoSemDuplicata() : PAGINAS_DANFE_SINTETICO)[0]) { doc.setFontSize(Math.max(4, it.h * 1.15)); doc.text(it.str, it.x, 595.28 - it.y); }
       const bytes: ArrayBuffer = doc.output('arraybuffer');
       let lido: any;
       if (v === 'notachave') {
@@ -4755,6 +4769,15 @@ if (v === 'ref') props.referenciaOperacionalInfo = { fornecedor_texto: 'AGROPECU
       /* NF-CARTAO-SUGERE-02 — `notasugere`: a nota paga no cartão de crédito Elo (tPag 03, tBand 06, SINTÉTICO) e a conta VAZIA: a sugestão
          nasce, preenche a conta e o selo/"Por que esta conta?" aparecem como no app */
       if (v === 'notasugere') { p.proposta.formaPagamento = 'Cartão de crédito'; p.proposta.pagamentoDaNota = { bandeiras: ['06'], destinatarioDocumento: null }; }
+      /* SUGESTAO-CNPJ-FAZENDA-01 (MOCK) — a nota de diesel no BOLETO com a IE da Retiro do Indaiá: a conta pelo 1º degrau (fazenda) e o subcentro
+         que o banco devolveria com o degrau da fazenda (21 de 28 na Retiro: Combustível Máquinas Agricultura) */
+      if (v === 'notafazenda') {
+        p.proposta.formaPagamento = 'Boleto'; p.proposta.pagamentoDaNota = { bandeiras: [], destinatarioDocumento: null };
+        p.proposta.fazendaId = 'nj-ret'; p.proposta.origens.fazenda = 'IE 28.000.000-2';
+        p.proposta.classificacao = q.get('degrau') === 'fornecedor' ? COMB_PEC : COMB_AGR;
+        p.proposta.origens.subcentro = q.get('degrau') === 'fornecedor' ? 'último · 25/11/26' : '21× nesta fazenda';
+        props.contas = CONTAS_NJ; props.fazendas = FAZENDAS_NJ; props.classificacoes = [...CLASSIF, COMB_AGR, COMB_PEC];
+      }
       props.prefill = { ...prefillDaNota({ proposta: p.proposta, emitenteNome: lido.nota.emitente.nome, emitenteDocumento: lido.nota.emitente.documento, emitente: lido.nota.emitente,
         resolucao, ocorrencias: [], arquivo: arquivoPdfDaNota(bytes, emPe ? '000.004.321.pdf' : '000.000.937.pdf') } as any), ...(v === 'notacartao' ? { conta_bancaria_id: 'elo' } : {}) };
       props.documentosAntesDeSalvar = true;

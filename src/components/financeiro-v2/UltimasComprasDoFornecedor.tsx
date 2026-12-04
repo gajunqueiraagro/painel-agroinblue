@@ -30,17 +30,68 @@ export function chipsDoHistorico(hist: HistoricoDeContas | null | undefined, con
     .map((f) => { const c = porId.get(f.contaId); return { contaId: f.contaId, nome: nomeDa(c), cartao: c?.tipo_conta === 'cartao', n: f.n, ultimo: f.ultimo }; });
 }
 
+/** SUGESTAO-CNPJ-FAZENDA-01 (MOCK, D4) — com o degrau da fazenda: até 2 chips "Nesta fazenda" e 1 de "Outras" (o fornecedor nas OUTRAS fazendas:
+ *  as contagens dele menos as desta), cabendo nos 728 px da linha a 1168. Sem `fazenda` no histórico = null (a linha de sempre). */
+export const MAX_CHIPS_DA_FAZENDA = 2;
+export function chipsPorFazenda(hist: HistoricoDeContas | null | undefined, contas: readonly ContaDoChip[]) {
+  if (!hist?.fazenda) return null;
+  const porId = new Map(contas.map((c) => [c.id, c]));
+  const chip = (f: { contaId: string; n: number; ultimo: string }) => {
+    const c = porId.get(f.contaId); return { contaId: f.contaId, nome: nomeDa(c), cartao: c?.tipo_conta === 'cartao', n: f.n, ultimo: f.ultimo };
+  };
+  const daFazenda = new Map(hist.fazenda.contas.map((f) => [f.contaId, f.n]));
+  const nesta = hist.fazenda.contas.filter((f) => porId.has(f.contaId)).sort((a, b) => b.n - a.n || b.ultimo.localeCompare(a.ultimo))
+    .slice(0, MAX_CHIPS_DA_FAZENDA).map(chip);
+  const outras = hist.fornecedor.map((f) => ({ ...f, n: f.n - (daFazenda.get(f.contaId) ?? 0) })).filter((f) => f.n > 0 && porId.has(f.contaId))
+    .sort((a, b) => b.n - a.n || b.ultimo.localeCompare(a.ultimo)).slice(0, 1).map(chip);
+  return { fazenda: hist.fazenda.nome, nesta, outras };
+}
+
 export function UltimasComprasDoFornecedor({ historico, contas, contaId, onEscolher, disabled }: {
   historico: HistoricoDeContas | null | undefined; contas: readonly ContaDoChip[]; contaId: string;
   onEscolher: (contaId: string) => void; disabled?: boolean;
 }) {
   const chips = chipsDoHistorico(historico, contas);
+  const porFazenda = chipsPorFazenda(historico, contas);
   if (!chips.length) return null;
   const meses = historico?.meses ?? 12;
   const porId = new Map(contas.map((c) => [c.id, c]));
   const ultimas = historico?.ultimas ?? [];
+  const classeDoChip = (on: boolean) => cn('inline-flex h-5 flex-none overflow-hidden rounded-full border text-[10px] disabled:opacity-60',
+    on ? 'border-[#1a2742] bg-[#1a2742] text-white' : 'border-[#9cb3e6] bg-white text-[#1a2742]');
+  const seg = (on: boolean) => (on ? 'border-white/25' : 'border-[#d6e0f5]');
   return (
     <div className="flex h-[26px] items-center gap-1 overflow-hidden whitespace-nowrap" data-testid="ultimas-compras">
+      {porFazenda ? (<>
+        {/* SUGESTAO-CNPJ-FAZENDA-01 (D4) — primeiro os desta fazenda; separados, o fornecedor nas outras */}
+        <span className="w-[76px] flex-none text-[9.5px] text-muted-foreground" data-testid="ultimas-compras-nesta"
+          title={`Contas em que este fornecedor foi pago em ${porFazenda.fazenda} (a fazenda da inscrição estadual da nota), nos últimos ${meses} meses`}>Nesta fazenda</span>
+        {porFazenda.nesta.map((c) => {
+          const on = c.contaId === contaId;
+          return (
+            <button key={c.contaId} type="button" disabled={disabled} onClick={() => onEscolher(c.contaId)} aria-pressed={on}
+              title={`${c.nome} · ${c.n} ${c.n === 1 ? 'compra' : 'compras'} em ${porFazenda.fazenda} em ${meses} meses · última ${dataBr(c.ultimo)}`}
+              data-testid={`ultimas-compras-chip-${c.contaId}`} className={classeDoChip(on)}>
+              <span className="flex w-[100px] items-center overflow-hidden px-[5px]"><span className="truncate">{c.cartao ? '💳' : '🏦'} {c.nome}</span></span>
+              <span className={cn('flex w-[28px] items-center justify-end border-l px-[5px] tabular-nums', seg(on))}>{c.n}×</span>
+              <span className={cn('flex w-[66px] items-center justify-center border-l px-[5px] tabular-nums', seg(on))}>{dataBr(c.ultimo)}</span>
+            </button>
+          );
+        })}
+        {porFazenda.outras.length > 0 && <span className="ml-1 w-[40px] flex-none border-l border-[#d6e0f5] pl-1.5 text-[9.5px] text-muted-foreground"
+          title={`Este fornecedor nas outras fazendas (fora de ${porFazenda.fazenda}), nos últimos ${meses} meses`}>Outras</span>}
+        {porFazenda.outras.map((c) => {
+          const on = c.contaId === contaId;
+          return (
+            <button key={c.contaId} type="button" disabled={disabled} onClick={() => onEscolher(c.contaId)} aria-pressed={on}
+              title={`${c.nome} · ${c.n} ${c.n === 1 ? 'compra' : 'compras'} nas outras fazendas em ${meses} meses · última ${dataBr(c.ultimo)}`}
+              data-testid={`ultimas-compras-outras-${c.contaId}`} className={classeDoChip(on)}>
+              <span className="flex w-[100px] items-center overflow-hidden px-[5px]"><span className="truncate">{c.cartao ? '💳' : '🏦'} {c.nome}</span></span>
+              <span className={cn('flex w-[28px] items-center justify-end border-l px-[5px] tabular-nums', seg(on))}>{c.n}×</span>
+            </button>
+          );
+        })}
+      </>) : (<>
       <span className="w-[92px] flex-none text-[9.5px] text-muted-foreground"
         title={`Contas em que este fornecedor foi pago nos últimos ${meses} meses (as lojas irmãs juntas)`}>Últimas compras</span>
       {chips.map((c) => {
@@ -57,6 +108,7 @@ export function UltimasComprasDoFornecedor({ historico, contas, contaId, onEscol
           </button>
         );
       })}
+      </>)}
       {ultimas.length > 0 && <Popover>
         <PopoverTrigger asChild>
           <button type="button" className="inline-flex h-[18px] w-[18px] flex-none items-center justify-center rounded-full border border-[#9cb3e6] text-[10px] text-[#1a2742]"
