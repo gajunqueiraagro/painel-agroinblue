@@ -113,7 +113,9 @@ export function LinhasProximos30({ dados, hoje, onAbrir, onIrCpr }: {
 
   const jp = dados?.jaPagos;
   const casosJp = jp ? Object.entries(jp.porCaso).map(([c, n]) => `${ROTULO_DO_CASO[c] ?? c} ${n}`).join(' · ') : '';
-  const fraseJp = jp ? `Já pagos, falta a baixa · ${jp.n}${casosJp ? ` (${casosJp})` : ''}` : '';
+  /* régua 04/12 15:08: o rótulo nunca corta — na linha só o CURTO ("Já pagos sem baixa · N"), os casos no title */
+  const fraseJp = jp ? `Já pagos sem baixa · ${jp.n}` : '';
+  const detalheJp = jp ? `Já pagos, falta a baixa · ${jp.n}${casosJp ? ` (${casosJp})` : ''}` : '';
   const porqueJp = DESCONTA_JA_PAGOS ? 'não contam no saldo projetado' : 'contam no saldo projetado (a regra da Contas a pagar e receber) até a baixa';
 
   return (
@@ -139,7 +141,7 @@ export function LinhasProximos30({ dados, hoje, onAbrir, onIrCpr }: {
           {fixo(dados?.maioresVencidos ?? [], QUANTOS.vencidos).map((l, i) => linha(l, i, 'vencido'))}
           {mais(Math.max(0, (dados?.vencidoPagar.n ?? 0) - QUANTOS.vencidos), `e mais ${Math.max(0, (dados?.vencidoPagar.n ?? 0) - QUANTOS.vencidos)} em aberto`, 'vg-p30-mais-vencidos')}
           <tr className="h-[20px] border-t border-border/50 text-muted-foreground" data-testid="vg-p30-ja-pagos">
-            <td colSpan={colunas - 1} className="truncate whitespace-nowrap px-1" title={jp ? `${fraseJp} › Resolver — o banco mostra como pagos; ${porqueJp}` : ''}>
+            <td colSpan={colunas - 1} className="whitespace-nowrap px-1" title={jp ? `${detalheJp} — o banco mostra como pagos; ${porqueJp}. Resolver ›` : ''}>
               {jp && jp.n > 0 ? <button type="button" className="hover:underline" onClick={onIrCpr}>{fraseJp} › Resolver</button> : ' '}
             </td>
             <td className={cn('whitespace-nowrap px-1 text-right tabular-nums', jp && jp.n > 0 && corDoValor(false))}>{jp && jp.n > 0 ? fmtNatureza(jp.valor, false) : ''}</td>

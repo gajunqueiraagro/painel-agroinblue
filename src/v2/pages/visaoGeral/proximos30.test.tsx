@@ -111,7 +111,9 @@ describe('a tela (mock v3)', () => {
     const abrir = vi.fn(); const cpr = vi.fn();
     render(<LinhasProximos30 dados={DADOS} hoje="2026-12-04" onAbrir={abrir} onIrCpr={cpr} />);
     const jp = screen.getByTestId('vg-p30-ja-pagos');
-    expect(jp.textContent).toContain('Já pagos, falta a baixa · 117 (extrato 42 · cartão 73 · pago direto pelo financiamento 1 · duplicado 1)');
+    expect(jp.textContent).toContain('Já pagos sem baixa · 117 › Resolver');
+    /* o rótulo curto na linha (nunca corta); os casos no title */
+    expect(jp.querySelector('td')?.getAttribute('title')).toContain('Já pagos, falta a baixa · 117 (extrato 42 · cartão 73 · pago direto pelo financiamento 1 · duplicado 1)');
     fireEvent.click(within(jp).getByRole('button'));
     expect(cpr).toHaveBeenCalledTimes(1);
     fireEvent.click(screen.getAllByTestId('vg-p30-linha-pagar')[0]);
