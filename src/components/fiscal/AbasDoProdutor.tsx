@@ -57,6 +57,8 @@ function FraseDoCampo({ texto, formato, info, testid }: { texto?: string; format
     title={t || undefined} data-testid={testid}>{t}</p>;
 }
 type Previa = (titulo: string, pedido: Pedido, depois?: (r: unknown) => void) => Promise<string | null>;
+/* PRODUTORES-TELA-02 (4): o CampoDoMes é compartilhado (mapa) e não tem className — a régua (24 / 10) vale SÓ aqui, por fora */
+const MES_NA_REGUA = 'contents [&_button]:h-[24px] [&_button]:text-[10px] [&_span]:text-[10px]';
 
 /* ── Identificação ─────────────────────────────────────────────────────────────────────────────────────────────────────────── */
 export function AbaIdentificacao({ form, set, erros, fazendas, frases = {}, consultaCep = consultarCep }: {
@@ -239,7 +241,7 @@ export function AbaFiscal({ titular, clienteId, form, set, previa, frases = {} }
           </div>
           <div>
             <Rotulo texto="Desde (mês)" />
-            <CampoDoMes valor={mes} onMudar={v => { setMes(v); setErro(null); }} anos={anosDasVersoes(hoje)} anoDeReferencia={Number(hoje.slice(0, 4))} testid="produtor-condicao-mes" />
+            <span className={MES_NA_REGUA}><CampoDoMes valor={mes} onMudar={v => { setMes(v); setErro(null); }} anos={anosDasVersoes(hoje)} anoDeReferencia={Number(hoje.slice(0, 4))} testid="produtor-condicao-mes" /></span>
           </div>
         </div>
         <div className={cn(GRADE_FORMULARIO, 'mt-1 grid-cols-[minmax(0,1fr)_170px] items-end')}>
@@ -380,7 +382,7 @@ export function AbaGrupo({ titular, titulares, previa }: { titular: Titular; tit
         </table>
       </div>
       <div className="flex h-[22px] shrink-0 items-center gap-3 text-[10px]">
-        <button type="button" className="font-medium text-primary hover:underline disabled:text-muted-foreground disabled:no-underline" disabled={titular.papel !== 'produtor'}
+        <button type="button" className="whitespace-nowrap font-medium text-primary hover:underline disabled:text-muted-foreground disabled:no-underline" disabled={titular.papel !== 'produtor'}
           title={titular.papel === 'produtor' ? undefined : 'o grupo é só do produtor'} onClick={() => setEditando(true)} data-testid="produtor-grupo-editar">Editar o grupo…</button>
         <span className="text-muted-foreground">o limite de R$ 3,6 mi soma as receitas das PJs agropecuárias em que o produtor tem participação</span>
       </div>
@@ -414,7 +416,7 @@ function GrupoDialog({ titular, titulares, previa, aoFechar }: { titular: Titula
         </div>
         <div className="flex min-h-0 flex-1 flex-col gap-1 bg-muted p-2">
           <div className="flex items-end gap-2">
-            <div className="w-[170px]"><Rotulo texto="Vale a partir de (mês)" /><CampoDoMes valor={mes} onMudar={setMes} anos={anosDasVersoes(hoje)} anoDeReferencia={Number(hoje.slice(0, 4))} testid="produtor-grupo-mes" /></div>
+            <div className="w-[170px]"><Rotulo texto="Vale a partir de (mês)" /><span className={MES_NA_REGUA}><CampoDoMes valor={mes} onMudar={setMes} anos={anosDasVersoes(hoje)} anoDeReferencia={Number(hoje.slice(0, 4))} testid="produtor-grupo-mes" /></span></div>
             <p className="pb-1.5 text-[10px] text-muted-foreground">a versão de antes termina no mês anterior; o mesmo mês corrige a versão</p>
           </div>
           <div className="min-h-0 flex-1 overflow-y-auto rounded border bg-card p-1">

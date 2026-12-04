@@ -9,6 +9,7 @@
  * ⚠ A COMPOSIÇÃO DA FAZENDA ("com quem divide") sai da MESMA lista (`fn_fiscal_titulares_lista` → `fazendas` de cada titular, a versão
  * vigente hoje): `composicaoPorFazenda` só agrupa.
  */
+import { mascararCep } from '@/lib/validadores';
 import { dataBR } from '@/lib/datas/dataBR';
 
 export type Papel = 'produtor' | 'terceiro';
@@ -175,7 +176,7 @@ export function formDoTitular(t: Titular | null): FormTitular {
   return {
     nome: t.nome, documento: t.documento_formatado, papel: t.papel, cnpj_produtor: t.cnpj_produtor ?? '', nascimento: t.nascimento ?? '',
     email_fiscal: t.email_fiscal ?? '', endereco: t.endereco ?? '', numero: t.numero ?? '', bairro: t.bairro ?? '', municipio: t.municipio ?? '', uf: t.uf ?? '',
-    cep: t.cep ?? '',
+    cep: t.cep ? mascararCep(t.cep) : '',   /* PRODUTORES-TELA-02: o CEP já mascarado (00000-000); o banco tira a pontuação ao gravar */
     regime_ir: t.regime_ir ?? '', ies: t.ies.map(i => ({ ...i })),
   };
 }
