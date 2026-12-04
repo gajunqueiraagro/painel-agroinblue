@@ -58,7 +58,10 @@ describe('OF-TECNOSPEED-F3 — a borda TecnoSpeed', () => {
     expect(b.saidas).toHaveLength(1);
     expect(b.saidas[0]).toMatchObject({ metodo: 'POST', caminho: '/api/v1/payer' });
     expect(b.saidas[0].pagador).toBeUndefined();
-    expect(JSON.parse(b.saidas[0].corpo ?? '{}')).toMatchObject({ cpfCnpj: DOC, statementActived: true, address: { state: 'MG', zipCode: '38000000' } });
+    /* o endereço na RAIZ (a recusa de homologação 04/12: "Campo neighborhood é obrigatório" com o endereço aninhado) */
+    const enviado = JSON.parse(b.saidas[0].corpo ?? '{}');
+    expect(enviado).toMatchObject({ cpfCnpj: DOC, statementActived: true, neighborhood: END.bairro, city: END.cidade, state: 'MG', zipCode: '38000000', street: END.rua });
+    expect(enviado.address).toBeUndefined();
     expect(b.rpcs.map((r) => r.args.p_simular)).toEqual([true, false]);
     expect(b.rpcs[1].args.p_documento_final4).toBe('8901');
     const c = pecas({ resposta: { status: 422, corpo: '{"erro":"cpf sintético"}' } });
