@@ -1,4 +1,4 @@
-/** SUGESTAO-CNPJ-FAZENDA-01 (MOCK) — os degraus da conta sugerida fora do cartão: 1º o fornecedor NESTA FAZENDA (claro: ≥3 e ≥80%), 2º o fornecedor
+/** SUGESTAO-CNPJ-FAZENDA-01 — os degraus da conta sugerida fora do cartão: 1º o fornecedor NESTA FAZENDA (claro: ≥3 e ≥80%), 2º o fornecedor
  *  em todas, 3º nada. As contagens são as do caso NJ · Retiro do Indaiá (FASE 0 04/12), sem nome nem documento. */
 import { describe, expect, it } from 'vitest';
 import { sugerirContaDaNota, type ContaParaSugerir, type HistoricoDeContas } from './contaSugerida';

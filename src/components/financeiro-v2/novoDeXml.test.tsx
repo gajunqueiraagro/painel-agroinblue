@@ -344,7 +344,7 @@ describe('tela B — o Novo lançamento preenchido pela nota', () => {
     expect(linhaAvisos.textContent).toBe('⚠1 aviso da leitura da notaver ▾');
     expect(linhaAvisos.className).toMatch(/\bh-6\b/);
     expect(screen.queryByTestId('origem-xml-subcentro')).toBeNull();
-    expect(naLista().getByTestId('origem-xml-subcentro').textContent).toBe('Classificação sugerida: Nutrição Engorda · último · 14/08/26 deste fornecedor');
+    expect(naLista().getByTestId('origem-xml-subcentro').textContent).toBe('Classificação sugerida: Nutrição Engorda · último deste fornecedor · 14/08/26' /* SUGESTAO-CNPJ-FAZENDA-01: sem o 'deste fornecedor' fixo no fim */);
     /* fornecedor achado pelo documento, unico e ativo: nenhuma faixa de fornecedor, nenhum aviso */
     expect(naLista().queryByTestId('xml-faixa-fornecedor')).toBeNull();
     expect(naLista().queryByTestId('xml-aviso')).toBeNull();

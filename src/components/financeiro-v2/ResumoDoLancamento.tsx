@@ -202,7 +202,8 @@ export function ResumoDoLancamento(p: ResumoDoLancamentoProps) {
             <tr className="h-[41px] text-[10px] leading-[13px]">
               <td className={cn(ROTULO, 'align-top pt-px')}>Favorecido</td>
               <td className="py-0 align-top" title={p.favorecido ?? undefined}>
-                <div className={cn('line-clamp-2 h-[27px] break-words', !p.favorecido && 'text-muted-foreground')} data-testid="resumo-favorecido">{p.favorecido || '—'}</div>
+                <div className={cn('line-clamp-2 h-[27px] break-words', !p.favorecido && 'text-muted-foreground', !p.favorecido && faltaDe(f, 'fornecedor') && COR_FALTA)}
+                  data-testid="resumo-favorecido">{p.favorecido || faltaDe(f, 'fornecedor')?.frase || '—'}</div>
                 {/* RESUMO-LANC-02: "CNPJ · cidade/UF" na largura INTEIRA do bloco (entra sob o rótulo) — o CNPJ nunca corta */}
                 <div className="-ml-[62px] h-[13px] w-[calc(100%+62px)] truncate text-[9.5px] leading-[13px] text-muted-foreground" title={p.favorecidoDocumento || undefined}
                   data-testid="resumo-favorecido-documento">{p.favorecidoDocumento}</div>
@@ -243,7 +244,7 @@ export function ResumoDoLancamento(p: ResumoDoLancamentoProps) {
                   </span>
                 </td>
               </tr>
-            ) : <Linha rotulo="Safra" valor={p.safra ? semPrefixoDeSafra(p.safra) : null} testid="resumo-safra" />}
+            ) : <Linha rotulo="Safra" valor={p.safra ? semPrefixoDeSafra(p.safra) : null} testid="resumo-safra" falta={faltaDe(f, 'safra')} />}
             {/* D3: fora da lavoura a fase "não se aplica" (cinza claro), nunca "—" */}
             {p.faseNaoSeAplica && !p.fase
               ? <tr className="h-[16px] text-[10px] leading-[13px]"><td className={ROTULO} title="Fase">Fase</td>
@@ -270,7 +271,8 @@ export function ResumoDoLancamento(p: ResumoDoLancamentoProps) {
             <Par a={p.status.rotulo ? { rotulo: 'Status', valor: p.status.rotulo, cor: p.status.cor, testid: 'resumo-status' }
               : { rotulo: 'Status', valor: faltaDe(f, 'status') ? 'falta' : null, cor: COR_FALTA, titulo: faltaDe(f, 'status')?.frase, testid: 'resumo-status' }}
               b={{ rotulo: 'Forma', valor: formaCurta(p.forma), titulo: p.forma ?? undefined, testid: 'resumo-forma' }} />
-            <Par a={{ rotulo: 'Venc.', valor: p.vencimento }} b={p.pagamento ? { rotulo: 'Pgto.', valor: p.pagamento }
+            <Par a={p.vencimento ? { rotulo: 'Venc.', valor: p.vencimento }
+              : { rotulo: 'Venc.', valor: faltaDe(f, 'vencimento') ? 'falta' : null, cor: COR_FALTA, titulo: faltaDe(f, 'vencimento')?.frase, testid: 'resumo-venc' }} b={p.pagamento ? { rotulo: 'Pgto.', valor: p.pagamento }
               : { rotulo: 'Pgto.', valor: faltaDe(f, 'pagamento') ? 'falta' : null, cor: COR_FALTA, titulo: faltaDe(f, 'pagamento')?.frase, testid: 'resumo-pgto' }} />
             {/* P143 (Code Notas) preenche a Modalidade e as Parcelas na edição; aqui só o lugar e o que o lançamento já tem hoje */}
             {/* Gabriel 18/11 14:40 ("Compra pa…"): o valor da Modalid. é CURTO (cabe nos 69px; o inteiro no title) — `modalidadeCurta` */}

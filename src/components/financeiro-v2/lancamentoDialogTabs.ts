@@ -76,7 +76,10 @@ export interface ValidacaoModalResult {
 
 /** Um campo obrigatório vazio: o campo, a aba dele, o bloco do Resumo e a frase curta ("escolha a fazenda"). */
 export type CampoFaltando = 'fazenda' | 'competencia' | 'pagamento' | 'descricao' | 'tipo' | 'status' | 'valor' | 'conta_origem'
-  | 'conta_destino' | 'subcentro' | 'parcelas' | 'forma';
+  | 'conta_destino' | 'subcentro' | 'parcelas' | 'forma'
+  /* SUGESTAO-CNPJ-FAZENDA-01 (Chat 12:34, "completo" com safra/fornecedor/vencimento vazios = duas verdades) — SÓ o Resumo: o
+     `computeValidacaoModal` NUNCA os devolve (o Salvar segue a regra dele; "vazia ⇔ canSave" fica); entram pela `pendenciasDoResumo` */
+  | 'fornecedor' | 'vencimento' | 'safra';
 export type BlocoDoResumo = 'identificacao' | 'financeiro' | 'classificacao' | 'pagamento';
 export interface CampoPendente { campo: CampoFaltando; aba: AbaFinanceira; bloco: BlocoDoResumo; frase: string; curta: string }
 const PENDENTE: Record<CampoFaltando, Omit<CampoPendente, 'campo'>> = {
@@ -93,7 +96,22 @@ const PENDENTE: Record<CampoFaltando, Omit<CampoPendente, 'campo'>> = {
   parcelas: { aba: 'pagamento', bloco: 'pagamento', frase: 'confira as parcelas (2 a 24)', curta: 'parcelas' },
   /* NF-CARTAO-SUGERE-01 × RESUMO-LANC-02 (merge 30/11): a forma obrigatória da nota também entra no "o que falta" (lista vazia ⇔ canSave) */
   forma: { aba: 'pagamento', bloco: 'pagamento', frase: 'escolha a forma de pagamento', curta: 'forma' },
+  fornecedor: { aba: 'geral', bloco: 'identificacao', frase: 'escolha o fornecedor', curta: 'fornecedor' },
+  vencimento: { aba: 'geral', bloco: 'pagamento', frase: 'informe o vencimento', curta: 'vencimento' },
+  safra: { aba: 'classificacao', bloco: 'classificacao', frase: 'escolha a safra', curta: 'safra' },
 };
+
+/** SUGESTAO-CNPJ-FAZENDA-01 (Chat 12:34) — o que o RESUMO cobra: a lista do Salvar + os campos de asterisco que o Salvar não trava aqui
+ *  (fornecedor; o vencimento, que o clique cobra à parte — `faltaVencimento`; a safra que o rodapé já diz "sem safra — escolha").
+ *  "✓ completo" só com esta lista vazia; nenhuma regra nova: cada booleano vem do modal, que já o calcula. */
+export function pendenciasDoResumo(faltando: readonly CampoPendente[],
+  alem: { fornecedor?: boolean; vencimento?: boolean; safra?: boolean }): CampoPendente[] {
+  const extra: CampoFaltando[] = [];
+  if (alem.fornecedor) extra.push('fornecedor');
+  if (alem.vencimento) extra.push('vencimento');
+  if (alem.safra) extra.push('safra');
+  return [...faltando, ...extra.map((campo) => ({ campo, ...PENDENTE[campo] }))];
+}
 
 function contaSelecionada(id: string): boolean {
   return !!id && id !== '__none__';
@@ -141,7 +159,9 @@ export function faltaNaGeral(v: ValidacaoModalInput): { campo: CampoDaGeral; fra
     return { campo: 'conta', frase };
   }
   /* a forma (CARTAO-FATURA-03) é da aba Pagamento: o find acima nunca a traz; o tipo precisa ouvir isso */
-  return f.campo === 'subcentro' || f.campo === 'parcelas' || f.campo === 'forma' ? null : { campo: f.campo, frase: FRASE_DO_BOTAO[f.campo] ?? f.frase };
+  /* 'fornecedor' | 'vencimento' | 'safra' são só do Resumo (`pendenciasDoResumo`): o `computeValidacaoModal` nunca os devolve */
+  return f.campo === 'subcentro' || f.campo === 'parcelas' || f.campo === 'forma' || f.campo === 'fornecedor' || f.campo === 'vencimento' || f.campo === 'safra'
+    ? null : { campo: f.campo, frase: FRASE_DO_BOTAO[f.campo] ?? f.frase };
 }
 
 export function computeValidacaoModal(v: ValidacaoModalInput): ValidacaoModalResult {

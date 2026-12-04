@@ -23,7 +23,7 @@ export function historicoDoBanco(r: unknown): HistoricoDeContas | null {
     ...(Array.isArray(r.ultimas) ? { ultimas: lista(r.ultimas).flatMap((u) => (typeof u.id === 'string' && typeof u.data === 'string'
       ? [{ id: u.id, data: u.data, contaId: typeof u.conta_id === 'string' ? u.conta_id : null, valor: Number(u.valor) || 0,
         status: typeof u.status === 'string' ? u.status : '', nf: typeof u.nf === 'string' ? u.nf : null, loja: typeof u.loja === 'string' ? u.loja : null }] : [])) } : {}),
-    /* SUGESTAO-CNPJ-FAZENDA-01 (MOCK) — o degrau da fazenda da nota; ausente no banco de hoje = fora da resposta (só o fornecedor) */
+    /* SUGESTAO-CNPJ-FAZENDA-01 (lote 113870) — o degrau da fazenda da nota; ausente (banco sem o lote ou sem fazenda) = fora da resposta (só o fornecedor) */
     ...(ehObj(r.fazenda) && typeof r.fazenda.nome === 'string' ? { fazenda: { nome: r.fazenda.nome,
       contas: lista(r.fazenda.contas).flatMap((f) => (typeof f.conta_id === 'string' && typeof f.n === 'number'
         ? [{ contaId: f.conta_id, n: f.n, ultimo: typeof f.ultimo === 'string' ? f.ultimo : '' }] : [])) } } : {}),
@@ -56,19 +56,26 @@ export function useDadosDosCartoes(clienteId: string | null, ativo: boolean): Da
 
 /** `ativo` = só quando o lançamento nasce de uma nota (fora disso, nada é lido). `undefined` = lendo; `null` = sem histórico.
  *  NF-CARTAO-SUGERE-02 — `favorecidoId` é o fornecedor DO FORMULÁRIO (o escolhido/confirmado pelo operador): trocar relê. */
-export function useHistoricoDeContas(clienteId: string | null, favorecidoId: string | null, ativo: boolean): HistoricoDeContas | null | undefined {
+export function useHistoricoDeContas(clienteId: string | null, favorecidoId: string | null, ativo: boolean,
+  /* SUGESTAO-CNPJ-FAZENDA-01 — a fazenda do formulário (a da IE da nota): o banco devolve também as contagens NESTA fazenda */
+  fazendaId?: string | null): HistoricoDeContas | null | undefined {
   const [h, setH] = useState<HistoricoDeContas | null | undefined>(undefined);
+  const fazenda = fazendaId && /^[0-9a-f-]{36}$/i.test(fazendaId) ? fazendaId : null;
   useEffect(() => {
     if (!ativo || !clienteId) { setH(null); return; }
     let vivo = true;
     setH(undefined);
-    void (supabase as any).rpc('fn_conta_sugerida_historico', { p_cliente_id: clienteId, p_favorecido_id: favorecidoId, p_meses: 12 })
+    const base = { p_cliente_id: clienteId, p_favorecido_id: favorecidoId, p_meses: 12 };
+    const pedir = (comFazenda: boolean) => (supabase as any).rpc('fn_conta_sugerida_historico', comFazenda ? { ...base, p_fazenda_id: fazenda } : base)
       .then(({ data, error }: { data: unknown; error: { message?: string } | null }) => {
         if (!vivo) return;
+        /* banco sem o lote 113870 (sem p_fazenda_id): pede de novo como antes — os chips de sempre, nunca a linha vazia */
+        if (error && comFazenda) { void pedir(false); return; }
         if (error) { console.warn('[conta sugerida] histórico indisponível', error.message); setH(null); return; }
         setH(historicoDoBanco(data));
       });
+    void pedir(fazenda !== null);
     return () => { vivo = false; };
-  }, [clienteId, favorecidoId, ativo]);
+  }, [clienteId, favorecidoId, ativo, fazenda]);
   return h;
 }

@@ -50,7 +50,7 @@ export interface HistoricoDeContas {
   /** NF-CARTAO-SUGERE-02 (lote 119550) — a janela usada no `fornecedor` (12; vazia → 24) e as 10 últimas compras; o banco antigo não manda */
   meses?: number;
   ultimas?: UltimaCompra[];
-  /** SUGESTAO-CNPJ-FAZENDA-01 (MOCK — Gabriel 04/12, D1–D4 sim) — o 1º DEGRAU: as mesmas contagens do `fornecedor` só na FAZENDA da nota (a da IE do
+  /** SUGESTAO-CNPJ-FAZENDA-01 (Gabriel 04/12: D1–D4 sim; mock aprovado 15:42) — o 1º DEGRAU: as mesmas contagens do `fornecedor` só na FAZENDA da nota (a da IE do
    *  destinatário), na mesma janela. Ausente = o banco ainda não manda (lote a escrever): só o degrau do fornecedor, como hoje. */
   fazenda?: { nome: string; contas: { contaId: string; n: number; ultimo: string }[] };
 }

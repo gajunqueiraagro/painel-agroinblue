@@ -401,3 +401,11 @@ export function proporLancamento(entrada: {
     },
   };
 }
+
+/** SUGESTAO-CNPJ-FAZENDA-01 — a origem do subcentro como a tela a escreve. O banco já manda a frase inteira ("21× nesta fazenda",
+ *  "último deste fornecedor", "NCM 2710 · 5× no cliente", "mesmo produto em 03/12 · nesta fazenda"); só o "último · data" que nasce aqui
+ *  (sem a sugestão do banco) diz de quem é. O "deste fornecedor" fixo da tela saiu: em "21× nesta fazenda" ele mentia. */
+export function origemDoSubcentro(origem: string | undefined | null): string {
+  if (!origem) return '';
+  return origem.startsWith('último · ') ? `último deste fornecedor · ${origem.slice('último · '.length)}` : origem;
+}

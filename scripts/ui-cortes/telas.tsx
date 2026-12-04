@@ -4777,6 +4777,9 @@ if (v === 'ref') props.referenciaOperacionalInfo = { fornecedor_texto: 'AGROPECU
         p.proposta.classificacao = q.get('degrau') === 'fornecedor' ? COMB_PEC : COMB_AGR;
         p.proposta.origens.subcentro = q.get('degrau') === 'fornecedor' ? 'último · 25/11/26' : '21× nesta fazenda';
         props.contas = CONTAS_NJ; props.fazendas = FAZENDAS_NJ; props.classificacoes = [...CLASSIF, COMB_AGR, COMB_PEC];
+        /* Chat 12:34 — o fornecedor achado pelo CNPJ é do CADASTRO (ativo, com documento): o leitor único o tem e o campo o mostra, como no app
+           (a bancada só o tinha na lista do hospedeiro: o Resumo dizia o nome e o campo "Selecione fornecedor…") */
+        g.__fornecedoresBancada = [...(g.__fornecedoresBancada ?? []).filter((f: any) => f.id !== FORN_S.id), { ...FORN_S, cliente_id: 'cli', fazenda_id: null, tipo_recebimento: null }];
       }
       props.prefill = { ...prefillDaNota({ proposta: p.proposta, emitenteNome: lido.nota.emitente.nome, emitenteDocumento: lido.nota.emitente.documento, emitente: lido.nota.emitente,
         resolucao, ocorrencias: [], arquivo: arquivoPdfDaNota(bytes, emPe ? '000.004.321.pdf' : '000.000.937.pdf') } as any), ...(v === 'notacartao' ? { conta_bancaria_id: 'elo' } : {}) };

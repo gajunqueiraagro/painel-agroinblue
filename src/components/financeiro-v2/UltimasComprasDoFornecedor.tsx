@@ -30,7 +30,7 @@ export function chipsDoHistorico(hist: HistoricoDeContas | null | undefined, con
     .map((f) => { const c = porId.get(f.contaId); return { contaId: f.contaId, nome: nomeDa(c), cartao: c?.tipo_conta === 'cartao', n: f.n, ultimo: f.ultimo }; });
 }
 
-/** SUGESTAO-CNPJ-FAZENDA-01 (MOCK, D4) — com o degrau da fazenda: até 2 chips "Nesta fazenda" e 1 de "Outras" (o fornecedor nas OUTRAS fazendas:
+/** SUGESTAO-CNPJ-FAZENDA-01 (mock aprovado 04/12 15:42, D4) — com o degrau da fazenda: até 2 chips "Nesta fazenda" e 1 de "Outras" (o fornecedor nas OUTRAS fazendas:
  *  as contagens dele menos as desta), cabendo nos 728 px da linha a 1168. Sem `fazenda` no histórico = null (a linha de sempre). */
 export const MAX_CHIPS_DA_FAZENDA = 2;
 export function chipsPorFazenda(hist: HistoricoDeContas | null | undefined, contas: readonly ContaDoChip[]) {
