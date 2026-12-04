@@ -33,6 +33,17 @@ export function cartoesDaFaixa(base: CartoesBase, extra: CartoesExtra, grupos: r
   return lista;
 }
 
+/** VG-AREA-FONTE-UNICA-01 (Gabriel 04/12 07:47, "DUAS VERDADES": o cartão dizia 466 ha e o bloco "Área no mês" 279) — o NÚMERO do cartão
+ *  Lavoura é a MESMA área de agricultura do bloco (`areaAgri`, a foto do fechamento de área do mês), nunca a soma dos talhões da safra: os
+ *  talhões não sabem a vigência do pasto (P5A e P5B, encerrados em 30/09 e juntados no P5, seguiam "plantada" e contavam 187 ha duas vezes).
+ *  A safra e o colhido ficam como detalhe. PURA — e o teste prende cartão = bloco. */
+export function cartaoDaLavoura(areaDoBloco: number | null, safra: string | null, colhidoTexto: string | null,
+  fmt: (v: number) => string, onAbrir: () => void): CartaoVG {
+  return { id: 'lavoura', titulo: 'Lavoura', unidade: 'ha', valor: areaDoBloco != null ? fmt(areaDoBloco) : null, detalhe: colhidoTexto,
+    porque: areaDoBloco == null ? 'sem área de lavoura no fechamento do mês' : safra ? `área de lavoura do mês · safra ${safra}` : 'área de lavoura do mês',
+    abrir: 'Abrir DRE agrícola', onAbrir };
+}
+
 /** A Lavoura do cartão: a área plantada da safra do mês (talhões) e o colhido por cultura (estoque de grãos) — as MESMAS fontes do bloco
  *  Agricultura (`BlocosPorAtividade`), que o react-query compartilha (nenhuma consulta nova). */
 export function useLavouraDoCartao(clienteId: string | null, anoMes: string, ligado: boolean) {

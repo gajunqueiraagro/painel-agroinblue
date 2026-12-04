@@ -22,9 +22,9 @@ export function TestarConexaoSaida() {
     } finally { setTestando(false); }
   };
   return (
-    <div className="flex h-[26px] flex-none items-center gap-2 rounded-md border px-2 text-[11px]" data-testid="of-testar-conexao">
+    <div className="flex h-[26px] flex-none items-center gap-2 rounded-md border px-2 text-[10px]" data-testid="of-testar-conexao">
       <span className="w-[150px] flex-none font-medium">Saída com IP fixo</span>
-      <Button size="sm" variant="outline" className="h-[22px] w-[112px] flex-none px-2 text-[11px]" disabled={testando} onClick={() => void testar()}
+      <Button size="sm" variant="outline" className="h-[22px] w-[112px] flex-none px-2 text-[10px]" disabled={testando} onClick={() => void testar()}
         data-testid="of-testar-conexao-botao">{testando ? 'Testando…' : 'Testar conexão'}</Button>
       <span className={`min-w-0 flex-1 truncate font-semibold ${r ? r.res.classe : 'text-muted-foreground'}`} title={r?.res.frase ?? ''} data-testid="of-testar-conexao-resultado">
         {r ? `● ${r.res.rotulo}` : '—'}

@@ -16,7 +16,13 @@ vi.mock('@/integrations/supabase/client', () => {
   for (const k of ['select', 'eq', 'in', 'order', 'limit']) cadeia[k] = () => cadeia;
   cadeia.maybeSingle = async () => ({ data: null, error: null });
   cadeia.then = (ok: (v: unknown) => unknown) => Promise.resolve({ data: [], error: null }).then(ok);
-  return { supabase: { rpc, from: () => cadeia } };
+  /* CONTA-TITULAR-LIVRE: as pessoas do cliente (2 produtores sintéticos) */
+  const pessoas: Record<string, unknown> = { ...cadeia };
+  for (const k of ['select', 'eq', 'in', 'order', 'limit']) pessoas[k] = () => pessoas;
+  pessoas.then = (ok: (v: unknown) => unknown) => Promise.resolve({ data: [
+    { id: 'pA', nome: 'Produtora A Sintética', documento: '52998224725', papel: 'produtor', ativo: true },
+    { id: 'pB', nome: 'Produtor B Sintético', documento: '11144477735', papel: 'produtor', ativo: true }], error: null }).then(ok);
+  return { supabase: { rpc, from: (t: string) => (t === 'fiscal_titulares' ? pessoas : cadeia) } };
 });
 vi.mock('@/hooks/useExtratoDaConta', () => ({
   useSaldoDocumentos: () => ({ documentos: [], loading: false, recarregar: async () => {} }),
@@ -54,6 +60,39 @@ beforeEach(() => {
 });
 
 describe('CAD-CONTAS-BANCARIAS-01 — o modal', () => {
+  it('M10 (CONTA-TITULAR-LIVRE) a conta de A passa para B: grava pelo dono do banco com B (nunca o texto solto); o outro titular com CPF inválido trava com a frase', async () => {
+    montar({ ...CONTA, titular_nome: 'Produtora A Sintética', titular_documento: '52998224725' }, 'dados');
+    await waitFor(() => expect(screen.getByTestId('campo-titular-documento').querySelector('input')?.value).toBe('52998224725'));
+    /* a mesma espera do cartaoNoLancamento.test: logo depois da abertura, o clique no seletor não abre o painel */
+    await new Promise((ok) => setTimeout(ok, 400));
+    fireEvent.click(within(screen.getByTestId('campo-titular')).getAllByRole('button').find(b => /Produtora A/.test(b.textContent ?? '')) ?? document.body);
+    fireEvent.click(within(await screen.findByTestId('searchable-select-painel')).getByText(/Produtor B Sintético/));
+    await waitFor(() => expect(screen.getByTestId('salvar-conta')).not.toBeDisabled());
+    fireEvent.click(screen.getByTestId('salvar-conta'));
+    await waitFor(() => expect(rpc.mock.calls.some(c => c[0] === 'fn_fiscal_conta_titular_gravar')).toBe(true));
+    expect(rpc.mock.calls.find(c => c[0] === 'fn_fiscal_conta_titular_gravar')?.[1]).toEqual({ p_conta_id: 'c1', p_titular_id: 'pB', p_simular: false });
+    expect(JSON.stringify(rpc.mock.calls.filter(c => c[0] === 'fn_conta_bancaria_salvar'))).not.toContain('titular');
+  });
+
+  it('M11 (CONTA-TITULAR-LIVRE) outro titular: CPF inválido = Salvar travado com a frase; válido = cria o terceiro e vincula', async () => {
+    rpc.mockImplementation(async (fn: string) => (fn === 'fn_fiscal_titular_gravar' ? { data: { titular_id: 'pNovo' }, error: null }
+      : fn === 'fn_conta_bancaria_salvar' ? { data: { id: 'c1' }, error: null } : { data: null, error: null }));
+    montar(CONTA, 'dados');
+    await waitFor(() => expect(within(screen.getByTestId('campo-titular')).getByRole('button')).toBeTruthy());
+    fireEvent.click(within(screen.getByTestId('campo-titular')).getByRole('button'));
+    fireEvent.click(within(await screen.findByTestId('searchable-select-painel')).getByText(/Outro titular/));
+    fireEvent.change(screen.getByTestId('campo-titular-outro-nome'), { target: { value: 'Pessoa Nova Sintética' } });
+    fireEvent.change(screen.getByTestId('campo-titular-outro-documento'), { target: { value: '390.533.447-04' } });
+    expect(screen.getByTestId('salvar-conta')).toBeDisabled();
+    expect(screen.getByTestId('salvar-conta').getAttribute('title')).toContain('o titular (CPF inválido');
+    fireEvent.change(screen.getByTestId('campo-titular-outro-documento'), { target: { value: '390.533.447-05' } });
+    await waitFor(() => expect(screen.getByTestId('salvar-conta')).not.toBeDisabled());
+    fireEvent.click(screen.getByTestId('salvar-conta'));
+    await waitFor(() => expect(rpc.mock.calls.some(c => c[0] === 'fn_fiscal_conta_titular_gravar')).toBe(true));
+    expect(rpc.mock.calls.find(c => c[0] === 'fn_fiscal_titular_gravar')?.[1]).toMatchObject({ p_cliente_id: 'cli', p_dados: { nome: 'Pessoa Nova Sintética', documento: '390.533.447-05', papel: 'terceiro' } });
+    expect(rpc.mock.calls.find(c => c[0] === 'fn_fiscal_conta_titular_gravar')?.[1]).toEqual({ p_conta_id: 'c1', p_titular_id: 'pNovo', p_simular: false });
+  });
+
   it('M1 sem mexer nada vai ao banco; mexer manda so o que mudou', async () => {
     const { onSalvo } = montar(CONTA, 'gerente');
     expect(screen.getByTestId('subtitulo-conta')).toHaveTextContent('Itaú Personalite · 341 Itaú · ag. 5596 · c/c 03722-5');

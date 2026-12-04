@@ -55,6 +55,7 @@ import { ConciliacaoBancariaTab } from '@/pages/ConciliacaoBancariaTab';
 import { PalcoDoMes } from '@/components/conciliacao/PalcoDoMes';
 import { ImportarBancoInline } from '@/components/conciliacao/ImportarBancoInline';
 import { TrazerDoBanco } from '@/components/conciliacao/TrazerDoBanco';
+import { TrazerDaTecnoSpeed } from '@/components/conciliacao/TrazerDaTecnoSpeed';
 import { EscolherContasDoBanco } from '@/components/financeiro-v2/EscolherContasDoBanco';
 import { ExtratoDoSistemaDialog } from '@/components/conciliacao/ExtratoDoSistemaDialog';
 import * as FAT from './dados/fatura';
@@ -1269,8 +1270,18 @@ if (tela === 'mesclar') {
   g.__bancoBancada = {
     from: (t: string, e: any) => t === 'financeiro_contas_bancarias' ? (e.in.id ? lista.filter((c: any) => e.in.id.includes(c.id)) : lista)
       : t === 'openfinance_eventos' ? OF_EVENTOS
-      : t === 'openfinance_contas_permitidas' ? [{ item_id: 'it-itau', conta_bancaria_id: 'k1', final4: '7225', ativo: true },
+      /* OF-TECNOSPEED-F5 — `&of=tecnospeed`: a aba TecnoSpeed de "Bancos conectados" (SINTÉTICO): pagador cadastrado, chave cadastrada, 2 contas
+         (a cc esperando o titular com o rótulo mais longo; o cartão ativo) */
+      : t === 'openfinance_pagadores' ? (q.get('of') === 'tecnospeed' ? [{ id: 'pag-s', ambiente: 'producao', nome: 'Fazenda Santa Rita Sintética Agropecuária',
+          documento_tipo: 'cpf', documento_final4: '4321', payer_cadastrado_em: '2026-12-04T12:00:00Z', operational_cadastrada_em: '2026-12-04T13:42:00Z', operational_por: 'u1' }] : [])
+      : t === 'openfinance_contas_permitidas' ? (q.get('of') === 'tecnospeed' ? [
+          { id: 'ts-1', rotulo: '341 · cc final 3456 → Itaú Santa Rita Conta Movimento Sintética', tipo: 'BANK', final4: null, status_of: 'PENDING', criado_em: '2026-12-04T14:00:00Z' },
+          { id: 'ts-2', rotulo: '341 · cartão final 9876 → Cartão Itaú Santa Rita', tipo: 'CREDIT', final4: '9876', status_of: 'ACTIVE', criado_em: '2026-12-05T09:00:00Z' }]
+        /* OF DUAS VERDADES (04/12 10:49) — `&of=ts-linha`: a k1 ligada à TecnoSpeed AINDA PENDENTE (a coluna diz "Aguardando o titular", o selo não conta) */
+        : q.get('of') === 'ts-linha' ? [{ item_id: 'chave-pag-s', conta_bancaria_id: 'k1', final4: null, ativo: true, provedor: 'tecnospeed', status_of: 'PENDENTE_ATIVACAO', account_id: 'hSint1' },
           { item_id: 'it-brad', conta_bancaria_id: 'k2', final4: '0001', ativo: true }]
+        : [{ item_id: 'it-itau', conta_bancaria_id: 'k1', final4: '7225', ativo: true },
+          { item_id: 'it-brad', conta_bancaria_id: 'k2', final4: '0001', ativo: true }])
       : t === 'openfinance_saldos' ? [{ conta_bancaria_id: 'k1', lido_em: hojeAs(7, 40) }]
       : t === 'openfinance_convites' ? (q.get('of') === 'link' ? [{ expira_em: new Date(Date.now() + 20 * 3600e3).toISOString(), usado_em: null, revogado_em: null }] : [])
       : t === 'bancos_referencia' ? CONTAS_BANC.BANCOS
@@ -1303,10 +1314,19 @@ if (tela === 'mesclar') {
       { item_id: 'it-bb2', banco: 'Banco do Brasil', empresa: true, situacao: 'esperando', frase: 'Esperando o titular aprovar no app do banco (o prazo é de 20 minutos).', criado_em: null },
       { item_id: 'it-bb3', banco: 'Banco do Brasil', empresa: false, situacao: 'erro',
         frase: 'O banco esperou a confirmação no app e o tempo acabou. Tente de novo com o celular em mãos.', criado_em: '2026-11-25T13:41:50Z' },
-    ] }, error: null } : { data: null, error: { message: 'sem função na bancada' } }),
+    ] }, error: null }
+      /* BUG 10:48 — `&of=tecnospeed`: o "Criar e gerar link" de uma conta que JÁ existe (a recusa vira frase no formulário) */
+      : nome === 'openfinance-tecnospeed' && op?.body?.acao === 'conta'
+        ? { data: { ok: false, frase: 'A TecnoSpeed recusou a conta (HTTP 422: Conta já cadastrada). Nada foi gravado aqui.' }, error: null }
+      : { data: null, error: { message: 'sem função na bancada' } }),
   };
   montar(<div className="h-full"><FinV2ContasTab /></div>);
-  if (q.get('of') === 'lista') setTimeout(() => { const b = document.querySelector('[data-testid="openfinance-selo"]'); if (b instanceof HTMLElement) b.click(); }, 600);
+  if (q.get('of') === 'lista' || q.get('of') === 'tecnospeed') setTimeout(() => { const b = document.querySelector('[data-testid="openfinance-selo"]'); if (b instanceof HTMLElement) b.click(); }, 600);
+  if (q.get('of') === 'tecnospeed') setTimeout(() => {
+    const b = document.querySelector('[data-testid="openfinance-provedor-tecnospeed"]');   /* F5b: a aba da casa (o rótulo vem 2x: a cópia em negrito) */
+    if (b instanceof HTMLElement) b.click();
+    if (q.get('form') === 'chave') setTimeout(() => (document.querySelector('[data-testid="tecnospeed-trocar-chave"]') as HTMLElement | null)?.click(), 200);
+  }, 1100);
   if (q.get('of') === 'conectar') setTimeout(() => { const b = document.querySelector('[data-testid="of-conectar"]'); if (b instanceof HTMLElement) b.click(); }, 600);
   const abre = q.get('v');
   if (abre) setTimeout(() => {
@@ -2441,6 +2461,37 @@ if (tela === 'mesclar') {
       previa={previa} gravando={false} erroDaGravacao={null} aoFonte={async () => null} aoGravar={async () => false} aoCancelar={() => {}}
       aoFrase={() => {}} aoReconectar={() => {}} />
   </div>);
+} else if (tela === 'trazer-tecnospeed') {
+  /* OF-TECNOSPEED-F5c — o "Trazer do banco" da conta TecnoSpeed no PIOR CASO, já no passo 3 (a bancada clica "Trazer do banco" e "Buscar
+     agora"; a borda falsa devolve o protocolo pronto): 40 linhas com nomes compridos, valores no teto, as três situações. `&v=limite`: a busca
+     recusada pelo limite (a frase da próxima hora). SINTÉTICO. */
+  const NOME = (i: number) => `PIX RECEBIDO DE FAVORECIDO SINTÉTICO COM O NOME BEM COMPRIDO PARA O PIOR CASO NÚMERO ${i}`;
+  const hoje = new Intl.DateTimeFormat('en-CA', { timeZone: 'America/Sao_Paulo' }).format(new Date());
+  const MOVS = Array.from({ length: 40 }, (_, i) => ({
+    data: hoje, valor: i === 0 ? -99999999.99 : i === 1 ? 99999999.99 : (i % 2 ? 1 : -1) * (1000 + i * 37.11), descricao: NOME(i),
+    existeNoDB: i % 5 === 2, dupClassificacao: i % 5 === 3 ? 'GEMEA' : null, dupImportar: i % 5 === 3 ? false : true,
+    dupExistenteDescricao: i % 5 === 3 ? `PIX ENVIADO COM O NOME DE LÁ TAMBÉM BEM COMPRIDO NÚMERO ${i}` : null, dupOutraData: null,
+  }));
+  g.__bancoBancada = {
+    from: (t: string) => t === 'extrato_bancario_v2' ? [{ data_movimento: hoje }]
+      : t === 'openfinance_protocolos' ? [{ unique_id: 'uq-sint-velho', criado_em: new Date(Date.now() - 7 * 3600e3).toISOString(), sucesso: true }] : [],
+    funcao: (nome: string, op: any) => {
+      if (nome !== 'openfinance-tecnospeed') return { data: null, error: { message: 'sem função na bancada' } };
+      const acao = op?.body?.acao;
+      if (acao === 'buscar') return v === 'limite'
+        ? { data: { ok: false, motivo: 'intervalo_6h', proxima_em: new Date(Date.now() + 5 * 3600e3).toISOString(), frase: 'O banco só permite uma busca a cada 6 horas por conta. Próxima busca possível: 04/12/2026, 18:00.' }, error: null }
+        : { data: { ok: true, unique_id: 'uq-sint-1', tipo: 'BANK' }, error: null };
+      return { data: { ok: true, pronto: true, status: 'SUCCESS', resposta: { statement: { status: 'SUCCESS', transaction: {
+        credit: [{ transactionId: 'tx-1', date: hoje, amount: '99999999.99', description: NOME(1) }], debit: [] } } } }, error: null };
+    },
+  };
+  montar(<div className="flex justify-end p-3" data-testid="trazer-tecnospeed-cena">
+    <TrazerDaTecnoSpeed contaId="itau" contaNome="Itaú Personalite Conta Corrente com Nome Comprido 7225" permitidaId="perm-sint" desabilitado={false}
+      previa={v === 'limite' ? null : { movimentos: MOVS, novosParaSalvar: MOVS.filter((m) => !m.existeNoDB && m.dupImportar !== false).length }}
+      gravando={false} erroDaGravacao={null} aoFonte={async () => null} aoGravar={async () => false} aoCancelar={() => {}} />
+  </div>);
+  setTimeout(() => (document.querySelector('[data-testid="trazer-tecnospeed"]') as HTMLElement | null)?.click(), 400);
+  setTimeout(() => (document.querySelector('[data-testid="trazer-tecnospeed-buscar"]') as HTMLElement | null)?.click(), 900);
 } else if (tela === 'palco-do-mes') {
   /* P124 (CONC-LOTE-SUGESTOES-01) — a Conciliação do mês com o lote: 30 movimentos SINTÉTICOS no pior caso (descrições longas, valores
      no teto), as sugestões do motor simulado (exata, a conferir com e sem empate, sem sugestão) e 4 já conciliados. O gate clica

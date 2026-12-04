@@ -8,7 +8,7 @@ interface AuthContextType {
   user: User | null;
   session: Session | null;
   loading: boolean;
-  signIn: (email: string, password: string) => Promise<{ error: any }>;
+  signIn: (email: string, password: string, captchaToken?: string | null) => Promise<{ error: any }>;
   signOut: () => Promise<void>;
   /** SEGURANCA-02 S2 (D4): encerra a sessão em TODOS os aparelhos (`scope: 'global'`). */
   signOutTodos: () => Promise<void>;
@@ -39,8 +39,9 @@ export function AuthProvider({ children }: { children: ReactNode }) {
 
   /* ACESSO-CONVITE-01 (D1): o `signUp` público saiu — o sistema é só por convite (o acesso nasce em Configurações › Acessos). */
 
-  const signIn = async (email: string, password: string) => {
-    const { error } = await supabase.auth.signInWithPassword({ email, password });
+  /* SEGURANCA-02 S5 · D5b: o token do CAPTCHA (Turnstile) vai junto quando existe; sem ele, a chamada é a de sempre */
+  const signIn = async (email: string, password: string, captchaToken?: string | null) => {
+    const { error } = await supabase.auth.signInWithPassword(captchaToken ? { email, password, options: { captchaToken } } : { email, password });
     /* SEGURANCA-02 S2: o login renova a atividade (a guardada pode ser de uma sessão parada há horas) */
     if (!error) marcarAtividadeAgora();
     return { error };

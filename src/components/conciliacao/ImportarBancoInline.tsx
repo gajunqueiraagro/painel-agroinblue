@@ -18,6 +18,7 @@ import { AtualizarLucroRuralDialog } from '@/components/lucroRural/AtualizarLucr
 import { DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuTrigger } from '@/components/ui/dropdown-menu';
 import { decodeTxtParcial } from '@/v2/lib/custeio/parseCusteioTxt';
 import { TrazerDoBanco, useContaLigadaAoBanco } from './TrazerDoBanco';
+import { TrazerDaTecnoSpeed } from './TrazerDaTecnoSpeed';
 import { ConferirComOBanco } from './ConferirComOBanco';
 import { OpenFinanceDoAdmin, type PedidoOpenFinance } from '@/components/financeiro-v2/OpenFinanceDoAdmin';
 import { ITEM_BANCOS, ITEM_CONFERIR } from '@/lib/openfinance/trazerDoBanco';
@@ -95,7 +96,7 @@ export function ImportarBancoInline({ contas, contaId, onContaChange, onImportad
   /* OPENFINANCE-P3b — a prévia que veio do BANCO ("Buscar do banco"), não de um arquivo: o nome do lote e a frase do corte. */
   const [origemBanco, setOrigemBanco] = useState<{ nome: string; corte: string } | null>(null);
   /* OF-TRAZER-DO-BANCO-01 — a conta ligada ao Open Finance (só o admin no piloto), o "Conferir um período" e os "Bancos conectados" do ⋯ */
-  const { ligada, itemId } = useContaLigadaAoBanco(contaId);
+  const { ligada, itemId, provedor, permitidaId } = useContaLigadaAoBanco(contaId);
   const [pedidoConferir, setPedidoConferir] = useState(0);
   const [pedidoOF, setPedidoOF] = useState<PedidoOpenFinance | null>(null);
   const [situacaoDaConferencia, setSituacaoDaConferencia] = useState<ItemDoBanco | null>(null);
@@ -333,7 +334,17 @@ export function ImportarBancoInline({ contas, contaId, onContaChange, onImportad
           </span>
           {/* OF-TRAZER-DO-BANCO-01 — só o admin, só a conta ligada ao Open Finance: a situação numa linha + "Trazer do banco" (shrink-0, à
               direita); a prévia do banco abre no modal dele, a mesma do arquivo */}
-          {contaId && ligada && (
+          {/* OF-TECNOSPEED-F5c — a conta ligada pela TecnoSpeed abre o "Trazer do banco" dela (assíncrono), no MESMO lugar e com a MESMA prévia */}
+          {contaId && ligada && provedor === 'tecnospeed' && permitidaId && (
+            <span className="flex shrink-0 items-center gap-2">
+              <TrazerDaTecnoSpeed contaId={contaId} contaNome={contas.find((c) => c.id === contaId)?.label ?? ''} permitidaId={permitidaId}
+                desabilitado={loading || (!!preview && !origemBanco)}
+                previa={origemBanco && preview ? { movimentos: preview.movimentos, novosParaSalvar: preview.novosParaSalvar } : null}
+                gravando={gravando} erroDaGravacao={origemBanco && resultado?.tipo === 'erro' ? resultado.texto : null}
+                aoFonte={doBanco} aoGravar={importar} aoCancelar={() => { setResultado(null); cancelar(); }} />
+            </span>
+          )}
+          {contaId && ligada && provedor !== 'tecnospeed' && (
             <span className="flex shrink-0 items-center gap-2">
               <TrazerDoBanco contaId={contaId} contaNome={contas.find((c) => c.id === contaId)?.label ?? ''} itemId={itemId}
                 desabilitado={loading || (!!preview && !origemBanco)}

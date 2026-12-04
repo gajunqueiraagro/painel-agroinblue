@@ -21,6 +21,15 @@ import { Input } from '@/components/ui/input';
 import { Switch } from '@/components/ui/switch';
 import { Textarea } from '@/components/ui/textarea';
 import { BlocoFormulario, CorpoFormulario, GRADE_FORMULARIO, REGUA_CAMPO, Rotulo } from '@/components/ui/bloco-formulario';
+import { Abas } from '@/components/ui/abas';
+import { fraseDoTitular, planoDoTitular, rotuloDaPessoa, titularInicial, type EscolhaDoTitular, type PessoaDoCliente } from '@/lib/financeiro/titularDaConta';
+
+const OUTRO_TITULAR = '__outro__';
+import { CLASSE_REGUA } from '@/lib/ui/regua';
+
+/* CONTAS-REGUA (Chat 04/12 08:14): a tela Contas inteira na RÉGUA ÚNICA — o campo é o token `controle` (24 / 10) por cima do REGUA_CAMPO
+   compartilhado (28 / 11; os outros modais seguem com ele até a vez deles) */
+const CAMPO = cn(REGUA_CAMPO, CLASSE_REGUA.controle);
 import { Segmentado } from '@/components/ui/segmentado';
 import { SearchableSelect } from '@/components/ui/searchable-select';
 import { DatePicker, formatIsoToBr } from '@/components/ui/date-picker';
@@ -106,13 +115,30 @@ export function ContaBancariaModal({ aberto, onFechar, clienteId, clienteNome, c
   const [arquivo, setArquivo] = useState<File | null>(null);
   const [gravando, setGravando] = useState(false);
   const [erro, setErro] = useState<string | null>(null);
+  /* CONTA-TITULAR-LIVRE (Chat 04/12 14:56): o titular da conta é escolhido LIVREMENTE entre as pessoas do cliente (produtor ou terceiro do
+     cadastro) ou "outro titular" (vira terceiro); grava pelo dono do banco (fn_fiscal_conta_titular_gravar) — nunca o texto solto (a trava recusava) */
+  const pessoas = useQuery({
+    queryKey: ['pessoas-do-cliente', clienteId], enabled: aberto && !!clienteId,
+    queryFn: async (): Promise<PessoaDoCliente[]> => {
+      // eslint-disable-next-line @typescript-eslint/no-explicit-any -- idioma documentado
+      const { data, error } = await (supabase as any).from('fiscal_titulares').select('id, nome, documento, papel, ativo').eq('cliente_id', clienteId).order('nome');
+      if (error) throw error;
+      return (Array.isArray(data) ? data : []).filter((p: PessoaDoCliente) => p.ativo !== false);
+    },
+  });
+  const listaPessoas = useMemo(() => pessoas.data ?? [], [pessoas.data]);
+  const titularAntes = useMemo(() => titularInicial(conta, listaPessoas), [conta, listaPessoas]);
+  const [escolha, setEscolha] = useState<EscolhaDoTitular | null>(null);
+  const titularAgora: EscolhaDoTitular = escolha ?? titularAntes;
+  const planoTitular = planoDoTitular(titularAntes, titularAgora, listaPessoas);
+  const fraseTitular = fraseDoTitular(titularAgora);
 
   useEffect(() => {
     if (!aberto) return;
     const f0 = formularioDaConta(conta, fazendas[0]?.id ?? '', internaAtual);
     /* CONTAS-BANCARIAS-AJUSTES-01 (c): a conta nova já vem com o próximo código livre do tipo (2 dígitos; editável) */
     setForm(conta ? f0 : { ...f0, codigo: proximoCodigoLivre(contas, tipoContaDoFormulario(f0, null)) });
-    setAba(abaInicial); setNovoNome(''); setArquivo(null); setErro(null);
+    setAba(abaInicial); setNovoNome(''); setArquivo(null); setErro(null); setEscolha(null);
     // eslint-disable-next-line react-hooks/exhaustive-deps -- reabre o formulario quando o modal abre ou troca de conta
   }, [aberto, conta?.id]);
 
@@ -143,7 +169,7 @@ export function ContaBancariaModal({ aberto, onFechar, clienteId, clienteNome, c
     : previaInativar.isLoading ? 'a conferência da inativação (lendo…)'
     : !previaInativar.data ? 'a conferência da inativação (não consegui conferir; tente de novo)'
     : !previaInativar.data.pode ? fraseDaPreviaInativar(previaInativar.data) : null;
-  const faltas = pendenciaDaInativacao ? [...faltasDoCadastro, pendenciaDaInativacao] : faltasDoCadastro;
+  const faltas = [...faltasDoCadastro, ...(pendenciaDaInativacao ? [pendenciaDaInativacao] : []), ...(fraseTitular ? [`o titular (${fraseTitular})`] : [])];
   const campoInativaRuim = !form.ativa && !nova && (!inativaDesdeValida(form.inativaDesde) || (!!previaInativar.data && !previaInativar.data.pode));
   const tituloInativa = form.ativa ? 'A conta está ativa.' : nova ? 'A conta nova nasce ativa.'
     : previaInativar.data ? listaDaPreviaInativar(previaInativar.data)
@@ -154,7 +180,7 @@ export function ContaBancariaModal({ aberto, onFechar, clienteId, clienteNome, c
     const depois = { ...f, tipo: v };
     return nova && f.codigo.trim() === antes ? { ...depois, codigo: proximoCodigoLivre(contas, tipoContaDoFormulario(depois, conta)) } : depois;
   });
-  const nadaMudou = !nova && Object.keys(diff).length === 0 && !arquivo;
+  const nadaMudou = !nova && Object.keys(diff).length === 0 && !arquivo && planoTitular.passo === 'nada';
 
   /* ─── leituras ─────────────────────────────────────────────────────────── */
   const painel = useQuery({
@@ -234,6 +260,21 @@ export function ContaBancariaModal({ aberto, onFechar, clienteId, clienteNome, c
         if (error) { setErro(error.message || 'Não foi possível salvar a conta.'); return; }
         contaId = (data as { id?: string } | null)?.id ?? contaId;
       }
+      /* o titular, pelo dono do banco (depois da conta existir): criar o terceiro, se for "outro titular", e vincular */
+      if (contaId && planoTitular.passo !== 'nada') {
+        let titularId: string | null = planoTitular.passo === 'vincular' ? planoTitular.titularId : null;
+        if (planoTitular.passo === 'criar_e_vincular') {
+          // eslint-disable-next-line @typescript-eslint/no-explicit-any -- idioma documentado: o `.rpc` do repo
+          const t = await (supabase as any).rpc('fn_fiscal_titular_gravar', { p_cliente_id: clienteId, p_titular_id: null,
+            p_dados: { nome: planoTitular.nome, documento: planoTitular.documento, papel: 'terceiro' }, p_simular: false });
+          if (t.error) { setErro(`Conta salva, mas o titular não: ${t.error.message}`); return; }
+          titularId = (t.data as { titular_id?: string } | null)?.titular_id ?? null;
+        }
+        // eslint-disable-next-line @typescript-eslint/no-explicit-any -- idioma documentado: o `.rpc` do repo
+        const v = await (supabase as any).rpc('fn_fiscal_conta_titular_gravar', { p_conta_id: contaId, p_titular_id: titularId, p_simular: false });
+        if (v.error) { setErro(`Conta salva, mas o titular não: ${v.error.message}`); return; }
+        void qc.invalidateQueries({ queryKey: ['pessoas-do-cliente', clienteId] });
+      }
       const mes = (diff.mes_inicio as string | undefined) ?? conta?.mes_inicio ?? null;
       if (arquivo && contaId && mes) {
         const r = await anexarSaldoDocumento({ clienteId, contaId, anoMes: mes, file: arquivo });
@@ -271,7 +312,7 @@ export function ContaBancariaModal({ aberto, onFechar, clienteId, clienteNome, c
   const campo = (k: keyof FormularioConta, rotulo: string, opts: { obrig?: boolean; span?: string; placeholder?: string; testId?: string; desabilitado?: boolean; erro?: string } = {}) => (
     <label className={cn('min-w-0', opts.span)}>
       <Rotulo texto={rotulo} obrig={opts.obrig} />
-      <Input className={cn(REGUA_CAMPO, opts.erro && 'border-destructive focus-visible:ring-destructive')} value={String(form[k] ?? '')}
+      <Input className={cn(CAMPO, opts.erro && 'border-destructive focus-visible:ring-destructive')} value={String(form[k] ?? '')}
         placeholder={opts.desabilitado ? 'não se aplica' : opts.placeholder} title={opts.erro} aria-invalid={opts.erro ? true : undefined}
         disabled={opts.desabilitado} onChange={e => muda(k, e.target.value as never)} data-testid={opts.testId} />
     </label>
@@ -287,22 +328,17 @@ export function ContaBancariaModal({ aberto, onFechar, clienteId, clienteNome, c
       <DialogContent className="flex h-[min(500px,calc(100vh-16px))] w-[min(780px,calc(100vw-16px))] max-w-none flex-col gap-0 overflow-hidden p-0 [&>button.absolute]:hidden"
         data-testid="modal-conta-bancaria" onPointerDownOutside={(e) => e.preventDefault()}>
         <div className="flex h-[32px] shrink-0 items-center gap-2.5 bg-primary px-3 text-primary-foreground">
-          <DialogTitle className="shrink-0 whitespace-nowrap text-[13px] font-semibold">{titulo}</DialogTitle>
-          <DialogDescription className="uma-linha-que-rola min-w-0 flex-1 text-[11px] text-primary-foreground/80" title={subtitulo} data-testid="subtitulo-conta">
+          <DialogTitle className={cn('shrink-0 whitespace-nowrap font-semibold', CLASSE_REGUA.tituloModal)}>{titulo}</DialogTitle>
+          <DialogDescription className="uma-linha-que-rola min-w-0 flex-1 text-[10px] text-primary-foreground/80" title={subtitulo} data-testid="subtitulo-conta">
             {subtitulo}
           </DialogDescription>
           <button type="button" onClick={onFechar} className="shrink-0 rounded p-0.5 hover:bg-white/10" aria-label="Fechar"><X className="h-3.5 w-3.5" /></button>
         </div>
 
-        <div className="flex shrink-0 gap-0.5 overflow-x-auto border-b bg-card px-2" role="tablist">
-          {ABAS.map(a => (
-            <button key={a.valor} type="button" role="tab" aria-selected={aba === a.valor} onClick={() => setAba(a.valor)} data-testid={`aba-conta-${a.valor}`}
-              className={cn('-mb-px whitespace-nowrap border-b-2 px-2.5 py-1.5 text-[11px]',
-                aba === a.valor ? 'border-primary font-semibold text-foreground' : 'border-transparent text-muted-foreground hover:text-foreground')}>
-              {a.rotulo}
-              {a.valor === 'saldo' && nova && <span className="ml-1 text-amber-700 dark:text-amber-400">obrigatório</span>}
-            </button>
-          ))}
+        {/* CONTAS-REGUA: as abas são NAVEGAÇÃO → as Abas da casa (ABAS-PADRAO-01; 26 / 10); na conta nova a do saldo diz "obrigatório" */}
+        <div className="shrink-0 bg-card px-2 pt-1">
+          <Abas valor={aba} onEscolher={setAba} testId="aba-conta" rotuloDaLista="Abas da conta"
+            opcoes={ABAS.map(a => ({ valor: a.valor, rotulo: a.valor === 'saldo' && nova ? `${a.rotulo} · obrigatório` : a.rotulo }))} />
         </div>
 
         {/* o miolo de cada aba troca de propósito (outros campos): `data-desloca-livre`; cabeçalho, abas e rodapé ficam medidos */}
@@ -321,19 +357,19 @@ export function ContaBancariaModal({ aberto, onFechar, clienteId, clienteNome, c
                 </div>
                 <div className="min-w-0">
                   <Rotulo texto="Situação" />
-                  <div className="flex h-7 items-center gap-1.5 text-[11px]">
+                  <div className={cn('flex items-center gap-1.5', CLASSE_REGUA.controle)}>
                     <Switch checked={form.ativa} onCheckedChange={v => muda('ativa', v)} data-testid="campo-situacao" disabled={nova}
                       title={nova ? 'A conta nova nasce ativa; inative depois de criada.' : undefined} />{form.ativa ? 'Ativa' : 'Inativa'}
                   </div>
                 </div>
                 <div className="col-span-2 min-w-0">
                   <Rotulo texto="Tipo" obrig />
-                  <Segmentado altura={28} valor={form.tipo} onEscolher={escolherTipo} opcoes={TIPOS} />
+                  <Segmentado altura={24} fonte={10} valor={form.tipo} onEscolher={escolherTipo} opcoes={TIPOS} />
                 </div>
                 <div className="min-w-0">
                   <Rotulo texto="Fazenda" obrig />
                   <SearchableSelect value={form.fazendaId} onValueChange={v => muda('fazendaId', v)} options={opcoesFazenda}
-                    semTodos allValue="" allLabel="Selecione" placeholder="Selecione" dense triggerClassName={REGUA_CAMPO} />
+                    semTodos allValue="" allLabel="Selecione" placeholder="Selecione" dense triggerClassName={CAMPO} />
                 </div>
                 {/* CONTA-INATIVAR-DATA-01 — "Inativa desde" (o dia 1º do mês escolhido): sempre no lugar (nada se desloca), desabilitado com a conta
                     ativa; a conferência do banco no `title` (a lista dos lançamentos a partir da data) e o vermelho quando recusa */}
@@ -341,7 +377,7 @@ export function ContaBancariaModal({ aberto, onFechar, clienteId, clienteNome, c
                   <Rotulo texto="Inativa desde" obrig={!form.ativa && !nova} />
                   <DatePicker value={form.ativa ? '' : form.inativaDesde} onChange={v => muda('inativaDesde', primeiroDoMes(v))}
                     disabled={form.ativa || nova} placeholder={form.ativa || nova ? '—' : 'dd/mm/aaaa'}
-                    className={cn(REGUA_CAMPO, campoInativaRuim && 'border-destructive')} />
+                    className={cn(CAMPO, campoInativaRuim && 'border-destructive')} />
                   <span className="sr-only" data-testid="campo-inativa-desde-frase">
                     {previaInativar.data ? fraseDaPreviaInativar(previaInativar.data) : ''}</span>
                 </div>
@@ -352,16 +388,16 @@ export function ContaBancariaModal({ aberto, onFechar, clienteId, clienteNome, c
                 <div className="col-span-2 min-w-0">
                   <Rotulo texto="Banco" />
                   {caixa
-                    ? <Input className={REGUA_CAMPO} disabled value="Caixa físico" readOnly />
+                    ? <Input className={CAMPO} disabled value="Caixa físico" readOnly />
                     : <SearchableSelect value={form.banco} onValueChange={v => muda('banco', v)} options={opcoesBancoComAtual}
-                        semTodos allValue="" allLabel="Selecione" placeholder="Selecione" dense triggerClassName={REGUA_CAMPO} />}
+                        semTodos allValue="" allLabel="Selecione" placeholder="Selecione" dense triggerClassName={CAMPO} />}
                 </div>
                 {/* CARTAO-LANCAMENTO-01 — no cartão, Agência e Conta (que ele não usa) dão lugar aos dois dias, no mesmo lugar e tamanho */}
                 {cartao ? (<>
                   <label className="min-w-0">
                     <Rotulo texto="Dia de fechamento" />
                     <div className="relative">
-                      <Input className={cn(REGUA_CAMPO, 'pr-[72px] tabular-nums')} value={form.diaFechamento} inputMode="numeric" maxLength={2}
+                      <Input className={cn(CAMPO, 'pr-[72px] tabular-nums')} value={form.diaFechamento} inputMode="numeric" maxLength={2}
                         onChange={e => muda('diaFechamento', e.target.value.replace(/\D/g, ''))} data-testid="campo-dia-fechamento" />
                       <span className="pointer-events-none absolute right-2 top-1/2 -translate-y-1/2 text-[9.5px] text-muted-foreground">de cada mês</span>
                     </div>
@@ -369,7 +405,7 @@ export function ContaBancariaModal({ aberto, onFechar, clienteId, clienteNome, c
                   <label className="min-w-0">
                     <Rotulo texto="Dia de vencimento" />
                     <div className="relative">
-                      <Input className={cn(REGUA_CAMPO, 'pr-[96px] tabular-nums')} value={form.diaVencimento} inputMode="numeric" maxLength={2}
+                      <Input className={cn(CAMPO, 'pr-[96px] tabular-nums')} value={form.diaVencimento} inputMode="numeric" maxLength={2}
                         placeholder={sugeridoPelasFaturas != null ? String(sugeridoPelasFaturas) : ''}
                         onChange={e => muda('diaVencimento', e.target.value.replace(/\D/g, ''))} data-testid="campo-dia-vencimento" />
                       {!form.diaVencimento && sugeridoPelasFaturas != null && (
@@ -383,8 +419,27 @@ export function ContaBancariaModal({ aberto, onFechar, clienteId, clienteNome, c
                   {campo('agencia', 'Agência', { desabilitado: caixa })}
                   {campo('contaComDigito', 'Conta e dígito', { desabilitado: caixa, placeholder: '00000-0' })}
                 </>)}
-                {campo('titular', 'Titular', { span: 'col-span-2' })}
-                {campo('titularDocumento', 'CPF ou CNPJ do titular')}
+                {/* CONTA-TITULAR-LIVRE: a pessoa do cliente (com busca) ou "outro titular" (nome + CPF/CNPJ); o mesmo lugar e tamanho (nada se desloca) */}
+                <div className="col-span-2 min-w-0" data-testid="campo-titular">
+                  <Rotulo texto="Titular" />
+                  {titularAgora.modo === 'outro'
+                    ? <div className="relative"><Input className={cn(CAMPO, fraseTitular && 'border-destructive')} value={titularAgora.nome} placeholder="nome do titular (outra pessoa)"
+                        onChange={e => setEscolha({ modo: 'outro', nome: e.target.value, documento: titularAgora.documento })} data-testid="campo-titular-outro-nome" />
+                        <button type="button" className="absolute right-2 top-1/2 -translate-y-1/2 text-[9px] text-primary underline" onClick={() => setEscolha({ modo: 'nenhum' })}
+                          data-testid="campo-titular-voltar-lista">escolher da lista</button></div>
+                    : <SearchableSelect value={titularAgora.modo === 'cadastro' ? titularAgora.titularId : ''} semTodos allValue="" allLabel="Selecione"
+                        placeholder={pessoas.isLoading ? 'lendo as pessoas do cliente…' : 'Selecione'} dense triggerClassName={CAMPO}
+                        options={[...listaPessoas.map(p => ({ value: p.id, label: rotuloDaPessoa(p) })), { value: OUTRO_TITULAR, label: 'Outro titular (pessoa fora do cadastro)…' }]}
+                        onValueChange={v => setEscolha(v === OUTRO_TITULAR ? { modo: 'outro', nome: '', documento: '' } : v ? { modo: 'cadastro', titularId: v } : { modo: 'nenhum' })} />}
+                </div>
+                <label className="min-w-0" data-testid="campo-titular-documento">
+                  <Rotulo texto="CPF ou CNPJ do titular" />
+                  {titularAgora.modo === 'outro'
+                    ? <Input className={cn(CAMPO, 'tabular-nums', fraseTitular && 'border-destructive')} value={titularAgora.documento} placeholder="000.000.000-00" title={fraseTitular ?? undefined}
+                        onChange={e => setEscolha({ modo: 'outro', nome: titularAgora.nome, documento: e.target.value })} data-testid="campo-titular-outro-documento" />
+                    : <Input className={cn(CAMPO, 'tabular-nums')} disabled readOnly
+                        value={titularAgora.modo === 'cadastro' ? (listaPessoas.find(p => p.id === titularAgora.titularId)?.documento ?? '') : ''} placeholder="vem da pessoa escolhida" />}
+                </label>
                 {/* NF-CARTAO-SUGERE-01 (D1) — no cartão, a Chave Pix (que ele não usa) dá lugar à BANDEIRA, no mesmo lugar e tamanho; vazia, o
                     nome do cartão sugere ("pelo nome: Visa · usar") */}
                 {cartao ? (
@@ -392,7 +447,7 @@ export function ContaBancariaModal({ aberto, onFechar, clienteId, clienteNome, c
                     <Rotulo texto="Bandeira" />
                     <div className="relative">
                       <SearchableSelect value={form.bandeira} onValueChange={(v) => muda('bandeira', v)} semTodos allValue="" allLabel="Selecione" placeholder="Selecione"
-                        options={OPCOES_BANDEIRA} dense triggerClassName={REGUA_CAMPO} />
+                        options={OPCOES_BANDEIRA} dense triggerClassName={CAMPO} />
                       {!form.bandeira && bandeiraPeloNome && (
                         <button type="button" className="absolute right-7 top-1/2 -translate-y-1/2 whitespace-nowrap text-[9px] text-muted-foreground underline"
                           onClick={() => muda('bandeira', bandeiraPeloNome.bandeira)} data-testid="usar-bandeira-do-nome"
@@ -403,7 +458,7 @@ export function ContaBancariaModal({ aberto, onFechar, clienteId, clienteNome, c
                 ) : campo('chavePix', 'Chave Pix')}
                 <label className="col-span-4 min-w-0">
                   <Rotulo texto="Observação" />
-                  <Textarea className="h-[44px] min-h-0 resize-none px-2 py-1 text-[11px]" value={form.observacao} onChange={e => muda('observacao', e.target.value)} />
+                  <Textarea className="h-[44px] min-h-0 resize-none px-2 py-1 text-[10px]" value={form.observacao} onChange={e => muda('observacao', e.target.value)} />
                 </label>
               </div>
             </BlocoFormulario>
@@ -427,7 +482,7 @@ export function ContaBancariaModal({ aberto, onFechar, clienteId, clienteNome, c
                 {campo('gerenteEmail', 'E-mail', { span: 'col-span-2' })}
                 <div className="min-w-0">
                   <Rotulo texto="Desde" />
-                  <DatePicker value={form.gerenteDesde} onChange={v => muda('gerenteDesde', v)} className={REGUA_CAMPO} />
+                  <DatePicker value={form.gerenteDesde} onChange={v => muda('gerenteDesde', v)} className={CAMPO} />
                 </div>
               </div>
             </BlocoFormulario>
@@ -439,11 +494,11 @@ export function ContaBancariaModal({ aberto, onFechar, clienteId, clienteNome, c
                 {campo('agenciaOutroContato', 'Outro contato', { span: 'col-span-2' })}
                 <label className="col-span-3 min-w-0">
                   <Rotulo texto="Observação de contato" />
-                  <Textarea className="h-[44px] min-h-0 resize-none px-2 py-1 text-[11px]" value={form.agenciaObservacao} onChange={e => muda('agenciaObservacao', e.target.value)} />
+                  <Textarea className="h-[44px] min-h-0 resize-none px-2 py-1 text-[10px]" value={form.agenciaObservacao} onChange={e => muda('agenciaObservacao', e.target.value)} />
                 </label>
               </div>
             </BlocoFormulario>
-            <p className="px-1 text-[10.5px] text-muted-foreground" data-testid="frase-sem-senha">{FRASE_SEM_SENHA}</p>
+            <p className="px-1 text-[10px] text-muted-foreground" data-testid="frase-sem-senha">{FRASE_SEM_SENHA}</p>
           </>)}
 
           {aba === 'saldo' && (
@@ -453,15 +508,15 @@ export function ContaBancariaModal({ aberto, onFechar, clienteId, clienteNome, c
                   <div className="min-w-0">
                     <Rotulo texto="Saldo em" obrig />
                     {/* o saldo é do 1º dia do mês (a Conciliação é mensal): a data escolhida vira o dia 1º do mês dela */}
-                    <DatePicker value={form.saldoEm} onChange={v => muda('saldoEm', v ? `${v.slice(0, 7)}-01` : '')} className={REGUA_CAMPO} data-testid="campo-saldo-em" />
+                    <DatePicker value={form.saldoEm} onChange={v => muda('saldoEm', v ? `${v.slice(0, 7)}-01` : '')} className={CAMPO} data-testid="campo-saldo-em" />
                   </div>
                   <div className="min-w-0">
                     <Rotulo texto="Saldo inicial" obrig />
-                    <CampoMoeda valor={form.saldoInicial} onChange={v => muda('saldoInicial', v)} aceitaNegativo className={REGUA_CAMPO} />
+                    <CampoMoeda valor={form.saldoInicial} onChange={v => muda('saldoInicial', v)} aceitaNegativo className={CAMPO} />
                   </div>
                   <div className="col-span-2 min-w-0">
                     <Rotulo texto="Comprovante do saldo" />
-                    <AreaDeArquivo regra={REGRA_ARQUIVO_DO_DOCUMENTO} className="h-7" testId="comprovante-saldo"
+                    <AreaDeArquivo regra={REGRA_ARQUIVO_DO_DOCUMENTO} className="h-[24px] text-[10px]" testId="comprovante-saldo"
                       onArquivos={(a) => setArquivo(a[0] ?? null)}
                       conteudo={arquivo ? arquivo.name : comprovante ? comprovante.nome : undefined}
                       tituloDoConteudo={arquivo ? arquivo.name : comprovante?.nome}
@@ -469,18 +524,18 @@ export function ContaBancariaModal({ aberto, onFechar, clienteId, clienteNome, c
                       onRemover={arquivo ? () => setArquivo(null) : undefined} />
                   </div>
                 </div>
-                <p className="mt-1.5 text-[10.5px] leading-snug text-muted-foreground">
+                <p className="mt-1.5 text-[10px] leading-snug text-muted-foreground">
                   É o saldo real do banco no início do dia 1º do mês escolhido. Tudo o que a Conciliação calcula parte daqui.
                 </p>
                 {!nova && (
-                  <p className={cn('mt-1.5 rounded-md bg-amber-50 px-2 py-1 text-[10.5px] leading-snug text-amber-800 dark:bg-amber-950/40 dark:text-amber-300',
+                  <p className={cn('mt-1.5 rounded-md bg-amber-50 px-2 py-1 text-[10px] leading-snug text-amber-800 dark:bg-amber-950/40 dark:text-amber-300',
                     mudaOSaldoInicial(diff) && 'font-semibold')} data-testid="aviso-saldo-inicial">{FRASE_AVISO_SALDO}</p>
                 )}
               </BlocoFormulario>
               <BlocoFormulario titulo="Efeito na Conciliação" className="hidden min-[820px]:flex" testId="bloco-efeito-conciliacao">
-                <dl className="grid grid-cols-[max-content_minmax(0,1fr)] gap-x-2.5 gap-y-0.5 text-[11px]">
+                <dl className="grid grid-cols-[max-content_minmax(0,1fr)] gap-x-2.5 gap-y-0.5 text-[10px]">
                   <dt className="whitespace-nowrap text-muted-foreground">Conciliação desde</dt>
-                  <dd className="whitespace-nowrap font-medium tabular-nums">
+                  <dd className="whitespace-nowrap text-[9px] font-medium tabular-nums">
                     {form.saldoEm ? formatIsoToBr(form.saldoEm) : <span className="font-normal text-muted-foreground">a data do saldo</span>}
                   </dd>
                   {!nova && (<>
@@ -489,7 +544,7 @@ export function ContaBancariaModal({ aberto, onFechar, clienteId, clienteNome, c
                       {efeito ? efeito.meses : <span className="font-normal text-muted-foreground">{mesInicio ? 'lendo…' : 'sem início'}</span>}
                     </dd>
                     <dt className="whitespace-nowrap text-muted-foreground">Último saldo conferido</dt>
-                    <dd className="whitespace-nowrap font-medium tabular-nums">
+                    <dd className="whitespace-nowrap text-[9px] font-medium tabular-nums">
                       {efeito?.ultimo ? dataBr(saldoDoUltimo.data?.saldo_data ?? fimDoMes(efeito.ultimo)) : <span className="font-normal text-muted-foreground">{efeito ? 'nenhum' : ''}</span>}
                     </dd>
                     {efeito?.ultimo && (<>
@@ -504,9 +559,9 @@ export function ContaBancariaModal({ aberto, onFechar, clienteId, clienteNome, c
 
           {aba === 'importacao' && (<>
             <BlocoFormulario titulo="Como a conta é reconhecida na importação" dica="nomes que aparecem no extrato ou na planilha" testId="bloco-reconhecimento">
-              <div className="flex min-h-7 flex-wrap items-center gap-1 rounded-md border bg-card px-1 py-0.5" data-testid="nomes-reconhecimento">
+              <div className="flex min-h-[24px] flex-wrap items-center gap-1 rounded-md border bg-card px-1 py-0.5" data-testid="nomes-reconhecimento">
                 {form.nomesReconhecimento.map(n => (
-                  <span key={n} className="inline-flex items-center gap-1 whitespace-nowrap rounded-full bg-primary/10 px-2 text-[11px] text-primary">
+                  <span key={n} className="inline-flex items-center gap-1 whitespace-nowrap rounded-full bg-primary/10 px-2 text-[10px] text-primary">
                     {n}
                     <button type="button" aria-label={`Tirar ${n}`} className="text-muted-foreground hover:text-foreground"
                       onClick={() => muda('nomesReconhecimento', form.nomesReconhecimento.filter(x => x !== n))}>✕</button>
@@ -514,29 +569,29 @@ export function ContaBancariaModal({ aberto, onFechar, clienteId, clienteNome, c
                 ))}
                 <input value={novoNome} onChange={e => setNovoNome(e.target.value)} placeholder="+ nome" data-testid="novo-nome-reconhecimento"
                   onKeyDown={e => { if (e.key === 'Enter') { e.preventDefault(); adicionarNome(); } }} onBlur={adicionarNome}
-                  className="h-6 min-w-[80px] flex-1 bg-transparent px-1 text-[11px] outline-none placeholder:text-muted-foreground" />
+                  className="h-[20px] min-w-[80px] flex-1 bg-transparent px-1 text-[10px] outline-none placeholder:text-muted-foreground" />
               </div>
               <div className={cn(GRADE_FORMULARIO, 'mt-1.5 grid-cols-3')}>
                 <div className="min-w-0">
                   <Rotulo texto="Formato do extrato" />
-                  <Segmentado altura={28} valor={(form.formato ?? '') as FormatoNaTela} onEscolher={v => muda('formato', v)} opcoes={FORMATOS} />
+                  <Segmentado altura={24} fonte={10} valor={(form.formato ?? '') as FormatoNaTela} onEscolher={v => muda('formato', v)} opcoes={FORMATOS} />
                 </div>
                 {(form.tipo === 'cc' || form.tipo === 'inv') && (
                   <div className="col-span-2 min-w-0">
                     <Rotulo texto={form.tipo === 'inv' ? 'Conta corrente onde esta vive' : 'Conta de investimento que vive dentro desta'} />
                     <SearchableSelect value={form.contaVinculada || SEM_VINCULO} onValueChange={v => muda('contaVinculada', v === SEM_VINCULO ? '' : v)}
-                      options={opcoesVinculo} semTodos allValue={SEM_VINCULO} allLabel="Nenhuma" placeholder="Nenhuma" dense triggerClassName={REGUA_CAMPO} />
+                      options={opcoesVinculo} semTodos allValue={SEM_VINCULO} allLabel="Nenhuma" placeholder="Nenhuma" dense triggerClassName={CAMPO} />
                   </div>
                 )}
               </div>
-              <p className="mt-1 text-[10.5px] leading-snug text-muted-foreground">
+              <p className="mt-1 text-[10px] leading-snug text-muted-foreground">
                 {form.formato === 'sem_extrato' ? FRASE_SEM_EXTRATO : 'A conta de investimento aparece separada na Conciliação e somada nos saldos por conta.'}
               </p>
             </BlocoFormulario>
             <BlocoFormulario titulo="Uso da conta" className="min-h-0 flex-1" testId="bloco-uso">
               <div className="min-h-0 flex-1 overflow-auto rounded-md border">
-                <table className="w-full border-separate border-spacing-0 text-[11px]">
-                  <thead><tr className="sticky top-0 bg-muted text-left text-[10.5px] text-muted-foreground">
+                <table className="w-full border-separate border-spacing-0 text-[10px]">
+                  <thead><tr className="sticky top-0 bg-muted text-left text-[9.5px] text-muted-foreground">
                     <th className="h-[21px] border-b px-1.5 font-semibold">O quê</th><th className="h-[21px] border-b px-1.5 text-right font-semibold">Quantos</th>
                     <th className="h-[21px] border-b px-1.5 font-semibold">Primeiro</th><th className="h-[21px] border-b px-1.5 font-semibold">Último</th>
                   </tr></thead>
@@ -547,8 +602,8 @@ export function ContaBancariaModal({ aberto, onFechar, clienteId, clienteNome, c
                         <tr key={o}>
                           <td className="h-[21px] whitespace-nowrap border-b px-1.5">{o}</td>
                           <td className="h-[21px] whitespace-nowrap border-b px-1.5 text-right tabular-nums">{(u?.quantos ?? 0).toLocaleString('pt-BR')}</td>
-                          <td className="h-[21px] whitespace-nowrap border-b px-1.5 tabular-nums">{dataBr(u?.primeiro)}</td>
-                          <td className="h-[21px] whitespace-nowrap border-b px-1.5 tabular-nums">{dataBr(u?.ultimo)}</td>
+                          <td className="h-[21px] whitespace-nowrap border-b px-1.5 text-[9px] tabular-nums">{dataBr(u?.primeiro)}</td>
+                          <td className="h-[21px] whitespace-nowrap border-b px-1.5 text-[9px] tabular-nums">{dataBr(u?.ultimo)}</td>
                         </tr>))}
                   </tbody>
                 </table>
@@ -559,10 +614,10 @@ export function ContaBancariaModal({ aberto, onFechar, clienteId, clienteNome, c
         </div>
 
         <div className="flex shrink-0 items-center gap-2 border-t bg-card px-3 py-1.5">
-          <span className={cn('uma-linha-que-rola min-w-0 flex-1 text-[11px]', erro ? 'text-destructive' : 'text-muted-foreground')} title={rodapeTexto}
+          <span className={cn('uma-linha-que-rola min-w-0 flex-1 text-[10px]', erro ? 'text-destructive' : 'text-muted-foreground')} title={rodapeTexto}
             data-testid="rodape-conta">{rodapeTexto}</span>
-          <Button variant="outline" size="sm" className="h-7 text-[11px]" onClick={onFechar}>Cancelar</Button>
-          <Button size="sm" className="h-7 text-[11px]" onClick={() => void salvar()} disabled={gravando || faltas.length > 0 || nadaMudou}
+          <Button variant="outline" size="sm" className={CLASSE_REGUA.controle} onClick={onFechar}>Cancelar</Button>
+          <Button size="sm" className={CLASSE_REGUA.controle} onClick={() => void salvar()} disabled={gravando || faltas.length > 0 || nadaMudou}
             title={faltas.length > 0 ? `Falta: ${faltas.join(', ')}` : undefined} data-testid="salvar-conta">
             {gravando ? 'Salvando…' : nova ? 'Criar' : 'Salvar'}
           </Button>

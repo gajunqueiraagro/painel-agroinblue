@@ -41,6 +41,28 @@ export function chaveInternaDoPagador(clienteId: string, ambiente: Ambiente): st
 }
 
 /** a falha da Lambda/provedor em frase (nunca o corpo do provedor) */
+/** o MOTIVO de uma recusa de VALIDAÇÃO do provedor (só 400/409/422): só os campos de mensagem (message/error/errors/details/field), nunca o
+ *  corpo inteiro nem cabeçalho; sequência de 6+ dígitos vira "…" (documento, conta); até 240 caracteres. Sem mensagem = nulo. */
+export function motivoDoProvedor(status: number, corpo: string): string | null {
+  if (status !== 400 && status !== 409 && status !== 422) return null;
+  let j: unknown; try { j = JSON.parse(corpo); } catch { return null; }
+  const partes: string[] = [];
+  const pegar = (v: unknown, prof: number) => {
+    if (prof > 3 || partes.length >= 6 || v == null) return;
+    if (typeof v === 'string') { if (v.trim()) partes.push(v.trim()); return; }
+    if (Array.isArray(v)) { for (const x of v) pegar(x, prof + 1); return; }
+    if (typeof v === 'object') {
+      const campo = ['field', 'campo', 'property', 'path'].map((k) => Reflect.get(v, k)).find((x) => typeof x === 'string');
+      const msg = ['message', 'mensagem', 'msg', 'error', 'erro', 'detail', 'description'].map((k) => Reflect.get(v, k)).find((x) => typeof x === 'string');
+      if (typeof msg === 'string' && msg.trim()) partes.push(typeof campo === 'string' ? `${campo}: ${msg.trim()}` : msg.trim());
+      for (const k of ['errors', 'erros', 'details', 'detalhes', 'violations']) pegar(Reflect.get(v, k), prof + 1);
+    }
+  };
+  pegar(j, 0);
+  const t = [...new Set(partes)].join('; ').replace(/\d{6,}/g, '…').slice(0, 240);
+  return t || null;
+}
+
 export function fraseDaFalha(falha: string): string {
   const f: Record<string, string> = {
     credencial: 'A TecnoSpeed recusou a chave deste passo (confira se a chave é do ambiente certo e se foi colada inteira).',
@@ -73,15 +95,42 @@ const campo = (o: unknown, ...nomes: string[]): unknown => {
   return null;
 };
 
-/** a conta como a TecnoSpeed devolve: hash, link (uso único) e o estado do Open Finance */
-export function lerContaDaTecnoSpeed(corpo: string): { hash: string; link: string | null; status: string | null } | null {
-  const j = json(corpo);
-  const hash = campo(j, 'accountHash', 'hash');
-  if (typeof hash !== 'string' || !/^[A-Za-z0-9_-]{1,100}$/.test(hash)) return null;
+/** a conta como a TecnoSpeed devolve: hash, link (uso único) e o estado do Open Finance. A conta pode vir em QUALQUER nível (objeto, lista,
+ *  data, data.accounts… — homologação 04/12: criou e a leitura rasa não achou o hash): procura-se o 1º objeto com `accountHash` (ou `hash`)
+ *  até 4 níveis; com `alvo` (a conta pedida), prefere o objeto do MESMO número de conta (resposta em lista com várias). */
+type Alvo = { banco: string; agencia: string; conta: string };
+const HASH_OK = /^[A-Za-z0-9_-]{1,100}$/;
+function objetosComHash(v: unknown, prof = 0, acc: object[] = []): object[] {
+  if (prof > 4 || !v || typeof v !== 'object') return acc;
+  if (Array.isArray(v)) { for (const x of v) objetosComHash(x, prof + 1, acc); return acc; }
+  const h = Reflect.get(v, 'accountHash') ?? Reflect.get(v, 'hash');
+  if (typeof h === 'string' && HASH_OK.test(h)) acc.push(v);
+  for (const k of Object.keys(v)) { const x: unknown = Reflect.get(v, k); if (x && typeof x === 'object') objetosComHash(x, prof + 1, acc); }
+  return acc;
+}
+const soNum = (x: unknown) => (typeof x === 'string' || typeof x === 'number' ? String(x).replace(/\D/g, '') : '');
+export function lerContaDaTecnoSpeed(corpo: string, alvo?: Alvo): { hash: string; link: string | null; status: string | null } | null {
+  const todos = objetosComHash(json(corpo));
+  const doAlvo = alvo ? todos.find((o) => soNum(Reflect.get(o, 'accountNumber')) === alvo.conta.replace(/\D/g, '')
+    && (!Reflect.get(o, 'bankCode') || soNum(Reflect.get(o, 'bankCode')) === alvo.banco.replace(/\D/g, ''))) : undefined;
+  const j = doAlvo ?? (alvo && todos.length > 1 ? undefined : todos[0]);
+  if (!j) return null;
+  const hash = String(Reflect.get(j, 'accountHash') ?? Reflect.get(j, 'hash'));
   const link = campo(j, 'openfinanceLink', 'openFinanceLink', 'link');
   const of = campo(j, 'openfinance', 'openFinance');
   const st = campo(j, 'openfinanceStatus', 'openFinanceStatus', 'statusOpenfinance') ?? (of && typeof of === 'object' ? Reflect.get(of, 'status') : null) ?? campo(j, 'status');
   return { hash, link: typeof link === 'string' && /^https:\/\//.test(link) ? link : null, status: typeof st === 'string' ? st.slice(0, 40) : null };
+}
+
+/** a FORMA de uma resposta (só os NOMES dos campos, nunca os valores; até 3 níveis, 240 caracteres) — para a frase dizer o que veio */
+export function formaDoCorpo(corpo: string): string {
+  const f = (v: unknown, prof: number): string => {
+    if (Array.isArray(v)) return `[${v.length ? f(v[0], prof + 1) : ''}]`;
+    if (v && typeof v === 'object') return prof >= 3 ? '{…}' : `{${Object.keys(v).slice(0, 12).map((k) => { const x: unknown = Reflect.get(v, k); return x && typeof x === 'object' ? `${k}:${f(x, prof + 1)}` : k; }).join(',')}}`;
+    return typeof v;
+  };
+  const j = json(corpo);
+  return (j === null ? 'não é JSON' : f(j, 0)).slice(0, 240);
 }
 
 /* ─── 1. o PAGADOR (management) ─────────────────────────────────────────────────────────────────────────────────────────────────── */
@@ -113,12 +162,18 @@ export async function cadastrarPagador(pedido: PedidoPagador, p: PecasTecnoSpeed
     return fim(200, true, `Vou cadastrar na TecnoSpeed (${ambiente === 'producao' ? 'produção' : 'homologação'}): ${nome} · ${doc.length === 11 ? 'CPF' : 'CNPJ'} final ${doc.slice(-4)}.`,
       { simulado: true, chave_interna: chave, ambiente });
   }
-  /* [conferir na doc] os nomes do corpo do POST /api/v1/payer (doc de 27/11: name, cpfCnpj, endereço, statementActived) */
+  /* O ENDEREÇO VAI NA RAIZ do corpo (homologação 04/12 09:2x: com `address: {…}` a TecnoSpeed respondeu 422 "Campo neighborhood é
+     obrigatório"). `neighborhood` está CONFIRMADO pela própria recusa; o número e o CEP vão nas duas grafias usuais (number/addressNumber,
+     zipCode/zipcode) até a recusa seguinte ou a doc confirmarem — aí sai a que sobrar. */
+  const complemento = txt(e.complemento, 60) ?? undefined;
   const corpo = JSON.stringify({ name: nome, cpfCnpj: doc, statementActived: true,
-    address: { street: rua, number: numero, complement: txt(e.complemento, 60) ?? undefined, neighborhood: bairro, city: cidade, state: uf, zipCode: cep } });
+    street: rua, number: numero, addressNumber: numero, complement: complemento, neighborhood: bairro, city: cidade, state: uf, zipCode: cep, zipcode: cep });
   let r: RespostaDoProvedor;
   try { r = await p.saida({ metodo: 'POST', caminho: '/api/v1/payer', corpo }); } catch (x) { return fim(502, false, fraseDaFalha(falhaDe(x))); }
-  if (r.status < 200 || r.status > 299) return fim(502, false, `A TecnoSpeed recusou o cadastro do pagador (HTTP ${r.status}). Nada foi gravado aqui.`, { http: r.status });
+  if (r.status < 200 || r.status > 299) {
+    const motivo = motivoDoProvedor(r.status, r.corpo);
+    return fim(502, false, `A TecnoSpeed recusou o cadastro do pagador (HTTP ${r.status}${motivo ? `: ${motivo}` : ''}). Nada foi gravado aqui.`, { http: r.status });
+  }
   const g = await p.rpc('_fn_openfinance_pagador_gravar', { ...args, p_simular: false });
   if (g.error) return fim(500, false, 'A TecnoSpeed cadastrou, mas não consegui gravar aqui. Tente de novo: o cadastro lá não se repete.');
   return fim(200, true, 'Pagador cadastrado na TecnoSpeed. Próximo passo: gerar a chave operational dele no Portal e cadastrá-la aqui.', { novo: true, chave_interna: chave, ambiente });
@@ -149,13 +204,26 @@ export async function criarConta(pedido: PedidoConta, p: PecasTecnoSpeed): Promi
   if (pedido.simular === true) {
     return fim(200, true, `Vou criar na TecnoSpeed a conta do banco ${banco}, agência ${agencia}, conta final ${conta.slice(-4)} e gerar o link de autorização.`, { simulado: true });
   }
-  const corpo = JSON.stringify({ bankCode: banco, agency: agencia, agencyDigit: txt(pedido.agenciaDigito, 2) ?? undefined,
-    accountNumber: conta, accountNumberDigit: txt(pedido.contaDigito, 2) ?? undefined, statementActived: true });
+  /* EM LISTA (homologação 04/12: 422 "Corpo da requisição deve ser do tipo um(a) array") — uma conta por pedido */
+  const corpo = JSON.stringify([{ bankCode: banco, agency: agencia, agencyDigit: txt(pedido.agenciaDigito, 2) ?? undefined,
+    accountNumber: conta, accountNumberDigit: txt(pedido.contaDigito, 2) ?? undefined, statementActived: true }]);
   let r: RespostaDoProvedor;
   try { r = await p.saida({ metodo: 'POST', caminho: '/api/v1/account', corpo, pagador: g.chave_interna }); } catch (x) { return fim(502, false, fraseDaFalha(falhaDe(x))); }
-  if (r.status < 200 || r.status > 299) return fim(502, false, `A TecnoSpeed recusou a conta (HTTP ${r.status}). Nada foi gravado aqui.`, { http: r.status });
-  const lida = lerContaDaTecnoSpeed(r.corpo);
-  if (!lida) return fim(502, false, 'A TecnoSpeed criou a conta, mas não consegui ler a resposta (sem accountHash). Me mande este texto; nada foi gravado aqui.');
+  const alvo = { banco, agencia, conta };
+  const motivo = r.status < 200 || r.status > 299 ? motivoDoProvedor(r.status, r.corpo) : null;
+  /* já existe lá (um pedido anterior criou e a resposta não foi lida): a conta se acha na LISTA das contas do pagador */
+  const jaExiste = (r.status === 409 || r.status === 422) && !!motivo && /j[áa] (existe|cadastrad)|already|duplicad/i.test(motivo);
+  if ((r.status < 200 || r.status > 299) && !jaExiste) {
+    return fim(502, false, `A TecnoSpeed recusou a conta (HTTP ${r.status}${motivo ? `: ${motivo}` : ''}). Nada foi gravado aqui.`, { http: r.status });
+  }
+  let lida = jaExiste ? null : lerContaDaTecnoSpeed(r.corpo, alvo);
+  let forma = jaExiste ? '' : formaDoCorpo(r.corpo);
+  if (!lida) {
+    let l: RespostaDoProvedor | null = null;
+    try { l = await p.saida({ metodo: 'GET', caminho: '/api/v1/account', pagador: g.chave_interna }); } catch { l = null; }
+    if (l && l.status >= 200 && l.status <= 299) { lida = lerContaDaTecnoSpeed(l.corpo, alvo); if (!lida) forma = `${forma} · lista: ${formaDoCorpo(l.corpo)}`; }
+  }
+  if (!lida) return fim(502, false, `A TecnoSpeed ${jaExiste ? 'diz que a conta já existe' : 'criou a conta'}, mas não achei o accountHash na resposta (forma: ${forma || '—'}). Nada foi gravado aqui.`);
   const w = await p.rpc('_fn_openfinance_tecnospeed_conta_gravar', { p_pagador: g.id, p_account_hash: lida.hash, p_tipo: 'BANK', p_final4: null, p_rotulo: rotulo,
     p_conta_bancaria: contaSistema, p_status: lida.status, p_link: !!lida.link, p_autor: autor, p_simular: false });
   if (w.error) {
@@ -188,7 +256,8 @@ export async function estadoDaConta(pedido: { token: string | null; permitidaId:
     await p.rpc('_fn_openfinance_tecnospeed_conta_gravar', { p_pagador: g.id, p_account_hash: c.account_id, p_tipo: 'BANK', p_final4: null, p_rotulo: 'conta',
       p_conta_bancaria: null, p_status: lida.status, p_link: false, p_autor: autor, p_simular: false });
   }
-  return fim(200, true, lida.status ? `Estado no Open Finance: ${lida.status}.` : 'A TecnoSpeed não informou o estado ainda.', { status_of: lida.status });
+  /* BUG 10:48: a conta já criada e ainda PENDENTE — se a TecnoSpeed devolve o link, ele volta à TELA (o "Copiar link" da linha; nunca ao banco) */
+  return fim(200, true, lida.status ? `Estado no Open Finance: ${lida.status}.` : 'A TecnoSpeed não informou o estado ainda.', { status_of: lida.status, link: lida.link });
 }
 
 /* ─── OF-TECNOSPEED-F4 — o EXTRATO: protocolo (gasta crédito; o limite é do banco: 4/dia de Brasília + 6 h, BANK e CREDIT_CARD separados) →
@@ -290,8 +359,10 @@ export async function resultadoDoExtrato(pedido: { token: string | null; uniqueI
   if (!corpo || typeof corpo !== 'object') return fim(502, false, 'Não consegui ler a resposta do protocolo.');
   const e = estadoDoProtocolo(corpo);
   if (!e.pronto) return fim(200, true, 'O banco ainda está preparando o extrato. Tente de novo em 1 minuto.', { pronto: false, status: e.status });
-  const tr = campo(corpo, 'transaction', 'transactions');
-  const dup = campo(corpo, 'transactionDuplicated');
+  const st = campo(corpo, 'statement');
+  const dentro = st && typeof st === 'object' ? st : corpo;   // o corpo da doc aninha as transações em `statement`
+  const tr = campo(dentro, 'transaction', 'transactions') ?? campo(corpo, 'transaction', 'transactions');
+  const dup = campo(dentro, 'transactionDuplicated') ?? campo(corpo, 'transactionDuplicated');
   const conta = (v: unknown) => (Array.isArray(v) ? v.length : v && typeof v === 'object'
     ? ['credit', 'debit'].reduce((s, k) => s + (Array.isArray(Reflect.get(v, k)) ? Reflect.get(v, k).length : 0), 0) : 0);
   await p.rpc('_fn_openfinance_protocolo_atualizar', { p_unique_id: uid, p_status: e.status ?? 'FIM', p_sucesso: e.sucesso, p_motivo: null,
@@ -364,4 +435,43 @@ export async function ligarCartao(pedido: { token: string | null; permitidaId: u
   if (w.error) return fim(w.error.code === '42501' || w.error.code === '23505' ? 409 : 500, false,
     w.error.code === '42501' ? 'O cartão do sistema não é deste cliente.' : w.error.code === '23505' ? 'Este cartão (ou o do sistema) já está ligado.' : 'Não consegui ligar o cartão.');
   return fim(200, true, `Cartão final ${final4} ligado.`, { permitida_id: w.data && typeof w.data === 'object' ? Reflect.get(w.data, 'id') : null });
+}
+
+/* ─── OF-TECNOSPEED-F5 (D1–D3) — a "Chave da TecnoSpeed" do cliente: a tela pede a chave PÚBLICA, cifra o par NO NAVEGADOR e manda só o
+ * envelope; a borda o repassa à Lambda (que testa no /oauth/token e grava no segredo do pagador) e só então marca no banco
+ * "cadastrada em DD/MM · ambiente · por". A borda nunca abre o envelope. ──────────────────────────────────────────────────────────── */
+export const CAMINHO_DA_CHAVE_PUBLICA_BORDA = '/agro-chave-publica';
+export const CAMINHO_GRAVAR_OPERATIONAL_BORDA = '/agro-gravar-operational';
+
+export async function chavePublica(pedido: { token: string | null }, p: PecasTecnoSpeed): Promise<RespostaDaBorda> {
+  const q = await quem(pedido.token, p);
+  if (!('autor' in q)) return q;
+  let r: RespostaDoProvedor;
+  try { r = await p.saida({ metodo: 'GET', caminho: CAMINHO_DA_CHAVE_PUBLICA_BORDA }); } catch (x) { return fim(502, false, fraseDaFalha(falhaDe(x))); }
+  if (r.status !== 200 || !/^[A-Za-z0-9+/=]{200,2000}$/.test(r.corpo)) return fim(502, false, 'A Lambda não devolveu a chave de envio (suba o of-saida.zip novo e o template da F5).');
+  return fim(200, true, 'ok', { publica: r.corpo, ambiente: q.ambiente });
+}
+
+export async function gravarChaveDoPagador(pedido: { token: string | null; clienteId: unknown; envelope: unknown }, p: PecasTecnoSpeed): Promise<RespostaDaBorda> {
+  const q = await quem(pedido.token, p);
+  if (!('autor' in q)) return q;
+  const clienteId = typeof pedido.clienteId === 'string' && UUID.test(pedido.clienteId) ? pedido.clienteId : null;
+  const env = typeof pedido.envelope === 'string' && pedido.envelope.length <= 8192 && pedido.envelope.startsWith('{"v":1,') ? pedido.envelope : null;
+  if (!clienteId || !env) return fim(400, false, 'Cole o Client ID e o Client Secret da chave operational.');
+  const g = await p.pagadorVivo(clienteId, q.ambiente);
+  if (g === 'erro') return fim(500, false, 'Não consegui ler o cadastro agora. Nada foi gravado.');
+  if (!g) return fim(409, false, 'Cadastre primeiro o pagador deste cliente na TecnoSpeed (neste ambiente).');
+  let r: RespostaDoProvedor;
+  try { r = await p.saida({ metodo: 'POST', caminho: CAMINHO_GRAVAR_OPERATIONAL_BORDA, corpo: env, pagador: g.chave_interna }); }
+  catch (x) {
+    const f = falhaDe(x);
+    if (f === 'credencial') return fim(422, false, 'A TecnoSpeed recusou esta chave: confira se é a OPERATIONAL deste pagador, do ambiente certo, e se o segredo foi colado inteiro. Nada foi gravado.');
+    if (f === 'pedido') return fim(422, false, 'A chave não chegou inteira à Lambda (cifra). Recarregue a tela e cole de novo. Nada foi gravado.');
+    return fim(502, false, fraseDaFalha(f));
+  }
+  if (r.status !== 200) return fim(502, false, 'A Lambda não confirmou a gravação. Nada foi marcado aqui.');
+  const m = await p.rpc('_fn_openfinance_operational_marcar', { p_pagador: g.id, p_autor: q.autor });
+  if (m.error || !m.data || typeof m.data !== 'object') return fim(500, false, 'A chave foi gravada no cofre, mas não consegui marcar aqui. Clique em Atualizar.');
+  return fim(200, true, Reflect.get(m.data, 'troca') === true ? 'Chave trocada no cofre.' : 'Chave cadastrada no cofre.',
+    { cadastrada_em: Reflect.get(m.data, 'cadastrada_em') ?? null, ambiente: q.ambiente, troca: Reflect.get(m.data, 'troca') === true });
 }
