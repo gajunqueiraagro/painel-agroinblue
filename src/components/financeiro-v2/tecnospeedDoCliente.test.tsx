@@ -165,7 +165,9 @@ describe('OF-TECNOSPEED-F5 — a tela TecnoSpeed do cliente', () => {
     fireEvent.change(screen.getByTestId('tecnospeed-agencia'), { target: { value: '0001' } });
     fireEvent.change(screen.getByTestId('tecnospeed-conta-numero'), { target: { value: '123456' } });
     fireEvent.click(within(screen.getByTestId('tecnospeed-conta-sistema')).getByRole('button'));
-    fireEvent.click(within(await screen.findByTestId('searchable-select-painel')).getByText('Itaú Sintético'));
+    const painel = await screen.findByTestId('searchable-select-painel');
+    expect(within(painel).queryByText('Todos')).toBeNull();   /* a conta do sistema é UMA: sem "Todos" */
+    fireEvent.click(within(painel).getByText('Itaú Sintético'));
     await waitFor(() => expect(screen.getByTestId('tecnospeed-criar-conta')).toHaveProperty('disabled', false));
     fireEvent.click(screen.getByTestId('tecnospeed-criar-conta'));
     await waitFor(() => expect(screen.getByTestId('tecnospeed-frase-form').textContent).toContain('Conta já cadastrada'));

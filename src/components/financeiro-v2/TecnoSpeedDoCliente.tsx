@@ -217,7 +217,7 @@ export function TecnoSpeedDoCliente({ clienteId }: { clienteId: string }) {
         ) : form === 'cartao' && cartoes ? (
           <div className="flex flex-col gap-0.5"><div className="flex items-center gap-1.5" data-testid="tecnospeed-form-cartao">
             <span className="flex-none text-muted-foreground">Cartão</span>
-            <div className="w-[96px]"><SearchableSelect value={cartao.final4} onValueChange={(v) => setCartao((x) => ({ ...x, final4: v }))}
+            <div className="w-[96px]"><SearchableSelect value={cartao.final4} semTodos allValue="" allLabel="Cartão" onValueChange={(v) => setCartao((x) => ({ ...x, final4: v }))}
               options={cartoes.finais.map((f) => ({ value: f, label: `final ${f}` }))} placeholder="Cartão" className="h-[22px] text-[10px]" /></div>
             <span className="flex-none text-muted-foreground">entra em</span>
             <ContaDoSistema contas={contasSistema} valor={cartao.sistema} onMudar={(id) => setCartao((x) => ({ ...x, sistema: id }))} />
@@ -279,7 +279,8 @@ export function TecnoSpeedDoCliente({ clienteId }: { clienteId: string }) {
 function ContaDoSistema({ contas, valor, onMudar }: { contas: Array<{ id: string; nome: string }>; valor: string; onMudar: (id: string) => void }) {
   return (
     <div className="w-[180px]" data-testid="tecnospeed-conta-sistema">
-      <SearchableSelect value={valor} onValueChange={onMudar} options={contas.map((c) => ({ value: c.id, label: c.nome }))} placeholder="Conta do sistema" className="h-[22px] text-[10px]" />
+      {/* sem a opção "Todos": a conta do sistema é UMA (o "Todos" passava no Criar e chegava à borda como conta inválida — print 04/12) */}
+      <SearchableSelect value={valor} onValueChange={onMudar} semTodos allValue="" allLabel="Conta do sistema" options={contas.map((c) => ({ value: c.id, label: c.nome }))} placeholder="Conta do sistema" className="h-[22px] text-[10px]" />
     </div>
   );
 }
