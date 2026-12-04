@@ -1,3 +1,4 @@
+import { estadoTecnoSpeed } from '@/lib/openfinance/openfinanceNaLinha';
 /**
  * OF-TECNOSPEED-F5 — as frases e leituras da tela "TecnoSpeed do cliente" (puras; a tela só liga). Nenhum segredo passa por aqui: do
  * pagador vêm o nome, o FINAL do documento e QUANDO/POR QUEM a chave foi cadastrada.
@@ -49,10 +50,12 @@ export function fraseDaChave(p: PagadorTecnoSpeed | null): string {
 export function rotuloDoEstado(estado: string | null): { rotulo: string; cor: string } {
   const e = (estado ?? '').toUpperCase();
   if (!e) return { rotulo: '—', cor: 'text-muted-foreground' };
-  if (['ACTIVE', 'ATIVO', 'ENABLED', 'AUTHORIZED'].includes(e)) return { rotulo: 'ativo', cor: 'text-emerald-700' };
-  if (['PENDING', 'PENDENTE', 'WAITING', 'AWAITING_AUTHORIZATION', 'PENDING_ACTIVATION'].includes(e)) return { rotulo: 'esperando o titular', cor: 'text-amber-700' };
-  if (['REVOKED', 'REVOGADO', 'EXPIRED', 'EXPIRADO', 'ERROR', 'FAILED', 'INACTIVE'].includes(e)) return { rotulo: e.toLowerCase(), cor: 'text-rose-700' };
-  return { rotulo: e.toLowerCase(), cor: 'text-muted-foreground' };
+  /* OF URGENTE 04/12 12:37: a TecnoSpeed diz "PENDENTE_ATIVACAO" (português) e a aba mostrava cru — a MESMA regra da coluna de Contas
+     (`estadoTecnoSpeed`): ativo · aguardando o titular · o resto é erro com o próprio estado */
+  const st = estadoTecnoSpeed(e);
+  if (st === 'ativo' || ['ENABLED', 'AUTHORIZED'].includes(e)) return { rotulo: 'ativo', cor: 'text-emerald-700' };
+  if (st === 'aguardando' || e === 'AWAITING_AUTHORIZATION') return { rotulo: 'aguardando o titular', cor: 'text-amber-700' };
+  return { rotulo: e.toLowerCase().replace(/_/g, ' '), cor: 'text-rose-700' };
 }
 
 /* ─── OF-F5 BUG 04/12 09:48 — o Chrome AUTOPREENCHEU a chave com o LOGIN do usuário (e-mail + a senha salva). A chave da TecnoSpeed nunca

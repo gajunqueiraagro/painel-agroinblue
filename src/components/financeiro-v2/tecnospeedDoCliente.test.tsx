@@ -101,7 +101,10 @@ describe('OF-TECNOSPEED-F5 — a tela TecnoSpeed do cliente', () => {
     expect(p.documento).toBe('CPF final 4321');
     expect(fraseDaChave(null)).toContain('cadastre o pagador');
     expect(fraseDaChave({ ...p, operational_cadastrada_em: '2026-12-04T13:42:00Z' })).toBe('Chave cadastrada em 04/12/2026 10:42 · homologação');
-    expect(rotuloDoEstado('PENDING').rotulo).toBe('esperando o titular');
+    expect(rotuloDoEstado('PENDING').rotulo).toBe('aguardando o titular');
+    /* 12:37: a TecnoSpeed fala português — nunca cru */
+    expect(rotuloDoEstado('PENDENTE_ATIVACAO').rotulo).toBe('aguardando o titular');
+    expect(rotuloDoEstado('REVOGADO').rotulo).toBe('revogado');
     expect(rotuloDoEstado('active').rotulo).toBe('ativo');
     expect(rotuloDoEstado(null).rotulo).toBe('—');
     expect(pagadoresDaTecnoSpeed([{ id: 'x', ambiente: 'outro', nome: 'n' }])).toEqual([]);
