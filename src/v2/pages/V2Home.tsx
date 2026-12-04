@@ -30,6 +30,8 @@ import { BlocosPorAtividade } from '@/v2/pages/visaoGeral/BlocosPorAtividade';
 import { blocosDoPerfil, type PerfilDaVisao } from '@/v2/pages/visaoGeral/matrizDosPerfis';
 import { LinhasProximos30 } from '@/v2/pages/visaoGeral/ProximosTrintaDias';
 import { useProximos30 } from '@/v2/pages/visaoGeral/leitorProximos30';
+import { LancamentoDaVisaoGeral } from '@/v2/pages/visaoGeral/LancamentoDaVisaoGeral';
+import { useCaixaDoCliente } from '@/hooks/useCaixaDoCliente';
 import { cartaoDaLavoura, cartoesDaFaixa, useLavouraDoCartao } from '@/v2/pages/visaoGeral/cartoesDaFaixa';
 import { simboloDaUnidade } from '@/lib/agri/colheita';
 import { hojeLocal } from '@/lib/datas/hojeLocal';
@@ -838,7 +840,24 @@ export function V2Home({ ano, mes, viewMode = 'mes', onViewModeChange, onIrPara,
      P1 "Próximos 30 dias" (a mesma RPC da CPR: vencimento de amanhã a +30) */
   const gruposVG = [...new Set(atividadesVG.map(a => a.grupo))];
   const lavouraDoCartao = useLavouraDoCartao(clienteAtual?.id ?? null, anoMesVG, gruposVG.includes('agricultura'));
-  const proximos30 = useProximos30(clienteAtual?.id ?? null, isGlobal ? null : fazendaAtual?.id ?? null, hojeLocal());
+  /* VG-AJUSTES-02 item 3 (D1) — o caixa de hoje é o MESMO card da Contas a pagar e receber (`useCaixaDoCliente`, a mesma chave de cache) */
+  const hojeVG = hojeLocal();
+  const agoraVG = useMemo(() => new Date(`${hojeVG}T12:00:00`), [hojeVG]);
+  const { data: caixaHojeVG } = useCaixaDoCliente(clienteAtual?.id ?? null, agoraVG);
+  const proximos30 = useProximos30(clienteAtual?.id ?? null, isGlobal ? null : fazendaAtual?.id ?? null, hojeVG,
+    caixaHojeVG ? { total: caixaHojeVG.total, conciliadoAte: caixaHojeVG.ancoraMaisAtrasada } : null);
+  const [lancamentoAbertoVG, setLancamentoAbertoVG] = useState<string | null>(null);
+  /* VG-AJUSTES-02 item 3 (D4) — os vencidos nas Pendências, da MESMA leitura do bloco (o caso do banco): os já pagos sem baixa (→ Resolver
+     vencidos, na CPR) e os em aberto. Logo depois da Conciliação. */
+  const p30 = proximos30.data;
+  const vencidosNaAtencaoVG: ItemAtencao[] = [
+    ...(p30 && p30.jaPagos.n > 0 ? [{ id: 'venc-ja-pagos', texto: 'Vencidos já pagos · falta a baixa', numero: p30.jaPagos.n,
+      title: `Vencidos já pagos · falta a baixa: ${p30.jaPagos.n} (o banco mostra como pagos: extrato, cartão, pago direto pelo financiamento, duplicado)`,
+      acao: 'Resolver', onIr: () => irPara('contas-a-pagar-receber') }] : []),
+    ...(p30 && p30.vencidoPagar.n > 0 ? [{ id: 'venc-abertos', texto: `Vencidos em aberto · ${fmtRAbreviado(p30.vencidoPagar.valor)}`, numero: p30.vencidoPagar.n,
+      title: `Vencidos em aberto · ${fmtRAbreviado(p30.vencidoPagar.valor)}: ${p30.vencidoPagar.n} sem pagamento achado (inclui o saldo de contrato com recurso próprio)`,
+      acao: 'Abrir', onIr: () => irPara('contas-a-pagar-receber') }] : []),
+  ];
   /* a aba do bloco do meio-baixo (cliente misto): a 1ª atividade do cliente; trocar de cliente volta a ela */
   const [abaEscolhida, setAbaDoMeio] = useState<GrupoAtividade | null>(null);
   const abaDoMeio: GrupoAtividade = abaEscolhida && gruposVG.includes(abaEscolhida) ? abaEscolhida : (gruposVG[0] ?? 'pecuaria');
@@ -860,7 +879,7 @@ export function V2Home({ ano, mes, viewMode = 'mes', onViewModeChange, onIrPara,
       silvicultura: { id: 'silvicultura', titulo: 'Floresta', unidade: 'ha', valor: areaSilvi != null ? fmtN(areaSilvi, 0) : null,
         detalhe: null, porque: 'idade e volume: ainda sem leitor (ponto de ligação)', abrir: 'Abrir mapa', onAbrir: () => irPara('mapa-geo-pastos') },
       proximos30: { id: 'proximos30', titulo: 'A pagar em 30 dias', valor: proximos30.data ? fmtRAbreviado(proximos30.data.aPagar.valor) : null,
-        detalhe: proximos30.data ? `${proximos30.data.aPagar.n} contas · ${proximos30.data.faltando.n} faltando` : null,
+        detalhe: proximos30.data ? `${proximos30.data.aPagar.n} contas${proximos30.data.vencidoPagar.n ? ` · ${proximos30.data.vencidoPagar.n} vencidas` : ''}` : null,
         abrir: 'Abrir Contas a pagar', onAbrir: () => irPara('contas-a-pagar-receber') },
     },
     gruposVG);
@@ -1321,7 +1340,7 @@ export function V2Home({ ano, mes, viewMode = 'mes', onViewModeChange, onIrPara,
         {/* VISAO-GERAL-PENDENCIAS-01 (D7) — a coluna da direita: "Pendências do mês" (altura do conteúdo) e, logo abaixo, a "Área no mês"
             (saiu da linha do Caixa), que ocupa o resto da altura — sem espaço vazio */}
         <div className="flex min-w-0 flex-col gap-1.5" data-testid="vg-coluna-direita">
-        <PrecisaDeAtencao itens={atencaoVG} mes={mesDaAtencaoVG}
+        <PrecisaDeAtencao itens={[...atencaoVG.filter(i => i.id.startsWith('conc-')), ...vencidosNaAtencaoVG, ...atencaoVG.filter(i => !i.id.startsWith('conc-'))]} mes={mesDaAtencaoVG}
           carregando={loadingGradeAno || carregandoConc || aRevalidar.carregando || receitaVG.isLoading || carregandoBoletos} />
         <div className="min-w-0 flex-1">
         {/* col-span-2 porque o miolo do SectionBlock e uma grade de DUAS colunas,
@@ -1713,8 +1732,9 @@ export function V2Home({ ano, mes, viewMode = 'mes', onViewModeChange, onIrPara,
             entra no `dados`; até lá nulo: "—" com o porquê (pergunta P1 do relatório VISAO-GERAL-PERFIS-01) */}
         {blocosVG.includes('proximos-30') && <div className="min-w-0" data-bloco="proximos-30">
         <SectionBlock title="Próximos 30 dias" subtitle="a pagar e a receber · vencimento" className="h-full" testid="vg-proximos-30">
-          <LinhasProximos30 dados={proximos30.data ?? null} />
+          <LinhasProximos30 dados={proximos30.data ?? null} hoje={hojeVG} onAbrir={setLancamentoAbertoVG} onIrCpr={() => irPara('contas-a-pagar-receber')} />
         </SectionBlock>
+        {lancamentoAbertoVG && <LancamentoDaVisaoGeral lancamentoId={lancamentoAbertoVG} aoFechar={() => setLancamentoAbertoVG(null)} />}
         </div>}
 
       </div>
