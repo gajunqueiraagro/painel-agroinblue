@@ -12,6 +12,7 @@ import { useCallback, useEffect, useMemo, useState } from 'react';
 import { useEstadoTecnoSpeedAoAbrir } from '@/hooks/useEstadoTecnoSpeedAoAbrir';
 import { supabase } from '@/integrations/supabase/client';
 import { Loader2 } from 'lucide-react';
+import { TermoDoOpenFinance } from '@/components/openfinance/TermoDoOpenFinance';
 import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
 import { SearchableSelect } from '@/components/ui/searchable-select';
@@ -177,10 +178,13 @@ export function TecnoSpeedDoCliente({ clienteId }: { clienteId: string }) {
         </div>
       </section>
 
-      {/* 3 · as contas */}
-      <section className="flex h-[150px] flex-none flex-col gap-1 rounded-md border px-2 py-1" data-testid="tecnospeed-contas">
+      {/* 3 · OF-TERMO-01: o termo de autorização (sem ele assinado, a borda recusa o "Criar e gerar link") */}
+      <TermoDoOpenFinance clienteId={clienteId} pagadorId={pagador?.id ?? null} onMudou={() => void ler()} />
+
+      {/* 4 · as contas */}
+      <section className="flex h-[130px] flex-none flex-col gap-1 rounded-md border px-2 py-1" data-testid="tecnospeed-contas">
         <div className="flex h-[22px] items-center gap-2">
-          <span className="flex-1 text-[9.5px] font-semibold text-primary">3 · Contas na TecnoSpeed</span>
+          <span className="flex-1 text-[9.5px] font-semibold text-primary">4 · Contas na TecnoSpeed</span>
           <Button size="sm" variant="outline" className={BTN} disabled={ocupado || !pagador?.operational_cadastrada_em} title={motivoConta && !pagador?.operational_cadastrada_em ? motivoConta : undefined}
             onClick={() => { setForm('conta'); setLink(null); setAviso(null); }} data-testid="tecnospeed-nova-conta">+ Nova conta</Button>
         </div>
@@ -211,8 +215,8 @@ export function TecnoSpeedDoCliente({ clienteId }: { clienteId: string }) {
         </div>
       </section>
 
-      {/* o lugar FIXO do formulário aberto, do link e do aviso (70px; nada abaixo se desloca) */}
-      <section className="flex h-[70px] flex-none flex-col justify-center gap-1 rounded-md border border-dashed px-2" data-testid="tecnospeed-acao">
+      {/* o lugar FIXO do formulário aberto, do link e do aviso (60px; nada abaixo se desloca) — OF-TERMO-01: era 70, o termo levou os 10 */}
+      <section className="flex h-[60px] flex-none flex-col justify-center gap-1 rounded-md border border-dashed px-2" data-testid="tecnospeed-acao">
         {link ? (
           <div className="flex items-center gap-2" data-testid="tecnospeed-link">
             <span className="min-w-0 flex-1"><span className="block">Link para o titular autorizar — vale <b>uma vez</b>; o banco leva de 6 a 24 h para ativar depois.</span>
