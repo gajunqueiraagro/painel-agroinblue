@@ -25,6 +25,13 @@ export interface OpcaoDeAba<T extends string> {
   desabilitada?: boolean;
 }
 
+/** Quanto a fileira rola na horizontal para a aba ficar à vista (0 = já está). Só a fileira: nunca a página. PURA. */
+export function deslocamentoParaVer(fileira: { left: number; right: number }, aba: { left: number; right: number }): number {
+  if (aba.left < fileira.left) return aba.left - fileira.left;
+  if (aba.right > fileira.right) return Math.min(aba.right - fileira.right, aba.left - fileira.left);
+  return 0;
+}
+
 /** a altura e a fonte vêm da RÉGUA ÚNICA (`regua.json`: aba 26, texto 10) — o check:regua lê o mesmo número */
 export const ALTURA_DAS_ABAS = REGUA.aba;
 
@@ -42,7 +49,14 @@ export function Abas<T extends string>({ valor, onEscolher, opcoes, className, t
   /* a fileira que rola abre com a escolhida à vista (só na ABERTURA: o clique é numa aba que já se vê, e rolar ali deslocaria as vizinhas —
      o check:ui-desloca a 918 pegou; no teclado o próprio foco traz a aba). Só na horizontal: nunca puxa a página. */
   const iInicial = useRef(opcoes.findIndex((o) => o.valor === valor));
-  useEffect(() => { refs.current[iInicial.current]?.scrollIntoView?.({ block: 'nearest', inline: 'nearest' }); }, []);
+  /* ⚠ VG-AREA-FONTE-UNICA-01 (04/12): era `scrollIntoView({ block: 'nearest' })` — com a fileira abaixo da dobra (a VG a 1000×600, 814×530,
+     750×483) o navegador ROLAVA A PÁGINA para trazê-la e a tela inteira descia (+114 a +410 px; 276 deslocamentos no check:ui-desloca de
+     visao-geral-02). Agora só o `scrollLeft` da própria fileira: a página nunca se mexe. */
+  const lista = useRef<HTMLDivElement | null>(null);
+  useEffect(() => {
+    const l = lista.current; const b = refs.current[iInicial.current];
+    if (l && b) l.scrollLeft += deslocamentoParaVer(l.getBoundingClientRect(), b.getBoundingClientRect());
+  }, []);
   const teclas = (e: KeyboardEvent<HTMLDivElement>) => {
     const i = ativas.findIndex((o) => o.valor === valor);
     const alvo = e.key === 'ArrowRight' ? ativas[(i + 1) % ativas.length] : e.key === 'ArrowLeft' ? ativas[(i - 1 + ativas.length) % ativas.length]
@@ -53,7 +67,7 @@ export function Abas<T extends string>({ valor, onEscolher, opcoes, className, t
     refs.current[opcoes.indexOf(alvo)]?.focus();
   };
   return (
-    <div role="tablist" aria-label={rotuloDaLista} data-testid={testId} onKeyDown={teclas}
+    <div ref={lista} role="tablist" aria-label={rotuloDaLista} data-testid={testId} onKeyDown={teclas}
       className={cn('flex min-w-0 shrink items-end gap-0.5 overflow-x-auto overflow-y-hidden pl-1 shadow-[inset_0_-1px_0_#94a3b8] [scrollbar-width:none] [&::-webkit-scrollbar]:hidden', className)} style={{ height: ALTURA_DAS_ABAS }}>
       {opcoes.map((o, i) => {
         const ativa = o.valor === valor;
