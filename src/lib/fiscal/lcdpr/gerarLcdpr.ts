@@ -8,6 +8,7 @@
  *   D2 — 0010 por titular/ano (padrão 1 = livro caixa) · D3 — TIPO_DOC pelo anexo, sem documento = 6 · D4 — lançamento de imóvel com mais de um
  *   titular entra no .txt de cada um pela PARTE dele (`parteDoTitular`, centavo inteiro; o resto do arredondamento fica no último titular).
  */
+import { documentoComDvValido } from '@/lib/validadores';
 import { CAMPOS_POR_REGISTRO, type TipoDocLcdpr, type TipoLancLcdpr } from './lerLcdpr';
 
 export interface EnderecoLcdpr {
@@ -105,19 +106,9 @@ export function gerarLcdpr(d: DadosDoLcdpr): LcdprGerado {
 
 export interface ErroLcdpr { registro: string; campo: string; chave: string | null; texto: string }
 
-export function cpfValido(cpf: string): boolean {
-  const d = soDigitos(cpf);
-  if (d.length !== 11 || /^(\d)\1{10}$/.test(d)) return false;
-  const dv = (n: number) => { let s = 0; for (let i = 0; i < n; i++) s += Number(d[i]) * (n + 1 - i); const r = (s * 10) % 11; return r === 10 ? 0 : r; };
-  return dv(9) === Number(d[9]) && dv(10) === Number(d[10]);
-}
-export function cnpjValido(cnpj: string): boolean {
-  const d = soDigitos(cnpj);
-  if (d.length !== 14 || /^(\d)\1{13}$/.test(d)) return false;
-  const dv = (n: number) => { const pesos = n === 12 ? [5, 4, 3, 2, 9, 8, 7, 6, 5, 4, 3, 2] : [6, 5, 4, 3, 2, 9, 8, 7, 6, 5, 4, 3, 2];
-    const s = pesos.reduce((a, w, i) => a + Number(d[i]) * w, 0); const r = s % 11; return r < 2 ? 0 : 11 - r; };
-  return dv(12) === Number(d[12]) && dv(13) === Number(d[13]);
-}
+/* VALIDADORES-UNICOS (04/12): o DV vem da fonte única (`@/lib/validadores`); o LCDPR segue SÓ NUMÉRICO (tira as letras antes, como sempre) */
+export function cpfValido(cpf: string): boolean { const d = soDigitos(cpf); return d.length === 11 && documentoComDvValido(d); }
+export function cnpjValido(cnpj: string): boolean { const d = soDigitos(cnpj); return d.length === 14 && documentoComDvValido(d); }
 export const documentoValido = (s: string | null | undefined) => { const d = soDigitos(s); return d.length === 11 ? cpfValido(d) : d.length === 14 ? cnpjValido(d) : false; };
 
 /** código IBGE da UF (os 2 primeiros dígitos do município) */
