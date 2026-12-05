@@ -679,8 +679,10 @@ export function ContasPagarReceberTab({ onIntensiveToggle, onAbrirFinanciamento,
   const filtroLigado = algumFiltroCpr(filtros);
   const linhasDoRecorte = useMemo(() => (!filtroLigado ? linhas : linhas.filter((l) => passaNosFiltrosCpr(
     { ...l, recorrencia_id: recorrenciaDaLinha?.get(l.id) ?? null }, filtros,
-    { ehParcela: parcelasDosLancamentos?.has(l.id) ?? false, pronta: !comPagamento || !prontaPorId ? undefined : (prontaPorId.get(l.id) ?? null) }))),
-  [linhas, filtroLigado, filtros, recorrenciaDaLinha, parcelasDosLancamentos, comPagamento, prontaPorId]);
+    { ehParcela: parcelasDosLancamentos?.has(l.id) ?? false, pronta: !comPagamento || !prontaPorId ? undefined : (prontaPorId.get(l.id) ?? null),
+      /* PAGAR-O-QUE-FALTA-01 D2: o código inteiro (o "falta boleto/NF/chave…" do filtro), o MESMO da bolinha */
+      codigo: !comPagamento || !prontoDoBanco ? undefined : (() => { const r = prontoDoBanco.get(l.id); return r ? codigoProntoDaLinha(r) : null; })() }))),
+  [linhas, filtroLigado, filtros, recorrenciaDaLinha, parcelasDosLancamentos, comPagamento, prontaPorId, prontoDoBanco]);
   // ── Recortes em memória ────────────────────────────────────────────────────
   /* CPR-PERIODO-VENCIDOS-01 — baldes, cartões e total saem do DONO (`recortarCpr`), dos mesmos dados nas duas visões. */
   const ehReceber = ehReceberCpr;

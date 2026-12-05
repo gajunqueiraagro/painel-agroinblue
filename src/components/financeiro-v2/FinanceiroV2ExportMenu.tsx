@@ -173,6 +173,9 @@ function buildRows(
         contasExibidasDoLancamento(l.tipo_operacao, l.conta_bancaria_id, l.conta_destino_id),
         cadastros.contas,
       ),
+      /* LANC-CONTA-COLUNA-01 (D3) — as duas pontas separadas, para conferência (a "Conta bancária" acima é a coluna da tela) */
+      contaOrigem: nomeDe(cadastros.contas, l.conta_bancaria_id),
+      contaDestino: nomeDe(cadastros.contas, l.conta_destino_id),
 
       /* FIN-V2-LISTA-FLAG-01 / FIN-CLASSIF-DIVIDIDA-01a: o lancamento dividido sai pela parte (`abrirDivididasParaExportar`): o total do
          lancamento e "1 de 2 contas" / "dividido em 2 contas". Sem divisao, vazio (nunca "-"). */
@@ -219,6 +222,8 @@ function exportExcel(
     'Safra': r.safra,
     'Fazenda': r.fazenda,
     'Conta bancária': r.contaBancaria,
+    'Conta origem': r.contaOrigem,
+    'Conta destino': r.contaDestino,
     'Macro': r.macro,
     'Centro': r.centro,
     'Subcentro': r.subcentro,
@@ -240,6 +245,7 @@ function exportExcel(
           { wch: 16 }, { wch: 18 }, { wch: 18 },   // Tipo · Tipo de documento · Número documento
           { wch: 12 }, { wch: 14 }, { wch: 16 },   // Status · Atividade · Safra
           { wch: 22 }, { wch: 24 },                // Fazenda · Conta bancária
+          { wch: 22 }, { wch: 22 },                // Conta origem · Conta destino (LANC-CONTA-COLUNA-01 D3)
           { wch: 20 }, { wch: 18 }, { wch: 18 },   // Macro · Centro · Subcentro
         ],
       },
