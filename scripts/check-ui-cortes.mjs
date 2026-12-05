@@ -1751,6 +1751,11 @@ const CENARIOS = [
     const R = '[data-testid="caixa-de-boletos"]';
     return [
       { nome: 'caixa-boletos', url: URL, tamanhos: T, regiao: R, antes: pronto },
+      /* CAIXA-BOLETO-CRIA-01 — a busca leva às linhas novas: o achado LONGE ("Ligar e mover para 14/12" · "Criar mesmo assim") e o sem par ("Criar lançamento") */
+      { nome: 'caixa-boletos-criar', url: URL, tamanhos: T, regiao: R, antes: async (p) => { await pronto(p);
+        await p.locator('[data-testid="caixa-busca"]').fill('Fornecedor B'); await p.waitForTimeout(500); } },
+      { nome: 'caixa-boletos-longe', url: URL, tamanhos: T, regiao: R, antes: async (p) => { await pronto(p);
+        await p.locator('[data-testid="caixa-busca"]').fill('Seguradora'); await p.waitForTimeout(500); } },
       { nome: 'caixa-boletos-arrastados', url: URL, tamanhos: T, regiao: R, antes: soltar },
       { nome: 'caixa-boletos-senha-aberta', url: URL, tamanhos: T, regiao: R, antes: async (p) => {
         await pronto(p); await p.locator('[data-testid="sugestao-de-senha"]').first().click(); await p.waitForTimeout(700); } },
@@ -2242,6 +2247,9 @@ const CENARIOS = [
       semRolagem: { dentro: '[role="dialog"]' } },
     { nome: `criar-do-${o}-Pagamento-longo`, url: `tela=lancamento&m=novo&v=${o}&ref=longo`, tamanhos: TAMANHOS_DO_CONSORCIO, antes: clicarTexto('Pagamento') }]),
   { nome: 'lancamento-novo-Geral-7', url: 'tela=lancamento&m=novo', tamanhos: TAMANHOS_DO_CONSORCIO },
+  /* CAIXA-BOLETO-CRIA-01 — o Novo aberto pelo "Criar lançamento" da Caixa (Programado, Boleto, competência = vencimento, o fornecedor pelo CNPJ) */
+  ...['Geral', 'Pagamento'].map((aba) => ({ nome: `lancamento-boleto-${aba}`, url: 'tela=lancamento&m=novo&v=boleto', tamanhos: [...TAMANHOS_DO_CONSORCIO, [1168, 657]],
+    antes: clicarTexto(aba) })),
   /* CARTAO-LANCAMENTO-01 — a compra à vista no cartão (o vencimento da fatura com 💳, a frase embaixo da conta, a forma "auto" e o resumo);
      `&dias=sem`: sem dia digitado, a frase mais longa ("sugerido pelas faturas; sem dia de fechamento") */
   ...['', '&dias=sem'].flatMap((d) => ['Geral', 'Pagamento'].map((aba) => ({ nome: `lancamento-cartao${d ? '-sem-dias' : ''}-${aba}`,

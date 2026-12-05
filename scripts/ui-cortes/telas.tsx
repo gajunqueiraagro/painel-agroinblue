@@ -4711,6 +4711,11 @@ if (v === 'cartaoavista' && m === 'novo') props.prefill = { tipo_operacao: '2-Sa
 if (v === 'fase' && m === 'novo') props.prefill = { tipo_operacao: '2-Saídas', escopo_negocio: 'pecuaria', subcentro: 'Nutrição Engorda', plano_conta_id: 'pl-nut',
   macro_custo: 'Custeio Produtivo', grupo_custo: 'Nutrição', centro_custo: 'Suplementação', fase: '', fazenda_id: 'f-pur', data_competencia: '2026-05-10',
   valor: 1345.5, descricao: 'Casca de soja', favorecido_id: 'agro' };
+/* CAIXA-BOLETO-CRIA-01 — `v=boleto`: o Novo aberto pelo "Criar lançamento" da Caixa (o que o `prefillDoBoleto` devolve; SINTÉTICO): Programado,
+   Boleto, valor, vencimento e competência = o vencimento, o fornecedor achado pelo CNPJ */
+if (v === 'boleto' && m === 'novo') props.prefill = { tipo_operacao: '2-Saídas', status_transacao: 'programado', forma_pagamento: 'Boleto', valor: 1248.3,
+  data_vencimento: '2026-12-20', data_competencia: '2026-12-20', descricao: 'Agropecuaria Exemplo · boleto 20/12/2026', favorecido_id: 'agro' };
+if (v === 'boleto' && m === 'novo') props.doBoleto = true;
 if (v === 'rateio' && m === 'novo') props.prefill = { tipo_operacao: '2-Saídas', escopo_negocio: 'agricultura', subcentro: 'Insumos Lavoura Milho', plano_conta_id: 'pl-ins',
   macro_custo: 'Custeio Produtivo', grupo_custo: 'Custeio Lavoura', centro_custo: 'Insumos', cultura: '', fazenda_id: 'f-pur', data_competencia: '2026-05-10', valor: 5000 };
 /* P121 — `&resumo=longo`: o caso "Nomes bem longos" do mock (SINTÉTICO) sobre o `v=sal` — favorecido, fazenda, conta, centro e subcentro
