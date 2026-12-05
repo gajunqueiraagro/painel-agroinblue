@@ -74,11 +74,12 @@ export function lerLinhasV3(data: unknown): LinhaV3[] {
 const TEXTO_DO_PRONTO: Record<string, string> = {
   pronto: 'pronto ✓', falta_boleto: 'falta boleto', falta_guia: 'falta guia', falta_chave: 'falta chave Pix',
   falta_dados_bancarios: 'falta dados bancários', falta_forma: 'falta forma', falta_outro: 'falta dados do pagamento',
-  falta_nota: 'falta nota', falta_recibo: 'falta recibo', falta_holerite: 'falta holerite',
+  /* PAGAR-O-QUE-FALTA-01 D1 (Gabriel 05/12): as MESMAS palavras da lib do ponto (`prontoParaPagar.ts`): "NF", nunca "nota" */
+  falta_nota: 'falta NF', falta_recibo: 'falta recibo', falta_holerite: 'falta holerite',
   /* D1 (Gabriel 12:48): seguro e impostos de veículos/máquinas aceitam a nota OU a guia (o código vem no lote 118670) */
-  falta_nota_ou_guia: 'falta nota ou guia',
+  falta_nota_ou_guia: 'falta NF ou guia',
   /* FIN-PRONTO-PAGAR-03 (lote 117660): G3 — sem CPF/CNPJ no cadastro vale NF ou recibo; G2 — a guia anexada paga e vale como documento */
-  falta_nota_ou_recibo: 'falta nota ou recibo', pronto_guia: 'pronto ✓',
+  falta_nota_ou_recibo: 'falta NF ou recibo', pronto_guia: 'pronto ✓',
 };
 /** FIN-PRONTO-PAGAR-02: o previsto ("previsão — confirmar o valor", nunca "pronto ✓") e o código composto ("falta_boleto+falta_nota" →
  *  "falta nota · falta boleto", o documento primeiro); uma parte desconhecida = "—" (nunca o código cru). */

@@ -191,6 +191,19 @@ describe('o painel (componente)', () => {
     return props;
   };
 
+  it('CARTAO-FATURA-05: o CARTÃO com a fatura JÁ anexada oferece "Ler a fatura anexada" (sem baixar) — abre o leitor com o arquivo do bucket', async () => {
+    montar({ conta: { id: 'c2', nome: 'Cartão Exemplo', tipoConta: 'cartao' }, linha: LINHA({ tem: false, banco: 0, sistema: 0, extrato: null, dif: null, tipo: 'cartao' }),
+      comprovantes: [{ ...COMPROVANTE, contaId: 'c2', nome: 'Fatura Exemplo 10-2031.pdf', caminho: 'cli/saldos/c2/2031-09/d1.pdf' }] });
+    const ler = await screen.findByTestId('painel-ler-anexada');
+    expect(ler.getAttribute('title')).toContain('Fatura Exemplo 10-2031.pdf');
+    fireEvent.click(ler);
+    expect((await screen.findByTestId('stub-fatura')).textContent).toBe('c2:Fatura Exemplo 10-2031.pdf');
+  });
+  it('CARTAO-FATURA-05: conta corrente e cartão SEM PDF anexado não oferecem (o arrastar de sempre)', async () => {
+    montar({ comprovantes: [] , conta: { id: 'c2', nome: 'Cartão Exemplo', tipoConta: 'cartao' }, linha: LINHA({ tem: false, banco: 0, sistema: 0, extrato: null, dif: null, tipo: 'cartao' }) });
+    await screen.findByTestId('painel-arrastar');
+    expect(screen.queryByTestId('painel-ler-anexada')).toBeNull();
+  });
   it('o bug da FASE 0: conta SEM importação e com o comprovante do mês — o painel MOSTRA o arquivo (era "Nenhum arquivo importado")', async () => {
     montar();
     const arq = await screen.findByTestId('painel-arquivo');
@@ -482,6 +495,15 @@ describe('o painel (componente)', () => {
     rerender(<PainelDaConta {...props} escondido={false} />);
     expect(await screen.findByTestId('painel-trabalho-saldo')).toBeTruthy();
     expect(props.aoFechar).not.toHaveBeenCalled();
+  });
+
+  it('E4 (TREM 2 voltou 02/12 19:30) sem conta → com conta: nenhum hook depois do return (o "Rendered more hooks" do conciliacao-painel-*)', () => {
+    const props: PainelDaContaProps = { aberto: true, aoFechar: vi.fn(), clienteId: 'cli', conta: null, linha: CORRENTE.linha, anoMes: '2031-09',
+      comprovantes: [], aoMudarArquivos: vi.fn(), ordem: [], aoTrocarConta: vi.fn(), aoImportar: vi.fn(), aoCasar: vi.fn(), aoInformarSaldo: vi.fn() };
+    const { rerender } = render(<PainelDaConta {...props} />);
+    expect(screen.queryByTestId('painel-da-conta')).toBeNull();
+    expect(() => rerender(<PainelDaConta {...props} conta={CORRENTE.conta} />)).not.toThrow();
+    expect(screen.getByTestId('painel-da-conta')).toBeTruthy();
   });
 
   it('LARGURA E ALTURAS FIXAS (UI-LARGURA-FIXA-01): 980 = 430 | 550; topo 56 · arquivos 72 · rodapé 44 — iguais com 0 ou N arquivos', () => {

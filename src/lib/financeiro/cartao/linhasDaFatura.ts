@@ -135,10 +135,16 @@ export function linhasDaFatura(f: FaturaLida, contaDaFatura: string, existentes:
       continue;
     }
 
+    /* CARTAO-FATURA-05 (caso real Sicredi Lavoura 10/2026: dois Starlink 339,00 casavam pela data com os "Internet" de venc. 10/09 JÁ
+       PAGOS na fatura anterior, enquanto os dois desta fatura, previstos em 10/10, sobravam): o lançamento deste cartão já pago numa
+       fatura ANTERIOR não é alvo da passada pela data (a 2ª passada casa o desta fatura pelo valor); e o deste cartão + deste venc. vem antes */
+    const pagaNumaAnterior = (e: LancamentoNoCartao) => e.contaId === contaDaFatura && f.vencimento != null && e.vencimento != null
+      && e.vencimento < f.vencimento && (e.status === 'realizado' || e.status === 'conciliado');
     /* compra à vista (ou IOF): mesmo valor e a data da compra perto, em qualquer cartão do titular */
-    const perto = (e: LancamentoNoCartao, tol: number) => Math.abs(e.valorCent - l.valorCent) <= tol && !parcelaDe(e)
+    const perto = (e: LancamentoNoCartao, tol: number) => Math.abs(e.valorCent - l.valorCent) <= tol && !parcelaDe(e) && !pagaNumaAnterior(e)
       && e.competencia != null && dias(e.competencia, l.dataCompra) <= 3;
-    const cand = livres().filter(e => perto(e, 0)).sort((a, b) => Number(b.contaId === contaDaFatura) - Number(a.contaId === contaDaFatura))[0]
+    const destaFatura = (e: LancamentoNoCartao) => Number(e.contaId === contaDaFatura) * 2 + Number(e.contaId === contaDaFatura && e.vencimento === f.vencimento);
+    const cand = livres().filter(e => perto(e, 0)).sort((a, b) => destaFatura(b) - destaFatura(a))[0]
       ?? livres().filter(e => perto(e, 1))[0];
     if (cand) {
       usados.add(cand.id);

@@ -27,6 +27,7 @@ import { danfePdfDoXml } from '@/lib/fiscal/danfePdf';
 import { VisualizadorDeDocumento } from '@/components/financeiro-v2/VisualizadorDeDocumento';
 import { tipoDoSelo, ROTULO_DO_SELO, type TipoDoSelo } from '@/lib/financeiro/tipoDoDocumento';
 import { formatMoeda } from '@/lib/calculos/formatters';
+import { paraPagar, partesDoPronto, textoParaPagar, type ParaPagar } from '@/lib/financeiro/prontoParaPagar';
 import { cn } from '@/lib/utils';
 import type { Consulta } from '@/lib/financeiro/nfeConsultas';
 
@@ -56,7 +57,29 @@ export function rodapeDoClipe(tipos: readonly TipoDoSelo[], falta: string | null
   return [comprova.length ? `comprova: ${comprova.join(' · ')}` : '', paga.length ? `paga: ${paga.join(' · ')}` : '', falta ?? ''].filter(Boolean).join(' · ');
 }
 
-export function ClipeDaLinha({ clienteId, lancamentoId, qtd, resumo, falta, onAnexar, texto, ler: lerDeFora }: {
+/** PAGAR-O-QUE-FALTA-01 D3 (mock v1 aprovado 05/12) — a linha "Para pagar" no fim do popover: ✓/✗ do documento e do pagamento pela MESMA
+ *  regra da bolinha (o código do banco, `paraPagar`), + o atalho que resolve (o 1º botão do minimodal do ponto). Previsto: cinza, nunca verde. */
+export function LinhaParaPagar({ p, onResolver }: { p: ParaPagar; onResolver?: (aba: 'pagamento' | 'documentos') => void }) {
+  const acao = p.acao && p.acao.vai !== 'sem_nf' ? p.acao : null;
+  return (
+    <div className={cn('flex h-[24px] items-center gap-1.5 whitespace-nowrap border-t border-[#eef0f3] px-1.5 text-[10px]', !p.pronto && !p.previsao && 'bg-[#fffaf0]')}
+      data-testid="clipe-para-pagar" data-pronto={p.pronto ? 'sim' : 'nao'} title={textoParaPagar(p)}>
+      <b className="flex-none text-foreground">Para pagar:</b>
+      {p.itens.map((i, k) => (
+        <span key={k} className={cn('flex-none', p.previsao ? 'text-muted-foreground' : i.ok ? 'font-semibold text-[#15803d]' : 'font-semibold text-[#8a5212]')}
+          data-testid="clipe-para-pagar-item" data-ok={i.ok ? 'sim' : 'nao'}>
+          {k > 0 && <span className="mr-1.5 font-normal text-muted-foreground">·</span>}{p.previsao || p.pronto ? (p.pronto ? '✓ ' : '') : i.ok ? '✓ ' : '✗ '}{i.texto}
+        </span>
+      ))}
+      {acao && onResolver && (
+        <button type="button" className="ml-auto h-[20px] flex-none rounded border border-[#c9d4e2] bg-white px-2 text-[10px] text-primary hover:bg-[#eef3fa]"
+          data-testid="clipe-para-pagar-acao" onClick={() => onResolver(acao.vai === 'pagamento' ? 'pagamento' : 'documentos')}>{acao.rotulo}</button>
+      )}
+    </div>
+  );
+}
+
+export function ClipeDaLinha({ clienteId, lancamentoId, qtd, resumo, falta, onAnexar, texto, ler: lerDeFora, codigoPronto, semNfMotivo, onResolver }: {
   clienteId: string | null;
   lancamentoId: string;
   /** as linhas da aba Documentos (`quantasLinhasDoClipe`): 0 = sem clipe (ou o clipe âmbar, se falta o documento); 1+ = o número e o minimodal */
@@ -72,6 +95,12 @@ export function ClipeDaLinha({ clienteId, lancamentoId, qtd, resumo, falta, onAn
   /** PARCELAMENTOS-01 (coluna Anexo do contrato/seguro): quem lê no clique, quando o dono NÃO é um lançamento (os documentos do contrato ou
    *  do seguro + os das parcelas). Ausente = os documentos deste lançamento (`lerLinhasDoClipe`), como sempre. */
   ler?: () => Promise<Consulta<LinhaDeDocumento[]>>;
+  /** PAGAR-O-QUE-FALTA-01 D3 — o código do "pronto para pagar" da linha (`codigoProntoDaLinha`): com ele, a linha "Para pagar" no fim */
+  codigoPronto?: string | null;
+  /** o "Sem NF" gravado (o documento conta em ordem) */
+  semNfMotivo?: string | null;
+  /** o atalho da linha "Para pagar": abre o lançamento na aba que resolve */
+  onResolver?: (aba: 'pagamento' | 'documentos') => void;
 }) {
   const [estado, setEstado] = useState<Estado>({ fase: 'fechado' });
   const [itensDe, setItensDe] = useState<LancDocumento | null>(null);
@@ -167,15 +196,21 @@ export function ClipeDaLinha({ clienteId, lancamentoId, qtd, resumo, falta, onAn
               <button type="button" className="flex-none text-blue-700 underline-offset-2 hover:underline" onClick={() => { void ler(); }}>Tentar de novo</button>
             </div>
           )}
-          {estado.fase === 'lista' && (estado.linhas.length === 0
-            ? (
+          {estado.fase === 'lista' && (() => {
+            const tipos = estado.linhas.map((l) => tipoDoSelo({ especie: l.principal.especie, especieOC: l.principal.especieOC, chaveAcesso: l.principal.chaveAcesso }));
+            const comprova = tipos.find((t) => COMPROVA.includes(t));
+            const pp = codigoPronto && partesDoPronto(codigoPronto) ? paraPagar(codigoPronto, semNfMotivo, comprova ? ROTULO_DO_SELO[comprova] : null) : null;
+            const linhaPP = pp ? <LinhaParaPagar p={pp} onResolver={(aba) => { setEstado({ fase: 'fechado' }); (onResolver ?? (aba === 'documentos' ? () => onAnexar?.() : undefined))?.(aba); }} /> : null;
+            return estado.linhas.length === 0
+            ? (<>
               <div className="flex h-7 items-center gap-2 px-1.5 text-[10px]" data-testid="clipe-sem-documento">
                 <span className={ambar ? 'font-semibold text-[#8a5212]' : 'text-muted-foreground'}>{ambar ? `nenhum documento anexado · ${falta}` : 'sem documento'}</span>
                 {onAnexar && (
-                  <button type="button" className="ml-auto flex-none rounded bg-primary px-2 py-0.5 text-[10.5px] text-primary-foreground" data-testid="clipe-anexar"
+                  <button type="button" className="ml-auto flex-none rounded bg-primary px-2 py-0.5 text-[10px] text-primary-foreground" data-testid="clipe-anexar"
                     onClick={() => { setEstado({ fase: 'fechado' }); onAnexar(); }}>Anexar documento</button>
                 )}
               </div>
+              {linhaPP}</>
             )
             : <>
               <div className="px-1.5 pb-[3px] pt-0.5 text-[10px] text-muted-foreground" data-testid="clipe-titulo">
@@ -218,7 +253,7 @@ export function ClipeDaLinha({ clienteId, lancamentoId, qtd, resumo, falta, onAn
                         className={cn('h-[21px] outline-none focus-visible:bg-[#eef3fa]', temArquivo ? 'cursor-pointer hover:bg-[#eef3fa]' : 'cursor-default opacity-60')}>
                         <td className="whitespace-nowrap rounded-l-[5px] pl-1.5"><SeloDoTipo tipo={tipoDoSelo({ especie: d.especie, especieOC: d.especieOC, chaveAcesso: d.chaveAcesso })} /></td>
                         <td className="truncate whitespace-nowrap px-1" title={temArquivo ? title : `${title} · sem arquivo anexado`} data-testid="clipe-documento-nome">{nome}</td>
-                        <td className="whitespace-nowrap text-right tabular-nums text-muted-foreground" data-testid="clipe-documento-data">{dataBR(d.dataEmissao)}</td>
+                        <td className="whitespace-nowrap text-right text-[9px] tabular-nums text-muted-foreground" data-testid="clipe-documento-data">{dataBR(d.dataEmissao)}</td>
                         <td className="truncate whitespace-nowrap rounded-r-[5px] pr-1.5 text-right tabular-nums" title={lidoDoDocumento(d)} data-testid="clipe-documento-lido">{lidoDoDocumento(d)}</td>
                       </tr>
                     );
@@ -226,9 +261,12 @@ export function ClipeDaLinha({ clienteId, lancamentoId, qtd, resumo, falta, onAn
                 </tbody>
               </table>
               <div className="flex h-[22px] items-center whitespace-nowrap border-t border-[#eef0f3] px-1.5 text-[10px] text-muted-foreground" data-testid="clipe-rodape">
-                {rodapeDoClipe(estado.linhas.map((l) => tipoDoSelo({ especie: l.principal.especie, especieOC: l.principal.especieOC, chaveAcesso: l.principal.chaveAcesso })), falta)}
+                {/* PAGAR-O-QUE-FALTA-01: com a linha "Para pagar", o que falta sai dela (o rodapé não repete) */}
+                {rodapeDoClipe(tipos, pp ? null : falta)}
               </div>
-            </>)}
+              {linhaPP}
+            </>;
+          })()}
         </PopoverContent>
       </Popover>
       {danfe && (

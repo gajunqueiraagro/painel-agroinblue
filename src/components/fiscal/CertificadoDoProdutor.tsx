@@ -8,13 +8,14 @@
  *  · "Testar certificado" (SÓ admin AgroinBlue, Gabriel 16/11): o ENSAIO da borda `fiscal-dfe-buscar` (`ensaio: true`) — abre o A1 do
  *    cofre e confere titular, validade e a cadeia ICP; NÃO chama a Receita e NÃO grava nada. O resultado fica em 3 linhas reservadas.
  */
+import { CAMPO_DA_FICHA, BOTAO_DA_FICHA } from './camposDaFicha';
 import { useState } from 'react';
 import { useQuery, useQueryClient } from '@tanstack/react-query';
 import { supabase } from '@/integrations/supabase/client';
 import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
 import { AreaDeArquivo } from '@/components/ui/area-de-arquivo';
-import { BlocoFormulario, Rotulo, REGUA_CAMPO, GRADE_FORMULARIO } from '@/components/ui/bloco-formulario';
+import { BlocoFormulario, Rotulo, GRADE_FORMULARIO } from '@/components/ui/bloco-formulario';
 import { usePermissions } from '@/hooks/usePermissions';
 import { hojeLocal } from '@/lib/datas/hojeLocal';
 import { dataBR } from '@/lib/datas/dataBR';
@@ -26,7 +27,7 @@ import {
 } from '@/lib/fiscal/certificadoTela';
 
 const REGRA_DO_CERTIFICADO: RegraDeAceite = { tipos: ['pfx'], tamanhoMaxBytes: 64 * 1024 };
-const CAIXA = cn(REGUA_CAMPO, 'flex items-center rounded-md border bg-muted/60 px-2');
+const CAIXA = cn(CAMPO_DA_FICHA, 'flex items-center rounded-md border bg-muted/60 px-2');
 
 export function CertificadoDoProdutor({ titularId }: { titularId: string }) {
   const qc = useQueryClient();
@@ -132,13 +133,13 @@ export function CertificadoDoProdutor({ titularId }: { titularId: string }) {
         <BlocoFormulario titulo={cert?.situacao === 'ativo' ? 'Trocar o certificado' : 'Subir o certificado'}>
           <p className="text-[10px] text-muted-foreground" data-testid="certificado-a3-explicacao">{FRASE_A3_NAO_SERVE}</p>
           {/* a área do arquivo numa linha inteira (ao lado da senha ela cortava o texto a 1126–1366); senha e botão embaixo */}
-          <AreaDeArquivo regra={REGRA_DO_CERTIFICADO} onArquivos={(a) => { setArquivo(a[0] ?? null); setRecado(null); }}
+          <AreaDeArquivo className="[&_span]:text-[10px] [&_p]:text-[10px] [&_button]:text-[10px]" regra={REGRA_DO_CERTIFICADO} onArquivos={(a) => { setArquivo(a[0] ?? null); setRecado(null); }}
             convite="Arraste o arquivo ou clique" detalhe=".pfx ou .p12 · até 64 KB" fixo={arquivo?.name} onRemover={arquivo ? () => setArquivo(null) : undefined} testId="certificado-arquivo" />
           <div className={cn(GRADE_FORMULARIO, 'grid-cols-[200px_auto_1fr] items-end')}>
             <div><Rotulo texto="Senha do certificado" />
-              <Input type="password" autoComplete="new-password" name="senha-do-certificado" value={senha} onChange={(e) => { setSenha(e.target.value); setRecado(null); }} className={REGUA_CAMPO}
+              <Input type="password" autoComplete="new-password" name="senha-do-certificado" value={senha} onChange={(e) => { setSenha(e.target.value); setRecado(null); }} className={CAMPO_DA_FICHA}
                 data-testid="certificado-senha" /></div>
-            <Button size="sm" className="h-[28px]" disabled={enviando} onClick={() => void subir()} data-testid="certificado-subir">
+            <Button size="sm" className={BOTAO_DA_FICHA} disabled={enviando} onClick={() => void subir()} data-testid="certificado-subir">
               {enviando ? 'Enviando…' : 'Subir certificado'}</Button>
           </div>
           {cert?.situacao === 'ativo' && !revogando && (
@@ -150,9 +151,9 @@ export function CertificadoDoProdutor({ titularId }: { titularId: string }) {
             <div className="flex items-end gap-2" data-testid="certificado-revogar-previa">
               <p className="min-w-0 flex-1 text-[10px]">{revogando.frase}</p>
               <div className="w-[220px]"><Rotulo texto="Motivo" />
-                <Input value={revogando.motivo} onChange={(e) => setRevogando({ ...revogando, motivo: e.target.value })} className={REGUA_CAMPO} data-testid="certificado-revogar-motivo" /></div>
-              <Button variant="outline" size="sm" className="h-[28px]" onClick={() => setRevogando(null)}>Cancelar</Button>
-              <Button variant="destructive" size="sm" className="h-[28px]" disabled={!revogando.motivo.trim()} onClick={() => void revogar(false)}
+                <Input value={revogando.motivo} onChange={(e) => setRevogando({ ...revogando, motivo: e.target.value })} className={CAMPO_DA_FICHA} data-testid="certificado-revogar-motivo" /></div>
+              <Button variant="outline" size="sm" className={BOTAO_DA_FICHA} onClick={() => setRevogando(null)}>Cancelar</Button>
+              <Button variant="destructive" size="sm" className={BOTAO_DA_FICHA} disabled={!revogando.motivo.trim()} onClick={() => void revogar(false)}
                 data-testid="certificado-revogar-confirmar">Revogar</Button>
             </div>
           )}
@@ -165,7 +166,7 @@ export function CertificadoDoProdutor({ titularId }: { titularId: string }) {
           ? <p className="text-[10px] text-muted-foreground">Nenhum envio ainda.</p>
           : <ul className="text-[10px]" data-testid="certificado-trilha">
             {(leitura.data?.trilha ?? []).map((p) => (
-              <li key={p.id} className="flex gap-2"><span className="w-[72px] shrink-0 tabular-nums text-muted-foreground">{dataBR(p.em.slice(0, 10))}</span><span>{fraseDoPasso(p)}</span></li>
+              <li key={p.id} className="flex gap-2"><span className="w-[72px] shrink-0 text-[9px] tabular-nums text-muted-foreground">{dataBR(p.em.slice(0, 10))}</span><span>{fraseDoPasso(p)}</span></li>
             ))}
           </ul>}
       </BlocoFormulario>

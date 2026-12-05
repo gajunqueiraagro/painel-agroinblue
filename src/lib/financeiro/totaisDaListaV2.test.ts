@@ -50,7 +50,7 @@ describe('totais do Financeiro V2: caixa x sem caixa', () => {
     /* FIN-V2-HOMOLOG-FIX-01 (item 3): a coluna de 58px com o CODIGO da OC (`CelulaOC`) saiu da lista e continua fora.
        ⚠ CONTRATO MUDOU NO FIN-V2-COLUNAS-OC-01: o ICONE da OC ganhou uma coluna propria de 16px, antes do Produto (ver
        finV2ColunasOC01.test.ts) — o cabecalho "OC" voltou, a celula do codigo nao. */
-    expect(tela).toContain('>Vínc.</ThDaLista>');   // FIN-V2-COLUNAS-02: a coluna OC virou Vinc. (CONC-SUGESTOES-TABELA-01: a peça do cabeçalho)
+    expect(tela).toContain('>Vínc.<SortIndicator field="vinc" /></ThDaLista>');   // FIN-ORDENAR-TODAS-01: ordena   // FIN-V2-COLUNAS-02: a coluna OC virou Vinc. (CONC-SUGESTOES-TABELA-01: a peça do cabeçalho)
     expect(tela).not.toContain('<CelulaOC oc={lancamentosComOC.get(l.id)}');
     for (const rotulo of ['Entradas:', 'Saídas:', 'Transf.:', 'lanç.']) expect(tela).toContain(rotulo);
     /* os dois totais sem caixa sairam da faixa padrao; o total sem caixa so' existe dentro de `mostrarSemCaixa &&` */

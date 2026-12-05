@@ -328,7 +328,7 @@ export function useCaixaDeBoletos(clienteId: string | null, opcoes: {
       chave: 'locais', tipo: 'local', titulo: 'Arrastados por você', assunto: 'guardando na Caixa… (o que não guardar fica só nesta tela)',
       linhas: linhasDasFontes(arrastados, notas, boletos, hoje, podeLancar, feitos), fontesAntigas: [],
     }] : [];
-    const gGuardados = lista ? grupoDosGuardados(lista.itens, boletos, hoje, feitos) : null;
+    const gGuardados = lista ? grupoDosGuardados(lista.itens, boletos, hoje, feitos, podeLancar) : null;
     /* CAIXA-GUARDAR-01: os guardados PRIMEIRO (no NJ ficavam depois de 15 e-mails, fora da janela) */
     return [...(gGuardados ? [gGuardados] : []), ...gLocal, ...doEmail];
   }, [entradas, lidos, notas, boletos, hoje, podeLancar, feitos, locais, lista]);

@@ -6,6 +6,7 @@
  * mudança ("nada muda"), o Gravar fica apagado e diz por quê.
  * ⚠ TAMANHO FIXO (460 × 300): a lista da prévia rola dentro do lugar dela; nada muda de tamanho com a resposta.
  */
+import { BOTAO_DA_FICHA } from './camposDaFicha';
 import { useState } from 'react';
 import { toast } from 'sonner';
 import { Dialog, DialogContent, DialogDescription, DialogTitle } from '@/components/ui/dialog';
@@ -61,11 +62,11 @@ function PreviaDoBanco({ aberto, erro, indo, aoFechar, aoGravar }: {
       <DialogContent className="flex h-[300px] w-[460px] max-w-[calc(100vw-16px)] flex-col gap-0 overflow-hidden p-0 [&>button]:top-2 [&>button]:text-primary-foreground"
         data-testid="produtores-previa">
         <div className="flex h-[34px] shrink-0 items-center bg-primary px-3 pr-10 text-primary-foreground">
-          <DialogTitle className="min-w-0 truncate text-[11px] font-semibold" title={aberto?.titulo}>{aberto?.titulo ?? ''}</DialogTitle>
+          <DialogTitle className="min-w-0 truncate text-[10px] font-semibold" title={aberto?.titulo}>{aberto?.titulo ?? ''}</DialogTitle>
           <DialogDescription className="sr-only">Prévia: nada foi gravado ainda.</DialogDescription>
         </div>
         <div className="flex min-h-0 flex-1 flex-col gap-1 bg-muted p-2">
-          <p className="shrink-0 text-[11px] font-semibold" data-testid="produtores-previa-frase">{p?.frase || 'Prévia'}</p>
+          <p className="shrink-0 text-[10px] font-semibold" data-testid="produtores-previa-frase">{p?.frase || 'Prévia'}</p>
           <div className="min-h-0 flex-1 overflow-y-auto rounded border bg-card px-2 py-1">
             {(p?.linhas ?? []).map((l, i) => <p key={`l${i}`} className="text-[10px] leading-[15px]">{l}</p>)}
             {(p?.avisos ?? []).map((a, i) => <p key={`a${i}`} className="text-[10px] leading-[15px] text-amber-800">⚠ {a}</p>)}
@@ -75,8 +76,8 @@ function PreviaDoBanco({ aberto, erro, indo, aoFechar, aoGravar }: {
             data-testid="produtores-previa-erro">{erro ?? 'nada foi gravado ainda'}</p>
         </div>
         <div className="flex h-[40px] shrink-0 items-center justify-end gap-2 border-t bg-card px-3">
-          <Button variant="outline" size="sm" className="h-[26px] text-[11px]" onClick={aoFechar}>Voltar</Button>
-          <Button size="sm" className="h-[26px] w-[72px] text-[11px]" disabled={indo || !!p?.nadaMuda} title={p?.nadaMuda ? 'nada muda: não há o que gravar' : undefined}
+          <Button variant="outline" size="sm" className={cn(BOTAO_DA_FICHA)} onClick={aoFechar}>Voltar</Button>
+          <Button size="sm" className={cn(BOTAO_DA_FICHA, 'w-[72px]')} disabled={indo || !!p?.nadaMuda} title={p?.nadaMuda ? 'nada muda: não há o que gravar' : undefined}
             onClick={aoGravar} data-testid="produtores-previa-gravar">{indo ? 'Gravando…' : 'Gravar'}</Button>
         </div>
       </DialogContent>
