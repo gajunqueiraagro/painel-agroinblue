@@ -123,7 +123,8 @@ describe('ligação com o salvar (lida da fonte)', () => {
     expect(trecho).toContain("if (!currentIsEdit && pendentes.length > 0) {");
     expect(trecho).toContain("const idCriado = typeof ok === 'string' ? ok : null;");
     expect(trecho).toContain("const tudo = await gravarPendentesDepoisDoSalvar({ tipo: 'avista', lancamentoId: idCriado });");
-    expect(trecho).toContain('if (tudo) onClose();');
+    /* LANC-DUPLICATA-01: o "Salvar e juntar" abre o Juntar depois da cadeia (o modal só fecha se não houver par a juntar) */
+    expect(trecho).toContain('if (tudo && !(await aposGravarNovoDuplicata(idCriado))) onClose();');
   });
 
   it('parcelado: o uuid da RPC leva às parcelas gravadas, e só então fecha (PR 2b: todas, não só a 1)', () => {

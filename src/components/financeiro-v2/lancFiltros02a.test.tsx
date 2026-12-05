@@ -103,7 +103,7 @@ describe('a tela: a ligação (lida da fonte)', () => {
     expect(rotulos).toEqual(['Período', 'Atividade', 'Data por', 'Tipo', 'Status', 'Fazenda', 'Safra', 'Cultura', 'Conta origem', 'Conta destino',
       'Documento', 'Produto', 'Macro', 'Grupo', 'Centro', 'Subcentro', 'Fornecedor']);
     /* FIN-FILTROS-02 (1): a grade mais baixa — 3px entre as linhas (era 4) */
-    expect(tela).toContain('<div className="mt-1 grid grid-cols-6 items-start gap-x-2 gap-y-[3px]" data-testid="grade-dos-filtros">');
+    expect(tela).toContain('<div className="mt-1 grid grid-cols-6 items-start gap-x-2 gap-y-1" data-testid="grade-dos-filtros">');
     /* o Período ocupa 1 coluna; o Fornecedor, a sobra da 3ª linha (2 colunas) */
     expect(tela).toContain('<div className="min-w-0" data-testid="filtro-periodo">');
     expect(tela).toContain('<div className="col-span-2 min-w-0" data-testid="filtro-fornecedor-largo">');
@@ -123,7 +123,10 @@ describe('a tela: a ligação (lida da fonte)', () => {
     expect(tela).toContain('periodo: periodo ? [periodo.de, periodo.ate] : [],');
   });
   it('o topo do desktop: só "Lançamentos" e o "+ Novo"; o resumo no lugar da faixa (a faixa fica só no mobile)', () => {
-    expect(tela).toContain(': <CabecalhoDaTela className="-mx-2.5" titulo="Lançamentos" acoes={menuNovo()} />');
+    /* VENCIDOS-RESOLVER-01 (Gabriel 02/12 12:22): o topo ganhou o "Vencidos ▸" (a lista Resolver) ao lado do "+ Novo" — e só eles */
+    expect(tela).toContain(': <CabecalhoDaTela className="-mx-2.5" titulo="Lançamentos" acoes={<span className="flex items-center gap-1">');
+    expect(tela).toContain('data-testid="lanc-resolver-vencidos"');
+    expect(tela).toContain('{menuNovo()}</span>} />');
     expect(tela).toContain("{mode === 'list' && !isMobile && (\n        <ResumoDaListaV2");
     expect(tela).toContain("{mode === 'list' && isMobile && (");
   });

@@ -14,6 +14,7 @@ import { Dialog, DialogContent, DialogDescription, DialogTitle } from '@/compone
 import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
 import { Segmentado } from '@/components/ui/segmentado';
+import { Abas, type OpcaoDeAba } from '@/components/ui/abas';
 import { SearchableSelect } from '@/components/ui/searchable-select';
 import { Popover, PopoverContent, PopoverTrigger } from '@/components/ui/popover';
 import { ThOrdenavel } from '@/components/ui/th-ordenavel';
@@ -221,6 +222,12 @@ export function NotasDaReceitaDialog({ clienteNome, dados, carregando, erro, aoF
       onClick={() => { marcarOrigem(n); setLancando(n.chave); if (n.candidatos.length) setCasar(n); else { aoAbrindo?.(true); void comXml(n, aoLancar); } }}>Lançar</button>
   );
 
+  /* ABAS-PADRAO-01 — as abas e a contagem de cada uma (nulo enquanto lê: o selo some, nunca um 0 no lugar do dado ausente) */
+  const contaManifestar = leituraDaManifestacao.r?.ok === true
+    ? leituraDaManifestacao.r.valor.notas.filter((x) => (!titular || x.titularId === titular) && pedeManifestacao(x)).length : null;
+  const abaManifestar: OpcaoDeAba<AbaDaReceita> = { valor: 'a_manifestar', rotulo: 'Manifestar', title: 'As notas com Ciência que pedem a manifestação (prazo de 90 dias)', contador: contaManifestar };
+  const opcoesDasAbas: OpcaoDeAba<AbaDaReceita>[] = [...ABAS_DA_RECEITA.map((a) => ({ valor: a.valor, rotulo: a.rotulo, contador: dados ? todas.filter(a.filtro).length : null })),
+    ...(manifestacao ? [abaManifestar] : [])];
   return (
     <Dialog open onOpenChange={(v) => { if (!v) aoFechar(); }}>
       <DialogContent className="flex h-[min(560px,calc(100vh-16px))] w-[min(1100px,calc(100vw-16px))] max-w-none flex-col gap-0 overflow-hidden p-0 [&>button]:top-2.5 [&>button]:text-primary-foreground"
@@ -236,15 +243,9 @@ export function NotasDaReceitaDialog({ clienteNome, dados, carregando, erro, aoF
           {/* NF-FORMATO-01 item 3 (Chat 30/11 17:07): o cabeçalho em DUAS linhas FIXAS — as abas inteiras na 1ª; Vencidas, Produtor e a Busca
               na 2ª (a busca saía pela borda direita do modal com as 9 abas na mesma linha) */}
           <div className="flex h-[26px] shrink-0 items-center gap-2" data-testid="receita-abas">
-            <Segmentado valor={aba} onEscolher={setAba} fonte={10}
-              opcoes={[...ABAS_DA_RECEITA.map((a) => ({
-                valor: a.valor,
-                rotulo: <span>{a.rotulo} <TextoReservado texto={dados ? String(todas.filter(a.filtro).length) : '—'} reserva="999" /></span>,
-              })), ...(manifestacao ? [{
-                valor: 'a_manifestar' as const,
-                rotulo: <span data-testid="aba-a-manifestar" title="As notas com Ciência que pedem a manifestação (prazo de 90 dias)">Manifestar <TextoReservado texto={leituraDaManifestacao.r?.ok === true
-                  ? String(leituraDaManifestacao.r.valor.notas.filter((x) => (!titular || x.titularId === titular) && pedeManifestacao(x)).length) : '—'} reserva="99" /></span>,
-              }] : [])]} />
+            {/* ABAS-PADRAO-01 (Gabriel 14:34, opção A): as abas da casa — a contagem num selo ("—" lendo = sem selo; 0 é número e aparece) */}
+            <Abas<AbaDaReceita> valor={aba} onEscolher={setAba} testId="receita-aba" rotuloDaLista="Abas das notas da Receita" className="min-w-0 flex-1"
+              opcoes={opcoesDasAbas} />
           </div>
           <div className="flex h-[26px] shrink-0 items-center gap-2" data-testid="receita-filtros">
             {/* NOTAS-RECEITA-VENC-01 — o filtro rápido: só as vencidas que ainda não estão lançadas (marca navy, como a seleção da casa) */}
@@ -449,7 +450,7 @@ function DadosDaNota({ n, aoFechar }: { n: NotaNaLista; aoFechar: () => void }) 
         </div>
         {/* UI-LARGURA-FIXA-01 (Gabriel 19/11): uma TABELA de linhas fixas — texto longo = "…" + o inteiro no title, nunca quebra (a altura é a mesma em toda nota) */}
         <div className="p-3">
-          <table className="w-full table-fixed border-collapse text-[10.5px]">
+          <table className="w-full table-fixed border-collapse text-[10px]">
             <colgroup><col style={{ width: 96 }} /><col /></colgroup>
             <tbody>{campos.map(([k, v]) => (
               <tr key={k} className="h-[20px]"><td className={cn(TD_REGUA, 'text-muted-foreground')}>{k}</td><td className={cn(TD_REGUA_TEXTO, 'tabular-nums')} title={v}>{v}</td></tr>
@@ -486,13 +487,13 @@ function PodeEstarLancada({ n, ocupada, aviso, aoFechar, aoVincular, aoLancarNov
           <DialogDescription className="sr-only">Os lançamentos sem nota que podem ser esta nota.</DialogDescription>
         </div>
         <div className="flex flex-col gap-2 bg-muted p-3">
-          <div className="grid grid-cols-[90px_1fr_150px_120px] items-center gap-2 rounded-md border bg-card px-2.5 py-1.5 text-[10.5px]">
+          <div className="grid grid-cols-[90px_1fr_150px_120px] items-center gap-2 rounded-md border bg-card px-2.5 py-1.5 text-[10px]">
             <div><div className="text-[9.5px] text-muted-foreground">Emissão</div>{dataBR(n.emissao)}</div>
             <div className="min-w-0"><div className="text-[9.5px] text-muted-foreground">Emitente</div><div className="truncate" title={n.emitenteNome ?? undefined}>{n.emitenteNome ?? '—'}</div></div>
             <div><div className="text-[9.5px] text-muted-foreground">CNPJ/CPF</div><span className="tabular-nums">{n.emitenteNaTabela || '—'}</span></div>
             <div className="text-right"><div className="text-[9.5px] text-muted-foreground">Valor</div><span className="tabular-nums">{n.valorCent == null ? '—' : brl(n.valorCent)}</span></div>
           </div>
-          <div className="rounded-md bg-amber-50 px-2.5 py-1.5 text-[10.5px] text-amber-900" data-testid="receita-casar-aviso">
+          <div className="rounded-md bg-amber-50 px-2.5 py-1.5 text-[10px] text-amber-900" data-testid="receita-casar-aviso">
             Esta nota pode já estar lançada: veja os lançamentos sem nota com o mesmo valor (de 15 dias antes a 60 depois da emissão). Criar de novo duplica a despesa.
           </div>
           {/* UI-LARGURA-FIXA-01: o quadro tem ALTURA fixa (260), nunca a do número de candidatos */}
@@ -526,7 +527,7 @@ function PodeEstarLancada({ n, ocupada, aviso, aoFechar, aoVincular, aoLancarNov
               </tbody>
             </table>
           </div>
-          <div className="rounded-md border bg-card px-2.5 py-1.5 text-[10.5px]">
+          <div className="rounded-md border bg-card px-2.5 py-1.5 text-[10px]">
             <b className="text-primary">Vincular a este</b>: o lançamento recebe o nº e a chave da NF, o XML anexado e os itens; o fornecedor, se faltar ou for outro, é
             oferecido na prévia. <b>Valor, datas, conta, status e conciliação não mudam</b>: quem manda é o pagamento.
           </div>
@@ -571,7 +572,7 @@ export function RegistrarBemDeTerceiro({ n, registrar, aoFechar }: {
           <DialogDescription className="sr-only">A prévia pela nota de remessa; nada grava antes de Registrar.</DialogDescription>
         </div>
         {/* UI-LARGURA-FIXA-01: o modal tem altura FIXA (420); os itens rolam no quadro deles, que ocupa a sobra */}
-        <div className="flex min-h-0 flex-1 flex-col gap-2 bg-muted p-3 text-[10.5px]">
+        <div className="flex min-h-0 flex-1 flex-col gap-2 bg-muted p-3 text-[10px]">
           {!previa && <div className="text-muted-foreground">Lendo a nota…</div>}
           {previa && previa.ok === false && <div className="text-destructive" data-testid="receita-bem-recusa">{previa.frase}</div>}
           {previa && previa.ok && (<>
@@ -637,7 +638,7 @@ function IgnorarNota({ n, ignorar, aoFechar }: {
           <DialogTitle className="truncate text-[11px] font-semibold text-primary-foreground">Ignorar a NF {formatarNF(n.numero)}</DialogTitle>
           <DialogDescription className="sr-only">A nota sai do A lançar e vai para a aba Ignoradas; Desfazer volta.</DialogDescription>
         </div>
-        <div className="flex min-h-0 flex-1 flex-col gap-1.5 bg-muted p-3 text-[10.5px]">
+        <div className="flex min-h-0 flex-1 flex-col gap-1.5 bg-muted p-3 text-[10px]">
           <div className="grid h-[16px] grid-cols-[minmax(0,1fr)_110px] items-center gap-2">
             <span className="truncate" title={n.emitenteNome ?? undefined}>{n.emitenteNome ?? '—'}</span>
             <span className="text-right tabular-nums">{n.valorCent == null ? '—' : brl(n.valorCent)}</span>

@@ -189,13 +189,24 @@ Resources:
       PrivateDnsEnabled: true
       SubnetIds: [!Ref SubRedePrivada]
       SecurityGroupIds: [!Ref FirewallDoEndpointSecrets]
-      PolicyDocument:            # pelo endpoint, SO ler os DOIS segredos desta pilha, e SO pelo papel desta funcao
+      PolicyDocument:            # pelo endpoint, SO os segredos desta pilha (e os dos pagadores), e SO pelo papel desta funcao
         Version: '2012-10-17'
         Statement:
           - Effect: Allow
             Principal: '*'
             Action: secretsmanager:GetSecretValue
             Resource: [!Ref SegredoHmac, !Ref SegredoDoProvedor]
+            Condition: { StringEquals: { 'aws:PrincipalArn': !GetAtt PapelDaFuncao.Arn } }
+          # OF-TECNOSPEED-F5 (D2/D3): o par de envio (ler; gravar na 1a vez) e a OPERATIONAL de cada pagador (ler, criar, trocar)
+          - Effect: Allow
+            Principal: '*'
+            Action: [secretsmanager:GetSecretValue, secretsmanager:PutSecretValue]
+            Resource: !Ref SegredoDeEnvio
+            Condition: { StringEquals: { 'aws:PrincipalArn': !GetAtt PapelDaFuncao.Arn } }
+          - Effect: Allow
+            Principal: '*'
+            Action: [secretsmanager:GetSecretValue, secretsmanager:PutSecretValue, secretsmanager:CreateSecret, secretsmanager:TagResource]
+            Resource: !Sub 'arn:${AWS::Partition}:secretsmanager:${AWS::Region}:${AWS::AccountId}:secret:agro-of-saida/pagador/*'
             Condition: { StringEquals: { 'aws:PrincipalArn': !GetAtt PapelDaFuncao.Arn } }
 
   # ─── segredos (fora do codigo; so esta funcao le) ──────────────────────────────────────────────────────
@@ -214,6 +225,13 @@ Resources:
     Properties:
       Name: agro-of-saida/provedor
       Description: 'OF-IP-FIXO-01 - credenciais do provedor (JSON: {"cabecalhos":{"Authorization":"..."},"cert":"(opcional, PEM)","key":"(opcional, PEM)"})'
+      SecretString: '{}'
+
+  SegredoDeEnvio:            # OF-TECNOSPEED-F5 (D2): o par RSA de envio; a Lambda o GERA na 1a chamada (a privada nunca sai da AWS)
+    Type: AWS::SecretsManager::Secret
+    Properties:
+      Name: agro-of-saida/chave-de-envio
+      Description: 'OF-TECNOSPEED-F5 - o par RSA-OAEP de envio da chave operational (gerado pela propria funcao; nao editar)'
       SecretString: '{}'
 
   # a TRAVA no proprio cofre: o papel desta funcao so le os segredos PELO endpoint privado (se o DNS privado falhar e a leitura tentar sair
@@ -246,6 +264,23 @@ Resources:
             Effect: Deny
             Principal: '*'
             Action: secretsmanager:GetSecretValue
+            Resource: '*'
+            Condition:
+              ArnEquals: { 'aws:PrincipalArn': !GetAtt PapelDaFuncao.Arn }
+              StringNotEquals: { 'aws:SourceVpce': !Ref CaminhoPrivadoSecrets }
+
+  TravaDoEnvioSoPeloEndpoint:
+    Type: AWS::SecretsManager::ResourcePolicy
+    Properties:
+      SecretId: !Ref SegredoDeEnvio
+      BlockPublicPolicy: true
+      ResourcePolicy:
+        Version: '2012-10-17'
+        Statement:
+          - Sid: SoPeloEndpointPrivado
+            Effect: Deny
+            Principal: '*'
+            Action: [secretsmanager:GetSecretValue, secretsmanager:PutSecretValue]
             Resource: '*'
             Condition:
               ArnEquals: { 'aws:PrincipalArn': !GetAtt PapelDaFuncao.Arn }
@@ -293,6 +328,19 @@ Resources:
                 Effect: Allow
                 Action: secretsmanager:GetSecretValue
                 Resource: [!Ref SegredoHmac, !Ref SegredoDoProvedor]
+              - Sid: ParDeEnvio        # OF-TECNOSPEED-F5 (D2): ler; gravar so na 1a vez (a funcao gera)
+                Effect: Allow
+                Action: [secretsmanager:GetSecretValue, secretsmanager:PutSecretValue]
+                Resource: !Ref SegredoDeEnvio
+                # ⚠ aws:SourceVpc (a VPC), NUNCA !Ref CaminhoPrivadoSecrets: o endpoint ja aponta para este papel (a politica dele) e o papel
+                #   apontando de volta para o endpoint era a DEPENDENCIA CIRCULAR que a AWS recusou em 04/12 06:29. So o pedido que chega por
+                #   um endpoint DESTA VPC leva aws:SourceVpc; pela NAT/internet a condicao falha e a AWS nega.
+                Condition: { StringEquals: { 'aws:SourceVpc': !Ref Vpc } }
+              - Sid: OperationalPorPagador   # OF-TECNOSPEED-F5 (D3): um segredo por pagador; SO pela rede privada (a trava vai na propria permissao)
+                Effect: Allow
+                Action: [secretsmanager:GetSecretValue, secretsmanager:PutSecretValue, secretsmanager:CreateSecret, secretsmanager:TagResource]
+                Resource: !Sub 'arn:${AWS::Partition}:secretsmanager:${AWS::Region}:${AWS::AccountId}:secret:agro-of-saida/pagador/*'
+                Condition: { StringEquals: { 'aws:SourceVpc': !Ref Vpc } }
               - Sid: GravarONonce
                 Effect: Allow
                 Action: dynamodb:PutItem
@@ -305,7 +353,7 @@ Resources:
 
   Funcao:
     Type: AWS::Lambda::Function
-    DependsOn: [RotaPrivadaPelaNat, LigaRotasPrivadas, CaminhoPrivadoSecrets, CaminhoPrivadoDynamo, TravaDoHmacSoPeloEndpoint, TravaDoProvedorSoPeloEndpoint]
+    DependsOn: [RotaPrivadaPelaNat, LigaRotasPrivadas, CaminhoPrivadoSecrets, CaminhoPrivadoDynamo, TravaDoHmacSoPeloEndpoint, TravaDoProvedorSoPeloEndpoint, TravaDoEnvioSoPeloEndpoint]
     Properties:
       FunctionName: agro-of-saida
       Description: OF-IP-FIXO-01 - a saida do Open Finance com IP fixo (HMAC, host fixo, caminhos permitidos, sem log de conteudo)
@@ -325,6 +373,7 @@ Resources:
         Variables:
           SEGREDO_HMAC_ID: !Ref SegredoHmac
           SEGREDO_PROVEDOR_ID: !Ref SegredoDoProvedor
+          SEGREDO_ENVIO_ID: !Ref SegredoDeEnvio
           TABELA_NONCES: !Ref TabelaDeNonces
           DESTINO_BASE: !Ref DestinoBase
           CAMINHOS_PERMITIDOS: !Ref CaminhosPermitidos

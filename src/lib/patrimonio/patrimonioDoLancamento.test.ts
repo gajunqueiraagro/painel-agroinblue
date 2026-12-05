@@ -59,8 +59,11 @@ describe('D3 — "Financiamento" (vincular) só nas contas de financiamento', ()
 
 describe('D2 — previsto liga quando pago (exceto parcela de contrato)', () => {
   it('previsto comum: o motivo; realizado/conciliado e parcela de contrato: nada', () => {
-    expect(motivoDoPrevisto([parte({ status_transacao: 'previsto' })])).toBe(FRASE_LIGA_QUANDO_PAGO);
-    expect(motivoDoPrevisto([parte({ status_transacao: 'agendado' })])).toBe(FRASE_LIGA_QUANDO_PAGO);
+    expect(motivoDoPrevisto([parte({ status_transacao: 'previsto' })])).toBe('Liga quando for pago (hoje previsto): o valor entra no bem no pagamento.');
+    expect(motivoDoPrevisto([parte({ status_transacao: 'agendado' })])).toBe('Liga quando for pago (hoje agendado): o valor entra no bem no pagamento.');
+    /* LANC-BEM-01 hotfix (c): o caso do Gabriel (Corresolo NF 13.262, programado) diz o status de hoje */
+    expect(motivoDoPrevisto([parte({ status_transacao: 'programado' })])).toBe('Liga quando for pago (hoje programado): o valor entra no bem no pagamento.');
+    expect(FRASE_LIGA_QUANDO_PAGO).toBe('Liga quando for pago.');
     expect(motivoDoPrevisto([parte({ status_transacao: 'realizado' })])).toBeNull();
     expect(motivoDoPrevisto([parte({ status_transacao: 'conciliado' })])).toBeNull();
     expect(motivoDoPrevisto([parte({ status_transacao: 'previsto', de_contrato: true })])).toBeNull();

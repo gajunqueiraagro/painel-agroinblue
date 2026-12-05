@@ -48,7 +48,7 @@ describe('NOTA-LANCAR-SEM-DELAY-01 — a tela', () => {
     rerender(<NotasDaReceitaDialog {...base} dados={d} aoLancar={() => {}} lancadasAgora={new Set([chave(1)])} />);
     expect(linhaDe(1).dataset.situacao).toBe('no_sistema');
     expect(linhaDe(1).querySelector('[data-testid="receita-lancada-agora"]')).not.toBeNull();
-    expect(screen.getByRole('button', { name: /^A lançar\s*1$/ })).toBeTruthy();
+    expect(screen.getByRole('tab', { name: /^A lançar\s*1$/ })).toBeTruthy();
   });
   it('L4 "lançando…" do clique até a volta', async () => {
     let aberto = 0;

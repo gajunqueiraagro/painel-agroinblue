@@ -65,7 +65,12 @@ export function definicoesExpostas(sql: string): { nome: string; guardada: boole
       || (nome === 'public._fn_itens_da_nota_fiscal' && /returns\s+table/i.test(p)
         && /revoke all on function public\._fn_itens_da_nota_fiscal\(uuid, text\) from public, anon, authenticated;/i.test(p))
       || (nome === 'public._fn_nota_eh_faturamento' && /returns\s+boolean/i.test(p)
-        && /revoke all on function public\._fn_nota_eh_faturamento\(uuid, text\) from public, anon, authenticated;/i.test(p));
+        && /revoke all on function public\._fn_nota_eh_faturamento\(uuid, text\) from public, anon, authenticated;/i.test(p))
+      /* OF-TECNOSPEED-F2 (119900): `_fn_openfinance_pagador_gravar(cliente, …)` e' INTERNA da borda `openfinance-tecnospeed` (que confere o
+         token + `is_admin_agroinblue` ANTES e chama com a service_role): nao ha usuario no banco para o tenant_ok; nasce FECHADA a
+         public/anon/authenticated e so' a service_role executa (proto 04/12: conferido em pg_proc) — presa abaixo */
+      || (nome === 'public._fn_openfinance_pagador_gravar' && /returns\s+jsonb/i.test(p)
+        && /revoke all on function public\._fn_openfinance_pagador_gravar\(uuid, text, text, text, text, text, uuid, boolean\) from public, anon, authenticated;/i.test(p));
     /* IMPORTAR-ABATE-01: corpo `AS %L` = o texto do PROPRIO BANCO (pg_get_functiondef/prosrc patchado por md5), que o arquivo nao
        mostra — a guarda dele e' a da definicao anterior (ver `ultimasSemGuarda`) */
     return [{ nome, guardada, ...(/\bAS\s+%L/i.test(p) ? { doBanco: true } : {}) }];
@@ -163,6 +168,18 @@ describe('guarda de cliente nas migrations novas', () => {
     expect(semGuarda(outraComOMesmoCorpo)).toContain('public._fn_outra');
     const chamador = sql.slice(sql.indexOf('create or replace function public.fn_lancamentos_regra_fazenda_pendentes'));
     expect(chamador).toMatch(/if not tenant_ok\(p_cliente\) then raise exception .* errcode = '42501'/);
+  });
+
+  it('a interna do pagador da TecnoSpeed (119900) so\' passa FECHADA e so\' a service_role executa (OF-TECNOSPEED-F2)', () => {
+    const sql = readFileSync(join(DIR, '20261028119900_openfinance_tecnospeed_f2.sql'), 'utf8');
+    expect(semGuarda(sql)).toEqual([]);
+    const aberta = sql.replace(/revoke all on function public\._fn_openfinance_pagador_gravar\(uuid, text, text, text, text, text, uuid, boolean\) from public, anon, authenticated;/, '');
+    expect(semGuarda(aberta)).toEqual(['public._fn_openfinance_pagador_gravar']);
+    const outraComOMesmoCorpo = sql.replace(/public\._fn_openfinance_pagador_gravar\(p_cliente/, 'public._fn_outra(p_cliente');
+    expect(semGuarda(outraComOMesmoCorpo)).toContain('public._fn_outra');
+    /* quem executa: SO' a service_role (a borda); nenhuma funcao do lote e' dada a authenticated/anon */
+    expect(sql).toMatch(/grant execute on function public\._fn_openfinance_pagador_gravar\([^)]*\) to service_role;/);
+    expect(sql).not.toMatch(/grant execute on function [^;]* to (authenticated|anon|public)/i);
   });
 
   it('as internas das entregas (113560) so\' passam FECHADAS, e quem as chama tem tenant_ok + 42501 (NOTA-ENTREGA-FUTURA-01)', () => {

@@ -38,7 +38,6 @@ import { notificarLancamentosMudaram, useFinanceiroV2, type LancamentoV2 } from 
 import { LancamentoV2Dialog } from '@/components/financeiro-v2/LancamentoV2Dialog';
 import { CabecalhoDaTela } from '@/components/ui/cabecalho-da-tela';
 import { Segmentado } from '@/components/ui/segmentado';
-import { TextoReservado, reservaDeNumero } from '@/components/ui/regua-tabela';
 import { ChipsDeStatus, STATUS_DISPONIVEIS, STATUS_INICIAIS, alternarNaLista, pilulasDosStatus } from '@/components/financeiro-v2/ChipsDeStatus';
 import { CprFluxoPrevisto } from '@/components/financeiro-v2/CprFluxoPrevisto';
 import { esperarGraficoNoDom, AVISO_PDF_SEM_GRAFICO, TAMANHO_DO_GRAFICO_NO_PDF } from '@/lib/pdf/cpr/graficoDoDom';
@@ -50,7 +49,7 @@ import { dataCurta, type AtividadeDaSafra } from '@/lib/periodo/intervaloDeDatas
 const AS_DUAS_ATIVIDADES: readonly AtividadeDaSafra[] = ['pecuaria', 'agricultura'];
 import {
   ATALHOS_CPR, periodoDoAtalho, recortarCpr, ramoDaConsultaCpr, doSegmentoCpr, contaEmAberto,
-  ehReceberCpr, contaDaConta, resumoPorContaCpr, contasDaFaixaCpr, SEM_CONTA, ehTransferenciaCpr, chaveDaLinhaCpr, type ContaCpr,
+  ehReceberCpr, contaDaConta, resumoPorContaCpr, SEM_CONTA, ehTransferenciaCpr, chaveDaLinhaCpr, type ContaCpr,
   ancorasDoCaixaCpr, serieDoSaldoCpr, realizadoComCartoesCpr, ordenarDoDiaCpr, totaisDeHojeCpr, linhasDoSaldoCpr, resumoPorSemanaCpr, saldoPorContaCpr, contaEstimadaCpr, somarDiasIso,
   rodapeDoPeriodoCpr, contagemDoRodapeCpr, diaDaLinhaCpr,
   type AtalhoCpr, type PeriodoCpr, type FiltroContaCpr,
@@ -83,9 +82,10 @@ import { STATUS_FILTRO_COR, STATUS_FILTRO_LABEL } from '@/lib/financeiro/statusF
 import { formatMoeda } from '@/lib/calculos/formatters';
 import { PontoProntoPagar } from '@/components/financeiro-v2/PontoProntoPagar';
 import { codigoProntoDaLinha, corProntoDaLinha, formaEfetivaDaLinha, semNfDaLinha } from '@/lib/financeiro/prontoParaPagar';
-import { larguraMinimaCpr, maiorValorCpr, reguaDaCpr, FORNECEDOR_MAXIMO_CPR, SUBCENTRO_MAXIMO_CPR, type Regua } from '@/lib/financeiro/cprLargura';
+import { larguraMinimaCpr, maiorValorCpr, reguaDaCpr, RECUO_DA_DATA_CPR, FORNECEDOR_MAXIMO_CPR, SUBCENTRO_MAXIMO_CPR, type Regua } from '@/lib/financeiro/cprLargura';
 import { ORDEM_PADRAO_CPR, ROTULO_DA_COLUNA_CPR, faixaDosVencidosCpr, numeroCurtoDoDocCpr, ordenarLinhasCpr, proximaOrdemCpr, saldoPorLinhaCpr, saldoAntesDoGrupoCpr, type ChavesDaLinhaCpr, type ColunaCpr, type OrdemCpr } from '@/lib/financeiro/cprOrdem';
 import { CprVencidosDialog } from '@/components/financeiro-v2/CprVencidosDialog';
+import { ResolverVencidosDialog } from '@/components/financeiro-v2/ResolverVencidosDialog';
 import { MOTIVO_NAO_VAI_ACONTECER_CPR, MOTIVO_NAO_VAI_DESLIGADO, formDoNovoVencimentoCpr } from '@/lib/financeiro/cprConfirmarVencido';
 import { hojeLocal as hojeNoClique } from '@/lib/datas/hojeLocal';
 import { cn } from '@/lib/utils';
@@ -96,6 +96,7 @@ import { vinculosDaLinha } from '@/lib/financeiro/colunasDaListaV2';
 import { consumirRetornoCpr, guardarRetornoCpr } from '@/lib/financeiro/cprRetorno';
 
 import { SearchableSelect } from '@/components/ui/searchable-select';
+import { conciliacaoDoCaixaInicial } from '@/lib/financeiro/caixaInicialConciliado';
 // ─────────────────────────────────────────────────────────────────────────────
 // Vocabulário da tela
 // ─────────────────────────────────────────────────────────────────────────────
@@ -205,11 +206,6 @@ const MOTIVO_SALDO_DOIS_LADOS = 'saldo considera a pagar e a receber';
  * ⚠ NENHUMA OUTRA CÉLULA DESCE. Se algo novo não couber em 10px, a saída é a largura da
  * coluna, nunca a fonte — e se a largura não houver, reporta-se.
  */
-/** CPR-CONTA-01: quantas contas a faixa do resumo desenha antes do "+N" — MEDIDO a 1.126px (ver CLAUDE.md). */
-const MAX_CONTAS_NA_FAIXA = 4;
-/* P80 (Gabriel 23/10) — o valor de cada conta da faixa "A pagar por conta" ocupa SEMPRE a largura do maior valor possível (até
-   R$ 9.999.999.999,99): trocar o período ("Mês atual") mudava o valor e a largura do botão, e os vizinhos andavam (ui-desloca). */
-const RESERVA_DO_VALOR_NA_FAIXA = `R$\u00a0${reservaDeNumero(10)},99`;
 /* CPR-LAYOUT-03 (mock aprovado 15/11 11:25) — a régua tipográfica do mock: a linha a 12px; DATAS a 10,5px e a NF a 10px (ponto 1); o
    status a 10,5px; a linha do dia e o fim do período a 12px negrito (ponto 7), nada maior. Safra e Faz. (ampliado) com as datas. */
 /* CPR-LAYOUT-04 (Gabriel 24/11 07:28) — a linha a 11px e 22px de altura; as DATAS a 10px cinza; o cabeçalho a 10,5; as faixas seguem a
@@ -221,6 +217,8 @@ const CABECALHO_CURTO_CPR: Partial<Record<ColunaCpr, string>> = { aprovacao: 'Ap
    cabeçalho 10,5 → 9,5, as faixas 12 → 11 negrito; (2) a DATA menor que o texto (9, cinza); (6) Subcentro, Banco e NF a 9 (secundários) */
 const FONTE_LINHA = 'text-[10px]';
 const FONTE_STATUS = 'text-[9.5px]';
+/* CPR-REGUA-04 (3) (Gabriel 06:03: "Status e Aprov. com fonte AINDA MENOR") — o SELO das duas colunas: 9px, 16px de altura, 4px de lado */
+const SELO_CPR = 'inline-block h-4 whitespace-nowrap px-1 text-[9px] leading-[16px]';
 const FONTE_DATA = 'text-[9px]';
 const FONTE_NF = 'text-[9px]';
 const FONTE_SECUNDARIA = 'text-[9px]';
@@ -379,6 +377,8 @@ export function ContasPagarReceberTab({ onIntensiveToggle, onAbrirFinanciamento,
   const [filtros, setFiltros] = useState<FiltrosCpr>(SEM_FILTROS_CPR);
   /** CPR-LAYOUT-03 (pontos 2–3) — a lista dos vencidos, aberta pelo "Ver e confirmar" da faixa. */
   const [vencidosAbertos, setVencidosAbertos] = useState(false);
+  /** VENCIDOS-RESOLVER-01 — a lista de resolver (a mesma da Conferência e dos Lançamentos) */
+  const [resolverAberto, setResolverAberto] = useState(false);
   const [statusLigados, setStatusLigados] = useState<string[]>(retorno?.statusLigados ?? STATUS_INICIAIS);
   const [lancEdicao, setLancEdicao] = useState<LancamentoV2 | null>(null);
   /* P152 — o "NF nnnn" abre o lançamento direto na aba Documentos (a regra de abrir a nota mora lá) */
@@ -733,7 +733,6 @@ export function ContasPagarReceberTab({ onIntensiveToggle, onAbrirFinanciamento,
     () => resumoPorContaCpr(linhas, { periodo, hoje: hojeIso, contaEscolhida: contaSel, comRealizado }),
     [linhas, periodo, hojeIso, contaSel, comRealizado]);
   /* a faixa só desenha conta com a pagar > 0 (do dono); o seletor segue com todas */
-  const contasNaFaixa = useMemo(() => contasDaFaixaCpr(resumoContas), [resumoContas]);
   /* o que a lista desenha por dia: o período em aberto + as pagas do período (pílula Realizado), que nunca somam */
   const doPeriodoNaLista = useMemo(
     /* CPR-AJUSTES-20-10b: só as pagas que vencem DENTRO do período (num período futuro, a paga de hoje abria um dia "hoje") */
@@ -757,9 +756,12 @@ export function ContasPagarReceberTab({ onIntensiveToggle, onAbrirFinanciamento,
   }, [clienteId, periodo.de, periodo.ate, contaSel, recorte, serie]);
   /* CPR-REGUA-01 — com UMA conta escolhida, a coluna Banco SOME (todas as linhas diriam a mesma conta; ela já está escrita no cabeçalho) */
   const regua = useMemo(() => {
-    const r = reguaDaCpr(ampliado, maiorValor, aprovacao.ligado);
+    const r0 = reguaDaCpr(ampliado, maiorValor, aprovacao.ligado);
+    /* CPR-REGUA-04 (2) — a coluna da caixa de seleção SÓ em "Para aprovar" (é a única etapa que marca): fora dela os 20px + o vão empurravam a
+       data para longe da borda em toda linha (o print do Gabriel 06:03, NJ com a aprovação ligada) */
+    const r = etapaAtiva && etapa === 'aprovar' ? r0 : { ...r0, sel: undefined };
     return contaSel != null ? { ...r, banco: 0 } : r;
-  }, [ampliado, maiorValor, aprovacao.ligado, contaSel]);
+  }, [ampliado, maiorValor, aprovacao.ligado, contaSel, etapaAtiva, etapa]);
 
   /**
    * Os grupos de vencimento.
@@ -1050,7 +1052,6 @@ export function ContasPagarReceberTab({ onIntensiveToggle, onAbrirFinanciamento,
     });
   };
 
-  const alternarConta = (conta: string) => setContaSel((atual) => (atual === conta ? null : conta));
 
   /* sem o Caixa inicial COM saldo em caixa hoje: a véspera do período cai antes dos realizados carregados (a janela do cartão Caixa) */
   const foraDaJanela = serie.inicial == null && serie.hoje != null;
@@ -1393,8 +1394,21 @@ export function ContasPagarReceberTab({ onIntensiveToggle, onAbrirFinanciamento,
       </button>
     );
   };
+  /* CPR-REGUA-03 (4) — o caixa inicial diz se está CONCILIADO (a âncora de cada conta, a mesma da Conciliação): verde "✓ conciliado até",
+     âmbar "N contas sem conciliar" com o ⓘ conta a conta. Uma conta escolhida = só ela. */
+  const conciliacaoInicial = caixa ? conciliacaoDoCaixaInicial(
+    serie.inicial?.data ?? somarDiasIso(periodo.de, -1), somarDiasIso(hojeIso, -1),
+    (caixaTodas?.argumentos.contas ?? []).filter((c) => !caixaDeUmaConta || c.id === contaSel).map((c) => ({ id: c.id, nome: c.nome })),
+    caixa.ancoraPorConta, caixa.semAncora) : null;
   const linhaDoCaixaInicial = (
   <Faixa
+    selo={conciliacaoInicial && conciliacaoInicial.tipo !== 'sem_dado' ? (
+      <span data-testid="cpr-caixa-inicial-conciliado" data-tipo={conciliacaoInicial.tipo} title={conciliacaoInicial.dica}
+        className={cn('shrink-0 cursor-help whitespace-nowrap rounded px-1 text-[9.5px] leading-[15px]',
+          conciliacaoInicial.tipo === 'conciliado' ? 'text-success' : 'bg-amber-100 text-amber-800')}>
+        {conciliacaoInicial.frase}{conciliacaoInicial.tipo === 'pendente' ? ' ⓘ' : ''}
+      </span>
+    ) : undefined}
     testId="cpr-caixa-inicial" regua={regua}
     className={cn('sticky top-[22px] z-20 h-[20px] border-b bg-card text-muted-foreground', FONTE_LINHA)}
     titulo={`Caixa inicial · ${format(parseISO(serie.inicial?.data ?? somarDiasIso(periodo.de, -1)), 'dd/MM/yyyy')} · ${caixaDeUmaConta ? nomeConta(contaSel) : 'todas as contas'}`}
@@ -1414,7 +1428,7 @@ export function ContasPagarReceberTab({ onIntensiveToggle, onAbrirFinanciamento,
   const chipDaLinha = (id: string): ReactNode => {
     const c = chipDaAprovacao(aprovacao.estados.get(id));
     /* HOTFIX CPR-REGUA (02/12) — o selo curto (56px); o texto inteiro e o motivo no title */
-    return <span className={cn('inline-block whitespace-nowrap rounded-full px-1 text-[10px] font-semibold leading-[15px]', COR_DO_CHIP[c.tom])}
+    return <span className={cn(SELO_CPR, 'rounded-full font-semibold', COR_DO_CHIP[c.tom])}
       title={c.texto === '—' ? c.titulo : `${c.texto} · ${c.titulo}`}>{seloCurtoDaAprovacao(c.texto)}</span>;
   };
   const MOTIVO_SALDO_NA_ETAPA = 'numa etapa o saldo fica vazio: o saldo corrido é do grupo inteiro (volte a "Tudo")';
@@ -1575,7 +1589,7 @@ export function ContasPagarReceberTab({ onIntensiveToggle, onAbrirFinanciamento,
             )}
             {/* P152 — as datas em dd/mm/aa; Venc. em vermelho no vencido. CPR-LAYOUT-03 (ponto 1): 10,5px; a coluna Pgto. saiu (a data
                 do pagamento vai no `title` da linha paga, que já está no dia do pagamento) */}
-            <span style={larg(regua.comp)} className={cn(FONTE_DATA, 'whitespace-nowrap tabular-nums text-muted-foreground')} data-celula-data>
+            <span style={{ ...larg(regua.comp), paddingLeft: RECUO_DA_DATA_CPR }} className={cn(FONTE_DATA, 'whitespace-nowrap tabular-nums text-muted-foreground')} data-celula-data>
               {l.data_competencia ? format(parseISO(l.data_competencia), 'dd/MM/yy') : '—'}
             </span>
             {/* CPR-LAYOUT-04 — a coluna Venc. SAI (a data está na faixa do dia): só desenha com largura na régua */}
@@ -1663,7 +1677,7 @@ export function ContasPagarReceberTab({ onIntensiveToggle, onAbrirFinanciamento,
             {/* ⚠ PÍLULA SEM BORDA (FIN-LISTA-VISUAL-01): o mapa de COR marca o status; a palavra nunca corta. */}
             <span style={larg(regua.status)} className="text-center" data-celula-status>
               <span className={cn(
-                'inline-block px-0.5 whitespace-nowrap', FONTE_STATUS,
+                SELO_CPR,
                 STATUS_FILTRO_COR[status] ?? 'text-muted-foreground',
               )}>
                 {STATUS_FILTRO_LABEL[status] ?? (status || '—')}
@@ -1888,26 +1902,7 @@ export function ContasPagarReceberTab({ onIntensiveToggle, onAbrirFinanciamento,
           />
         </div>
 
-        {/* RESUMO POR CONTA — CPR-CONTA-01: UMA linha de altura fixa, que existe mesmo vazia. As contas em ordem de valor a pagar
-            (do dono); clicar filtra, clicar de novo volta a "Todas". O valor nunca corta; o que não cabe vira "+N". */}
-        <div data-testid="cpr-resumo-contas" className="flex h-[18px] flex-nowrap items-center gap-1 overflow-hidden whitespace-nowrap text-[10px]">
-          <span className="shrink-0 text-muted-foreground">A pagar por conta</span>
-          {contasNaFaixa.slice(0, MAX_CONTAS_NA_FAIXA).map((c) => (
-            <button key={c.conta} type="button" data-testid={`cpr-resumo-conta-${c.conta}`} aria-pressed={contaSel === c.conta}
-              onClick={() => alternarConta(c.conta)} title={`${nomeConta(c.conta)} · ${formatMoeda(c.pagar.valor)} · ${contas(c.pagar.contas)}`}
-              className={cn('flex h-[16px] shrink-0 items-center gap-1 rounded px-1.5 transition-colors',
-                contaSel === c.conta ? 'bg-primary text-primary-foreground' : 'text-foreground hover:bg-muted')}>
-              <span className="uma-linha-que-rola max-w-[96px]">{nomeConta(c.conta)}</span>
-              <TextoReservado texto={formatMoeda(c.pagar.valor)} reserva={RESERVA_DO_VALOR_NA_FAIXA} alinhar="direita" testid="valor-da-faixa" />
-            </button>
-          ))}
-          {contasNaFaixa.length > MAX_CONTAS_NA_FAIXA && (
-            <span className="shrink-0 text-muted-foreground" data-testid="cpr-resumo-mais"
-              title={contasNaFaixa.slice(MAX_CONTAS_NA_FAIXA).map((c) => `${nomeConta(c.conta)} · ${formatMoeda(c.pagar.valor)} · ${contas(c.pagar.contas)}`).join('\n')}>
-              +{contasNaFaixa.length - MAX_CONTAS_NA_FAIXA}
-            </span>
-          )}
-        </div>
+        {/* CPR-REGUA-04 (1) (Gabriel 06:03) — a faixa "A pagar por conta" SAIU: o saldo por conta vive no ⓘ/Saldos e o filtro de conta no seletor */}
 
         {/* BARRA 2 — SEGMENTO + STATUS + AMPLIAR + AGRUPAMENTO */}
         <div className="flex flex-wrap items-center gap-2">
@@ -1992,6 +1987,9 @@ export function ContasPagarReceberTab({ onIntensiveToggle, onAbrirFinanciamento,
                 {' · contam no saldo de hoje'}
                 {faixaDosVencidos.foraDoExtrato > 0 && <span className="text-muted-foreground">{` · ${faixaDosVencidos.foraDoExtrato} fora do extrato conciliado`}</span>}
               </span>
+              {/* VENCIDOS-RESOLVER-01 — a lista que propõe a baixa de cada vencido (extrato, duplicado, cartão, contrato, sem pista) */}
+              <button type="button" data-testid="cpr-resolver-vencidos" onClick={() => setResolverAberto(true)}
+                className="flex h-[22px] shrink-0 items-center rounded-md border border-primary bg-primary px-2.5 text-[11px] text-primary-foreground hover:bg-primary/90">Resolver vencidos ▸</button>
               <button type="button" data-testid="cpr-ver-vencidos" onClick={() => setVencidosAbertos(true)}
                 className="flex h-[22px] shrink-0 items-center rounded-md border px-2.5 text-[12px] hover:bg-muted">Ver e confirmar ▸</button>
             </div>
@@ -2030,7 +2028,7 @@ export function ContasPagarReceberTab({ onIntensiveToggle, onAbrirFinanciamento,
                     })()}
                   </span>
                 )}
-                {cabecalhoOrdenavel('comp', larg(regua.comp))}
+                {cabecalhoOrdenavel('comp', { ...larg(regua.comp), paddingLeft: RECUO_DA_DATA_CPR })}
                 {regua.venc > 0 && cabecalhoOrdenavel('venc', larg(regua.venc))}
                 {cabecalhoOrdenavel('descricao', ESTICA_DESCRICAO)}
                 {cabecalhoOrdenavel('fornecedor', ESTICA_FORNECEDOR)}
@@ -2084,6 +2082,9 @@ export function ContasPagarReceberTab({ onIntensiveToggle, onAbrirFinanciamento,
         </div>
       </div>
 
+      <ResolverVencidosDialog clienteId={clienteId} aberto={resolverAberto} aoFechar={() => { setResolverAberto(false); void invalidarTela(); }}
+        nomeDaConta={(id) => { const c = fin.contasBancarias.find((x) => x.id === id); return c ? (c.nome_exibicao || c.nome_conta) : null; }}
+        abrirLancamento={(id) => { setResolverAberto(false); void abrir(id); }} />
       <CprVencidosDialog<LinhaCpr>
         aberto={vencidosAbertos}
         aoFechar={() => setVencidosAbertos(false)}
@@ -2236,9 +2237,11 @@ function FaixaDoDia({ titulo, quando, hoje }: { titulo: string; quando: string; 
 
 /** UMA FAIXA DA LISTA (Caixa inicial, blocos, "Saldo em", fim do período): título à esquerda (texto: corta, inteiro no `title`) + a coluna
  *  Valor (o líquido: a receber − a pagar) e a Saldo — a MESMA régua das linhas (CPR-LAYOUT-03). */
-function Faixa({ regua, className, titulo, quando, dica, valor, saldo, motivoSemSaldo, testId }: {
+function Faixa({ regua, className, titulo, quando, dica, valor, saldo, motivoSemSaldo, testId, selo }: {
   regua: Regua; className: string; titulo: string; quando?: string; dica?: string;
   valor: number | undefined; saldo: number | null | undefined; motivoSemSaldo?: string; testId?: string;
+  /** CPR-REGUA-03 (4) — o selo depois do título (o "conciliado" do caixa inicial); nunca corta */
+  selo?: ReactNode;
 }): ReactNode {
   return (
     <div data-testid={testId} data-faixa className={cn('flex shrink-0 items-center gap-1 px-1.5 text-[11px] border-l-[3px] border-l-transparent', className)}>
@@ -2246,6 +2249,7 @@ function Faixa({ regua, className, titulo, quando, dica, valor, saldo, motivoSem
         {titulo}
         {quando && <span className={cn(FONTE_QUANDO, 'ml-1 font-normal opacity-80')}>· {quando}</span>}
       </span>
+      {selo}
       <CelValor largura={regua.valor} tipo="valor" valor={valor} />
       <CelValor largura={regua.saldo} tipo="saldo" valor={saldo} motivoSemSaldo={motivoSemSaldo} />
     </div>

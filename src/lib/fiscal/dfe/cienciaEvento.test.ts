@@ -186,6 +186,8 @@ describe('CIÊNCIA 210210 — a resposta e a ordem do envio', () => {
     x = pecasCiencia({ postar: async () => { throw new Error('tempo'); } });
     r = await cienciaDfe(pedido, x.p);
     expect(r.status).toBe(502); expect(x.trilha[0]).toMatchObject({ falha: 'conexao', cStat: null });
+    /* CIENCIA-CONSERTO-01 (b) — o erro curto da conexão fica gravado no evento */
+    expect(x.trilha[0].xMotivo).toBe('Error: tempo');
 
     x = pecasCiencia({ postar: async () => ({ status: 500, corpo: '<html>fora</html>' }) });
     r = await cienciaDfe(pedido, x.p);

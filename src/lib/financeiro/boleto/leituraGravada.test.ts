@@ -110,7 +110,19 @@ const ASSINATURA: Record<string, string> = { 'caixa-1': '8591035d6c3d97bd2416cca
   'caixa-8': '46ea67337912d6c034bdd9eba8242053',
   /* caixa-9 (Code 1, 02/12, NOTA-PDF-IBS-CBS-02): os ITENS do DANFE da reforma — a coluna "VLR TOTAL" (sem ponto) passa a ser a do total
      do item (antes: 0 itens). As leituras caixa-8 se releem. */
-  'caixa-9': '82922bb5e93c640176505d30ccdcc3e4' };
+  'caixa-9': '82922bb5e93c640176505d30ccdcc3e4',
+  /* caixa-10 (Code 1, 02/12, XML-PRIMEIRO-LOCAL + NOTA-PDF-LAYOUT-02, fdbe5d46): o DANFE View ('TOTAL DA NOTA' sem 'VALOR') dá o total e o
+     lerNota aceita a busca do XML pela chave (danfe.ts/lerNota.ts são do leitor). As leituras caixa-9 se releem. */
+  'caixa-10': '47cc623e8d02f7b91eae69537102004c',
+  /* caixa-11 (Code 1, 02/12, XML-PRIMEIRO na CAIXA, Chat 19:32): a DANFE com chave de nota que já temos no cliente vira a nota PELO XML
+     guardado (no lerNota do PDF e na chave do texto/nome do arquivo); a Lambda segue sem a busca. As leituras caixa-10 se releem. */
+  'caixa-11': '48f9b197b644c7982e2eb6ba9ad92713',
+  /* caixa-12 (Code 1, 03/12, LEITOR-DANFE-VIEW-ITENS-01, NF 53.463 Jere/Vera): o cabeçalho dos itens em duas linhas a 7,1pt (DANFE View) agora
+     entra inteiro — a nota vinha com 0 itens. As leituras caixa-11 se releem. */
+  'caixa-12': '4d5a05218fffa7699dcd7f81b6f1fa8b',
+  /* caixa-13 (Code 6, 03/12, FOLHA peça 4): o pedido do recibo do contador leva o anexo a tirar e o documento do mês (folhaNaCaixa, na cadeia do
+     lerDaCaixa); a LEITURA não muda — sobe a versão pela regra (mudou um arquivo da cadeia) */
+  'caixa-13': '84aca82bbf0faae6708e10bb333320fb' };
 
 describe('a versão do leitor', () => {
   it('o leitor de hoje tem a assinatura desta versão (mudou um arquivo do leitor = suba LEITOR_VERSAO)', () => {

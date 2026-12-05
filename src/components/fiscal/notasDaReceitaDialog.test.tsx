@@ -108,9 +108,9 @@ describe('NOTAS-RECEITA F3.4 — a tela', () => {
   });
   it('T5b aba "A lançar" mostra só a nova; busca por emitente filtra', () => {
     abrir();
-    fireEvent.click(screen.getByText('A lançar'));
+    fireEvent.click(screen.getByRole('tab', { name: /^A lançar/ }));
     expect(screen.getAllByTestId('receita-linha')).toHaveLength(1);
-    fireEvent.click(screen.getByText('Todas'));
+    fireEvent.click(screen.getByRole('tab', { name: /^Todas/ }));
     fireEvent.change(screen.getByTestId('receita-busca'), { target: { value: 'exemplo 2' } });
     expect(screen.getAllByTestId('receita-linha').map((tr) => tr.dataset.situacao)).toEqual(['pede_ciencia']);
   });

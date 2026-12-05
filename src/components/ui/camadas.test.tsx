@@ -124,7 +124,7 @@ describe('C3 — Notas da Receita: a linha de origem e a próxima', () => {
     const props = { clienteNome: 'C', carregando: false, erro: null, aoFechar: () => {}, aoVincular: async () => null, lerXml: async () => '<nfeProc/>',
       aoLancar: () => {} };
     const { rerender } = render(<NotasDaReceitaDialog {...props} dados={dados(tres)} retorno={null} />);
-    fireEvent.click(screen.getByText(/^A lançar/));
+    fireEvent.click(screen.getByRole('tab', { name: /^A lançar/ }));
     fireEvent.click(screen.getAllByTestId('receita-lancar')[1]);
     /* só fechou: a nota segue na aba e fica destacada */
     rerender(<NotasDaReceitaDialog {...props} dados={dados(tres)} retorno={{ acao: 'fechou', chave: null, n: 1 }} />);

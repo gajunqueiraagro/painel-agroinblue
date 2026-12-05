@@ -123,7 +123,7 @@ export function AbaHistorico({ clienteId, funcionarioId, onEscolher, onFicha }: 
               ? <>admitido <span className="whitespace-nowrap">{dataBR(pessoa.admissao)}</span></> : 'admissão a confirmar'}</>}
           </span>
           {funcionarioId && (
-            <button type="button" className="inline-flex h-[24px] shrink-0 items-center gap-1 whitespace-nowrap text-[11px] font-medium text-primary hover:underline"
+            <button type="button" className="inline-flex h-[24px] shrink-0 items-center gap-1 whitespace-nowrap text-[10px] font-medium text-primary hover:underline"
               onClick={() => onFicha(funcionarioId)}>ficha <ExternalLink className="h-3 w-3" /></button>
           )}
         </div>
@@ -174,7 +174,7 @@ export function AbaHistorico({ clienteId, funcionarioId, onEscolher, onFicha }: 
                       )}
                     </td>
                     <td className={cn(TD_F, 'text-center')}>
-                      <button type="button" className="inline-flex items-center gap-0.5 text-[11px] font-medium text-primary hover:underline" onClick={() => setAbrindo(i.lancamento_id)}
+                      <button type="button" className="inline-flex items-center gap-0.5 text-[10px] font-medium text-primary hover:underline" onClick={() => setAbrindo(i.lancamento_id)}
                         data-testid="folha-historico-abrir">abrir <ExternalLink className="h-3 w-3" /></button>
                     </td>
                   </tr>

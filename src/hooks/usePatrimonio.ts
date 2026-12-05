@@ -4,6 +4,9 @@
  * abas do modal releem juntos.
  */
 import { createContext, createElement, useCallback, useContext, type ReactNode } from 'react';
+import { supabase } from '@/integrations/supabase/client';
+import { daLinha, type LancDocumento } from '@/hooks/useLancamentoDocumentos';
+import { linhasDosDocumentos, type LinhaDeDocumento } from '@/lib/financeiro/notaDosDocumentos';
 import { useQuery, useQueryClient } from '@tanstack/react-query';
 import { apiDoBanco, type PatrimonioApi } from '@/lib/patrimonio/patrimonioApi';
 
@@ -78,6 +81,37 @@ export function useSerieDoBem(clienteId: string | null, bemId: string | null, at
 export function useAvaliacoesDoBem(bemId: string | null) {
   const api = usePatrimonioApi();
   return useQuery({ queryKey: [RAIZ, 'avaliacoes', bemId], enabled: !!bemId, queryFn: () => api.avaliacoes(bemId ?? '') });
+}
+
+/** PATR-BEM-MODAL-02 (4) — os documentos dos LANÇAMENTOS ligados ao bem (a NF, o boleto…), LIDOS do lançamento (dono único: nada se copia
+ *  para o bem). PDF + XML da mesma nota = uma linha (`linhasDosDocumentos`, a regra da aba Documentos do lançamento). */
+export function useDocumentosDosLancamentosDoBem(clienteId: string | null, lancamentoIds: readonly string[]) {
+  const ids = [...new Set(lancamentoIds)].sort();
+  return useQuery({
+    queryKey: [RAIZ, 'documentos-dos-lancamentos', clienteId, ids.join(',')],
+    enabled: !!clienteId && ids.length > 0,
+    queryFn: async (): Promise<LinhaDeDocumento[]> => {
+      const { data, error } = await supabase.from('vw_lancamento_documentos').select('*').eq('cliente_id', clienteId ?? '').eq('cancelado', false).in('lancamento_id', ids);
+      if (error) throw error;
+      const porId = new Map<string, LancDocumento>();
+      for (const r of data ?? []) { const d = daLinha(r); if (!porId.has(d.id)) porId.set(d.id, d); }
+      return linhasDosDocumentos([...porId.values()]);
+    },
+  });
+}
+
+/** PATR-BEM-MODAL-02 (Chat 14:08) — o SEGURO do bem é LIDO da aba Seguros (dono único): as apólices ligadas ao bem (`fn_patrimonio_bem_seguros`) */
+export interface SeguroDoBem { seguro_id: string; seguradora: string | null; apolice: string | null; endosso: string | null; ramo: string | null;
+  vigencia_inicio: string | null; vigencia_fim: string | null; situacao: string; premio: number | null; vigente_hoje: boolean; vence_em_30: boolean }
+export function useSegurosDoBem(bemId: string | null) {
+  return useQuery({
+    queryKey: [RAIZ, 'seguros-do-bem', bemId], enabled: !!bemId,
+    queryFn: async (): Promise<SeguroDoBem[]> => {
+      const { data, error } = await (supabase as any).rpc('fn_patrimonio_bem_seguros', { p_bem_id: bemId });
+      if (error) throw error;
+      return Array.isArray(data) ? data : [];
+    },
+  });
 }
 
 export function useDocumentosDoBem(bemId: string | null) {

@@ -53,6 +53,8 @@ const TELAS = arg('--telas') ? new Set(arg('--telas').split(',')) : null;
 const REGUA = telasDaReguaDeFonte(process.env.UI_GATE_BASE || 'origin/proto');
 const RELATORIO_FONTES = arg('--relatorio-fontes');
 const SO_FONTE = process.argv.includes('--so-fonte');
+/* REGUA-UNICA-01 — a régua do CPR, o MESMO arquivo que os componentes leem (src/lib/ui/regua.ts) */
+const REGUA_JSON = JSON.parse(fs.readFileSync(new URL('../src/lib/ui/regua.json', import.meta.url), 'utf8'));
 /* PIQUETE-VIGENCIA-01 (gate a 918): quando a barra do polígono não cabe inteira, os gestos vão para o "⋯" (`editar-mais`) com os MESMOS
    testids — o clique no gesto abre o menu antes, se preciso; `temGesto` confere o gesto à vista OU no menu (e fecha o menu) */
 async function cliqueNoGesto(p, t) {
@@ -88,6 +90,8 @@ const TAMANHOS_DO_P104 = [[750, 483], [750, 530], [814, 530], [1000, 600], [1126
 const TAMANHOS_DA_VG = [[1000, 600], [1126, 579], [1130, 580], [1440, 800], [1440, 860]];
 /* VISAO-GERAL-PENDENCIAS-01 — as larguras que o Gabriel pediu (17/11 06:53) */
 const TAMANHOS_DAS_PENDENCIAS = [[1000, 600], [1280, 720], [1440, 800], [1920, 1080]];
+/* VISAO-GERAL-3-BLOCOS-01 — os tamanhos do pedido (28/11): a linha de 3 blocos de largura igual não corta em nenhum */
+const TAMANHOS_DOS_3_BLOCOS = [[1168, 640], [1280, 720], [1440, 900], [1920, 1080]];
 /* LOTES-03 F1 — os três oficiais + 1240×800 e 1024×600 + o zoom de 135% de 1280×800 (948×593) e de 1440×900 (1067×667) */
 const TAMANHOS_DO_LOTES = [[1000, 600], [1126, 579], [1440, 800], [1240, 800], [1024, 600], [948, 593], [1067, 667]];
 /* P141 (Gabriel 28/10, decisão a) — a Conciliação (3 cards lado a lado) só de 1000px para cima: abaixo disso ela nunca coube, nem no código
@@ -154,11 +158,20 @@ const mapaPasto = (nome) => async (p) => {
   await p.locator('[data-testid="mapa-painel"]').waitFor({ timeout: 4000 }); // o painel abriu de verdade (senão o cenário falha)
 };
 const MAPA_TAMANHOS = [[1126, 579], [1300, 704], [1366, 768], [1440, 800]];
+/* UI-MODAL-AVISOS-01 — o "ver por item" mora na LISTA de avisos da nota (a linha "N avisos · ver ▾" recolhida): o gesto abre a lista antes */
+const verPorItem = async (p) => {
+  const ver = p.locator('[data-testid="ver-por-item"]');
+  if (!(await ver.isVisible().catch(() => false))) { const linha = p.locator('[data-testid="xml-avisos-linha"]'); if (await linha.count()) await linha.first().click(); }
+  await ver.first().click();
+};
 const CENARIOS = [
   /* ACESSO-CONVITE-01 PR 1 — a entrada (e o "Esqueci minha senha"), a página do link do e-mail (convite; o Enviar vazio mostra os erros
      nos campos, no lugar reservado) e o "Trocar senha" (aberto; e com os três erros) */
   { nome: 'entrada', url: 'tela=entrada' },
   { nome: 'entrada-esqueci', url: 'tela=entrada', antes: clicar('[data-testid="entrada-trocar-modo"]') },
+  /* SEGURANCA-02 S2 — a entrada com a faixa da saída automática e o aviso de inatividade */
+  { nome: 'entrada-sessao-encerrada', url: 'tela=entrada&saida=inatividade' },
+  { nome: 'sessao-aviso', url: 'tela=sessao-aviso' },
   { nome: 'definir-senha-convite', url: 'tela=definir-senha&token_hash=bancada&type=invite' },
   { nome: 'definir-senha-erros', url: 'tela=definir-senha&token_hash=bancada&type=invite', antes: clicar('[data-testid="definir-senha"] button[type="submit"]') },
   { nome: 'definir-senha-sem-link', url: 'tela=definir-senha' },
@@ -259,6 +272,12 @@ const CENARIOS = [
      (1150 × 720): as 4 abas, o Resumo com "O que falta" e o motivo ao lado do Salvar. Os botões das outras abas abrem o cadastro travado. */
   { nome: 'compras-parceladas-layout', url: 'tela=compras-parceladas', tamanhos: [[918, 768], [1126, 579], [1280, 720], [1366, 768], [1920, 1080]],
     antes: async (p) => { await clicarRotulo(/^Compras parceladas$/)(p); await p.locator('[data-testid="chip-nf"]').first().waitFor(); } },
+  /* PARCELAMENTOS-01 v3 — a tela nova, as 3 abas (a aba pela URL), com a coluna Anexo; 1168 = a janela do Gabriel com a barra aberta */
+  { nome: 'parcelamentos-compras', url: 'tela=parcelamentos&aba=parcelas', tamanhos: [[1168, 720], [1126, 579], [1366, 768], [1920, 1080]],
+    antes: async (p) => { await p.locator('[data-testid="chip-nf"]').first().waitFor(); } },
+  { nome: 'parcelamentos-consorcios', url: 'tela=parcelamentos&aba=consorcios', tamanhos: [[1168, 720], [1126, 579], [1366, 768], [1920, 1080]] },
+  { nome: 'parcelamentos-seguros', url: 'tela=parcelamentos&aba=seguros', tamanhos: [[1168, 720], [1126, 579], [1366, 768], [1920, 1080]],
+    antes: async (p) => { await p.locator('[data-testid="seguro-linha"]').first().waitFor(); } },
   ...['Compra', 'Parcelas', 'Classificação', 'Documentos'].map((aba, i) => ({ nome: `compra-parcelada-nova-${['compra', 'parcelas', 'classificacao', 'documentos'][i]}`,
     url: 'tela=compras-parceladas', tamanhos: [...TAMANHOS_DO_CONSORCIO, [1280, 720], [1920, 1080]], regiao: '[role="dialog"]',
     semRolagem: { dentro: '[role="dialog"]', exceto: '[data-testid="corpo-da-obrigacao"] > div, [data-testid="lista-de-parcelas"], [data-testid="corpo-das-parcelas"], [data-testid="recado-da-compra"]' },
@@ -356,6 +375,8 @@ const CENARIOS = [
     antes: async (p) => { await p.waitForTimeout(900); if (!(await p.getByTestId('sem-safra').count())) throw new Error('sem o aviso "sem safra — escolha"'); } },
   { nome: 'lancamento-resumo-longo', url: 'tela=lancamento&m=editar&v=sal&resumo=longo', alturasComo: 'tela=lancamento&m=editar&v=sal' },
   /* NOTA-PAGA-POR-TERCEIRO-01 — "Quem paga" na aba Pagamento de uma saída Programada: Nós (o de sempre), Terceiro (o formulário) e já marcado */
+  /* CONTA-INATIVA-NO-LANCAMENTO-01 — o Editar com a conta INATIVADA: o nome + 'inativa' no gatilho e no Resumo (nunca o id) */
+  { nome: 'lancamento-conta-inativa', url: 'tela=lancamento&m=editar&v=sal&inativa=1' },
   { nome: 'lancamento-terceiro-nos', url: 'tela=lancamento&m=editar&v=sal', antes: clicarTexto('Pagamento') },
   { nome: 'lancamento-terceiro-escolher', url: 'tela=lancamento&m=editar&v=sal', antes: async (p) => { await clicarTexto('Pagamento')(p);
     await p.locator('[data-testid="quem-paga"] button', { hasText: /^Terceiro/ }).click(); await p.waitForTimeout(300); } },
@@ -1412,7 +1433,7 @@ const CENARIOS = [
       { nome: 'lotes-ficha-carimbo', url: URL, tamanhos: T, regiao: '[data-testid="ficha-do-lote"]', antes: async (p) => { await lista(p);
         await p.locator('[data-testid="lote-nome"]', { hasText: /^7R$/ }).first().click(); await p.locator('[data-testid="ficha-do-lote"]').waitFor(); await p.waitForTimeout(600); } },
       { nome: 'lotes-ficha-historico', url: URL, tamanhos: T, regiao: '[data-testid="ficha-do-lote"]', antes: async (p) => { await ficha(p);
-        await p.locator('[data-testid="ficha-do-lote"]').getByRole('button', { name: /^Histórico$/ }).click();
+        await p.locator('[data-testid="ficha-do-lote"]').getByRole('tab', { name: /^Histórico$/ }).click();
         await p.locator('[data-testid="linha-historico"]').first().waitFor(); await p.waitForTimeout(400); } },
     ];
   })(),
@@ -1424,9 +1445,13 @@ const CENARIOS = [
     return [
       /* a coluna Fazenda é a ÚNICA flexível: com as fixas largas demais ela some sem corte nenhum (visto no print de 13/11 com o "No ano") —
          a cena recusa se ela ficar abaixo de 70 px */
-      { nome: 'fazendas-lista', url: 'tela=fazendas&f=lista', tamanhos: TAM, regiao: '[data-testid="lista-de-fazendas"]', antes: async (p) => {
+      { nome: 'fazendas-lista', url: 'tela=fazendas&f=lista', tamanhos: TAM, regiao: '[data-testid="lista-de-fazendas"]',
+        /* CAD-FAZENDAS-02 — o valor dos cards da lista a 18 (pedido do Gabriel 07:13: "aumentar as fontes dos principais dos cards") */
+        reguaExcecoes: [{ testid: /^kpi-[a-z-]+-valor$/, tipo: 'valor em destaque', ate: 18, motivo: 'cards da lista de fazendas a 18 (Gabriel 03/12 07:13)' }],
+        antes: async (p) => {
         await pronta('[data-testid="fazenda-linha"]')(p);
-        const w = await p.locator('[data-testid="tabela-fazendas"] thead th').nth(1).evaluate((e) => e.getBoundingClientRect().width);
+        /* CAD-FAZENDAS-02: a coluna pelo NOME (a Fazenda passou a ser a 1ª; o índice fixo media o 'Cód.') */
+        const w = await p.locator('[data-testid="tabela-fazendas"] thead th', { hasText: /^Fazenda/ }).first().evaluate((e) => e.getBoundingClientRect().width);
         /* LIMPEZA-TELAS-01 C5: o mínimo subiu de 70 para 105 ("Faz. Sto. Expedito" inteiro) */
         if (w < 105) throw new Error(`a coluna Fazenda tem ${Math.round(w)} px (mínimo 105)`); } },
       /* UI-PADRAO-01 piloto (Gabriel 29/11, mock aprovado 10:38) — a ficha em ABAS: cada aba uma cena (nada rola na página, a 1168×640 também) */
@@ -1436,6 +1461,12 @@ const CENARIOS = [
             await pronta('[data-testid="cadastro-tres-medidas"]')(p); await p.locator(`[data-testid="cadastro-aba-${aba}"]`).click(); await pronta(`[data-testid="${miolo}"]`)(p); } })),
       /* CADASTRO-PASTOS-LAYOUT (Gabriel 01/12 13:38) — a aba Pastos DENTRO da ficha (a barra pelo portal): a barra ao lado das abas passava
          da área útil e a página rolava para o lado. A cena recusa: o "+ Novo pasto" fora da janela, ou qualquer rolagem lateral na casca. */
+      /* VALOR-TERRA-01 — a aba Valor da terra (série + gráfico) e o formulário da Nova avaliação aberto (prévia antes de gravar) */
+      { nome: 'fazenda-aba-terra', url: 'tela=fazendas&f=cadastro', tamanhos: [...TAM, [1168, 640]], regiao: '[data-testid="cadastro-valor-da-terra"]',
+        antes: async (p) => { await p.locator('[data-testid="cadastro-aba-terra"]').click(); await p.locator('[data-testid="terra-linha"]').first().waitFor({ timeout: 8000 }); } },
+      { nome: 'fazenda-aba-terra-nova', url: 'tela=fazendas&f=cadastro', tamanhos: [...TAM, [1168, 640]], regiao: '[data-testid="cadastro-valor-da-terra"]',
+        antes: async (p) => { await p.locator('[data-testid="cadastro-aba-terra"]').click(); await p.locator('[data-testid="terra-nova"]').click();
+          await p.locator('[data-testid="terra-form-nova"]').waitFor({ timeout: 8000 }); } },
       { nome: 'fazenda-aba-pastos', url: 'tela=fazendas&f=cadastro', tamanhos: [...TAM, [1168, 640]], regiao: '[data-testid="pastos-barra"]',
         antes: async (p) => {
           await pronta('[data-testid="cadastro-tres-medidas"]')(p); await p.locator('[data-testid="cadastro-aba-pastos"]').click();
@@ -1964,6 +1995,13 @@ const CENARIOS = [
       if (/\bnull\b/.test(tudo ?? '')) throw new Error('a Visão geral mostra o texto "null"');
       if (!/\d/.test(reb ?? '')) throw new Error(`o card Rebanho sem número com a fazenda sem gado: "${reb}"`);
     } },
+  /* VISAO-GERAL-3-BLOCOS-01 (mock aprovado 28/11) — o perfil dono: Caixa no mês · Rebanho no mês · Próximos 30 dias (sem leitor: "—"), Global
+     e uma fazenda; os 3 da mesma largura e nada corta */
+  { nome: 'visao-geral-3-blocos', url: 'tela=visao-geral-02', tamanhos: TAMANHOS_DOS_3_BLOCOS, antes: (p) => p.waitForTimeout(2500) },
+  { nome: 'visao-geral-3-blocos-fazenda', url: 'tela=visao-geral-02&fz=fA', tamanhos: TAMANHOS_DOS_3_BLOCOS, antes: (p) => p.waitForTimeout(2500) },
+  /* MULTIATIVIDADE (Chat 03/12 11:20) — os cartões pelas atividades: só pecuária (como a Vera) e só lavoura; o misto (NJ) é a cena de cima */
+  { nome: 'visao-geral-multi-pec', url: 'tela=visao-geral-02&ativ=pec', tamanhos: TAMANHOS_DOS_3_BLOCOS, antes: (p) => p.waitForTimeout(2500) },
+  { nome: 'visao-geral-multi-agri', url: 'tela=visao-geral-02&ativ=agri', tamanhos: TAMANHOS_DOS_3_BLOCOS, antes: (p) => p.waitForTimeout(2500) },
   /* VISAO-GERAL-PENDENCIAS-01 (Gabriel 17/11 06:53: "medir certinho para não quebrar") — Pendências do mês + Área na coluna da direita, Caixa |
      Rebanho lado a lado: nenhum texto quebrando, número cortado ou card vazando em 1000, 1280, 1440 e 1920; cheio (a conta de nome longo, o
      cartão fora, Receita, Boletos, fechamento faltando + o aviso do rebanho), o cliente EM DIA e uma fazenda */
@@ -2119,6 +2157,16 @@ const CENARIOS = [
   { nome: 'contas-of-conectar', url: 'tela=contas&barra=32&of=conectar', tamanhos: TAMANHOS_DO_CONTRATO.filter(([w]) => w >= 1000), regiao: '[data-testid="openfinance-conectar-linha"]',
     antes: async (p) => { await p.locator('[data-testid="openfinance-termo-aceito"]').waitFor(); await p.waitForTimeout(300); } },
   /* OPENFINANCE-PRONTO-NJ-01 (1)+(7) — "Bancos conectados" como a Pluggy vê: nome, Empresa, os 4 estados e a frase inteira das que não completaram */
+  /* OF-TERMO-01 — a página do TITULAR (sem login; celular 390×844 e computador) e o passo "Termo" na aba TecnoSpeed (com e sem o produtor ligado).
+     EXCEÇÃO DECLARADA (Chat 04/12 "exceção ok — só a página pública /termo/<token> (celular, produtor)"): a página pública mede pela RÉGUA DO
+     TOQUE (MOBILE-01: texto ≤ 16, rótulo ≤ 13, título ≤ 20, alvo ≥ 44px) — é o mock aprovado 13:43, para o produtor no celular, fora do sistema.
+     O passo "Termo" DENTRO do sistema segue a régua normal (as cenas contas-of-tecnospeed-termo, sem exceção). */
+  { nome: 'termo-of', url: 'tela=termo-of', tamanhos: [[390, 844], [750, 483], [1000, 600], [1168, 700], [1440, 800]], reguaDoToque: true },
+  { nome: 'termo-of-assinado', url: 'tela=termo-of&estado=assinado', tamanhos: [[390, 844], [1168, 700]], reguaDoToque: true },
+  { nome: 'contas-of-tecnospeed-termo', url: 'tela=contas&barra=32&of=tecnospeed', tamanhos: TAMANHOS_DO_CONTRATO.filter(([w]) => w >= 1000), regiao: '[data-testid="termo-do-of"]' },
+  /* OF-TERMO-01 (Chat 18:26) — SEM PAGADOR (a Santa Rita): o produtor se escolhe direto; o termo vem antes do pagador */
+  { nome: 'contas-of-tecnospeed-termo-sem-pagador', url: 'tela=contas&barra=32&of=tecnospeed&termo=sem-pagador', tamanhos: TAMANHOS_DO_CONTRATO.filter(([w]) => w >= 1000), regiao: '[data-testid="termo-do-of"]' },
+  { nome: 'contas-of-tecnospeed-termo-sem', url: 'tela=contas&barra=32&of=tecnospeed&termo=sem', tamanhos: TAMANHOS_DO_CONTRATO.filter(([w]) => w >= 1000), regiao: '[data-testid="termo-do-of"]' },
   { nome: 'contas-of-lista', url: 'tela=contas&barra=32&of=lista', tamanhos: TAMANHOS_DO_CONTRATO, regiao: '[data-testid="openfinance-desconectar-dialogo"]',
     visivelNaTela: { sels: ['[data-testid="openfinance-conexao-frase"]'], inteirosEm: ['[data-testid="openfinance-conexoes"]'] },
     antes: async (p) => { await p.locator('[data-testid="openfinance-conexao"]').first().waitFor(); await p.waitForTimeout(300); } },
@@ -2138,6 +2186,16 @@ const CENARIOS = [
       await p.locator('[data-testid="campo-inativa-desde-frase"]', { hasText: v === 'ok' ? 'Confere' : 'mova-os' }).waitFor({ state: 'attached' });
       await p.waitForTimeout(300);
     } })),
+  /* CONTAS-TITULAR-COLUNA-01 — a coluna Titular com as 23 contas no desenho da Santa Rita (nomes longos, 2 titulares, vazios = "falta"),
+     e o filtro múltiplo "Titular" aberto; 0 corte e 0 rolagem lateral */
+  { nome: 'contas-titular', url: 'tela=contas&barra=32&n=sr', tamanhos: [...TAMANHOS_DO_CONTRATO, [1168, 657], [1366, 768]] },
+  { nome: 'contas-titular-filtro', url: 'tela=contas&barra=32&n=sr', tamanhos: [[1168, 657], [1366, 768]],
+    regiao: '[data-testid="filtro-titular-painel"]', antes: clicar('[data-testid="filtro-titular-gatilho"]') },
+  /* CADASTROS-PADRAO-01 — o modo VER (ficha de banco) nas mesmas abas; o cartão com o final '•••• 3146' e a conta que paga */
+  ...['dados', 'gerente', 'saldo', 'importacao'].map((aba) => ({ nome: `contas-ver-${aba}`, url: `tela=contas&barra=32&v=ver&aba=${aba}`,
+    tamanhos: TAMANHOS_DO_CONTRATO, regiao: '[data-testid="modal-conta-bancaria"]' })),
+  { nome: 'contas-ver-cartao', url: 'tela=contas&barra=32&n=longo&v=ver&aba=dados&cartao=1', tamanhos: [...TAMANHOS_DO_CONTRATO, [1366, 768]],
+    regiao: '[data-testid="modal-conta-bancaria"]' },
   ...['dados', 'saldo', 'importacao'].map((aba) => ({ nome: `contas-nova-${aba}`, url: `tela=contas&barra=32&v=nova&aba=${aba}`,
     tamanhos: TAMANHOS_DO_CONTRATO, regiao: '[data-testid="modal-conta-bancaria"]' })),
   /* UI-SIDEBAR-ESTREITA-01 — a barra lateral de verdade (V2Sidebar, `LARGURA_DA_LATERAL`) com o grupo Financeiro aberto. Com nomes que
@@ -2500,22 +2558,22 @@ const CENARIOS = [
      (1180×660) com a Conta larga, o atalho opcional, o Total fixo e o rodapé; respondido o atalho; e o "Escolher outra conta…" do Juntar */
   { nome: 'lancamento-xml-sugestao-itens', url: 'tela=lancamento&m=novo&v=xmlsug3', tamanhos: TAMANHOS_DO_CONSORCIO,
     semRolagem: { dentro: '[role="dialog"]', exceto: '[data-testid="contas-quadro"] .overflow-y-auto, [data-testid="resumo-lancamento"]' },
-    antes: async (p) => { await p.locator('[data-testid="ver-por-item"]').click(); await p.locator('[data-testid="classificar-itens"]').waitFor({ timeout: 8000 }); await p.waitForTimeout(300); } },
+    antes: async (p) => { await verPorItem(p); await p.locator('[data-testid="classificar-itens"]').waitFor({ timeout: 8000 }); await p.waitForTimeout(300); } },
   { nome: 'lancamento-xml-sugestao-classificar', url: 'tela=lancamento&m=novo&v=xmlsug3', tamanhos: TAMANHOS_DO_CONSORCIO,
     semRolagem: { dentro: '[data-testid="classificar-itens-modal"]', exceto: '[data-testid="contas-rolagem"]' },
-    antes: async (p) => { await p.locator('[data-testid="ver-por-item"]').click(); await p.locator('[data-testid="classificar-itens"]').click(); await p.locator('[data-testid="classificar-itens-modal"]').waitFor({ timeout: 8000 }); await p.waitForTimeout(400); } },
+    antes: async (p) => { await verPorItem(p); await p.locator('[data-testid="classificar-itens"]').click(); await p.locator('[data-testid="classificar-itens-modal"]').waitFor({ timeout: 8000 }); await p.waitForTimeout(400); } },
   /* NF 7.611 (Gabriel 28/11 08:18) — 37 itens, 20 sem conta: as LINHAS dos itens aparecem (a lista rola por dentro; o Total por conta tem teto) */
   { nome: 'lancamento-xml-sugestao-37-itens', url: 'tela=lancamento&m=novo&v=xmlsug37', tamanhos: [[1000, 600], [1126, 579], [1168, 657], [1280, 720], [1440, 800], [1920, 1080]],
     semRolagem: { dentro: '[data-testid="classificar-itens-modal"]', exceto: '[data-testid="contas-rolagem"], [data-testid="contas-total-rolagem"]' },
-    antes: async (p) => { await p.locator('[data-testid="ver-por-item"]').click(); await p.locator('[data-testid="classificar-itens"]').click(); await p.locator('[data-testid="classificar-itens-modal"]').waitFor({ timeout: 8000 }); await p.waitForTimeout(400);
+    antes: async (p) => { await verPorItem(p); await p.locator('[data-testid="classificar-itens"]').click(); await p.locator('[data-testid="classificar-itens-modal"]').waitFor({ timeout: 8000 }); await p.waitForTimeout(400);
       /* a prova do bug (a lista tinha 0px): altura para pelo menos 5 linhas de 32px mesmo na janela mais baixa (1126×579: 188px) */
       const h = await p.locator('[data-testid="contas-rolagem"]').evaluate((e) => e.clientHeight);
       if (h < 5 * 32) throw new Error(`a lista dos itens tem ${h}px (menos de 5 linhas): o Total espremeu os itens`); } },
   { nome: 'lancamento-xml-sugestao-respondida', url: 'tela=lancamento&m=novo&v=xmlsug3', tamanhos: TAMANHOS_DO_CONSORCIO,
     semRolagem: { dentro: '[data-testid="classificar-itens-modal"]', exceto: '[data-testid="contas-rolagem"]' },
-    antes: async (p) => { await p.locator('[data-testid="ver-por-item"]').click(); await p.locator('[data-testid="classificar-itens"]').click(); await p.locator('[data-testid="pergunta-5-manutencao"]').click(); await p.waitForTimeout(300); } },
+    antes: async (p) => { await verPorItem(p); await p.locator('[data-testid="classificar-itens"]').click(); await p.locator('[data-testid="pergunta-5-manutencao"]').click(); await p.waitForTimeout(300); } },
   { nome: 'lancamento-xml-sugestao-outra-conta', url: 'tela=lancamento&m=novo&v=xmlsug3', tamanhos: TAMANHOS_DO_CONSORCIO,
-    antes: async (p) => { await p.locator('[data-testid="ver-por-item"]').click(); await p.locator('[data-testid="classificar-itens"]').click(); await p.locator('[data-testid="contas-juntar"]').click();
+    antes: async (p) => { await verPorItem(p); await p.locator('[data-testid="classificar-itens"]').click(); await p.locator('[data-testid="contas-juntar"]').click();
       await p.locator('[data-testid="contas-juntar-outra-conta"]').click(); await p.locator('[data-testid="contas-juntar-outra"]').waitFor({ timeout: 8000 }); await p.waitForTimeout(400); } },
   /* FINANC-VINCULO-OBRIGATORIO-01 FASE 1 — "Vincular a um contrato" (nenhum escolhido; selo do valor igual), um escolhido, e a lista das pendências */
   { nome: 'contrato-vinculo-lista', url: 'tela=vinculo-contrato&v=lista', tamanhos: TAMANHOS_DO_CONSORCIO,
@@ -2572,9 +2630,29 @@ const CENARIOS = [
   /* o menu ABERTO se mede no PAINEL (o padrão das cenas de seletor aberto: `fechamento-grupo-*`) — o painel fica por cima dos campos de propósito */
   { nome: 'morte-modal-motivo-aberto', url: 'tela=morte&v=', tamanhos: [[1126, 579], [1440, 800]], regiao: '[data-testid="searchable-select-painel"]',
     antes: async (p) => { await p.locator('button', { hasText: 'Selecione o motivo' }).click(); await p.locator('[data-testid="searchable-select-painel"]').waitFor({ timeout: 8000 }); await p.waitForTimeout(300); } },
+  /* UI-DROPDOWN-PADRAO-02 (Chat 02/12 18:20/18:49) — as 4 listas do pedido ABERTAS a 1168 com a barra lateral aberta e a barra real do topo (+1366/1440):
+     item 24px a 10, ≥ 12 itens antes de rolar; o painel se mede inteiro (botões dentro) */
+  ...[
+    ['morte-categoria', 'tela=morte&v=&barra=32', async (p) => { await p.locator('label', { hasText: /^Categoria/ }).first().locator('xpath=..').locator('button').first().click(); }, '[data-testid="searchable-select-painel"]'],
+    ['fin-fornecedor', 'tela=financeiro&barra=32', async (p) => { await p.locator('[data-testid="filtro-fornecedor-gatilho"]').click(); }, '[data-testid="filtro-fornecedor-painel"]'],
+    ['lanc-plano', 'tela=lancamento&m=novo&barra=32', async (p) => { await p.getByRole('combobox').filter({ hasText: /subcentro/i }).first().click(); }, '[data-radix-popper-content-wrapper]'],
+    ['lanc-fazenda', 'tela=lancamento&m=novo&barra=32', async (p) => { await p.locator('label', { hasText: /^Fazenda/ }).first().locator('xpath=..').locator('button').first().click(); }, '[data-testid="searchable-select-painel"], [role="listbox"]'],
+  ].map(([n, url, abrir, regiao]) => ({ nome: `dropdown-padrao-${n}`, url, tamanhos: [[1168, 680], [1366, 768], [1440, 800]], regiao,
+    antes: async (p) => { await abrir(p); await p.locator(regiao).first().waitFor({ timeout: 8000 }); await p.waitForTimeout(300); } })),
   /* NOTA-FORNECEDOR-COMPARAR-01 — o comparar antes de atualizar o cadastro, normal e "nao parece o certo"; e o "Confirmar"; FORN-NOTA-ATUALIZAR-01: `provavel` */
   ...['', 'mesmo', 'errado', 'provavel'].map((x) => ({ nome: `comparar-cadastro${x ? `-${x}` : ''}`, url: `tela=comparar-cadastro&v=${x}`, tamanhos: TAMANHOS_DO_CONSORCIO,
     semRolagem: { dentro: '[role="dialog"]', exceto: '[data-testid="comparar-corpo"]' } })),
+  /* VENCIDOS-RESOLVER-01 — a lista de resolver: cheia (o corpo rola), vazia e a leitura que falhou; altura fixa, régua de 1168 */
+  ...['', 'vazio', 'falha'].map((x) => ({ nome: `resolver-vencidos${x ? `-${x}` : ''}`, url: `tela=resolver-vencidos&v=${x}`, tamanhos: TAMANHOS_DO_CONSORCIO })),
+  /* LANC-DUPLICATA-01 — o Juntar (fica UM): a prévia, com vínculos do extrato e a recusa do banco; o diálogo tem altura fixa e só o par rola */
+  ...['', 'vinculos', 'recusa'].map((x) => ({ nome: `juntar-lancamentos${x ? `-${x}` : ''}`, url: `tela=juntar-lancamentos&v=${x}`, tamanhos: TAMANHOS_DO_CONSORCIO })),
+  /* RECORRENCIA-MODAL-02 — o modal Nova/Editar recorrência (mock v1 aprovado): nada corta, o corpo e o Resumo não rolam a 1168 */
+  ...['', 'editar'].map((x) => ({ nome: `recorrencia-modal${x ? `-${x}` : ''}`, url: `tela=recorrencia-modal&v=${x}`, tamanhos: [[1126, 579], [1168, 760], [1366, 768], [1440, 800]], regiao: '[role="dialog"]' })),
+  /* AUDITORIA-ABA-01 — a tabela única de auditoria (a aba do lançamento): sublinhas por campo, o agrupado do minuto, textos longos e o vazio */
+  ...['', 'vazio'].map((x) => ({ nome: `tabela-auditoria${x ? `-${x}` : ''}`, url: `tela=tabela-auditoria&v=${x}`, tamanhos: TAMANHOS_DO_CONSORCIO })),
+  /* AUDITORIA-CENTRAL-01 — a Central de Auditoria: 40 eventos longos (o agrupado do minuto, o cancelar com motivo comprido), o vazio e o detalhe aberto */
+  ...['', 'vazio'].map((x) => ({ nome: `central-auditoria${x ? `-${x}` : ''}`, url: `tela=central-auditoria&v=${x}`, tamanhos: TAMANHOS })),
+  { nome: 'central-auditoria-detalhe', url: 'tela=central-auditoria&v=detalhe', tamanhos: TAMANHOS, regiao: '[role="dialog"]' },
   /* FORN-ACHAR-CNPJ-01 — o confirmar é o do cadastro que É o da nota (o de nome à mão não oferece o CNPJ: nada vem marcado) */
   { nome: 'comparar-cadastro-confirmar', url: 'tela=comparar-cadastro&v=mesmo', tamanhos: TAMANHOS_DO_CONSORCIO, semRolagem: { dentro: '[role="dialog"]', exceto: '[data-testid="comparar-corpo"]' },
     antes: clicar('[data-testid="comparar-atualizar"]') },
@@ -3983,14 +4061,21 @@ function medirSemRolarVertical(sel) {
    aba com ALVO de pelo menos 44 px de altura — a altura vira MÍNIMO). Só nas cenas marcadas `reguaDoToque: true` (o argumento vira
    `{ regiao, toque: true }`); nas outras, nada muda. */
 function medirFonteRegua(alvo) {
+  /* REGUA-UNICA-01 (Chat 03/12 14:46) — os limites vêm de `src/lib/ui/regua.json` (o MESMO arquivo dos componentes), lido no node e passado
+     aqui em `alvo.regua`; a régua velha de 25/11 (11/10/13/28) saiu. */
   const regiao = alvo && typeof alvo === 'object' ? alvo.regiao : alvo;
   const toque = !!(alvo && typeof alvo === 'object' && alvo.toque);
+  const R = alvo && typeof alvo === 'object' && alvo.regua ? alvo.regua : null;
+  if (!R) throw new Error('medirFonteRegua sem a régua (regua.json)');
   const raiz = (regiao && document.querySelector(regiao)) || document.body;
-  const LIM = toque ? { titulo: 20, campo: 16, data: 15, rotulo: 13, linha: 16, destaque: 30, altura: 44 }
-    : { titulo: 13, campo: 11, data: 10, rotulo: 10, linha: 11, destaque: 16, altura: 28 };
+  const LIM = toque ? { titulo: R.toque.titulo, tituloTela: R.toque.titulo, campo: R.toque.campo, data: R.toque.data, rotulo: R.toque.rotulo,
+      linha: R.toque.linha, texto: R.toque.linha, destaque: R.toque.destaque, altura: R.toque.altura, aba: R.toque.altura, alturaLinha: null }
+    : { titulo: R.tituloModal, tituloTela: R.tituloTela, campo: R.controle.fonte, data: R.data, rotulo: R.cabecalho, linha: R.texto, texto: R.texto,
+      destaque: R.destaque, altura: R.controle.altura, aba: R.aba, alturaLinha: R.linha, finTexto: R.tabelaFinanceiro.texto, finLinha: R.tabelaFinanceiro.linha };
   const CAMPO = 'input:not([type="checkbox"]):not([type="radio"]):not([type="hidden"]):not([type="range"]):not([type="file"]), textarea, select, button, [role="tab"], [role="combobox"]';
   const DATA = /^\d{2}\/\d{2}(\/\d{2}(\d{2})?)?$/;
-  const NUMERO = /^[-+−]?\s*(R\$\s*)?[-−]?\d[\d.,]*\s*(%|@|cab|kg|ha|t)?$/i;
+  /* REGUA-UNICA-01: o número abreviado do card (R$ 4,9M · 380,0K · 1,2 Mi · 2 bi) também é número */
+  const NUMERO = /^(—|[-+−]?\s*(R\$\s*)?[-−]?\d[\d.,]*\s*(K|M|Mi|mi|bi|mil)?\s*(%|@|cab|kg|ha|t)?)$/i;   // "—" = o dado ausente no lugar do número
   const visivel = (el) => { const r = el.getBoundingClientRect(); if (r.width < 1 || r.height < 1) return false;
     const st = getComputedStyle(el); return st.visibility !== 'hidden' && st.display !== 'none' && Number(st.opacity) > 0; };
   const curto = (t) => String(t ?? '').replace(/\s+/g, ' ').trim().slice(0, 40);
@@ -4006,32 +4091,47 @@ function medirFonteRegua(alvo) {
   const titulos = new Set([...document.querySelectorAll('[role="dialog"][aria-labelledby]')].map((d) => document.getElementById(d.getAttribute('aria-labelledby'))).filter(Boolean));
   const classe = (el, texto) => {
     if ([...titulos].some((t) => t.contains(el))) return ['título de modal', LIM.titulo];
+    if (el.closest('h1, h2, h3, [role="heading"]')) return ['título de tela', LIM.tituloTela];
+    /* REGUA-UNICA-01: o CARTÃO clicável (`data-cartao`: um botão que é card/KPI) não é controle — o número dele é `destaque`, o resto é texto */
+    if (el.closest('[data-cartao]')) return NUMERO.test(texto) ? ['valor em destaque', LIM.destaque] : ['texto', LIM.texto];
     const campo = el.closest(CAMPO);
     if (campo) return [campo.matches('[role="tab"]') ? 'aba' : campo.matches('button') ? 'botão' : 'campo', LIM.campo];
     if (DATA.test(texto)) return ['data', LIM.data];
-    if (el.closest('th, label, [role="columnheader"]')) return ['rótulo/cabeçalho', LIM.rotulo];
-    if (el.closest('td, [role="cell"], [role="gridcell"]')) return ['linha de tabela', LIM.linha];
+    /* REGUA-UNICA-01: 9,5 é o CABEÇALHO DA TABELA (th/columnheader); o rótulo de campo/filtro (`label`) é texto (10) */
+    if (el.closest('th, [role="columnheader"]')) return ['rótulo/cabeçalho', LIM.rotulo];
+    if (!toque && el.closest('label')) return ['texto', LIM.texto];
+    if (el.closest('td, [role="cell"], [role="gridcell"]')) return el.closest('.table-financeiro') && LIM.finTexto ? ['linha de tabela', LIM.finTexto] : ['linha de tabela', LIM.linha];
     if (NUMERO.test(texto)) return ['valor em destaque', LIM.destaque];
-    return null;
+    /* o texto SOLTO (subtítulo, frase, chip, legenda): era ignorado — foi por aí que o "quem fez o quê" a 11px passou */
+    return ['texto', LIM.texto];
   };
   /* o texto: cada nó de texto visível pelo elemento que o desenha (o tamanho é o dele) */
   const andar = document.createTreeWalker(raiz, NodeFilter.SHOW_TEXT);
   for (let n = andar.nextNode(); n; n = andar.nextNode()) {
     const texto = curto(n.textContent); const el = n.parentElement;
     if (!texto || !el || el.closest('svg, script, style, [aria-hidden="true"]') || !visivel(el)) continue;
+    /* o texto SÓ DE LEITOR DE TELA (`sr-only`: 1×1 recortado, o "Close" do X do Dialog) não é desenhado — não tem fonte que se veja */
+    { const r = el.getBoundingClientRect(); if (r.width <= 1 && r.height <= 1) continue; }
     const c = classe(el, texto); if (!c) continue;
     const fs = parseFloat(getComputedStyle(el).fontSize);
     if (fs > c[1] + 0.05) acusar(el, c[0], 'fonte', fs, c[1], texto);
   }
   /* os campos (o texto deles não é nó: valor e placeholder) e a ALTURA de campo/botão (textarea cresce por desenho: só a fonte) */
   for (const el of raiz.querySelectorAll(CAMPO)) {
-    if (!visivel(el)) continue;
+    if (!visivel(el) || el.matches('[data-cartao]')) continue;
     const tipo = el.matches('[role="tab"]') ? 'aba' : el.matches('button') ? 'botão' : 'campo';
     const rotulo = el.getAttribute('aria-label') || el.value || el.getAttribute('placeholder') || el.textContent;
     if (el.matches('input, textarea, select')) { const fs = parseFloat(getComputedStyle(el).fontSize); if (fs > LIM.campo + 0.05) acusar(el, tipo, 'fonte', fs, LIM.campo, rotulo); }
     const h = el.getBoundingClientRect().height;
     if (toque) { if (h < LIM.altura - 0.5) acusar(el, tipo, 'alvo', h, LIM.altura, rotulo); }
-    else if (!el.matches('textarea') && h > LIM.altura + 0.5) acusar(el, tipo, 'altura', h, LIM.altura, rotulo);
+    else if (!el.matches('textarea')) { const lim = tipo === 'aba' ? LIM.aba : LIM.altura; if (h > lim + 0.5) acusar(el, tipo, 'altura', h, lim, rotulo); }
+  }
+  /* a LINHA da tabela (Chat 14:46: linha 24; a do Financeiro 19,5) — a do cabeçalho conta como linha também */
+  if (LIM.alturaLinha) for (const tr of raiz.querySelectorAll('tr')) {
+    if (!visivel(tr)) continue;
+    const lim = tr.closest('.table-financeiro') ? LIM.finLinha : LIM.alturaLinha;
+    const h = tr.getBoundingClientRect().height;
+    if (h > lim + 0.5) acusar(tr, 'linha', 'altura', h, lim, tr.textContent);
   }
   return achados;
 }
@@ -4469,18 +4569,24 @@ try {
 
   /* UI-FONTES-REGUA-01 — AUTO-TESTE DA RÉGUA DE FONTE: cada limite estourado por 1px é achado; no limite (e o KPI a 16), nada */
   { const pf = await navegador.newPage({ viewport: { width: 900, height: 500 } });
-    await pf.setContent(`<div id="mau"><table><thead><tr><th style="font-size:11px">Cab mau</th></tr></thead><tbody><tr><td style="font-size:12px">Linha ma</td>
-      <td style="font-size:10px">01/02/2026</td><td style="font-size:11px"><span style="font-size:11px">02/03/2026</span></td></tr></tbody></table>
-      <button style="font-size:12px;height:20px">Botao mau</button><button style="font-size:10px;height:30px">Alto</button><input style="font-size:12px;height:20px" value="campo mau">
-      <div role="tab" style="font-size:12px">Aba ma</div><label style="font-size:11px">Rotulo mau</label><div style="font-size:17px">R$ 1.234,56</div>
-      <div role="dialog" aria-labelledby="tt"><h2 id="tt" style="font-size:14px">Titulo mau</h2></div></div>
-      <div id="bom"><table><thead><tr><th style="font-size:10px">Cab</th></tr></thead><tbody><tr><td style="font-size:11px">Linha</td><td style="font-size:10px">03/04/2026</td></tr></tbody></table>
-      <button style="font-size:11px;height:28px">Botao</button><input style="font-size:11px;height:28px" value="campo"><label style="font-size:10px">Rotulo</label>
-      <div style="font-size:16px">R$ 9.876,54</div><p style="font-size:20px">Texto de pagina fora da regua</p>
-      <div role="dialog" aria-labelledby="tb"><h2 id="tb" style="font-size:13px">Titulo</h2></div></div>`);
-    const mau = await pf.evaluate(medirFonteRegua, '#mau'); const bom = await pf.evaluate(medirFonteRegua, '#bom'); await pf.close();
+    /* REGUA-UNICA-01 — o fixture na régua de 14:46 (regua.json): cada limite +1px é achado; no limite, nada */
+    await pf.setContent(`<div id="mau"><table><thead><tr><th style="font-size:10.5px">Cab mau</th></tr></thead><tbody><tr style="height:26px"><td style="font-size:11px">Linha ma</td>
+      <td style="font-size:10px">01/02/2026</td></tr></tbody></table>
+      <button style="font-size:11px;height:20px">Botao mau</button><button style="font-size:10px;height:26px">Alto</button><input style="font-size:11px;height:20px" value="campo mau">
+      <div role="tab" style="font-size:11px;height:20px">Aba ma</div><div role="tab" style="font-size:10px;height:28px">Aba alta</div><label style="font-size:11px">Rotulo mau</label>
+      <div style="font-size:25px">R$ 1.234,56</div><p style="font-size:11px">Texto solto mau</p><h2 style="font-size:15px">Titulo de tela mau</h2>
+      <div role="dialog" aria-labelledby="tt"><h2 id="tt" style="font-size:15px">Titulo mau</h2></div></div>
+      <div id="bom"><table><thead><tr style="height:24px"><th style="font-size:9.5px">Cab</th></tr></thead><tbody><tr style="height:24px"><td style="font-size:10px">Linha</td><td style="font-size:9px">03/04/2026</td></tr></tbody></table>
+      <table class="table-financeiro"><tbody><tr style="height:19.5px"><td style="font-size:9px">Fin</td></tr></tbody></table>
+      <button style="font-size:10px;height:24px">Botao</button><input style="font-size:10px;height:24px" value="campo"><label style="font-size:10px">Rotulo</label><div style="font-size:24px">—</div>
+      <div role="tab" style="font-size:10px;height:26px">Aba</div><div style="font-size:24px">R$ 9.876,54</div><p style="font-size:10px">Texto de pagina na regua</p>
+      <h2 style="font-size:14px">Titulo de tela</h2><div role="dialog" aria-labelledby="tb"><h2 id="tb" style="font-size:14px">Titulo</h2></div>
+      <button data-cartao style="height:63px"><div style="font-size:24px">4.580</div><div style="font-size:10px">Area produtiva</div></button>
+      <button style="font-size:10px;height:24px"><span style="position:absolute;width:1px;height:1px;overflow:hidden;clip:rect(0,0,0,0);white-space:nowrap;font-size:16px">Close</span>X</button></div>`);
+    const mau = await pf.evaluate(medirFonteRegua, { regiao: '#mau', regua: REGUA_JSON }); const bom = await pf.evaluate(medirFonteRegua, { regiao: '#bom', regua: REGUA_JSON }); await pf.close();
     const tiposMau = new Set(mau.map((a) => `${a.tipo}/${a.medida}`));
-    const esperados = ['rótulo/cabeçalho/fonte', 'linha de tabela/fonte', 'data/fonte', 'botão/fonte', 'botão/altura', 'campo/fonte', 'aba/fonte', 'valor em destaque/fonte', 'título de modal/fonte'];
+    const esperados = ['rótulo/cabeçalho/fonte', 'linha de tabela/fonte', 'data/fonte', 'botão/fonte', 'botão/altura', 'campo/fonte', 'aba/fonte', 'aba/altura',
+      'valor em destaque/fonte', 'título de modal/fonte', 'título de tela/fonte', 'texto/fonte', 'linha/altura'];
     if (!esperados.every((t) => tiposMau.has(t)) || bom.length) {
       console.error(`check-ui-cortes: AUTO-TESTE DA RÉGUA DE FONTE FALHOU (faltou: ${esperados.filter((t) => !tiposMau.has(t)).join(', ') || 'nada'}; acusou no que cabe: ${bom.map((a) => a.texto).join(' | ') || 'nada'})`); process.exit(2);
     }
@@ -4492,16 +4598,16 @@ try {
       <div style="font-size:34px">R$ 1.284.530,17</div></div>
       <div id="bom"><button style="font-size:15px;height:44px">Aprovar</button><table><tbody><tr><td style="font-size:14px">Linha</td></tr></tbody></table>
       <input style="font-size:16px;height:48px" value="campo"><div style="font-size:28px">R$ 1.284.530,17</div></div>`);
-    const mau = await pf.evaluate(medirFonteRegua, { regiao: '#mau', toque: true });
-    const bom = await pf.evaluate(medirFonteRegua, { regiao: '#bom', toque: true });
-    const noComputador = await pf.evaluate(medirFonteRegua, '#bom'); await pf.close();
+    const mau = await pf.evaluate(medirFonteRegua, { regiao: '#mau', toque: true, regua: REGUA_JSON });
+    const bom = await pf.evaluate(medirFonteRegua, { regiao: '#bom', toque: true, regua: REGUA_JSON });
+    const noComputador = await pf.evaluate(medirFonteRegua, { regiao: '#bom', regua: REGUA_JSON }); await pf.close();
     const tiposMau = new Set(mau.map((a) => `${a.tipo}/${a.medida}`));
     const esperados = ['botão/alvo', 'campo/fonte', 'valor em destaque/fonte'];
     if (!esperados.every((t) => tiposMau.has(t)) || bom.length || noComputador.length === 0) {
       console.error(`check-ui-cortes: AUTO-TESTE DA RÉGUA DO TOQUE FALHOU (faltou: ${esperados.filter((t) => !tiposMau.has(t)).join(', ') || 'nada'}; acusou no que cabe: ${bom.map((a) => a.texto).join(' | ') || 'nada'}; a do computador acusou ${noComputador.length})`); process.exit(2);
     }
   }
-  registrar(`check-ui-cortes: régua de fonte (UI-FONTES-REGUA-01) reprova só os elementos do diff (${(REGUA.testids ?? []).length} testids) em ${REGUA.telas.size} tela(s) do diff${REGUA.telas.size ? `: ${[...REGUA.telas].join(', ')}` : ''}${REGUA.aviso ? ` (${REGUA.aviso})` : ''}`);
+  registrar(`check-ui-cortes: régua (REGUA-UNICA-01, src/lib/ui/regua.json) reprova a TELA tocada INTEIRA em ${REGUA.telas.size} tela(s) do diff (só pelo componente compartilhado, ao relatório: ${(REGUA.soPeloCompartilhado ?? new Set()).size})${REGUA.telas.size ? `: ${[...REGUA.telas].join(', ')}` : ''}${REGUA.aviso ? ` (${REGUA.aviso})` : ''}`);
 
   /* GATE-TELA-TETO-01 — AUTO-TESTE DO TETO: uma página em laço infinito tem de virar estouro (o contexto fecha) em ~2 s, não prender */
   const tt0 = Date.now(); const pgTeto = paginasDaMedicao(navegador); const pt = await pgTeto.nova({ viewport: { width: 400, height: 300 } });
@@ -4539,11 +4645,18 @@ try {
     }
     rastro.passo = 'medir';
     /* UI-FONTES-REGUA-01 — a régua: reprova só na tela do diff; a das antigas vai ao relatório. Com `--so-fonte`, só ela. */
-    const daFonte = await p.evaluate(medirFonteRegua, cen.reguaDoToque ? { regiao: cen.regiao ?? null, toque: true } : cen.regiao ?? null);
+    const daFonteBruto = await p.evaluate(medirFonteRegua, { regiao: cen.regiao ?? null, toque: !!cen.reguaDoToque, regua: REGUA_JSON });
+    /* CAD-FAZENDAS-02 (Gabriel 07:13, Chat 10:15/10:25) — EXCEÇÃO NOMEADA POR CENA, nunca teto geral: `reguaExcecoes: [{ testid, tipo, ate, motivo }]`
+       aceita SÓ o elemento daquele testid (regex), daquele tipo, até `ate` px; o que passar disso segue acusado. Vai ao relatório como exceção. */
+    const testidDe = (el) => (/\[([^\]]+)\]/.exec(String(el ?? '')) ?? [])[1] ?? '';
+    const excecaoDe = (a) => (cen.reguaExcecoes ?? []).find((x) => x.tipo === a.tipo && a.tamanho <= x.ate && x.testid.test(testidDe(a.elemento)));
+    const daFonte = daFonteBruto.filter((a) => !excecaoDe(a));
     /* ajuste 25/11 (Gabriel, opção 2): na tela do diff, reprova só o ELEMENTO do diff (`elementoDoDiff`, pelo testid); o antigo já aprovado vai
        ao relatório como exceção declarada (`sobARegua: false`) */
     const telaSob = REGUA.telas.has(telaDoCenario(cen));
-    const doDiff = (a) => telaSob && elementoDoDiff(a.elemento, REGUA.testids ?? [], REGUA.antigos);
+    /* REGUA-UNICA-01 (Chat 14:46: "qualquer fonte/altura acima do token em TODA tela tocada") — reprova a TELA tocada inteira, não só o
+       elemento do diff (a regra de 25/11 deixava a célula da tabela passar: ela não tem testid na linha do diff) */
+    const doDiff = () => telaSob;
     if (RELATORIO_FONTES && daFonte.length) fs.appendFileSync(RELATORIO_FONTES, daFonte.map((a) => JSON.stringify({ cena: cen.nome,
       tela: telaDoCenario(cen), tamanho: `${w}x${h}`, sobARegua: doDiff(a), tipo: a.tipo, medida: a.medida, elemento: a.elemento, px: a.tamanho, limite: a.limite })).join('\n') + '\n');
     if (SO_FONTE) { for (const a of daFonte.filter(doDiff)) meus.push({ tela: cen.nome, tamanho: `${w}x${h}`, regra: a.regra, texto: a.texto });

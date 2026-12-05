@@ -51,8 +51,8 @@ describe('FichaDoLote', () => {
     expect(within(kpis).getByText('25.600')).toBeTruthy();     // peso total 80 × 320
     expect(within(kpis).queryByText(/Custo/)).toBeNull();
     for (const aba of ['Nutrição', 'Sanidade', 'Reprodução', 'Destino e abates']) expect(screen.queryByText(aba)).toBeNull();
-    expect(screen.getByText('Resumo')).toBeTruthy();
-    expect(screen.getByText('Histórico')).toBeTruthy();
+    expect(screen.getByRole('tab', { name: 'Resumo' })).toBeTruthy();
+    expect(screen.getByRole('tab', { name: 'Histórico' })).toBeTruthy();
   });
 
   it('cancelar com lançamento: a frase do banco aparece na faixa e nada se avisa', async () => {
@@ -121,7 +121,7 @@ describe('FichaDoLote', () => {
     eventos.lista = [{ id: 'a1', criadoEm: '2026-11-06T17:45:00-03:00', usuarioId: 'u', via: null, acao: 'editou', resumo: 'motivo: lote editado', autor: 'Gabriel',
       antes: { sistema_id: 'sc', codigo: 'DF-NE-RC-05' }, depois: { sistema_id: null, codigo: 'DF-NE-RC-05' } }];
     montar();
-    fireEvent.click(screen.getByText('Histórico'));
+    fireEvent.click(screen.getByRole('tab', { name: 'Histórico' }));
     const linha = screen.getByTestId('linha-historico');
     expect(linha.textContent).toContain('06/11/2026');
     expect(linha.textContent).toContain('Confinamento');

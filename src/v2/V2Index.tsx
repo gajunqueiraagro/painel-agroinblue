@@ -93,6 +93,7 @@ import { AgriBarterTab } from '@/pages/AgriBarterTab';
 import { AgriEstoqueGraosTab } from '@/pages/AgriEstoqueGraosTab';
 import { ContratosTab } from '@/pages/ContratosTab';
 import FinanciamentosListaPage from '@/pages/FinanciamentosListaPage';
+import ParcelamentosPage, { type AbaDosParcelamentos } from '@/pages/ParcelamentosPage';
 import FinanciamentoDetalhe from '@/pages/FinanciamentoDetalhe';
 import FinanciamentosPainelTab from '@/pages/FinanciamentosPainelTab';
 import { ConciliacaoBancariaTab } from '@/pages/ConciliacaoBancariaTab';
@@ -466,6 +467,8 @@ export default function V2Index() {
     return 'home';
   })();
   const [section, setSection] = useState<V2Section>(sectionInicial);
+  /* a aba com que Parcelamentos abre (o modal do bem abre direto em Seguros); o menu volta ao padrão */
+  const [abaDosParcelamentos, setAbaDosParcelamentos] = useState<AbaDosParcelamentos>('parcelas');
   /* DRE-PAINEL-01 — o pedido "abra as Notas da Receita nesta aba", levado ao Financeiro e limpo quando ele o atende. */
   const [pedidoNotasDaReceita, setPedidoNotasDaReceita] = useState<AbaDaReceita | null>(null);
   // PR-B1-R5 — espelho da section ativa para captura sem closure stale.
@@ -1197,6 +1200,10 @@ export default function V2Index() {
     if (section === 'painel-financiamentos') return (
       <FinanciamentosPainelTab />
     );
+    /* PARCELAMENTOS-01 — a tela nova (compras · consórcios · seguros); o detalhe da compra abre na tela dos Financiamentos de sempre */
+    if (section === 'parcelamentos') return (
+      <ParcelamentosPage key={abaDosParcelamentos} abaInicial={abaDosParcelamentos} onDetalhe={(id) => { setFinanciamentoIdAlvo(id); setSection('financiamentos'); }} />
+    );
     if (section === 'financiamentos') return (
       <FinanciamentosViewV2
         initialFinanciamentoId={financiamentoIdAlvo ?? undefined}
@@ -1221,7 +1228,8 @@ export default function V2Index() {
     /* Cadastros › Locais de estoque — onde o grão fica (EL-01). */
     if (section === 'locais-estoque') return <CadastroLocaisEstoqueTab />;
     /* Cadastros › Patrimônio — os bens ligados aos lançamentos de Investimento (PATR-01). */
-    if (section === 'patrimonio') return <PatrimonioTela />;
+    /* PATR-BEM-MODAL-02 (Chat 14:08): o seguro do bem mora na aba Seguros (dono único) — o modal do bem abre Parcelamentos › Seguros */
+    if (section === 'patrimonio') return <PatrimonioTela aoAbrirSeguros={() => { setAbaDosParcelamentos('seguros'); setSection('parcelamentos'); }} />;
     /* Cadastros › Produtores — os titulares fiscais do cliente (FISCAL onda 1). */
     if (section === 'produtores') return <ProdutoresTela onIrParaContabilidade={() => setSection('contabilidade')} />;
     /* Cadastros › Contabilidade — o escritório e os contatos por área (CONTADOR-CONTATOS-01). */
@@ -1832,6 +1840,7 @@ export default function V2Index() {
     setVoltarAVisaoGeral(false);
     setVoltarPara(null);
     limparOCAoSairDoLancar(s);
+    setAbaDosParcelamentos('parcelas');
     setSection(s);
   }
 
@@ -1865,7 +1874,7 @@ export default function V2Index() {
      "fixo" de qualquer lista interna sobe junto. Foi o caso da colheita
      (`lancamentos-agricultura`), que nasceu escrita para app-shell e estava fora da lista. */
   /* MAPA-02a: 'mapa-geo-pastos' — o mapa vai até a base da janela (a altura vem do pai flex, nunca de altura fixa) */
-  const SECOES_APP_SHELL = new Set(['conciliacao', 'mapa-pastos', 'mapa-geo-pastos', 'conferencia-lancamentos', 'financiamentos', 'recorrencias', 'lancamentos-agricultura', 'barter-contratos', 'contas-a-pagar-receber', 'config-acessos',
+  const SECOES_APP_SHELL = new Set(['conciliacao', 'mapa-pastos', 'mapa-geo-pastos', 'conferencia-lancamentos', 'financiamentos', 'parcelamentos', 'recorrencias', 'lancamentos-agricultura', 'barter-contratos', 'contas-a-pagar-receber', 'config-acessos',
     /* FIN-VISAO-GERAL-01 PR 3 — a Visão Geral tem blocos de altura fixa e nada rola na página: a altura vem do pai */
     'fin-visao-geral',
     /* FORN-01b — a lista de Fornecedores vai até o fim da tela: a altura vem do pai, não de `calc(100dvh-120px)` */

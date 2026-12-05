@@ -46,7 +46,7 @@ describe('o cartão compacto', () => {
     expect(cc.className).toContain('text-[9.5px]');
     const [, , cn] = [...screen.getByTestId('n').children];
     expect(screen.getByTestId('n').className).toContain('py-1');
-    expect(cn.className).toContain('text-[11px]');
+    expect(cn.className).toContain('text-[10px]');   // REGUA-UNICA-01: a comparação do Kpi da Geo pastos na régua (era 11)
     expect(container).toBeTruthy();
   });
 });

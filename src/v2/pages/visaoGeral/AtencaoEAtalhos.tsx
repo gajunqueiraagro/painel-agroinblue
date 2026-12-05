@@ -30,24 +30,25 @@ export function PrecisaDeAtencao({ itens, carregando, className, mes }: {
   mes?: string;
 }) {
   const umaLinha = (conteudo: ReactNode, cls: string) => (
-    <tr className="h-[20px] border-t border-border/60"><td colSpan={3} className={`whitespace-nowrap px-2.5 text-[11px] ${cls}`}>{conteudo}</td></tr>
+    <tr className="h-[20px] border-t border-border/60"><td colSpan={3} className={`whitespace-nowrap px-2.5 text-[10px] ${cls}`}>{conteudo}</td></tr>
   );
   return (
     <Card titulo="Pendências do mês" testid="vg-atencao" className={className}
       extra={mes ? <span className="ml-auto whitespace-nowrap text-[9.5px] text-muted-foreground" data-testid="vg-atencao-mes">{mes}</span> : undefined}>
-      <table className="mb-1.5 w-full table-fixed border-collapse text-[11px]" data-testid="vg-atencao-tabela">
+      <table className="mb-1.5 w-full table-fixed border-collapse text-[10px]" data-testid="vg-atencao-tabela">
         <colgroup><col /><col style={{ width: 64 }} /><col style={{ width: 78 }} /></colgroup>
         <tbody>
           {carregando && itens.length === 0 ? umaLinha('Conferindo…', 'text-muted-foreground')
             : itens.length === 0 ? umaLinha(<span data-testid="vg-atencao-em-dia">✓ Tudo em dia</span>, 'text-success')
             : itens.map((i) => (
-              <tr key={i.id} className="h-[20px] border-t border-border/60" data-testid={`vg-atencao-${i.id}`}>
+              /* VG-AJUSTES-02 item 3 — a LINHA INTEIRA leva à tela certa (não só o botão) */
+              <tr key={i.id} className="h-[20px] cursor-pointer border-t border-border/60 hover:bg-muted/40" data-testid={`vg-atencao-${i.id}`} onClick={i.onIr}>
                 <td className="truncate whitespace-nowrap px-2.5" title={i.title ?? i.texto}>{i.texto}</td>
                 <td className="whitespace-nowrap pr-1 text-right font-semibold tabular-nums" data-testid={`vg-atencao-${i.id}-numero`}>
                   {i.numero == null ? '' : i.numero.toLocaleString('pt-BR')}
                 </td>
                 <td className="whitespace-nowrap pr-2.5 text-right">
-                  <button type="button" className="text-primary hover:underline" onClick={i.onIr}>{i.acao} ›</button>
+                  <button type="button" className="text-primary hover:underline" onClick={(e) => { e.stopPropagation(); i.onIr(); }}>{i.acao} ›</button>
                 </td>
               </tr>
             ))}

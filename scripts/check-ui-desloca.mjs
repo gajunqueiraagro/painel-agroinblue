@@ -677,8 +677,8 @@ const CENARIOS = [
     antes: async (p) => { await p.locator('[data-testid="tabela-lotes"]').waitFor(); await espera(p, 600);
       await p.locator('[data-testid="linha-lote"]', { hasText: 'REC-DF-NE-05' }).first().click(); await p.locator('[data-testid="ficha-do-lote"]').waitFor(); await espera(p, 600); },
     estados: [
-      ['Histórico', async (p) => { await p.locator('[data-testid="ficha-do-lote"]').getByRole('button', { name: /^Histórico$/ }).click(); await espera(p, 600); }],
-      ['Resumo', async (p) => { await p.locator('[data-testid="ficha-do-lote"]').getByRole('button', { name: /^Resumo$/ }).click(); await espera(p); }],
+      ['Histórico', async (p) => { await p.locator('[data-testid="ficha-do-lote"]').getByRole('tab', { name: /^Histórico$/ }).click(); await espera(p, 600); }],
+      ['Resumo', async (p) => { await p.locator('[data-testid="ficha-do-lote"]').getByRole('tab', { name: /^Resumo$/ }).click(); await espera(p); }],
     ] },
   /* FECH-ROTACAO-01 fatia 2 — Cadastros › Pastos (`tela=pastos`, SINTÉTICO): trocar o modo (Grupos, Áreas, Lista; a ordem de campo — o "Ordem manual" saiu no S2) e
      ligar os inativos não move a barra; no modal do grupo, tirar e pôr pasto, a prévia que troca e a desativação (com a frase que
@@ -1095,6 +1095,16 @@ const CENARIOS = [
   ] },
   /* NOTA-FORNECEDOR-COMPARAR-01 — "Atualizar N campos" -> "Confirmar" (a frase aparece no rodape) e o estado "nao parece o certo" */
   /* FORN-ACHAR-CNPJ-01 — o cadastro que É o da nota (o de nome à mão não oferece nada marcado: o Atualizar fica apagado) */
+  /* VENCIDOS-RESOLVER-01 — trocar o filtro e marcar uma linha não desloca nada (contagens e a seleção têm largura reservada) */
+  { nome: 'resolver-vencidos', url: 'tela=resolver-vencidos&v=', estados: [
+    ['filtro pago no extrato', clicar('[data-testid="vencidos-dialogo"] button:has-text("Pago no extrato")')],
+    ['uma linha marcada', clicar('[data-testid="vencidos-linha"] button[role="checkbox"]:not([disabled])')],
+  ] },
+  /* LANC-DUPLICATA-01 — o Juntar: com e sem vínculos do extrato e com a recusa do banco, nada se desloca (altura fixa, a frase no fim do corpo) */
+  { nome: 'juntar-lancamentos', url: 'tela=juntar-lancamentos&v=', estados: [
+    ['com vinculos do extrato', { url: 'tela=juntar-lancamentos&v=vinculos' }],
+    ['recusa do banco', { url: 'tela=juntar-lancamentos&v=recusa' }],
+  ] },
   { nome: 'comparar-cadastro', url: 'tela=comparar-cadastro&v=mesmo', estados: [
     ['pedindo a confirmacao', clicar('[data-testid="comparar-atualizar"]')],
     ['cadastro que nao parece o certo', { url: 'tela=comparar-cadastro&v=errado' }],
@@ -1199,11 +1209,13 @@ const CENARIOS = [
   /* NOTA-IGNORAR-01 — trocar de aba na lista da Receita (A lançar → Ignoradas → Todas) não mexe no cabeçalho do modal, nas abas, na
      barra de filtros, no cabeçalho das colunas nem no rodapé (contagens com lugar reservado; régua fixa) */
   /* os MESMOS tamanhos do gate de cortes desta tela (de 918 para cima: a tabela tem 982px de régua fixa e o modal não é medido abaixo) */
+  /* ABAS-PADRAO-01: a 918 a fileira das 9 abas ROLA no lugar; o `click()` do Playwright rolaria a aba meio escondida para a vista antes de
+     clicar (gesto que a pessoa não faz: ela clica na parte que vê, e o componente não rola no clique) — o clique vai pelo evento, sem rolar */
   { nome: 'notas-receita-abas', url: 'tela=notas-receita', tamanhos: [[918, 600], [1000, 600], [1126, 579], [1366, 768], [1440, 800]],
     presos: '[data-testid="receita-relogio"], [data-testid="receita-so-vencidas"], [data-testid="receita-busca"], [data-testid="quadro-da-receita"] thead th, [data-testid="receita-rodape"]',
-    estados: [['a lançar', async (p) => { await p.locator('[data-testid="notas-da-receita"] button', { hasText: /^A lançar/ }).first().click(); await espera(p); }],
-      ['ignoradas', async (p) => { await p.locator('[data-testid="notas-da-receita"] button', { hasText: /^Ignoradas/ }).first().click(); await espera(p); }],
-      ['todas', async (p) => { await p.locator('[data-testid="notas-da-receita"] button', { hasText: /^Todas/ }).first().click(); await espera(p); }]] },
+    estados: [['a lançar', async (p) => { await p.locator('[data-testid="notas-da-receita"] [role="tab"]', { hasText: /^A lançar/ }).first().dispatchEvent('click'); await espera(p); }],
+      ['ignoradas', async (p) => { await p.locator('[data-testid="notas-da-receita"] [role="tab"]', { hasText: /^Ignoradas/ }).first().dispatchEvent('click'); await espera(p); }],
+      ['todas', async (p) => { await p.locator('[data-testid="notas-da-receita"] [role="tab"]', { hasText: /^Todas/ }).first().dispatchEvent('click'); await espera(p); }]] },
   /* P153 — procurar no histórico não mexe em nada fora do quadro: o botão, a contagem e a linha do banco ficam onde estão (a frase é linha do quadro) */
   { nome: 'casar-sugestoes-procurar', url: 'tela=sugestoes-casar', tamanhos: TAMANHOS_DO_P92,
     presos: '[data-testid="linha-do-banco"], [data-testid="procurar-historico-botao"], [data-testid="procurar-historico-contagem"]',

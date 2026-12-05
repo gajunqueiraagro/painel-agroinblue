@@ -22,9 +22,14 @@ export type EstadoNaLinha =
   | { tipo: 'link'; ate: string }
   | { tipo: 'conectar' }
   | { tipo: 'em_breve' }
-  | { tipo: 'nao_se_aplica'; motivo?: 'investimento' };
+  | { tipo: 'nao_se_aplica'; motivo?: 'investimento' }
+  /* OF DUAS VERDADES (Chat 04/12 10:49): a conta da TecnoSpeed tem ESTADO próprio (status_of): pendente ≠ conectado */
+  | { tipo: 'aguardando'; atualizadoEm?: string | null }
+  | { tipo: 'erro_of'; status: string; atualizadoEm?: string | null };
 
-export interface ContaPermitida { item_id: string; conta_bancaria_id: string | null; final4: string | null; ativo: boolean }
+export interface ContaPermitida { item_id: string; conta_bancaria_id: string | null; final4: string | null; ativo: boolean;
+  /* 119900: o provedor e o estado do Open Finance da conta (a TecnoSpeed: PENDENTE_ATIVACAO → ATIVO) */
+  provedor?: string | null; status_of?: string | null; account_id?: string | null; id?: string; status_em?: string | null; tipo?: string | null }
 export interface SaldoLido { conta_bancaria_id: string | null; lido_em: string }
 export interface ConviteDoCliente { expira_em: string; usado_em: string | null; revogado_em: string | null }
 
@@ -67,6 +72,12 @@ export function estadoNaLinha(
 ): EstadoNaLinha {
   const ligada = d.permitidas.find(p => p.ativo && p.conta_bancaria_id === conta.id);
   if (ligada) {
+    /* a TecnoSpeed: a MESMA fonte do estado da aba TecnoSpeed (status_of) — pendente = aguardando o titular, nunca "Conectado" */
+    if (ligada.provedor === 'tecnospeed') {
+      const st = estadoTecnoSpeed(ligada.status_of);
+      if (st === 'aguardando') return { tipo: 'aguardando', atualizadoEm: ligada.status_em ?? null };
+      if (st === 'erro') return { tipo: 'erro_of', status: String(ligada.status_of ?? ''), atualizadoEm: ligada.status_em ?? null };
+    }
     if (itemPedeOTitular(ligada.item_id, d.eventos)) return { tipo: 'reconectar', itemId: ligada.item_id };
     let lido: string | null = null;
     for (const s of d.saldos) if (s.conta_bancaria_id === conta.id && (!lido || s.lido_em > lido)) lido = s.lido_em;
@@ -109,6 +120,8 @@ export function textoDoEstado(e: EstadoNaLinha, agora: Date = new Date()): { tex
     case 'conectar': return { texto: 'Conectar', titulo: 'Conectar esta conta pelo Open Finance (só leitura do extrato)' };
     /* CONTAS-BANCARIAS-LISTA-01: "em breve" em cinza, sem caixa alta (mock 26/11) */
     case 'em_breve': return { texto: 'em breve', titulo: FRASE_CARTAO_EM_BREVE };
+    case 'aguardando': return { texto: 'Aguardando o titular', titulo: `${FRASE_AGUARDANDO_TITULAR}${e.atualizadoEm ? ` · consultado na TecnoSpeed ${horaDaLeitura(e.atualizadoEm, agora)}` : ''}` };
+    case 'erro_of': return { texto: '⚠ Ver no banco', titulo: `Estado na TecnoSpeed: ${e.status}${e.atualizadoEm ? ` (consultado ${horaDaLeitura(e.atualizadoEm, agora)})` : ''}. Abra Bancos conectados › TecnoSpeed.` };
     default: if (e.motivo === 'investimento') return { texto: '—', titulo: FRASE_INVESTIMENTO_SEM_OF };
       return { texto: '—', titulo: 'Caixa físico, permuta, virtual ou conta sem banco: não há Open Finance' };
   }
@@ -120,4 +133,39 @@ export function finaisDaConta(c: Pick<ContaBancariaCadastro, 'numero_conta' | 'c
   const com = `${so(c.numero_conta)}${so(c.conta_digito)}`;
   const sem = so(c.numero_conta);
   return [...new Set([com, sem].filter(x => x.length >= 4).map(x => x.slice(-4)))];
+}
+
+/* ─── OF DUAS VERDADES (Chat 04/12 10:49): o estado da conta TecnoSpeed em 3 casos, para a linha, o selo e a aba lerem IGUAL ─── */
+export const FRASE_AGUARDANDO_TITULAR = 'Conta criada na TecnoSpeed: falta o titular autorizar pelo link (o banco ativa em 6 a 24 h depois).';
+export function estadoTecnoSpeed(status: string | null | undefined): 'ativo' | 'aguardando' | 'erro' {
+  const s = (status ?? '').toUpperCase();
+  if (/^(ATIV|ACTIVE)/.test(s)) return 'ativo';
+  if (!s || /PENDENT|PENDING|AGUARD|WAITING|CRIAD|CREATED/.test(s)) return 'aguardando';
+  return 'erro';
+}
+
+/** o SELO do topo ("N bancos conectados") conta pela MESMA regra das linhas: as ligações cujo estado é "Conectado" (a TecnoSpeed por conta,
+ *  a Pluggy por item). Pendente/erro não conta. */
+export function bancosConectados(permitidas: readonly ContaPermitida[], linhas: ReadonlyArray<{ contaId: string; estado: EstadoNaLinha | null }>): number {
+  const chaves = new Set<string>();
+  for (const l of linhas) {
+    const e = l.estado;
+    if (!e || e.tipo !== 'conectado') continue;
+    /* a ligação DESTA conta (a TecnoSpeed tem o mesmo item_id para todas as contas do pagador: a chave é a conta) */
+    const p = permitidas.find(x => x.ativo && x.conta_bancaria_id === l.contaId);
+    chaves.add(p?.provedor === 'tecnospeed' ? `ts:${p.account_id ?? p.item_id}` : `item:${e.itemId}`);
+  }
+  return chaves.size;
+}
+
+/* ─── OF 13:23 (2) — o estado NÃO fica velho na tela: ao abrir Contas / Bancos conectados, as contas da TecnoSpeed que ainda não estão ATIVAS
+ * e cuja última consulta tem mais de 5 min são consultadas de novo (no máximo 5 por abertura; a consulta do estado não gasta busca de extrato) ─── */
+export const RECONSULTA_MS = 5 * 60_000;
+export const MAXIMO_POR_ABERTURA = 5;
+export function pendentesParaConsultar(permitidas: readonly ContaPermitida[], agoraMs: number): string[] {
+  return permitidas
+    .filter(p => p.ativo && p.provedor === 'tecnospeed' && !!p.id && (p.tipo ?? 'BANK') === 'BANK' && estadoTecnoSpeed(p.status_of) !== 'ativo')
+    .filter(p => !p.status_em || agoraMs - new Date(p.status_em).getTime() > RECONSULTA_MS)
+    .map(p => String(p.id))
+    .slice(0, MAXIMO_POR_ABERTURA);
 }

@@ -104,6 +104,9 @@ interface Props {
   /** NF-CARTAO-SUGERE-01 (caso E) — as contas mais prováveis primeiro DENTRO do grupo (a ordem da conta sugerida); as outras seguem por nome.
    *  Ausente = só por nome (como sempre). */
   primeiros?: readonly string[];
+  /** CONTA-INATIVA-NO-LANCAMENTO-01 — as contas INATIVAS do cliente: nunca viram opção; só dão o NOME ao valor gravado que é uma delas
+   *  (o gatilho: 'Sicredi Pecuária' + selo 'inativa'). Ausente = como antes. */
+  inativas?: readonly ContaSelecionavel[];
 }
 
 /**
@@ -204,6 +207,7 @@ export function ContaBancariaSelect({
   valorInexistente = false,
   nomeInteiro = false,
   primeiros,
+  inativas,
 }: Props) {
   const posicao = (id: string) => { const i = primeiros?.indexOf(id) ?? -1; return i < 0 ? Number.MAX_SAFE_INTEGER : i; };
   // Excluir IDs (transferência: origem ≠ destino).
@@ -238,11 +242,13 @@ export function ContaBancariaSelect({
        pelo X devolve a MESMA sentinela que escolhe-la, como no `Select` de antes — nunca um '' que o chamador nao conhece. */
     const vazio = firstPrependValue ?? '';
     const atual = opcoes.find((o) => o.value === (selectValue ?? ''));
+    const inativa = !atual && selectValue ? inativas?.find((c) => c.id === selectValue) : undefined;
+    const gravado = inativa ? { rotulo: buildLabel(inativa, showBankDetails), selo: 'inativa' } : null;
     return (
-      <div className="min-w-0" title={atual?.label}>
+      <div className="min-w-0" title={atual?.label ?? (gravado ? `${gravado.rotulo} · inativa` : undefined)}>
         <SearchableSelect value={selectValue ?? vazio} onValueChange={onValueChange} options={opcoes} semTodos
           allValue={vazio} allLabel={prependItems?.[0]?.label ?? placeholder} placeholder="Buscar conta..." disabled={disabled} dense
-          valorInexistente={valorInexistente} nomeInteiro={nomeInteiro}
+          valorInexistente={valorInexistente && !gravado} nomeInteiro={nomeInteiro} gravadoForaDasOpcoes={gravado}
           contentClassName={contentClassName}
           triggerClassName={cn(size === 'compact' && 'h-5 px-1.5 text-[11px]', className)} />
       </div>

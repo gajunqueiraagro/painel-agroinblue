@@ -104,7 +104,7 @@ describe('Ligar a um bem', () => {
     montar();
     fireEvent.click(await screen.findByTestId('acao-patrimonio'));
     fireEvent.click((await screen.findAllByTestId('bem-para-ligar'))[0]);
-    await waitFor(() => expect(screen.getByTestId('motivo-do-patrimonio').textContent).toBe('Liga quando for pago.'));
+    await waitFor(() => expect(screen.getByTestId('motivo-do-patrimonio').textContent).toBe('Liga quando for pago (hoje previsto): o valor entra no bem no pagamento.'));
     expect(screen.getByTestId('gravar-patrimonio').hasAttribute('disabled')).toBe(true);
   });
   it('D4: a parcela de compra parcelada leva o contrato inteiro (a prévia de novo com as que faltam)', async () => {
@@ -117,6 +117,29 @@ describe('Ligar a um bem', () => {
     fireEvent.click((await screen.findAllByTestId('bem-para-ligar'))[0]);
     await waitFor(() => expect(api.ligar).toHaveBeenCalledWith('b1', [{ lancamento_id: 'L1', parte_ordem: 1 }, { lancamento_id: 'L2', parte_ordem: 1 }], false, true));
     await waitFor(() => expect(screen.getByTestId('gravar-patrimonio').hasAttribute('disabled')).toBe(false));
+  });
+});
+
+describe('LANC-BEM-01 hotfix (Gabriel 03/12 07:48, Corresolo NF 13.262)', () => {
+  it('H1 o nº da nota no cabeçalho: duas compras iguais se distinguem por ele', async () => {
+    render(<PatrimonioDoLancamento lancamentoId="L1" clienteId="C1" descricao="Corretivo de acidez" valor={3574.08} fornecedor="Mineradora X" nota="000.013.262" api={api} />);
+    fireEvent.click(await screen.findByTestId('acao-patrimonio'));
+    expect((await screen.findByTestId('patrimonio-nota')).textContent).toBe('NF 000.013.262');
+  });
+  it('H2 programado: o valor de aquisição é o do lançamento com "entra no bem quando for pago" (nunca "R$ 0,00" sem explicar)', async () => {
+    lido = { partes: [parte({ status_transacao: 'programado' })], vinculos: [] };
+    /* o banco soma só o PAGO: para o programado a prévia vem com soma 0 (o caso do Gabriel) */
+    api.criarELigar.mockImplementation(async () => ({ ok: true, dados: { ok: true, codigo: 'INS-032', id: null, ligar: previa({ soma: 0 }), vida_util_meses: 240, residual_pct: 0 } }));
+    montar();
+    fireEvent.click(await screen.findByTestId('acao-patrimonio'));
+    fireEvent.click(screen.getByText('Criar o bem'));
+    await waitFor(() => expect(api.criarELigar).toHaveBeenCalled());
+    const rot = await screen.findByText('Valor de aquisição');
+    const caixa = rot.parentElement!;
+    await waitFor(() => expect(caixa.textContent).toContain('R$ 3.480,00'));
+    expect(caixa.textContent).toContain('entra no bem quando for pago');
+    expect(caixa.textContent).not.toContain('R$ 0,00');
+    expect(screen.getByTestId('motivo-do-patrimonio').textContent).toBe('Liga quando for pago (hoje programado): o valor entra no bem no pagamento.');
   });
 });
 

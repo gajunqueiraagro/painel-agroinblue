@@ -194,7 +194,7 @@ describe('a ligação na tela (lida da fonte)', () => {
     expect(chamadas).toHaveLength(1);   // o celular; o computador usa o campo da régua (LANC-FILTROS-02a)
     for (const c of chamadas) expect(c).toContain('h-6');
     /* FIN-FILTROS-02: no computador o Fornecedor é o `SelectMultiplo`, no MESMO campo da régua (24px) */
-    expect(tela).toContain("triggerClassName={cn(campoCls(fornecedoresEscolhidos.length > 0), '!text-[10.5px]')}");
+    expect(tela).toContain("triggerClassName={cn(campoCls(fornecedoresEscolhidos.length > 0), '!text-[10px]')}");   // FIN-FILTROS-03: a régua do CPR (10)
     /* OC-LISTA-LAYOUT-01: a régua do campo mora na caixa de filtros da casa (a mesma das Operações Comerciais) */
     expect(tela).toContain('const campoCls = campoDoFiltro;');
     expect(readFileSync(resolve(__dirname, '../../components/filtros/CaixaDeFiltros.tsx'), 'utf8'))

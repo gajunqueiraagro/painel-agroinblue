@@ -27,6 +27,27 @@ export const CONTAS_LONGAS = [
   { ...base, id: 'k8', codigo_conta: '07', tipo_conta: 'cc', nome_conta: 'Conta Antiga Encerrada', banco: 'Bradesco', agencia: '0001', numero_conta: '99', ativa: false },
   { ...base, id: 'k9', codigo_conta: '01', tipo_conta: 'cartao', nome_conta: 'Cartão Corporativo Exemplo', banco: 'Itaú', agencia: null, numero_conta: null },
 ];
+/* CONTAS-TITULAR-COLUNA-01 (Chat 05/12 06:50) — `&n=sr`: 23 contas no desenho da Santa Rita, SINTÉTICAS (nomes, números e pessoas
+   inventados): nomes longos, 2 titulares (a produtora PF de nome comprido e a PJ), contas SEM titular (falta), o caixa e 2 cartões.
+   CPF/CNPJ sintéticos de DV válido (52998224725 / 12345678000195). */
+const PF_SR = { titular_nome: 'Produtora Sintética Exemplo de Oliveira Rezende Junqueira', titular_documento: '529.982.247-25' };
+const PJ_SR = { titular_nome: 'Agropecuária Sintética Exemplo Santa Maria do Retiro Ltda', titular_documento: '12.345.678/0001-95' };
+const BANCOS_SR = ['Itaú', 'Bradesco', 'Sicredi', 'Banco do Brasil', 'Santander', 'Sicoob'];
+export const CONTAS_SR = [
+  ...Array.from({ length: 18 }, (_, i) => ({ ...base, id: `sr${i + 1}`, codigo_conta: String(i + 1).padStart(2, '0'), tipo_conta: 'cc',
+    nome_conta: i % 4 === 0 ? `Conta Movimento Fazenda Exemplo São João do Retiro Grande ${i + 1}` : `Conta Exemplo ${i + 1}`,
+    banco: BANCOS_SR[i % BANCOS_SR.length], agencia: String(1000 + i * 37), numero_conta: String(20000 + i * 113), conta_digito: String(i % 10),
+    ...(i % 5 === 3 ? { titular_nome: null, titular_documento: null } : i % 2 === 0 ? PF_SR : PJ_SR) })),
+  { ...base, id: 'sr19', codigo_conta: '19', tipo_conta: 'cc', nome_conta: 'Dinheiro', banco: 'Dinheiro', agencia: null, numero_conta: null, sem_extrato_bancario: true },
+  { ...base, id: 'sr20', codigo_conta: '01', tipo_conta: 'inv', nome_conta: 'Aplicação Automática Exemplo CDB Liquidez Diária', banco: 'Itaú', agencia: '1000',
+    numero_conta: '20000', ...PF_SR },
+  { ...base, id: 'sr21', codigo_conta: '02', tipo_conta: 'inv', nome_conta: 'Investimento Exemplo', banco: 'Sicredi', agencia: '1074', numero_conta: '20226',
+    titular_nome: null, titular_documento: null },
+  { ...base, id: 'sr22', codigo_conta: '31', tipo_conta: 'cartao', nome_conta: 'Cartão Exemplo Mastercard Black Empresarial', banco: 'Sicredi', agencia: null,
+    numero_conta: null, cartao_final: '3146', ...PJ_SR },
+  { ...base, id: 'sr23', codigo_conta: '32', tipo_conta: 'cartao', nome_conta: 'Cartão Exemplo Visa', banco: 'Itaú', agencia: null, numero_conta: null,
+    titular_nome: null, titular_documento: null },
+];
 export const BANCOS = [
   { codigo_banco: '001', nome_banco: 'Banco do Brasil', nome_curto: 'BB' }, { codigo_banco: '341', nome_banco: 'Itaú Unibanco', nome_curto: 'Itaú' },
   { codigo_banco: '237', nome_banco: 'Bradesco', nome_curto: 'Bradesco' }, { codigo_banco: '208', nome_banco: 'BTG Pactual', nome_curto: 'BTG' },

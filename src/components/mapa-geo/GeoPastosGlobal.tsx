@@ -4,6 +4,7 @@
  * Os números vêm de `resumoGlobal` (a regra do Gestor, D2); esta tela só desenha. O estado (visão, ordenações, filtro, aba do gráfico,
  * rolagem) mora no `estado` que a página guarda enquanto a tela Geo Pastos está aberta (Q4): o "← Global" volta exatamente como estava.
  */
+import { CLASSE_REGUA } from '@/lib/ui/regua';
 import { useEffect, useLayoutEffect, useMemo, useRef, useState, type ReactNode } from 'react';
 import { Segmentado } from '@/components/ui/segmentado';
 import { SearchableSelect } from '@/components/ui/searchable-select';
@@ -184,7 +185,7 @@ export function Card({ titulo, extra, children, className, testid }: { titulo?: 
     <div className={cn('flex min-h-0 flex-col overflow-hidden rounded-lg border border-border bg-card shadow-[0_1px_3px_0_rgb(0_0_0/0.04)]', className)} data-testid={testid}>
       {(titulo || extra) && (
         <div className="flex h-[30px] flex-none items-center gap-2 px-2.5">
-          {titulo && <span className="flex-none text-[11px] font-semibold">{titulo}</span>}
+          {titulo && <span className="flex-none text-[10px] font-semibold">{titulo}</span>}
           {extra}
         </div>
       )}
@@ -207,12 +208,12 @@ export function Kpi({ rotulo, valor, unidade, aviso, alerta, testid, title, vari
 }) {
   return (
     <div className={cn('min-w-0 flex-1 rounded-lg border bg-card', compacto ? 'px-2 py-[3px]' : 'px-2.5 py-1', alerta ? 'border-[#D0453A]' : 'border-border', className)} data-testid={testid} title={title}>
-      <div className={cn('whitespace-nowrap text-[24px] font-bold tabular-nums', compacto ? 'leading-[26px]' : 'leading-[28px]')}>
-        {valor}{unidade ? <span className="ml-1 text-[12px] font-normal text-muted-foreground">{unidade}</span> : null}
+      <div className={cn('whitespace-nowrap font-bold tabular-nums', CLASSE_REGUA.destaque, compacto ? 'leading-[26px]' : 'leading-[28px]')}>
+        {valor}{unidade ? <span className="ml-1 text-[10px] font-normal text-muted-foreground">{unidade}</span> : null}
       </div>
-      <div className={cn('whitespace-nowrap text-[11px] text-muted-foreground', compacto ? 'leading-[13px]' : 'leading-[14px]')}>{rotulo}</div>
+      <div className={cn('whitespace-nowrap text-[10px] text-muted-foreground', compacto ? 'leading-[13px]' : 'leading-[14px]')}>{rotulo}</div>
       {(variacao !== undefined || aviso) && (
-        <div className={cn('whitespace-nowrap tabular-nums', compacto ? 'h-[12px] text-[9.5px] leading-[12px]' : 'h-[14px] text-[11px] leading-[14px]')}>
+        <div className={cn('whitespace-nowrap tabular-nums', compacto ? 'h-[12px] text-[9.5px] leading-[12px]' : 'h-[14px] text-[10px] leading-[14px]')}>
           {aviso && <span className="text-[#8A5A00]">{aviso}</span>}{aviso && variacao ? ' · ' : null}{variacao}
         </div>
       )}
@@ -451,7 +452,7 @@ export function GeoPastosGlobal({
         <div className="w-[160px] flex-none" data-testid="global-busca">
           <SearchableSelect value="" onValueChange={v => { const p = pastos.find(x => x.pastoId === v); if (p) onAbrirFazenda(p.fazenda.id, { pastoId: p.pastoId }); }}
             options={pastos.map(p => ({ value: p.pastoId, label: `${p.fazenda.codigo} · ${p.nome}` }))}
-            allLabel="Buscar pasto…" allValue="" semTodos placeholder="Buscar pasto…" contentClassName="z-[1100]" triggerClassName="h-[24px] text-[11px]" />
+            allLabel="Buscar pasto…" allValue="" semTodos placeholder="Buscar pasto…" contentClassName="z-[1100]" triggerClassName="h-[24px] text-[10px]" />
         </div>
         <Segmentado valor={e.visao} onEscolher={v => atualizar({ visao: v })} altura={24}
           opcoes={[{ valor: 'fazendas', rotulo: 'Fazendas' }, { valor: 'pastos', rotulo: 'Pastos' }]} />
@@ -460,7 +461,7 @@ export function GeoPastosGlobal({
       <div className="flex min-h-0 flex-1 flex-col gap-1.5 p-2">
         {/* cards */}
         <div className="flex flex-none gap-1.5" data-testid="global-kpis">
-          <Kpi rotulo="Fazendas · pastos" valor={<>{fazendas.length}<span className="ml-1 text-[12px] font-normal text-muted-foreground">· {n0(total.pastos)} pastos</span></>}
+          <Kpi rotulo="Fazendas · pastos" valor={<>{fazendas.length}<span className="ml-1 text-[10px] font-normal text-muted-foreground">· {n0(total.pastos)} pastos</span></>}
             aviso={semDesenho?.texto ?? null} title={semDesenho?.title} testid="global-kpi-fazendas-pastos" />
           <Kpi rotulo="Área de pastos" valor={n1(total.area)} unidade="ha" />
           {/* fix1 (4, Gabriel 01/11): o rótulo diz o que o número é — cabeças fechadas em pastos SEM polígono (o "Alocadas" do Gestor mostra
@@ -470,8 +471,8 @@ export function GeoPastosGlobal({
           <Kpi rotulo="Peso médio" valor={n0(total.pesoMedio)} unidade="kg" />
           <Kpi rotulo="Lotação média" valor={n0(total.kgHa)} unidade={total.kgHa == null ? null : `kg/ha · ${textoUaHa(total.uaHa) ?? ''}`} />
           <Kpi rotulo="Pedem atenção" alerta={pedemCount > 0} testid="global-kpi-atencao"
-            valor={<><span className={pedemCount > 0 ? 'text-[#D0453A]' : ''}>{total.contagem.carga_alta}</span><span className="mx-0.5 text-[12px] font-normal text-muted-foreground">alta ·</span>
-              <span className={pedemCount > 0 ? 'text-[#D0453A]' : ''}>{total.contagem.sem_fechamento}</span><span className="ml-0.5 text-[12px] font-normal text-muted-foreground">sem fech.</span></>} />
+            valor={<><span className={pedemCount > 0 ? 'text-[#D0453A]' : ''}>{total.contagem.carga_alta}</span><span className="mx-0.5 text-[10px] font-normal text-muted-foreground">alta ·</span>
+              <span className={pedemCount > 0 ? 'text-[#D0453A]' : ''}>{total.contagem.sem_fechamento}</span><span className="ml-0.5 text-[10px] font-normal text-muted-foreground">sem fech.</span></>} />
         </div>
 
         <div className="grid min-h-0 flex-1 gap-1.5" style={{ gridTemplateColumns: `minmax(0,1fr) ${LARGURA_DIREITA}px` }}>

@@ -18,6 +18,9 @@ export interface CadastroDaFazenda {
   ie: string | null;
   roteiro: string | null;
   area_total_ha: number | null;
+  /** CAD-FAZENDAS-02 — os documentos do imóvel */
+  ccir?: string | null;
+  matricula_conferida_em?: string | null;
 }
 export interface FazendaDaLista { id: string; nome: string; codigo: string | null; status: string | null }
 /** o último mês FECHADO da fazenda (todas as categorias com fonte 'fechamento') e a lotação dele */
@@ -49,7 +52,15 @@ export interface LinhaDaFazenda {
   mesDoFechamento: string | null;
   /** os itens do "cadastro completo" (P5) que faltam; vazio = completo */
   pendencias: string[];
+  /** CAD-FAZENDAS-02 — o número do CAR e da IE (null = vazio), se há o contorno da fazenda (KMZ) e os 6 documentos (CAR · CCIR · ITR/NIRF · IE · matrícula · KMZ) */
+  car: string | null;
+  ie: string | null;
+  kmz: boolean;
+  documentos: { item: string; ok: boolean }[];
+  /** a área cadastrada por destino, no mês (sem piquete) */
+  areas: { pecuaria: number; agricultura: number; silvicultura: number; app: number; reserva: number; benfeitorias: number };
 }
+export const DOCUMENTOS = ['CAR', 'CCIR', 'ITR/NIRF', 'IE', 'matrícula', 'KMZ'] as const;
 
 const SITUACAO: Record<string, string> = { ativa: 'Ativa', inativa: 'Inativa', arrendada: 'Arrendada', suspensa: 'Suspensa' };
 export const rotuloDaSituacao = (s: string | null | undefined): string => (s ? SITUACAO[s] ?? s : '—');
@@ -106,6 +117,8 @@ export interface EntradaDaLista {
   desenhados: ReadonlySet<string>;
   fechamentos: ReadonlyMap<string, FechamentoDaFazenda>;
   comRebanhoInicial: ReadonlySet<string>;
+  /** CAD-FAZENDAS-02 — as fazendas com o contorno desenhado/importado (`fazenda_geometrias.tipo = 'area_fazenda'`) */
+  comKmz?: ReadonlySet<string>;
   /** o mês da área (o mesmo do cadastro: o corrente) */
   mesRef: string;
 }
@@ -134,7 +147,18 @@ export function linhasDaLista(e: EntradaDaLista): LinhaDaFazenda[] {
       lotacao: fech?.lotacao ?? null,
       areaDaLotacao: fech?.areaDaLotacao ?? null,
       mesDoFechamento: fech?.anoMes ?? null,
-      pendencias: pendenciasDoCadastro(f, c, e.comRebanhoInicial.has(f.id)),
+      /* CAD-FAZENDAS-02: a lista também cobra o CCIR e o KMZ (os 6 documentos do imóvel) */
+      pendencias: [...pendenciasDoCadastro(f, c, e.comRebanhoInicial.has(f.id)), ...(vazio(c?.ccir) ? ['CCIR'] : []), ...(e.comKmz?.has(f.id) ? [] : ['KMZ'])],
+      car: vazio(c?.car) ? null : (c?.car ?? null), ie: vazio(c?.ie) ? null : (c?.ie ?? null), kmz: !!e.comKmz?.has(f.id),
+      documentos: [
+        { item: 'CAR', ok: !vazio(c?.car) }, { item: 'CCIR', ok: !vazio(c?.ccir) }, { item: 'ITR/NIRF', ok: !vazio(c?.nirf) },
+        { item: 'IE', ok: !vazio(c?.ie) }, { item: 'matrícula', ok: c?.area_total_ha != null && c.area_total_ha > 0 }, { item: 'KMZ', ok: !!e.comKmz?.has(f.id) },
+      ],
+      areas: (() => {
+        const t = (tipo: string) => ag.familias.flatMap(x => x.tipos).filter(x => x.tipo === tipo).flatMap(x => x.pastos).reduce((s, p) => s + areaNoMesOuHoje(p, undefined), 0);
+        const fam = (g: string) => ag.familias.find(x => x.grupo === g)?.somaHa ?? 0;
+        return { pecuaria: fam('pecuaria'), agricultura: fam('agricultura'), silvicultura: fam('silvicultura'), app: t('app'), reserva: t('reserva'), benfeitorias: fam('infraestrutura') };
+      })(),
     };
   });
 }
@@ -162,6 +186,13 @@ export interface TotaisDaLista {
   lotacao: number | null;
   ultimoFechamento: string | null;
   comPendencia: number;
+  /** CAD-FAZENDAS-02 — somas das áreas por destino, documentação em dia (as 6) e o total de itens pendentes */
+  areas: LinhaDaFazenda['areas'];
+  docEmDia: number;
+  itensPendentes: number;
+  comCar: number; comIe: number; comKmz: number;
+  /** o documento que mais falta nas ativas */
+  docQueMaisFalta: { item: string; faltam: number } | null;
 }
 
 export function totaisDaLista(linhas: readonly LinhaDaFazenda[], pecuariaHa: number | null): TotaisDaLista {
@@ -184,6 +215,16 @@ export function totaisDaLista(linhas: readonly LinhaDaFazenda[], pecuariaHa: num
     lotacao: area > 0 ? comLot.reduce((s, l) => s + (l.lotacao ?? 0) * (l.areaDaLotacao ?? 0), 0) / area : null,
     ultimoFechamento: meses.length > 0 ? meses[meses.length - 1] : null,
     comPendencia: linhas.filter(l => l.ativa && l.pendencias.length > 0).length,
+    areas: (['pecuaria', 'agricultura', 'silvicultura', 'app', 'reserva', 'benfeitorias'] as const).reduce((a, k) => ({ ...a, [k]: linhas.reduce((s, l) => s + l.areas[k], 0) }),
+      { pecuaria: 0, agricultura: 0, silvicultura: 0, app: 0, reserva: 0, benfeitorias: 0 }),
+    docEmDia: linhas.filter(l => l.ativa && l.documentos.every(d => d.ok)).length,
+    itensPendentes: linhas.filter(l => l.ativa).reduce((s, l) => s + l.pendencias.length, 0),
+    comCar: linhas.filter(l => l.car).length, comIe: linhas.filter(l => l.ie).length, comKmz: linhas.filter(l => l.kmz).length,
+    docQueMaisFalta: (() => {
+      const at = linhas.filter(l => l.ativa);
+      const c = DOCUMENTOS.map(item => ({ item, faltam: at.filter(l => !l.documentos.find(d => d.item === item)?.ok).length })).sort((a, b) => b.faltam - a.faltam)[0];
+      return c && c.faltam > 0 ? c : null;
+    })(),
   };
 }
 

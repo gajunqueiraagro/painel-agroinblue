@@ -16,7 +16,6 @@ import {
 import type { StatusPilar } from '@/hooks/useStatusPilares';
 import { useStatusPilaresAno, type StatusCelulaAno } from '@/hooks/useStatusPilaresAno';
 import type { V2Section } from '@/v2/lib/navGrupos';
-import { Dialog, DialogContent, DialogHeader, DialogTitle } from '@/components/ui/dialog';
 import { SeletorPeriodo, type TomDoMes } from '@/v2/components/SeletorPeriodo';
 import { mesUnico } from '@/v2/lib/periodo';
 /* VISAO-GERAL-02 — as peças da Visão Geral nova (mock aprovado, 03/11/2026) */
@@ -27,6 +26,20 @@ import { TabelaFazendasVG } from '@/v2/pages/visaoGeral/TabelaFazendasVG';
 import { PrecisaDeAtencao, type ItemAtencao } from '@/v2/pages/visaoGeral/AtencaoEAtalhos';
 import { fraseARevalidar, useValorRebanhoARevalidar } from '@/lib/fechamento/travaDoP2';
 import { BlocosPorAtividade } from '@/v2/pages/visaoGeral/BlocosPorAtividade';
+import { blocosDoPerfil, type PerfilDaVisao } from '@/v2/pages/visaoGeral/matrizDosPerfis';
+import { LinhasProximos30 } from '@/v2/pages/visaoGeral/ProximosTrintaDias';
+import { useProximos30 } from '@/v2/pages/visaoGeral/leitorProximos30';
+import { LancamentoDaVisaoGeral } from '@/v2/pages/visaoGeral/LancamentoDaVisaoGeral';
+import { ModalDaVisaoGeral } from '@/v2/pages/visaoGeral/ModalDaVisaoGeral';
+import { COR_DA_ATIVIDADE, coresDasFatias } from '@/v2/pages/visaoGeral/coresDaAtividade';
+import { useCaixaDoCliente } from '@/hooks/useCaixaDoCliente';
+import { cartaoDaLavoura, cartoesDaFaixa, useLavouraDoCartao } from '@/v2/pages/visaoGeral/cartoesDaFaixa';
+import { simboloDaUnidade } from '@/lib/agri/colheita';
+import { hojeLocal } from '@/lib/datas/hojeLocal';
+import { CLASSE_REGUA } from '@/lib/ui/regua';
+import { useQueries } from '@tanstack/react-query';
+import { consultaDoResumoMes } from '@/hooks/useResumoConciliacao';
+import { caixaDaConciliacao } from '@/v2/pages/visaoGeral/caixaDaConciliacao';
 import { diferencaEmReais, indicadoresPecuaria, variacao } from '@/v2/pages/visaoGeral/indicadoresDaAtividade';
 import { useAtividadesDoCliente, blocosDaVisao, type GrupoAtividade } from '@/v2/pages/visaoGeral/atividadesDaVisao';
 import { useConciliacaoSemCasar } from '@/v2/pages/visaoGeral/conciliacaoSemCasar';
@@ -42,8 +55,11 @@ import { usePodeVerMeta } from '@/v2/hooks/usePodeAbrir';
 /* VISAO-GERAL-03 — a régua da Geo pastos › Global: o card, a miniatura das fazendas e o seletor de duas opções de lá */
 import { Card, LegendaDasSituacoes, MiniaturaDaFazenda } from '@/components/mapa-geo/GeoPastosGlobal';
 import { Segmentado } from '@/components/ui/segmentado';
+import { Abas } from '@/components/ui/abas';
 import { useMapaDasFazendas } from '@/v2/pages/visaoGeral/mapaDasFazendas';
 
+/* MULTIATIVIDADE (03/12) — o rótulo das abas do bloco do meio-baixo */
+const ROTULO_DO_GRUPO: Record<GrupoAtividade, string> = { pecuaria: 'Pecuária', agricultura: 'Lavoura', silvicultura: 'Silvicultura' };
 const fmtN = (v: number | null | undefined, dec = 0) =>
   v == null || isNaN(v) ? null
   : v.toLocaleString('pt-BR', { minimumFractionDigits: dec, maximumFractionDigits: dec });
@@ -65,8 +81,10 @@ const fmtRAbreviado = (v: number | null | undefined): string | null => {
 
 
 
-function SectionBlock({ title, subtitle, children, naoFechado, avisoNaoFechado, acao, className, testid }: {
+function SectionBlock({ title, subtitle, children, naoFechado, avisoNaoFechado, acao, acaoEncolhe, className, testid }: {
   title: string; subtitle?: string; children: React.ReactNode;
+  /* VG-AJUSTES-02 item 2 — a ação que ENCOLHE (as Abas: sem lugar, rolam no lugar) em vez de ser cortada pela borda do card */
+  acaoEncolhe?: boolean;
   /* VISAO-GERAL-04 — "h-full": Área e Caixa na mesma altura */
   className?: string;
   testid?: string;
@@ -87,7 +105,7 @@ function SectionBlock({ title, subtitle, children, naoFechado, avisoNaoFechado, 
       extra={<>
         {/* o subtítulo só onde cabe inteiro (de 1280 px para cima); nunca com "…" */}
         {subtitle && <span className="hidden whitespace-nowrap text-[9.5px] text-muted-foreground xl:inline">({subtitle})</span>}
-        {acao && <span className="ml-auto flex-none text-[10px]">{acao}</span>}
+        {acao && <span className={`ml-auto text-[10px] ${acaoEncolhe ? 'flex min-w-0 justify-end' : 'flex-none'}`}>{acao}</span>}
       </>}>
       <div className="relative px-2.5 pb-2.5">
         {/* pointer-events-none impede clicar num card e abrir o historico de um numero
@@ -97,7 +115,7 @@ function SectionBlock({ title, subtitle, children, naoFechado, avisoNaoFechado, 
         </div>
         {naoFechado && (
           <div className="absolute inset-0 flex flex-col items-center justify-center gap-0.5 rounded-lg bg-card/80 px-2 text-center pointer-events-none">
-            <span className="text-xs font-semibold text-muted-foreground">{avisoNaoFechado}</span>
+            <span className="text-[10px] font-semibold text-muted-foreground">{avisoNaoFechado}</span>
             <span className="text-[10px] text-muted-foreground">
               Os números aparecem quando o fechamento for concluído.
             </span>
@@ -126,7 +144,7 @@ function LinhaCaixa({ label, valor, tipo = 'detalhe', corValor }: {
      Prop nova em vez de embrulhar em <div> com classe: a hierarquia mora no
      componente, e quem chamar de fora herda a mesma escala. */
   const base = tipo === 'total'
-    ? 'text-[11px] font-medium text-foreground'
+    ? 'text-[10px] font-semibold text-foreground'
     : tipo === 'subtotal'
     ? 'text-[10px] font-medium text-muted-foreground'
     : 'text-[9px] leading-tight text-muted-foreground pl-2';
@@ -150,7 +168,7 @@ function LinhaCab({ label, valor, tipo = 'detalhe', sinal, corValor }: {
   corValor?: string;
 }) {
   const base = tipo === 'total'
-    ? 'text-[11px] font-medium text-foreground'
+    ? 'text-[10px] font-semibold text-foreground'
     : tipo === 'subtotal'
     ? 'text-[10px] font-medium text-muted-foreground'
     : 'text-[9px] leading-tight text-muted-foreground pl-2';
@@ -382,13 +400,9 @@ export function StatusFechamentoBanda({ status: statusDoBanco, isGlobal, loading
 
       {/* O modal e o lugar do quadro COMPLETO: aqui a fazenda fechada tambem aparece,
           ao contrario da faixa, onde ela so ocuparia espaco. */}
-      <Dialog open={modalAberto} onOpenChange={setModalAberto}>
-        <DialogContent className="max-w-lg">
-          <DialogHeader>
-            <DialogTitle className="text-[11px] font-semibold">
-              Fechamento do rebanho — {escopo} · {mesLabel}
-            </DialogTitle>
-          </DialogHeader>
+      {/* VG-AJUSTES-02 item 1 — o modal de detalhe da casa (faixa azul, título 14, um ✕ branco) */}
+      <ModalDaVisaoGeral aberto={modalAberto} onFechar={() => setModalAberto(false)} largura="w-[512px]" testid="vg-modal-fechamento"
+        titulo={<>Fechamento do rebanho — {escopo} · {mesLabel}</>}>
           <div className="space-y-1">
             {status.map(f => {
               const falta = faltaDe(f);
@@ -407,27 +421,26 @@ export function StatusFechamentoBanda({ status: statusDoBanco, isGlobal, loading
                   key={f.fazendaId}
                   type="button"
                   onClick={() => { setModalAberto(false); onIrPara(destinoDe(f), f.fazendaId); }}
-                  className="block w-full rounded border border-border/40 px-2 py-1 text-left text-[11px] text-amber-700 cursor-pointer hover:bg-amber-500/15"
+                  className="block w-full rounded border border-border/40 px-2 py-1 text-left text-[10px] text-amber-700 cursor-pointer hover:bg-amber-500/15"
                 >
                   {detalhe}
                 </button>
               ) : (
                 <div
                   key={f.fazendaId}
-                  className={`rounded border border-border/40 px-2 py-1 text-[11px] ${falta ? 'text-amber-700' : 'text-muted-foreground'}`}
+                  className={`rounded border border-border/40 px-2 py-1 text-[10px] ${falta ? 'text-amber-700' : 'text-muted-foreground'}`}
                 >
                   {detalhe}
                 </div>
               );
             })}
           </div>
-        </DialogContent>
-      </Dialog>
+      </ModalDaVisaoGeral>
     </>
   );
 }
 
-export function V2Home({ ano, mes, viewMode = 'mes', onViewModeChange, onIrPara, onMesChange, onAnoChange }: {
+export function V2Home({ ano, mes, viewMode = 'mes', onViewModeChange, onIrPara, onMesChange, onAnoChange, perfil = 'dono' }: {
   ano: string;
   mes: string;
   viewMode?: 'mes' | 'periodo';
@@ -443,8 +456,14 @@ export function V2Home({ ano, mes, viewMode = 'mes', onViewModeChange, onIrPara,
      dela apenas para o ano: o MÊS ela já escolhe na régua de 12 do PR-HOME-REGUA-MESES-01,
      e um segundo seletor de mês seria o filtro duplo que este envelope veio desmontar. */
   onAnoChange?: (ano: string) => void;
+  /* VISAO-GERAL-PERFIS-01 — o perfil de quem vê (a matriz dos 5 perfis). ⚠ A tela não decide acesso: quem diz o perfil é o PERFIS-VISAO-01
+     (Code 6, ainda não no origin); até lá ninguém passa a prop e a tela abre como 'dono'. */
+  perfil?: PerfilDaVisao;
 }) {
   const { clienteAtual } = useCliente();
+  /* VISAO-GERAL-3-BLOCOS-01 — os 3 blocos de baixo vêm da matriz do perfil; cada bloco fica no seu lugar no JSX (a ordem Caixa → Rebanho →
+     Próximos 30 dias vale em todos os perfis da matriz) e só aparece se o perfil o tem */
+  const blocosVG = blocosDoPerfil(perfil);
   const { fazendaAtual, isGlobal, fazendasComPecuaria, fazendas, setFazendaAtual } = useFazenda();
   const h = new Date().getHours();
   const g = h < 12 ? 'Bom dia' : h < 18 ? 'Boa tarde' : 'Boa noite';
@@ -594,13 +613,16 @@ export function V2Home({ ano, mes, viewMode = 'mes', onViewModeChange, onIrPara,
     : `Saldo inicial · ${mesNum > 1 ? MES_ABREV[mesNum - 2] : 'Dez'}`;
   const rotuloSaldoFinal = `Saldo final · ${MES_ABREV[mesNum - 1]}`;
 
-  const serieCaixa = caixaIndicador?.serieAno;
-  /* UI-ATUALIZANDO-01 — o mês sem saldo vem NaN na série (por desenho): só número FINITO é saldo (o `?? null` não pegava NaN e o card
-     mostrava "−null no mês"; o "Saldo final" ficava em branco) */
-  const saldoInicial = serieCaixa
-    ? saldoOuNulo(isPeriodo ? serieCaixa[0] : serieCaixa[mesNum - 1])
-    : null;
-  const saldoFinal = serieCaixa ? saldoOuNulo(serieCaixa[mesNum]) : null;
+  /* HOTFIX VG × CONCILIAÇÃO (Gabriel 16:03, Chat 16:05) — O CAIXA DA VISÃO GERAL É O DA CONCILIAÇÃO, render-only: a MESMA consulta
+     (`fn_conciliacao_resumo_mes`, linha 'total', o mesmo cache da Conciliação). Saldo inicial do 1º mês, saldo do sistema do último, entradas e
+     saídas COM TERCEIROS (o bloco é "sem transferências"; com elas o saldo fecha igual). A diferença é a da Conciliação, nunca uma conta daqui
+     (os "R$ 869" eram o saldo bancário contra a soma paralela dos lançamentos no navegador). Sem a resposta: "—", nunca zero. */
+  const mesesDoCaixa = isPeriodo ? Array.from({ length: mesNum }, (_, i) => i + 1) : [mesNum];
+  const resumosDoCaixa = useQueries({ queries: mesesDoCaixa.map((m) => consultaDoResumoMes(clienteAtual?.id, `${anoNum}-${String(m).padStart(2, '0')}`, null)) });
+  const caixaDono = caixaDaConciliacao(resumosDoCaixa.map((q) => q.data ?? null));
+  const serieCaixa = caixaDono ? true : null;
+  const saldoInicial = caixaDono?.saldoInicial ?? null;
+  const saldoFinal = caixaDono?.saldoFinal ?? null;
 
 
 
@@ -755,7 +777,8 @@ export function V2Home({ ano, mes, viewMode = 'mes', onViewModeChange, onIrPara,
       /* VISAO-GERAL-03 (08/11) — abre o Financeiro › Visão geral (não mais o fluxo de caixa antigo), no mês e na fazenda daqui */
       abrir: 'Abrir Financeiro › Visão geral', onAbrir: () => irPara(DESTINO_DO_CAIXA) },
     /* VISAO-GERAL-04 — a chuva saiu da faixa: fica só na tabela Fazendas (coluna "Chuva") */
-    { id: 'resultado', titulo: 'Resultado do ano · pecuária', valor: fmtRAbreviado(resultadoAno),
+    /* HOTFIX VG (Chat 16:01): o título cabe no card ("· pecuária" passava da borda) — a origem vai ao ⓘ */
+    { id: 'resultado', titulo: 'Resultado do ano', valor: fmtRAbreviado(resultadoAno), porque: 'o resultado da PECUÁRIA (DRE pecuário, realizado no ano)',
       meta: soMeta(variacao(resultadoAno, resultadoMeta)), anoAnt: variacao(resultadoAno, drePecAnt?.lucro_liquido),
       /* VG-RESULTADO-RS-01 (Gabriel 05/11): com resultado ou base ≤ 0, a diferença em R$ ("+R$ 645 mil vs meta", "+R$ 200 mil vs ano ant.")
          no lugar do % */
@@ -811,6 +834,56 @@ export function V2Home({ ano, mes, viewMode = 'mes', onViewModeChange, onIrPara,
   if ((areaSilvi ?? 0) > 0) gruposComArea.push('silvicultura');
   /* numa fazenda só, o bloco da atividade que ela não tem (0 ha) não aparece; no Global, todas as ligadas do cliente */
   const atividadesVG = blocosDaVisao(atividadesLidas, gruposComArea).filter(a => isGlobal || gruposComArea.includes(a.grupo));
+  /* VISAO-GERAL-PERFIS-01 adendo MULTIATIVIDADE (Gabriel 03/12 10:08) — os cartões do topo pelas ATIVIDADES do cliente (`cartoesDaFaixa`) e o
+     P1 "Próximos 30 dias" (a mesma RPC da CPR: vencimento de amanhã a +30) */
+  const gruposVG = [...new Set(atividadesVG.map(a => a.grupo))];
+  const lavouraDoCartao = useLavouraDoCartao(clienteAtual?.id ?? null, anoMesVG, gruposVG.includes('agricultura'));
+  /* VG-AJUSTES-02 item 3 (D1) — o caixa de hoje é o MESMO card da Contas a pagar e receber (`useCaixaDoCliente`, a mesma chave de cache) */
+  const hojeVG = hojeLocal();
+  const agoraVG = useMemo(() => new Date(`${hojeVG}T12:00:00`), [hojeVG]);
+  const { data: caixaHojeVG } = useCaixaDoCliente(clienteAtual?.id ?? null, agoraVG);
+  const proximos30 = useProximos30(clienteAtual?.id ?? null, isGlobal ? null : fazendaAtual?.id ?? null, hojeVG,
+    caixaHojeVG ? { total: caixaHojeVG.total, conciliadoAte: caixaHojeVG.ancoraMaisAtrasada } : null);
+  const [lancamentoAbertoVG, setLancamentoAbertoVG] = useState<string | null>(null);
+  /* VG-AJUSTES-02 item 3 (D4) — os vencidos nas Pendências, da MESMA leitura do bloco (o caso do banco): os já pagos sem baixa (→ Resolver
+     vencidos, na CPR) e os em aberto. Logo depois da Conciliação. */
+  const p30 = proximos30.data;
+  const vencidosNaAtencaoVG: ItemAtencao[] = [
+    ...(p30 && p30.jaPagos.n > 0 ? [{ id: 'venc-ja-pagos', texto: 'Vencidos já pagos · falta a baixa', numero: p30.jaPagos.n,
+      title: `Vencidos já pagos · falta a baixa: ${p30.jaPagos.n} (o banco mostra como pagos: extrato, cartão, pago direto pelo financiamento, duplicado)`,
+      acao: 'Resolver', onIr: () => irPara('contas-a-pagar-receber') }] : []),
+    ...(p30 && p30.vencidoPagar.n > 0 ? [{ id: 'venc-abertos', texto: `Vencidos em aberto · ${fmtRAbreviado(p30.vencidoPagar.valor)}`, numero: p30.vencidoPagar.n,
+      title: `Vencidos em aberto · ${fmtRAbreviado(p30.vencidoPagar.valor)}: ${p30.vencidoPagar.n} sem pagamento achado (inclui o saldo de contrato com recurso próprio)`,
+      acao: 'Abrir', onIr: () => irPara('contas-a-pagar-receber') }] : []),
+  ];
+  /* a aba do bloco do meio-baixo (cliente misto): a 1ª atividade do cliente; trocar de cliente volta a ela */
+  const [abaEscolhida, setAbaDoMeio] = useState<GrupoAtividade | null>(null);
+  const abaDoMeio: GrupoAtividade = abaEscolhida && gruposVG.includes(abaEscolhida) ? abaEscolhida : (gruposVG[0] ?? 'pecuaria');
+  /* VG-AJUSTES-02 item 2 (Gabriel 07:49) — com abas, o TÍTULO É FIXO (era "Rebanho no mês" → "Safra em andamento" → "Floresta": a largura
+     mudava e empurrava as abas, "Silvicultu" cortada) e sem subtítulo; o nome da atividade é a aba escolhida. Uma atividade só: o título dela. */
+  const tituloComAbas = gruposVG.length > 1 ? (isPeriodo ? 'Atividades no período' : 'Atividades no mês') : null;
+  /* as abas pequenas no CABEÇALHO do bloco (o lugar da ação): só com 2+ atividades */
+  const abasDoMeio = gruposVG.length > 1 ? (
+    /* ABAS-PADRAO-01: trocar de atividade troca o BLOCO — é navegação, o componente Abas da casa */
+    <Abas<GrupoAtividade> testId="vg-meio-abas" rotuloDaLista="Atividade do bloco do meio" valor={abaDoMeio} onEscolher={setAbaDoMeio}
+      opcoes={gruposVG.map(g => ({ valor: g, rotulo: ROTULO_DO_GRUPO[g] }))} />
+  ) : undefined;
+  const porId = new Map(cartoesVG.map(c => [c.id, c]));
+  const pegar = (id: string): CartaoVG => porId.get(id) ?? { id, titulo: id, valor: null, abrir: '' };
+  const colhidoTexto = lavouraDoCartao.colhido.length === 1 ? `${fmtN(lavouraDoCartao.colhido[0].v, 0)} ${simboloDaUnidade(lavouraDoCartao.colhido[0].cultura)} colhido`
+    : lavouraDoCartao.colhido.length > 1 ? lavouraDoCartao.colhido.map(c => `${fmtN(c.v, 0)} ${simboloDaUnidade(c.cultura)}`).join(' · ') : null;
+  const cartoesNaFaixa = cartoesDaFaixa(
+    { area: pegar('area'), rebanho: pegar('rebanho'), uaha: pegar('uaha'), caixa: pegar('caixa'), resultado: pegar('resultado') },
+    {
+      /* VG-AREA-FONTE-UNICA-01 — a área do cartão é a do bloco "Área no mês" (uma fonte só) */
+      lavoura: cartaoDaLavoura(areaAgri, lavouraDoCartao.safra, colhidoTexto, (v) => fmtN(v, 0), () => irPara('dre')),
+      silvicultura: { id: 'silvicultura', titulo: 'Floresta', unidade: 'ha', valor: areaSilvi != null ? fmtN(areaSilvi, 0) : null,
+        detalhe: null, porque: 'idade e volume: ainda sem leitor (ponto de ligação)', abrir: 'Abrir mapa', onAbrir: () => irPara('mapa-geo-pastos') },
+      proximos30: { id: 'proximos30', titulo: 'A pagar em 30 dias', valor: proximos30.data ? fmtRAbreviado(proximos30.data.aPagar.valor) : null,
+        detalhe: proximos30.data ? `${proximos30.data.aPagar.n} contas${proximos30.data.vencidoPagar.n ? ` · ${proximos30.data.vencidoPagar.n} vencidas` : ''}` : null,
+        abrir: 'Abrir Contas a pagar', onAbrir: () => irPara('contas-a-pagar-receber') },
+    },
+    gruposVG);
   const codigosCom = (atividade: string) => linhasFazendasVG.filter(l => l.atividades.includes(atividade)).map(l => l.rotulo.split(' · ')[0]).join(', ');
   const subVG = (ha: number | null, atividade: string) => [fmtHa(ha), isGlobal ? codigosCom(atividade) : null].filter(Boolean).join(' · ') || undefined;
   /* VISAO-GERAL-05 — os indicadores da Pecuária numa linha (@ no ano · @/ha · GMD · UA/ha · custo/@ · margem/@), cada um com a variação
@@ -1125,8 +1198,9 @@ export function V2Home({ ano, mes, viewMode = 'mes', onViewModeChange, onIrPara,
      alarme raro e grave, nunca mais dispararia. "Outras" explica o que os
      indicadores não cobrem; o rodapé segue conferindo lançamentos contra o
      extrato, que é outra pergunta. */
-  const outrasSaidas   = Math.round((caixaReal.saidas   - totalSaidasExibidas) * 100) / 100;
-  const outrasEntradas = Math.round((caixaReal.entradas - totalEntradasExibidas) * 100) / 100;
+  /* HOTFIX VG × CONCILIAÇÃO: o "Outras" fecha contra o total da CONCILIAÇÃO (não mais contra a soma paralela `caixaReal`) */
+  const outrasSaidas   = caixaDono ? Math.round((caixaDono.saidas   - totalSaidasExibidas) * 100) / 100 : 0;
+  const outrasEntradas = caixaDono ? Math.round((caixaDono.entradas - totalEntradasExibidas) * 100) / 100 : 0;
 
   /**
    * O QUE COMPÕE "OUTRAS", no hover — a linha tem de se explicar, senão troca um
@@ -1146,15 +1220,13 @@ export function V2Home({ ano, mes, viewMode = 'mes', onViewModeChange, onIrPara,
       : 'O que os indicadores nomeados não cobrem neste período.';
   }, [caixaReal]);
 
-  const totalEntradas = totalEntradasExibidas + Math.max(0, outrasEntradas);
-  const totalSaidas   = totalSaidasExibidas   + Math.max(0, outrasSaidas);
+  const totalEntradas = caixaDono ? caixaDono.entradas : null;
+  const totalSaidas   = caixaDono ? caixaDono.saidas : null;
 
   /* MOSTRAR, NAO FORCAR. Se a conta nao fecha, a diferenca aparece — maquiar seria
      inventar. Tolerancia de R$ 1,00 para nao exibir centavo de arredondamento. */
-  const difCaixa = (saldoInicial != null && saldoFinal != null)
-    ? saldoFinal - (saldoInicial + totalEntradas - totalSaidas)
-    : null;
-  const mostrarDifCaixa = difCaixa != null && Math.abs(difCaixa) > 1;
+  const difCaixa = caixaDono?.diferenca ?? null;
+  const mostrarDifCaixa = difCaixa != null && Math.abs(difCaixa) >= 0.005;
 
 
 
@@ -1247,7 +1319,7 @@ export function V2Home({ ano, mes, viewMode = 'mes', onViewModeChange, onIrPara,
 
       {/* VISAO-GERAL-03/04 — os números numa faixa só (o `Kpi` da Geo pastos), todos com número: Área produtiva · Rebanho · Lotação ·
           Caixa no fim do mês · Resultado do ano */}
-      <CartoesDoTopo cartoes={cartoesVG} carregando={loadingPainel} />
+      <CartoesDoTopo cartoes={cartoesNaFaixa} carregando={loadingPainel} />
 
       {/* VISAO-GERAL-04 (mock aprovado 08/11 10:09, V2) — logo abaixo dos cartões, o "Mapa das fazendas" com os mapas MAIORES e, ao lado,
           "Precisa de atenção", os dois na mesma altura (era a coluna estreita de 272 px à direita). Abaixo de 1024 px um embaixo do outro. */}
@@ -1269,7 +1341,7 @@ export function V2Home({ ano, mes, viewMode = 'mes', onViewModeChange, onIrPara,
         {/* VISAO-GERAL-PENDENCIAS-01 (D7) — a coluna da direita: "Pendências do mês" (altura do conteúdo) e, logo abaixo, a "Área no mês"
             (saiu da linha do Caixa), que ocupa o resto da altura — sem espaço vazio */}
         <div className="flex min-w-0 flex-col gap-1.5" data-testid="vg-coluna-direita">
-        <PrecisaDeAtencao itens={atencaoVG} mes={mesDaAtencaoVG}
+        <PrecisaDeAtencao itens={[...atencaoVG.filter(i => i.id.startsWith('conc-')), ...vencidosNaAtencaoVG, ...atencaoVG.filter(i => !i.id.startsWith('conc-'))]} mes={mesDaAtencaoVG}
           carregando={loadingGradeAno || carregandoConc || aRevalidar.carregando || receitaVG.isLoading || carregandoBoletos} />
         <div className="min-w-0 flex-1">
         {/* col-span-2 porque o miolo do SectionBlock e uma grade de DUAS colunas,
@@ -1290,15 +1362,16 @@ export function V2Home({ ano, mes, viewMode = 'mes', onViewModeChange, onIrPara,
                  fazenda tem (o % sobre a soma delas), a Área total (matrícula) e a Área produtiva em cinza (o % sobre a matrícula: PODE
                  passar de 100% com pasto arrendado de terceiro — não truncar). Os dois tokens por parte seguem: `cor` (bg-*) na barra e no ponto. */
               const partes = [
-                { label: 'Pecuária',    valor: areaPec   ?? 0, cor: 'bg-success' },
-                { label: 'Agricultura', valor: areaAgri  ?? 0, cor: 'bg-cta' },
-                { label: 'Silvicultura',valor: areaSilvi ?? 0, cor: 'bg-primary' },
+                /* VG-AJUSTES-02 item 1 — a cor da atividade vem da fonte única (o donut do Caixa lê a mesma) */
+                { label: 'Pecuária',    valor: areaPec   ?? 0, cor: COR_DA_ATIVIDADE['Pecuária'].bola },
+                { label: 'Agricultura', valor: areaAgri  ?? 0, cor: COR_DA_ATIVIDADE['Agricultura'].bola },
+                { label: 'Silvicultura',valor: areaSilvi ?? 0, cor: COR_DA_ATIVIDADE['Silvicultura'].bola },
                 { label: 'Reserva, APP, benf.',
                   valor: (areaReserva ?? 0) + (areaApp ?? 0) + (areaBenf ?? 0) + (areaOutras ?? 0),
                   cor: 'bg-muted-foreground/40' },
               ].filter(p => p.valor > 0);
               const soma = partes.reduce((s, p) => s + p.valor, 0);
-              if (soma <= 0) return <p className="text-[11px] text-muted-foreground">—</p>;
+              if (soma <= 0) return <p className="text-[10px] text-muted-foreground">—</p>;
               const ha = (v: number) => <>{v.toLocaleString('pt-BR', { maximumFractionDigits: 0 })} <span className="font-normal text-muted-foreground">ha</span></>;
               const pct = (v: number, base: number) => `${((v / base) * 100).toLocaleString('pt-BR', { maximumFractionDigits: 1 })}%`;
               return (
@@ -1340,11 +1413,8 @@ export function V2Home({ ano, mes, viewMode = 'mes', onViewModeChange, onIrPara,
             {/* VISAO-GERAL-02 — a distribuição por fazenda abre num DIÁLOGO pelo "Ver por fazenda ›": aberta no bloco, ela empurrava
                 a página inteira para baixo (regra "nada pula"). A tabela e a conta são as mesmas. */}
             {isGlobal && areaPorFazendaMes.length > 0 && (
-              <Dialog open={verPorFazenda} onOpenChange={setVerPorFazenda}>
-              <DialogContent className="max-w-3xl">
-                <DialogHeader>
-                  <DialogTitle className="text-[11px] font-semibold">Distribuição de áreas por fazenda · {ml}</DialogTitle>
-                </DialogHeader>
+              <ModalDaVisaoGeral aberto={verPorFazenda} onFechar={() => setVerPorFazenda(false)} largura="w-[768px]" testid="vg-modal-por-fazenda"
+                titulo={<>Distribuição de áreas por fazenda · {ml}</>}>
               <div data-testid="vg-area-por-fazenda">
                 {/* col-span-2 pelo mesmo motivo do bloco acima: a tabela precisa da
                     largura inteira do miolo, que e uma grade de duas colunas. */}
@@ -1358,7 +1428,7 @@ export function V2Home({ ano, mes, viewMode = 'mes', onViewModeChange, onIrPara,
                           .financeiro-table-head. Nao usar aquela classe: ela traz
                           position:sticky e z-index, que aqui nao fazem sentido.
                           Unidade nas CELULAS; a linha "% da area" nao ganha sufixo. */}
-                      <tr className="bg-primary text-primary-foreground">
+                      <tr className="bg-primary text-[9.5px] text-primary-foreground">
                         <th className="text-left font-normal px-1.5 py-1">Fazenda</th>
                         <th className="text-right px-1.5 py-1 font-medium">Total</th>
                         <th className="text-right px-1.5 py-1 font-medium">Produtiva</th>
@@ -1454,8 +1524,7 @@ export function V2Home({ ano, mes, viewMode = 'mes', onViewModeChange, onIrPara,
                   </table>
                 </div>
               </div>
-              </DialogContent>
-              </Dialog>
+              </ModalDaVisaoGeral>
             )}
           </div>
         </SectionBlock>
@@ -1470,9 +1539,11 @@ export function V2Home({ ano, mes, viewMode = 'mes', onViewModeChange, onIrPara,
       {/* VISAO-GERAL-04 (V4) — Área (barra + só as áreas que a fazenda tem) e, ao lado, o Caixa com a sobra, os dois na MESMA altura */}
       {/* VISAO-GERAL-PENDENCIAS-01 (mock v2, D8 = A) — Caixa com METADE da largura e, ao lado, o "Rebanho no mês", os dois na MESMA altura
           (filhos diretos do grid, `items-stretch` + `h-full`) de 1000 px para cima (Gabriel 17/11: medir em 1000/1280/1440/1920); abaixo, um embaixo do outro. */}
-      <div className="grid grid-cols-1 items-stretch gap-1.5 min-[1000px]:grid-cols-[minmax(0,1fr)_minmax(0,1fr)]" data-testid="vg-linha-caixa">
+      {/* VISAO-GERAL-3-BLOCOS-01 (mock aprovado 28/11) — a linha de baixo tem TRÊS blocos de largura igual, os do perfil (dono: Caixa no mês ·
+          Rebanho no mês · Próximos 30 dias), na MESMA altura; abaixo de 1000 px um embaixo do outro. */}
+      <div className="grid grid-cols-1 items-stretch gap-1.5 min-[1000px]:grid-cols-[repeat(3,minmax(0,1fr))]" data-testid="vg-linha-caixa">
 
-        <div className="min-w-0">
+        {blocosVG.includes('caixa') && <div className="min-w-0" data-bloco="caixa">
         {/* NAO recebe naoFechado: caixa nao depende de fechamento de rebanho.
             O conteudo vai num col-span-2 porque o miolo do SectionBlock e uma grade de
             DUAS colunas, feita para MetricTile — e aqui e uma LISTA de linhas. */}
@@ -1572,20 +1643,25 @@ export function V2Home({ ano, mes, viewMode = 'mes', onViewModeChange, onIrPara,
                 {/* O aviso nunca falou de conciliacao BANCARIA: ele diz que
                     saldoInicial + entradas − saidas ≠ saldoFinal. O rotulo antigo
                     mandava o operador procurar defeito no extrato. */}
-                Diferença de {fmtR(difCaixa)} — entradas e saídas não explicam a variação do saldo
+                Diferença de {fmtR(difCaixa)} na Conciliação{' '}
+                <button type="button" className="text-primary hover:underline" onClick={() => irPara('conciliacao')} data-testid="vg-caixa-ver-conciliacao">
+                  ver na Conciliação ›</button>
               </p>
             )}
 
           </div>
         </SectionBlock>
-        </div>
+        </div>}
 
-        <div className="min-w-0">
-        <SectionBlock title={isPeriodo ? 'Rebanho no período' : 'Rebanho no mês'} subtitle="cabeças · Evolução do rebanho"
-          className="h-full" testid="vg-rebanho">
+        {blocosVG.includes('rebanho') && <div className="min-w-0" data-bloco="rebanho">
+        {/* MULTIATIVIDADE (Chat 03/12 11:20 (2)) — o bloco do meio-baixo segue as ATIVIDADES: "Rebanho no mês" só com pecuária; com lavoura,
+            "Safra em andamento"; só silvicultura, "Floresta". Cliente misto (NJ): abas pequenas no próprio bloco (o Rebanho primeiro). */}
+        {abaDoMeio === 'pecuaria' && (
+        <SectionBlock title={tituloComAbas ?? (isPeriodo ? 'Rebanho no período' : 'Rebanho no mês')} subtitle={tituloComAbas ? undefined : 'cabeças · Evolução do rebanho'}
+          className="h-full" testid="vg-rebanho" acao={abasDoMeio} acaoEncolhe>
           <div className="col-span-2 -mt-1 space-y-0.5">
             {/* o aviso do mês sem fechamento numa linha RESERVADA (sempre lá, invisível sem aviso): a altura do card não muda */}
-            <p className={`h-[14px] whitespace-nowrap text-[10px] leading-[14px] text-amber-700${rebanhoSemFechamento ? '' : ' invisible'}`}
+            <p className={`h-[14px] whitespace-nowrap text-[9.5px] leading-[14px] text-amber-700${rebanhoSemFechamento ? '' : ' invisible'}`}
               title={rebanhoSemFechamento?.title} aria-hidden={!rebanhoSemFechamento || undefined} data-testid="vg-rebanho-aviso">
               {rebanhoSemFechamento?.texto ?? '·'}
             </p>
@@ -1606,7 +1682,7 @@ export function V2Home({ ano, mes, viewMode = 'mes', onViewModeChange, onIrPara,
               <LinhaCab label="Transferências (saída)" valor={rebanhoVG?.transfSaida ?? null} sinal="−" />
             </div>
             <div className="pt-1 border-t border-border/40">
-              <div className="flex items-baseline justify-between gap-3 text-[11px] font-medium text-foreground" data-testid="vg-rebanho-final">
+              <div className="flex items-baseline justify-between gap-3 text-[10px] font-semibold text-foreground" data-testid="vg-rebanho-final">
                 <span className="truncate">Saldo final</span>
                 <span className="flex shrink-0 items-baseline gap-2 tabular-nums">
                   {rebanhoVG && (
@@ -1620,7 +1696,45 @@ export function V2Home({ ano, mes, viewMode = 'mes', onViewModeChange, onIrPara,
             </div>
           </div>
         </SectionBlock>
-        </div>
+        )}
+        {abaDoMeio === 'agricultura' && (
+        <SectionBlock title={tituloComAbas ?? 'Safra em andamento'}
+          subtitle={tituloComAbas ? undefined : lavouraDoCartao.safra ? `safra ${lavouraDoCartao.safra} · talhões e colheita` : 'talhões e colheita'}
+          className="h-full" testid="vg-safra-andamento" acao={abasDoMeio} acaoEncolhe>
+          <div className="col-span-2 -mt-1 space-y-0.5 text-[10px] tabular-nums">
+            <div className="flex items-baseline justify-between gap-3 text-[10px] font-semibold text-foreground" data-testid="vg-safra-area">
+              {/* VG-AREA-FONTE-UNICA-01 / VG-AJUSTES-02 item 2 — a mesma área do bloco "Área no mês" e do cartão (era a soma dos talhões: 466) */}
+              <span>Área de lavoura</span><span>{areaAgri != null ? `${fmtN(areaAgri, 0)} ha` : '—'}</span></div>
+            <div className="flex items-baseline justify-between gap-3 text-muted-foreground" data-testid="vg-safra-colhido">
+              <span>Colhido</span><span>{colhidoTexto ?? '—'}</span></div>
+            {/* ⚠ PONTOS DE LIGAÇÃO (Chat 11:20: "o que não tiver leitor = '—'"): plantio/colheita por talhão, estoque e contratos/barter */}
+            <div className="flex items-baseline justify-between gap-3 text-muted-foreground" title="ainda sem leitor nesta tela (ponto de ligação: estoque de grãos por safra)">
+              <span>Estoque de grãos</span><span>—</span></div>
+            <div className="flex items-baseline justify-between gap-3 text-muted-foreground" title="ainda sem leitor nesta tela (ponto de ligação: contratos e barter da safra)">
+              <span>Contratos / barter</span><span>—</span></div>
+          </div>
+        </SectionBlock>
+        )}
+        {abaDoMeio === 'silvicultura' && (
+        <SectionBlock title={tituloComAbas ?? 'Floresta'} subtitle={tituloComAbas ? undefined : 'silvicultura'} className="h-full" testid="vg-floresta" acao={abasDoMeio} acaoEncolhe>
+          <div className="col-span-2 -mt-1 space-y-0.5 text-[10px] tabular-nums">
+            <div className="flex items-baseline justify-between gap-3 text-[10px] font-semibold text-foreground" data-testid="vg-floresta-area">
+              <span>Área de floresta</span><span>{areaSilvi != null ? `${fmtN(areaSilvi, 0)} ha` : '—'}</span></div>
+            <div className="flex items-baseline justify-between gap-3 text-muted-foreground" title="ainda sem leitor (ponto de ligação: idade e volume por talhão)">
+              <span>Idade · volume</span><span>—</span></div>
+          </div>
+        </SectionBlock>
+        )}
+        </div>}
+
+        {/* ⚠ PONTO DE LIGAÇÃO — o leitor do FIN-PRONTO-PAGAR / lançamentos (a pagar, prontos, faltando, a receber em 30 dias; saldo projetado)
+            entra no `dados`; até lá nulo: "—" com o porquê (pergunta P1 do relatório VISAO-GERAL-PERFIS-01) */}
+        {blocosVG.includes('proximos-30') && <div className="min-w-0" data-bloco="proximos-30">
+        <SectionBlock title="Próximos 30 dias" subtitle="a pagar e a receber · vencimento" className="h-full" testid="vg-proximos-30">
+          <LinhasProximos30 dados={proximos30.data ?? null} hoje={hojeVG} onAbrir={setLancamentoAbertoVG} onIrCpr={() => irPara('contas-a-pagar-receber')} />
+        </SectionBlock>
+        {lancamentoAbertoVG && <LancamentoDaVisaoGeral lancamentoId={lancamentoAbertoVG} aoFechar={() => setLancamentoAbertoVG(null)} />}
+        </div>}
 
       </div>
 
@@ -1689,10 +1803,13 @@ export function V2Home({ ano, mes, viewMode = 'mes', onViewModeChange, onIrPara,
         const somaDonut = paraDonut.reduce((acc, i) => acc + (i.valor ?? 0), 0);
         const R = 34, C = 2 * Math.PI * R;
         let acc = 0;
+        /* VG-AJUSTES-02 item 1 — a fatia de uma ATIVIDADE tem a cor dela (a mesma do bloco Área); as outras, o resto da paleta */
+        const comValor = paraDonut.filter(i => (i.valor ?? 0) > 0);
+        const coresDoDonut = coresDasFatias(comValor.map(i => i.label), PALETA);
         const fatias = somaDonut > 0
-          ? paraDonut.filter(i => (i.valor ?? 0) > 0).map((i, idx) => {
+          ? comValor.map((i, idx) => {
               const frac = (i.valor ?? 0) / somaDonut;
-              const el = { ...i, ...PALETA[Math.min(idx, PALETA.length - 1)],
+              const el = { ...i, ...coresDoDonut[idx],
                            dash: frac * C, offset: -acc * C };
               acc += frac;
               return el;
@@ -1715,17 +1832,15 @@ export function V2Home({ ano, mes, viewMode = 'mes', onViewModeChange, onIrPara,
           : `${MES_ABREV[mesNum - 1]} ${anoNum}`;
 
         return (
-          <Dialog open onOpenChange={(v) => { if (!v) setLinhaCaixaModal(null); }}>
-            <DialogContent className="max-w-2xl">
-              <DialogHeader>
-                <DialogTitle className="flex items-baseline justify-between gap-4 text-[11px] font-semibold">
-                  <span>{linhaCaixaModal}</span>
-                  <span className="tabular-nums text-[14px]">{fmtR(total)}</span>
-                </DialogTitle>
-                <p className="text-[10px] text-muted-foreground">{recorte}</p>
-              </DialogHeader>
+          /* VG-AJUSTES-02 item 1 — era fundo branco, sem faixa, com o ✕ preto por cima do valor: agora o modal da casa; o VALOR no corpo, na cor da
+             natureza (entrada verde, saída vermelha), ao lado do recorte */
+          <ModalDaVisaoGeral aberto onFechar={() => setLinhaCaixaModal(null)} largura="w-[672px]" testid="vg-modal-caixa" titulo={linhaCaixaModal}>
+              <div className="mb-2 flex items-baseline justify-between gap-4" data-testid="vg-modal-caixa-total">
+                <span className="text-[10px] text-muted-foreground">{recorte}</span>
+                <span className={`tabular-nums font-semibold ${CLASSE_REGUA.tituloModal} ${total == null ? '' : total < 0 ? 'text-red-600' : 'text-emerald-600'}`}>{fmtR(total)}</span>
+              </div>
               {itens.length === 0 ? (
-                <p className="text-xs text-muted-foreground">Sem composição no período.</p>
+                <p className="text-[10px] text-muted-foreground">Sem composição no período.</p>
               ) : (
                 <div className="flex flex-col sm:flex-row gap-6 items-start">
                   {/* `flex-col` no estreito: lado a lado, o donut espremeria a
@@ -1740,7 +1855,7 @@ export function V2Home({ ano, mes, viewMode = 'mes', onViewModeChange, onIrPara,
                     {/* Miolo VAZIO: sem hover nao ha o que mostrar, e um total
                         fixo no centro repetiria o do cabecalho. */}
                   </svg>
-                  <table className="flex-1 w-full text-xs tabular-nums">
+                  <table className="flex-1 w-full text-[10px] tabular-nums">
                     <thead>
                       <tr className="text-[9px] text-muted-foreground">
                         <th />
@@ -1790,8 +1905,7 @@ export function V2Home({ ano, mes, viewMode = 'mes', onViewModeChange, onIrPara,
                   </table>
                 </div>
               )}
-            </DialogContent>
-          </Dialog>
+          </ModalDaVisaoGeral>
         );
       })()}
 

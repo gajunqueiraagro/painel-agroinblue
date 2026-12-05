@@ -7,7 +7,7 @@
  * ▼ ano ant. embaixo do rótulo).
  */
 import { Kpi } from '@/components/mapa-geo/GeoPastosGlobal';
-import { Comparacao } from './Comparacao';
+import { comparacoes } from './indicadoresDaAtividade';
 
 export interface CartaoVG {
   id: string;
@@ -34,21 +34,35 @@ export function CartoesDoTopo({ cartoes, carregando }: { cartoes: readonly Carta
   return (
     /* VISAO-GERAL-03 (Gabriel 08/11 09:04): os cinco na MESMA régua, numa linha só e do mesmo tamanho (o "Resultado do ano" não ocupa mais
        a linha inteira); o cartão compacto (`Kpi compacto`) */
-    <section aria-label="Resumo" className="grid flex-none grid-cols-5 gap-1.5" data-testid="vg-cartoes">
+    /* MULTIATIVIDADE (03/12): os cartões na mesma régua e do mesmo tamanho; 5 lugares (6 com três atividades — o NJ) */
+    <section aria-label="Resumo" className="grid flex-none gap-1.5" style={{ gridTemplateColumns: `repeat(${Math.max(5, cartoes.length)}, minmax(0, 1fr))` }}
+      data-testid="vg-cartoes">
       {cartoes.map((c) => (
-        <button key={c.id} type="button" onClick={c.onAbrir} disabled={!c.onAbrir} title={`${c.abrir} ›`} data-testid={`vg-cartao-${c.id}`}
+        <button key={c.id} type="button" onClick={c.onAbrir} disabled={!c.onAbrir} title={`${c.abrir} ›`} data-testid={`vg-cartao-${c.id}`} data-cartao=""
           className="flex min-w-0 text-left disabled:cursor-default [&>div]:hover:border-[#2B6CB0]">
           <Kpi compacto rotulo={c.titulo} valor={carregando && c.valor == null ? '…' : (c.valor ?? '—')} unidade={c.valor == null ? null : c.unidade ?? null}
-            variacao={<>
-              {/* o detalhe ("+R$ 380K no mês", "61,5% de 7.450 ha") na linha de baixo, antes da comparação: no rótulo ele passava do card */}
-              {c.detalhe && <span className="text-muted-foreground">{c.detalhe}</span>}
-              {c.detalhe && c.porque && <span className="ml-0.5 cursor-help text-muted-foreground" title={c.porque} aria-label={c.porque}
-                data-testid={`vg-cartao-${c.id}-porque`}>ⓘ</span>}
-              {c.detalhe && (c.meta != null || c.metaEmReais != null || c.anoAnt != null || c.anoAntEmReais != null) && <span className="text-muted-foreground"> · </span>}
-              <Comparacao i={{ meta: c.meta ?? null, metaEmReais: c.metaEmReais ?? null, anoAnt: c.anoAnt ?? null, anoAntEmReais: c.anoAntEmReais ?? null }} />
-            </>} />
+            variacao={<LinhaDeBaixo c={c} />} />
         </button>
       ))}
     </section>
+  );
+}
+
+/* HOTFIX VG (Gabriel 15:59, Chat 16:01) — NADA SAI DO CARD: a linha de baixo leva UMA coisa curta. Com detalhe ("−R$ 766,3K no mês",
+   "lotação 1,05 UA/ha"), só o detalhe; a comparação vai ao ⓘ (o texto inteiro no `title`). Sem detalhe, a 1ª comparação ("▼ 6,5% meta") e as
+   outras no ⓘ. Nunca "…" escondendo número. */
+const VERDE = 'text-[#2F9E5B]';
+const VERMELHO = 'text-[#D0453A]';
+export function LinhaDeBaixo({ c }: { c: CartaoVG }) {
+  const cs = comparacoes({ meta: c.meta ?? null, metaEmReais: c.metaEmReais ?? null, anoAnt: c.anoAnt ?? null, anoAntEmReais: c.anoAntEmReais ?? null });
+  const naLinha = c.detalhe ? [] : cs.slice(0, 1);
+  const noI = [c.porque, ...(c.detalhe ? cs : cs.slice(1)).map((x) => x.texto)].filter((x): x is string => !!x);
+  return (
+    <span data-testid={`vg-cartao-${c.id}-linha`}>
+      {c.detalhe && <span className="text-muted-foreground">{c.detalhe}</span>}
+      {naLinha.map((x) => <span key={x.texto} className={x.bom ? VERDE : VERMELHO} data-testid="vg-comparacao">{x.texto}</span>)}
+      {noI.length > 0 && <span className="ml-1 cursor-help text-muted-foreground" title={noI.join(' · ')} aria-label={noI.join(' · ')}
+        data-testid={`vg-cartao-${c.id}-porque`}>ⓘ</span>}
+    </span>
   );
 }
