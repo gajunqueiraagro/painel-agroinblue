@@ -56,6 +56,7 @@ import { PalcoDoMes } from '@/components/conciliacao/PalcoDoMes';
 import { ImportarBancoInline } from '@/components/conciliacao/ImportarBancoInline';
 import { TrazerDoBanco } from '@/components/conciliacao/TrazerDoBanco';
 import { TrazerDaTecnoSpeed } from '@/components/conciliacao/TrazerDaTecnoSpeed';
+import { TermoOpenFinancePage } from '@/pages/TermoOpenFinancePage';
 import { EscolherContasDoBanco } from '@/components/financeiro-v2/EscolherContasDoBanco';
 import { ExtratoDoSistemaDialog } from '@/components/conciliacao/ExtratoDoSistemaDialog';
 import * as FAT from './dados/fatura';
@@ -371,6 +372,46 @@ function paginaDaBancada(base0: any[], a: any) {
     fornecedores: caixa.reduce((m: Record<string, number>, l) => { if (l.favorecido_id) m[l.favorecido_id] = (m[l.favorecido_id] ?? 0) + 1; return m; }, {}),
   };
 }
+
+/* OF-TERMO-01 — o texto do termo na bancada: a versão 2 (o doc rev 10, com os {{campos}}) e o mesmo preenchido com dados SINTÉTICOS */
+const TEXTO_DO_TERMO_BANCADA = `# Termo de Autorização — Open Finance (AGROinBLUE)
+
+## 1. Partes
+
+**Cliente (titular das contas):** {{cliente_nome}}, CPF/CNPJ {{cliente_documento}}, com endereço em {{cliente_endereco}}, neste ato representado por {{representante}}.
+
+**AGROinBLUE:** AGROINBLUE GESTÃO DE CUSTOS E PLANEJAMENTO PECUÁRIO (G. F. DE REZENDE JUNQUEIRA), CNPJ 34.053.649/0001-92, com sede na Avenida da Saudade, 535, sala 54, Cidade Universitária, Presidente Prudente/SP, CEP 19050-310, prestadora dos serviços de consultoria e gestão financeira rural ao Cliente.
+
+## 2. Objeto
+
+O Cliente autoriza a AGROinBLUE a receber, pelo Open Finance, o extrato e o saldo das contas listadas no item 6. O acesso passa pela TecnoSpeed, provedora contratada pela AGROinBLUE, e pela tela de consentimento da instituição regulada parceira dela.
+
+## 3. Finalidade e limites
+
+O acesso é **somente de leitura**. A AGROinBLUE não movimenta dinheiro, não faz pagamentos e não recebe as senhas bancárias do Cliente.
+
+- conciliação bancária e lançamentos do financeiro;
+- fluxo de caixa, relatórios gerenciais e Livro Caixa/LCDPR;
+- acompanhamento da consultoria contratada.
+
+## 6. Contas autorizadas e assinaturas
+
+{{contas_tabela}}
+
+## 7. Assinatura eletrônica
+
+O Cliente aceita este Termo por meio eletrônico, no sistema AGROinBLUE: confere o documento, informa nome e CPF/CNPJ e clica em "Concordo". As partes reconhecem essa forma de assinatura como válida e suficiente para comprovar a autoria e a integridade deste documento, nos termos do art. 10, §2º, da Medida Provisória 2.200-2/2001, sem necessidade de certificado ICP-Brasil.
+
+**Cliente:** {{assinante_nome}} — CPF/CNPJ {{assinante_documento}}
+
+*Modelo de referência: não substitui a revisão de um advogado.*`;
+const TEXTO_DO_TERMO_PREENCHIDO_BANCADA = TEXTO_DO_TERMO_BANCADA
+  .replace('{{cliente_nome}}', 'Rita de Cássia Sintética de Oliveira Campos').replace('{{cliente_documento}}', '\\*\\*\\*.982.247-\\*\\*')
+  .replace('{{cliente_endereco}}', 'Fazenda Santa Rita Sintética, s/n, Zona Rural · Cidade Exemplo/MS').replace('{{representante}}', 'não se aplica (pessoa física)')
+  .replace('{{contas_tabela}}', '| Banco | Agência | Conta / final do cartão | Tipo | Titular (CPF/CNPJ) |\n|---|---|---|---|---|\n'
+    + '| 341 | 0471 | 12345-6 | Conta corrente | Rita de Cássia Sintética (\\*\\*\\*.982.247-\\*\\*) |\n| 001 | 2301 | 7788-9 | Conta corrente | Rita de Cássia Sintética (\\*\\*\\*.982.247-\\*\\*) |\n'
+    + '| 748 | 0812 | 99887-0 | Conta corrente | Rita de Cássia Sintética (\\*\\*\\*.982.247-\\*\\*) |')
+  .replace('{{assinante_nome}}', 'Rita de Cássia Sintética de Oliveira Campos').replace('{{assinante_documento}}', '\\*\\*\\*.982.247-\\*\\*');
 
 const q = new URLSearchParams(location.search);
 const tela = q.get('tela') ?? 'mesclar';
@@ -1255,9 +1296,12 @@ if (tela === 'mesclar') {
 } else if (tela === 'contas') {
   /* CAD-CONTAS-BANCARIAS-01 — Financeiro › Contas bancárias: a lista (`&n=longo` = o pior caso), o modal da conta (`&v=editar&aba=dados|gerente|
      saldo|importacao`, aberto pela 1ª linha) e a nova conta (`&v=nova`). SINTÉTICO (`dados/contas.ts`). */
-  const listaBase = q.get('n') === 'longo' ? CONTAS_BANC.CONTAS_LONGAS : CONTAS_BANC.CONTAS;
+  /* CONTAS-TITULAR-COLUNA-01 — `&n=sr`: as 23 contas no desenho da Santa Rita (SINTÉTICAS; 2 titulares + vazios) */
+  const listaBase = q.get('n') === 'sr' ? CONTAS_BANC.CONTAS_SR : q.get('n') === 'longo' ? CONTAS_BANC.CONTAS_LONGAS : CONTAS_BANC.CONTAS;
   /* CARTAO-LANCAMENTO-01 — `&cartao=1`: o cartão SINTÉTICO (k9) com os dias digitados (fecha 3, vence 10) — o modal abre nele */
-  const lista = q.get('cartao') === '1' ? listaBase.map((c: any) => (c.id === 'k9' ? { ...c, dia_fechamento: 3, dia_vencimento: 10 } : c)) : listaBase;
+  /* CONTAS-CADASTRO-02 — o pior caso do cartão: o final, o limite máximo, a conta que paga de nome mais longo (k7), como paga e o fim de semana */
+  const lista = q.get('cartao') === '1' ? listaBase.map((c: any) => (c.id === 'k9' ? { ...c, dia_fechamento: 3, dia_vencimento: 10, cartao_final: '3146',
+    limite_total: 999999999.99, paga_pela_conta_id: 'k7', forma_pagamento_fatura: 'transferencia', fim_de_semana: 'proximo_dia_util' } : c)) : listaBase;
   /* CONTAS-OF-LINHA-01 — a coluna "Open Finance" com os 5 estados (SINTÉTICO): k1 Itaú conectado (lido hoje 07:40), k2 Bradesco ligado mas o
      último aviso do item pede o titular (⚠ Reconectar), k3 BTG e k5 Bradesco Pessoal "Conectar", k4 Dinheiro "—"; `&of=link` = um link do
      titular vivo (as não ligadas viram "Link enviado"); `&of=conectar` abre o modal do "Conectar" da 1ª linha que o tem */
@@ -1268,12 +1312,30 @@ if (tela === 'mesclar') {
     { evento: 'item/login_error', item_id: 'it-brad', cliente_id: 'cli', client_user_id: 'cli', connector_id: '602', recebido_em: '2026-11-22T10:00:00Z' },
   ];
   g.__bancoBancada = {
-    from: (t: string, e: any) => t === 'financeiro_contas_bancarias' ? (e.in.id ? lista.filter((c: any) => e.in.id.includes(c.id)) : lista)
+    from: (t: string, e: any) => t === 'financeiro_contas_bancarias' ? (e.in.id ? lista.filter((c: any) => e.in.id.includes(c.id))
+        /* OF-TERMO-01 — `&of=tecnospeed`: as duas primeiras correntes são do produtor do pagador; as outras, de outro titular (ficam fora do termo) */
+        : q.get('of') === 'tecnospeed' ? lista.map((c: any, i: number) => ({ ...c, titular_documento: i < 2 ? '12345674321' : '98765432100' })) : lista)
       : t === 'openfinance_eventos' ? OF_EVENTOS
+      /* OF-TERMO-01 — o produtor do pagador, o texto do termo (a versão 2, com {{campos}}) e os termos no PIOR CASO (assinado com nome diferente,
+         aguardando aberto 2×, substituído) */
+      : t === 'fiscal_titulares' ? [{ id: 'tit-s', nome: 'Fazenda Santa Rita Sintética Agropecuária Produtora com Nome Comprido', documento: '12345674321', endereco: 'Fazenda Santa Rita Sintética',
+          numero: 's/n', bairro: 'Zona Rural', municipio: 'Cidade Exemplo', uf: 'MS', rep_nome: null, rep_cargo: null, ativo: true }]
+      : t === 'openfinance_termo_tecnospeed_versoes' ? [{ versao: 2, texto: TEXTO_DO_TERMO_BANCADA }]
+      : t === 'openfinance_termo_assinaturas' ? (q.get('termo') === 'sem' || q.get('termo') === 'sem-pagador' ? [] : [
+          { id: 'ta-1', canal: 'link', criado_em: '2026-12-04T19:10:00Z', expira_em: '2026-12-11T19:10:00Z', aberto_em: '2026-12-04T19:20:00Z', aberturas: 2, assinado_em: '2026-12-04T19:31:00Z',
+            nome_confere: false, substituido_em: null, pdf_path: 'p', representado: null, contas: [
+              { banco: '341', agencia: '0471', conta: '12345-6', tipo: 'cc', nome: 'Itaú Santa Rita Conta Movimento Sintética' },
+              { banco: '001', agencia: '2301', conta: '7788-9', tipo: 'cc', nome: 'BB Custeio Sintético' }] },
+          { id: 'ta-2', canal: 'link', criado_em: '2026-12-04T18:00:00Z', expira_em: '2099-12-11T18:00:00Z', aberto_em: '2026-12-04T18:30:00Z', aberturas: 2, assinado_em: null,
+            nome_confere: null, substituido_em: null, contas: [{}], pdf_path: null },
+          { id: 'ta-3', canal: 'presencial', criado_em: '2026-12-04T17:00:00Z', expira_em: '2026-12-11T17:00:00Z', aberto_em: null, aberturas: 0, assinado_em: null,
+            nome_confere: null, substituido_em: '2026-12-04T18:00:00Z', contas: [{}], pdf_path: null }])
       /* OF-TECNOSPEED-F5 — `&of=tecnospeed`: a aba TecnoSpeed de "Bancos conectados" (SINTÉTICO): pagador cadastrado, chave cadastrada, 2 contas
          (a cc esperando o titular com o rótulo mais longo; o cartão ativo) */
-      : t === 'openfinance_pagadores' ? (q.get('of') === 'tecnospeed' ? [{ id: 'pag-s', ambiente: 'producao', nome: 'Fazenda Santa Rita Sintética Agropecuária',
-          documento_tipo: 'cpf', documento_final4: '4321', payer_cadastrado_em: '2026-12-04T12:00:00Z', operational_cadastrada_em: '2026-12-04T13:42:00Z', operational_por: 'u1' }] : [])
+      /* OF-TERMO-01 (Chat 18:26) — `&termo=sem-pagador`: o caso da Santa Rita (o pagador é cadastrado depois; o termo vem antes) */
+      : t === 'openfinance_pagadores' ? (q.get('of') === 'tecnospeed' && q.get('termo') !== 'sem-pagador' ? [{ id: 'pag-s', ambiente: 'producao', nome: 'Fazenda Santa Rita Sintética Agropecuária',
+          documento_tipo: 'cpf', documento_final4: '4321', payer_cadastrado_em: '2026-12-04T12:00:00Z', operational_cadastrada_em: '2026-12-04T13:42:00Z', operational_por: 'u1',
+          titular_id: q.get('termo') === 'sem' ? null : 'tit-s' }] : [])
       : t === 'openfinance_contas_permitidas' ? (q.get('of') === 'tecnospeed' ? [
           { id: 'ts-1', rotulo: '341 · cc final 3456 → Itaú Santa Rita Conta Movimento Sintética', tipo: 'BANK', final4: null, status_of: 'PENDING', criado_em: '2026-12-04T14:00:00Z' },
           { id: 'ts-2', rotulo: '341 · cartão final 9876 → Cartão Itaú Santa Rita', tipo: 'CREDIT', final4: '9876', status_of: 'ACTIVE', criado_em: '2026-12-05T09:00:00Z' }]
@@ -1293,6 +1355,8 @@ if (tela === 'mesclar') {
           + 'Tratamos os dados conforme a LGPD, como operadores do cliente.' }]
       : t === 'financeiro_saldos_bancarios_v2' ? [{ saldo_final: 30943.91, saldo_data: '2026-08-31' }] : [],
     rpc: (fn: string, a: any) => fn === 'fn_conta_bancaria_painel' ? CONTAS_BANC.PAINEL
+      /* OF-TERMO-01 — preparar o termo (o link volta UMA vez; o presencial abre o diálogo) */
+      : fn === 'fn_of_termo_preparar_titular' ? { ok: true, simulado: false, id: 'ta-1', token: a.p_canal === 'link' ? 'e'.repeat(48) : null }
       : fn === 'fn_nomes_dos_autores' ? [{ user_id: 'u1', nome: 'Usuário Exemplo', email: null, situacao: 'membro ativo' }]
       : fn === 'fn_conciliacao_status_ano' ? CONTAS_BANC.reguaDoAno(Number(a.p_ano))
       : fn === 'fn_cartao_dias_de_vencimento' ? [{ dia: 10, lancamentos: 12, ultimo: '2026-10-10' }]
@@ -1334,6 +1398,8 @@ if (tela === 'mesclar') {
     const doCartao = q.get('cartao') === '1' ? [...document.querySelectorAll('[data-testid="linha-conta"]')].find((tr) => (tr.textContent ?? '').includes('Cartão Corporativo Exemplo')) : null;
     const alvo = abre === 'nova' ? document.querySelector('[data-testid="nova-conta"]') : doCartao ?? document.querySelector('[data-testid="linha-conta"]');
     (alvo as HTMLElement | null)?.click();
+    /* CADASTROS-PADRAO-01 — a conta existente abre em VER; `v=editar` passa ao formulário pelo botão Editar (as abas são as mesmas) */
+    if (abre === 'editar') setTimeout(() => (document.querySelector('[data-testid="editar-conta"]') as HTMLElement | null)?.click(), 100);
     const aba = q.get('aba');
     if (aba) setTimeout(() => (document.querySelector(`[data-testid="aba-conta-${aba}"]`) as HTMLElement | null)?.click(), 200);
   }, 400);
@@ -1454,6 +1520,23 @@ if (tela === 'mesclar') {
      `&tipos=3` só compra/abate/venda · `&aberto=1` sem Fechamento · `&vazio=1` sem linha */
   g.__bancoBancada = { from: () => [], rpc: () => null };
   montar(<div className="h-full"><EvolucaoMesTab anoInicial={2026} mesInicial={9} onVoltar={() => {}} /></div>);
+} else if (tela === 'termo-of') {
+  /* OF-TERMO-01 — a PÁGINA DO TITULAR (sem login, sem a casca do V2): `&estado=aberto|assinado|vencido`; o texto é o da versão 2 preenchido com
+     dados SINTÉTICOS (o pior caso: nome comprido, 3 contas) */
+  g.__bancoBancada = { from: () => [], rpc: () => null, funcao: (nome: string, op: any) => {
+    if (nome !== 'of-termo') return { data: null, error: { message: 'sem função na bancada' } };
+    if (op?.body?.acao === 'assinar') return { data: { ok: true, frase: 'Termo assinado.', nome_confere: true, pdf: true }, error: null };
+    const estado = q.get('estado') ?? 'aberto';
+    return { data: { ok: true, situacao: estado === 'vencido' ? 'vencido' : 'aberto', texto: TEXTO_DO_TERMO_PREENCHIDO_BANCADA, assinante_nome: 'Rita de Cássia Sintética de Oliveira Campos',
+      pj: false, empresa: null, contas: 3 }, error: null };
+  } };
+  /* tela inteira, SEM a casca do V2 (o titular não está no sistema) — como a entrada */
+  raiz.render(<TermoOpenFinancePage token={'d'.repeat(48)} />);
+  if (q.get('estado') === 'assinado') setTimeout(() => {
+    const ev = (sel: string, v: string) => { const el = document.querySelector(sel); if (el instanceof HTMLInputElement) { const set = Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, 'value')?.set; set?.call(el, v); el.dispatchEvent(new Event('input', { bubbles: true })); } };
+    ev('[data-testid="termo-nome"]', 'Rita de Cássia Sintética de Oliveira Campos'); ev('[data-testid="termo-cpf"]', '529.982.247-25');
+    setTimeout(() => (document.querySelector('[data-testid="termo-concordo"]') as HTMLElement | null)?.click(), 200);
+  }, 700);
 } else if (tela === 'entrada' || tela === 'definir-senha') {
   /* ACESSO-CONVITE-01 PR 1 — a tela de entrada (sem "Criar conta"; "Esqueci minha senha") e a página do link do e-mail
      (`&token_hash=…&type=invite|recovery|email_change`, só verificada no clique). Tela inteira, sem a casca do V2. */
@@ -1523,6 +1606,31 @@ if (tela === 'mesclar') {
     rpc: (fn: string) => fn === 'fn_recorrencias_a_gerar' ? REC.A_GERAR : null,
   };
   montar(<div className="h-full"><V2Recorrencias /></div>);
+} else if (tela === 'recorrencia-modal') {
+  /* RECORRENCIA-MODAL-02 — o modal Nova/Editar recorrência (mock v1 aprovado), dado SINTÉTICO e longo: `v=` '' nova · `editar` com 3 meses
+     já gerados (jan–mar: 2 realizados e 1 programado) — a régua os pinta de verde e a frase diz o que fica */
+  const montarRec = async () => {
+    const { RecorrenciaDialog } = await import('@/components/recorrencias/RecorrenciaDialog');
+    const FORMAS = [['pix', 'PIX', 'Pix', 1], ['boleto', 'Boleto', 'Bol', 2], ['cartao_credito', 'Cartão de crédito', 'Cartão', 3], ['debito_automatico', 'Débito automático', 'DA', 4],
+      ['debito_conta', 'Débito em conta', 'Déb.', 5], ['transferencia', 'Transferência', 'TED', 6], ['dinheiro', 'Dinheiro', 'Din.', 7], ['cheque', 'Cheque', 'Chq.', 8], ['outro', 'Outro', 'Outro', 9]]
+      .map(([codigo, nome, sigla, ordem]) => ({ codigo, nome, sigla, ordem, ativo: true }));
+    g.__bancoBancada = {
+      from: (t: string, e: any) => t === 'financeiro_formas_pagamento' ? FORMAS.map((f) => ({ ...f, cor: '#64748b', tpag_nfe: [], grafias: [] }))
+        : t === 'financeiro_lancamentos_v2' && e?.eq?.recorrencia_id ? [{ data_competencia: '2027-01-01', status_transacao: 'realizado' }, { data_competencia: '2027-02-01', status_transacao: 'realizado' },
+          { data_competencia: '2027-03-01', status_transacao: 'programado' }]
+        : t === 'financeiro_safras' ? [{ data_fim: '2027-06-30' }] : [],
+      rpc: () => null,
+    };
+    const ed: import('@/hooks/useRecorrencias').Recorrencia | null = v === 'editar' ? {
+      id: 'rec-sint', descricao: 'Internet fibra 300 MB da sede e dos retiros (contrato de 24 meses com reajuste anual em janeiro)', favorecidoId: null, favorecidoNome: null,
+      contaBancariaId: '', subcentro: 'Telefonia e Internet', safraId: null, formaPagamento: 'Débito automático', observacao: 'Contrato 24 meses, reajuste em janeiro.',
+      valorBase: -389.9, tipoOperacao: '2-Saídas', diaVencimento: 10, dataInicio: '2027-01-01', primeiroVencimento: '2027-02-10', dataFim: '2027-12-31', ativo: true,
+      ultimoLancamentoGerado: '2027-03-01', fazendaId: '', valorAConfirmar: false, folha: false, tipoDocumento: 'Fatura', semFim: false, proximaCompetencia: '2027-04-01',
+      situacao: 'ativa', gerados: 3,
+    } : null;
+    montar(<RecorrenciaDialog recorrencia={ed} clienteId="cli" aoFechar={() => {}} aoSalvar={() => {}} />);
+  };
+  void montarRec();
 } else if (tela === 'mapa-geo') {
   const UNIDADE = q.get('unidade') === '1';   // MAPA-PIQUETES-03
   /* MAPA-EDITAR-POLIGONO-03: `&laco=1` — o polígono aberto na edição chega com a linha cruzando ela mesma (uma "gravata" na caixa dele),

@@ -180,12 +180,24 @@ describe('OF-TECNOSPEED-F5 — a tela TecnoSpeed do cliente', () => {
 
   it('T9 (BUG 10:48) a conta já criada e pendente: "Ver estado" traz o link e a LINHA oferece "Copiar link"', async () => {
     banco.tabelas.openfinance_pagadores = [{ ...PAG, operational_cadastrada_em: '2026-12-04T13:42:00Z', operational_por: 'u1' }];
-    banco.tabelas.openfinance_contas_permitidas = [{ id: 'ts-1', rotulo: '341 · cc final 3456 → Itaú', tipo: 'BANK', status_of: 'PENDENTE_ATIVACAO', criado_em: '2026-12-04T14:00:00Z' }];
+    /* consultado AGORA: a consulta automática da abertura não dispara (só a consulta velha > 5 min) */
+    banco.tabelas.openfinance_contas_permitidas = [{ id: 'ts-1', rotulo: '341 · cc final 3456 → Itaú', tipo: 'BANK', status_of: 'PENDENTE_ATIVACAO', criado_em: '2026-12-04T14:00:00Z', status_em: new Date().toISOString() }];
     render(<TecnoSpeedDoCliente clienteId={CLI} />);
     await waitFor(() => expect(screen.getByTestId('tecnospeed-ver-estado')).toBeTruthy());
+    expect(banco.invocacoes).toEqual([]);
     expect(screen.queryByTestId('tecnospeed-copiar-link-linha')).toBeNull();
     fireEvent.click(screen.getByTestId('tecnospeed-ver-estado'));
     await waitFor(() => expect(screen.getByTestId('tecnospeed-copiar-link-linha')).toBeTruthy());
     expect(banco.invocacoes.at(-1)).toEqual({ acao: 'estado', permitida_id: 'ts-1' });
+  });
+
+  it('T10 (OF 13:23) o estado se ATUALIZA SOZINHO ao abrir: a conta pendente com consulta velha vai à TecnoSpeed sem clicar; a ativa não', async () => {
+    banco.tabelas.openfinance_pagadores = [{ ...PAG, operational_cadastrada_em: '2026-12-04T13:42:00Z', operational_por: 'u1' }];
+    banco.tabelas.openfinance_contas_permitidas = [
+      { id: 'ts-velha', rotulo: '341 · cc final 3456 → Itaú', tipo: 'BANK', status_of: 'PENDENTE_ATIVACAO', criado_em: '2026-12-04T14:00:00Z', status_em: '2026-12-04T10:00:00Z' },
+      { id: 'ts-ativa', rotulo: '001 · cc final 7788 → BB', tipo: 'BANK', status_of: 'ATIVO', criado_em: '2026-12-04T14:00:00Z', status_em: '2026-12-04T10:00:00Z' }];
+    render(<TecnoSpeedDoCliente clienteId={CLI} />);
+    await waitFor(() => expect(banco.invocacoes).toEqual([{ acao: 'estado', permitida_id: 'ts-velha' }]));
+    expect(screen.getAllByTestId('tecnospeed-estado-celula')[0].getAttribute('title')).toContain('consultado na TecnoSpeed');
   });
 });

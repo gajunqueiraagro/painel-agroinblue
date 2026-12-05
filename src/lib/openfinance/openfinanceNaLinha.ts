@@ -24,12 +24,12 @@ export type EstadoNaLinha =
   | { tipo: 'em_breve' }
   | { tipo: 'nao_se_aplica'; motivo?: 'investimento' }
   /* OF DUAS VERDADES (Chat 04/12 10:49): a conta da TecnoSpeed tem ESTADO próprio (status_of): pendente ≠ conectado */
-  | { tipo: 'aguardando' }
-  | { tipo: 'erro_of'; status: string };
+  | { tipo: 'aguardando'; atualizadoEm?: string | null }
+  | { tipo: 'erro_of'; status: string; atualizadoEm?: string | null };
 
 export interface ContaPermitida { item_id: string; conta_bancaria_id: string | null; final4: string | null; ativo: boolean;
   /* 119900: o provedor e o estado do Open Finance da conta (a TecnoSpeed: PENDENTE_ATIVACAO → ATIVO) */
-  provedor?: string | null; status_of?: string | null; account_id?: string | null }
+  provedor?: string | null; status_of?: string | null; account_id?: string | null; id?: string; status_em?: string | null; tipo?: string | null }
 export interface SaldoLido { conta_bancaria_id: string | null; lido_em: string }
 export interface ConviteDoCliente { expira_em: string; usado_em: string | null; revogado_em: string | null }
 
@@ -75,8 +75,8 @@ export function estadoNaLinha(
     /* a TecnoSpeed: a MESMA fonte do estado da aba TecnoSpeed (status_of) — pendente = aguardando o titular, nunca "Conectado" */
     if (ligada.provedor === 'tecnospeed') {
       const st = estadoTecnoSpeed(ligada.status_of);
-      if (st === 'aguardando') return { tipo: 'aguardando' };
-      if (st === 'erro') return { tipo: 'erro_of', status: String(ligada.status_of ?? '') };
+      if (st === 'aguardando') return { tipo: 'aguardando', atualizadoEm: ligada.status_em ?? null };
+      if (st === 'erro') return { tipo: 'erro_of', status: String(ligada.status_of ?? ''), atualizadoEm: ligada.status_em ?? null };
     }
     if (itemPedeOTitular(ligada.item_id, d.eventos)) return { tipo: 'reconectar', itemId: ligada.item_id };
     let lido: string | null = null;
@@ -120,8 +120,8 @@ export function textoDoEstado(e: EstadoNaLinha, agora: Date = new Date()): { tex
     case 'conectar': return { texto: 'Conectar', titulo: 'Conectar esta conta pelo Open Finance (só leitura do extrato)' };
     /* CONTAS-BANCARIAS-LISTA-01: "em breve" em cinza, sem caixa alta (mock 26/11) */
     case 'em_breve': return { texto: 'em breve', titulo: FRASE_CARTAO_EM_BREVE };
-    case 'aguardando': return { texto: 'Aguardando o titular', titulo: FRASE_AGUARDANDO_TITULAR };
-    case 'erro_of': return { texto: '⚠ Ver no banco', titulo: `Estado na TecnoSpeed: ${e.status}. Abra Bancos conectados › TecnoSpeed › Ver estado.` };
+    case 'aguardando': return { texto: 'Aguardando o titular', titulo: `${FRASE_AGUARDANDO_TITULAR}${e.atualizadoEm ? ` · consultado na TecnoSpeed ${horaDaLeitura(e.atualizadoEm, agora)}` : ''}` };
+    case 'erro_of': return { texto: '⚠ Ver no banco', titulo: `Estado na TecnoSpeed: ${e.status}${e.atualizadoEm ? ` (consultado ${horaDaLeitura(e.atualizadoEm, agora)})` : ''}. Abra Bancos conectados › TecnoSpeed.` };
     default: if (e.motivo === 'investimento') return { texto: '—', titulo: FRASE_INVESTIMENTO_SEM_OF };
       return { texto: '—', titulo: 'Caixa físico, permuta, virtual ou conta sem banco: não há Open Finance' };
   }
@@ -156,4 +156,16 @@ export function bancosConectados(permitidas: readonly ContaPermitida[], linhas: 
     chaves.add(p?.provedor === 'tecnospeed' ? `ts:${p.account_id ?? p.item_id}` : `item:${e.itemId}`);
   }
   return chaves.size;
+}
+
+/* ─── OF 13:23 (2) — o estado NÃO fica velho na tela: ao abrir Contas / Bancos conectados, as contas da TecnoSpeed que ainda não estão ATIVAS
+ * e cuja última consulta tem mais de 5 min são consultadas de novo (no máximo 5 por abertura; a consulta do estado não gasta busca de extrato) ─── */
+export const RECONSULTA_MS = 5 * 60_000;
+export const MAXIMO_POR_ABERTURA = 5;
+export function pendentesParaConsultar(permitidas: readonly ContaPermitida[], agoraMs: number): string[] {
+  return permitidas
+    .filter(p => p.ativo && p.provedor === 'tecnospeed' && !!p.id && (p.tipo ?? 'BANK') === 'BANK' && estadoTecnoSpeed(p.status_of) !== 'ativo')
+    .filter(p => !p.status_em || agoraMs - new Date(p.status_em).getTime() > RECONSULTA_MS)
+    .map(p => String(p.id))
+    .slice(0, MAXIMO_POR_ABERTURA);
 }

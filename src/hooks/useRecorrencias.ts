@@ -46,6 +46,10 @@ export interface Recorrencia {
   valorAConfirmar: boolean;
   /** REC-VALOR-CERTO-01 — folha de pagamento (atributo da regra). */
   folha: boolean;
+  /** RECORRENCIA-MODAL-02 (lote 114650) — o tipo de documento que os previstos levam (vazio = não informado). */
+  tipoDocumento: string | null;
+  /** RECORRENCIA-MODAL-02 (lote 114660) — sem fim: a `data_fim` é o horizonte de 12 meses que o gerador faz andar. */
+  semFim: boolean;
   /** Derivados — leitura, não coluna. */
   proximaCompetencia: string | null;
   situacao: SituacaoRecorrencia;
@@ -214,6 +218,8 @@ export function useRecorrencias() {
           fazendaId: r.fazenda_id,
           valorAConfirmar: r.tipo_valor === 'estimado',
           folha: r.folha === true,
+          tipoDocumento: r.tipo_documento ?? null,
+          semFim: r.sem_fim === true,
           proximaCompetencia: prox,
           situacao,
           gerados: porRegra[r.id] ?? 0,
@@ -384,14 +390,17 @@ export function idsEstimados(linhas: readonly any[]): Set<string> {
  * não altera lançamento nenhum e NÃO abre a pergunta do Propagar. Só os campos que o Propagar leva aos lançamentos contam.
  */
 export type CampoQueSePropaga = 'fazenda_id' | 'descricao' | 'favorecido_id' | 'conta_bancaria_id' | 'subcentro' | 'safra_id'
-  | 'forma_pagamento' | 'observacao' | 'valor_base' | 'dia_vencimento' | 'data_inicio' | 'primeiro_vencimento' | 'data_fim';
+  | 'forma_pagamento' | 'observacao' | 'valor_base' | 'dia_vencimento' | 'data_inicio' | 'primeiro_vencimento' | 'data_fim'
+  /* RECORRENCIA-MODAL-02 — o lote 114650 faz o Propagar levar o tipo de documento aos previstos */
+  | 'tipo_documento';
 export type PayloadDaRegra = Record<CampoQueSePropaga, string | number | null>
-  & { cliente_id: string; tipo_valor: 'exato' | 'estimado'; folha: boolean };
+  & { cliente_id: string; tipo_valor: 'exato' | 'estimado'; folha: boolean; sem_fim: boolean };
 export function mudouOQueSePropaga(ed: Recorrencia, p: PayloadDaRegra): boolean {
   const data = (d: string | null) => (d ? d.slice(0, 10) : null);
   return ed.fazendaId !== p.fazenda_id || ed.descricao !== p.descricao || (ed.favorecidoId ?? null) !== p.favorecido_id
     || ed.contaBancariaId !== p.conta_bancaria_id || ed.subcentro !== p.subcentro || (ed.safraId ?? null) !== p.safra_id
     || (ed.formaPagamento ?? null) !== p.forma_pagamento || (ed.observacao ?? null) !== p.observacao
+    || (ed.tipoDocumento ?? null) !== (p.tipo_documento ?? null)
     || Math.round(ed.valorBase * 100) !== Math.round(Number(p.valor_base) * 100) || ed.diaVencimento !== Number(p.dia_vencimento)
     || data(ed.dataInicio) !== p.data_inicio || data(ed.primeiroVencimento) !== p.primeiro_vencimento || data(ed.dataFim) !== p.data_fim;
 }
