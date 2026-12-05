@@ -12,18 +12,20 @@ import { triggerXlsxDownload } from '@/lib/xlsxDownload';
 import { addFooterComPaginacao, addHeader, addTabelaExecutiva, carregarLogoBase64, criarDocRetratoA4 } from '@/lib/pdf/pdfChassi';
 import { normalizarErro } from '@/lib/erroOperacional';
 import {
-  agenciaNaLista, bancoNaLista, contaNaLista, faixaDaConta, nomeDaConta, ROTULO_FAIXA, situacaoNaLista,
+  agenciaNaLista, bancoNaLista, contaNaLista, titularNaLista, faixaDaConta, nomeDaConta, ROTULO_FAIXA, situacaoNaLista,
   type BancoReferencia, type ContaBancariaCadastro,
 } from '@/lib/financeiro/contasBancarias';
 
-const CABECALHO = ['Cód.', 'Nome da conta', 'Tipo', 'Banco', 'Agência', 'Conta', 'Fazenda', 'Situação'] as const;
+const CABECALHO = ['Cód.', 'Nome da conta', 'Titular', 'Tipo', 'Banco', 'Agência', 'Conta', 'Fazenda', 'Situação'] as const;
 
 /** As linhas exportadas (uma regra para o Excel e o PDF): o mesmo texto da lista. */
 export function linhasDaExportacao(contas: readonly ContaBancariaCadastro[], bancos: readonly BancoReferencia[],
   fazendaNome: (id: string | null) => string): string[][] {
   return contas.map((c) => {
     const b = bancoNaLista(c, bancos);
-    return [c.codigo_conta ?? '—', nomeDaConta(c), ROTULO_FAIXA[faixaDaConta(c)], b.codigo ? `${b.codigo} ${b.nome}` : b.nome,
+    /* CONTAS-TITULAR-COLUNA-01: o titular com o CPF/CNPJ MASCARADO (o mesmo texto do title da lista); vazio = 'falta' */
+    const t = titularNaLista(c);
+    return [c.codigo_conta ?? '—', nomeDaConta(c), t.falta || t.naoSeAplica ? t.nome : t.title, ROTULO_FAIXA[faixaDaConta(c)], b.codigo ? `${b.codigo} ${b.nome}` : b.nome,
       agenciaNaLista(c), contaNaLista(c), fazendaNome(c.fazenda_id) || '—', situacaoNaLista(c).texto];
   });
 }
@@ -41,7 +43,7 @@ export function ContasExportMenu({ contas, bancos, fazendaNome, clienteNome }: {
       const linhas = linhasDaExportacao(contas, bancos, fazendaNome);
       if (tipo === 'excel') {
         triggerXlsxDownload({ filename: 'Contas bancárias.xlsx', sheets: [{ name: 'Contas', mode: 'aoa', rows: [[...CABECALHO], ...linhas],
-          cols: [6, 34, 16, 22, 10, 14, 22, 24].map((wch) => ({ wch })) }] });
+          cols: [6, 34, 34, 16, 22, 10, 14, 22, 24].map((wch) => ({ wch })) }] });
       } else {
         const doc = criarDocRetratoA4();
         const logo = await carregarLogoBase64().catch(() => undefined);

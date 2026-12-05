@@ -22,6 +22,11 @@ import { Switch } from '@/components/ui/switch';
 import { Textarea } from '@/components/ui/textarea';
 import { BlocoFormulario, CorpoFormulario, GRADE_FORMULARIO, REGUA_CAMPO, Rotulo } from '@/components/ui/bloco-formulario';
 import { Abas } from '@/components/ui/abas';
+import { LinhaDoQueFalta } from '@/components/cadastro/FichaVer';
+import { FichaDaContaVer, type NomesDaFicha } from '@/components/financeiro-v2/FichaDaContaVer';
+import { fraseDoTitular, planoDoTitular, rotuloDaPessoa, titularInicial, type EscolhaDoTitular, type PessoaDoCliente } from '@/lib/financeiro/titularDaConta';
+
+const OUTRO_TITULAR = '__outro__';
 import { CLASSE_REGUA } from '@/lib/ui/regua';
 
 /* CONTAS-REGUA (Chat 04/12 08:14): a tela Contas inteira na RÉGUA ÚNICA — o campo é o token `controle` (24 / 10) por cima do REGUA_CAMPO
@@ -40,18 +45,28 @@ import { anexarSaldoDocumento, cancelarSaldoDocumento, useSaldoDocumentos } from
 import { invalidarDono } from '@/hooks/useResumoConciliacao';
 import { avisarContaBancariaMudou } from '@/lib/financeiro/canalContasBancarias';
 import { diasDoCartao } from '@/lib/financeiro/diasDoCartao';
+import { fraseDoErroDaConta } from '@/lib/financeiro/fraseDoErroDaConta';
 import { diaDoVencimentoDoCartao, explicacaoDaFatura } from '@/lib/financeiro/pagamentoNoCartao';
 import { hojeLocal } from '@/lib/datas/hojeLocal';
 import {
   brl, codigoDeDoisDigitos, diaDoCampo, faltasDoFormulario, formularioDaConta, fraseDaPreviaInativar, inativaDesdeValida, lerPreviaInativar,
   listaDaPreviaInativar, mudancas, mudaOSaldoInicial, nomeDaConta, primeiroDoMes, proximoCodigoLivre, subtituloDaConta, tipoContaDoFormulario,
   type BancoReferencia, type ContaBancariaCadastro, type FormatoNaTela, type FormularioConta, type TipoNaTela,
+  FINS_DE_SEMANA, FORMAS_FATURA, ROTULO_FIM_DE_SEMANA, ROTULO_FORMA_FATURA, ehCaixa, finalDoCartaoValido,
+  type FimDeSemanaDoCartao, type FormaPagamentoFatura, faltasDaFichaDaConta, ROTULO_DO_QUE_FALTA,
 } from '@/lib/financeiro/contasBancarias';
+
+/** CONTAS-CADASTRO-02 — os vocabulários do banco para o cartão (como paga a fatura; o que acontece no fim de semana) */
+const OPCOES_FORMA_FATURA = FORMAS_FATURA.map(value => ({ value, label: ROTULO_FORMA_FATURA[value] }));
+const OPCOES_FIM_DE_SEMANA = FINS_DE_SEMANA.map(value => ({ value, label: ROTULO_FIM_DE_SEMANA[value] }));
+const formaDoCampo = (v: string): '' | FormaPagamentoFatura => OPCOES_FORMA_FATURA.find(o => o.value === v)?.value ?? '';
+const fimDoCampo = (v: string): '' | FimDeSemanaDoCartao => OPCOES_FIM_DE_SEMANA.find(o => o.value === v)?.value ?? '';
 
 /** NF-CARTAO-SUGERE-01 (D1) — as bandeiras (a lista do leiaute da NF-e) */
 const OPCOES_BANDEIRA = Object.entries(ROTULO_DA_BANDEIRA).map(([value, label]) => ({ value, label }));
 
 export type AbaDaConta = 'dados' | 'gerente' | 'saldo' | 'importacao';
+export type ModoDaFicha = 'ver' | 'editar';
 const ABAS: Array<{ valor: AbaDaConta; rotulo: string }> = [
   { valor: 'dados', rotulo: 'Dados da conta' },
   { valor: 'gerente', rotulo: 'Banco e gerente' },
@@ -86,7 +101,7 @@ const fimDoMes = (anoMes: string): string => {
   return new Date(Date.UTC(a, m, 0)).toISOString().slice(0, 10);
 };
 
-export function ContaBancariaModal({ aberto, onFechar, clienteId, clienteNome, conta, contas, bancos, fazendas, abaInicial = 'dados', onSalvo }: {
+export function ContaBancariaModal({ aberto, onFechar, clienteId, clienteNome, conta, contas, bancos, fazendas, abaInicial = 'dados', modoInicial, onSalvo }: {
   aberto: boolean;
   onFechar: () => void;
   clienteId: string;
@@ -98,6 +113,8 @@ export function ContaBancariaModal({ aberto, onFechar, clienteId, clienteNome, c
   bancos: readonly BancoReferencia[];
   fazendas: ReadonlyArray<{ id: string; nome: string }>;
   abaInicial?: AbaDaConta;
+  /** CADASTROS-PADRAO-01 — a conta existente abre em VER (ficha de banco); a nova, em EDITAR. Quem abre direto no formulário diz 'editar'. */
+  modoInicial?: ModoDaFicha;
   /** a conta salva e as de investimento cujo vínculo mudou (o vínculo mora nelas) */
   onSalvo: (contasRelidas: string[]) => void;
 }) {
@@ -108,17 +125,36 @@ export function ContaBancariaModal({ aberto, onFechar, clienteId, clienteNome, c
   const original = useMemo(() => (conta ? formularioDaConta(conta, '', internaAtual) : null), [conta, internaAtual]);
   const [form, setForm] = useState<FormularioConta>(() => formularioDaConta(conta, fazendas[0]?.id ?? '', internaAtual));
   const [aba, setAba] = useState<AbaDaConta>(abaInicial);
+  const modoDeAbrir: ModoDaFicha = conta ? (modoInicial ?? 'ver') : 'editar';
+  const [modo, setModo] = useState<ModoDaFicha>(modoDeAbrir);
   const [novoNome, setNovoNome] = useState('');
   const [arquivo, setArquivo] = useState<File | null>(null);
   const [gravando, setGravando] = useState(false);
   const [erro, setErro] = useState<string | null>(null);
+  /* CONTA-TITULAR-LIVRE (Chat 04/12 14:56): o titular da conta é escolhido LIVREMENTE entre as pessoas do cliente (produtor ou terceiro do
+     cadastro) ou "outro titular" (vira terceiro); grava pelo dono do banco (fn_fiscal_conta_titular_gravar) — nunca o texto solto (a trava recusava) */
+  const pessoas = useQuery({
+    queryKey: ['pessoas-do-cliente', clienteId], enabled: aberto && !!clienteId,
+    queryFn: async (): Promise<PessoaDoCliente[]> => {
+      // eslint-disable-next-line @typescript-eslint/no-explicit-any -- idioma documentado
+      const { data, error } = await (supabase as any).from('fiscal_titulares').select('id, nome, documento, papel, ativo').eq('cliente_id', clienteId).order('nome');
+      if (error) throw error;
+      return (Array.isArray(data) ? data : []).filter((p: PessoaDoCliente) => p.ativo !== false);
+    },
+  });
+  const listaPessoas = useMemo(() => pessoas.data ?? [], [pessoas.data]);
+  const titularAntes = useMemo(() => titularInicial(conta, listaPessoas), [conta, listaPessoas]);
+  const [escolha, setEscolha] = useState<EscolhaDoTitular | null>(null);
+  const titularAgora: EscolhaDoTitular = escolha ?? titularAntes;
+  const planoTitular = planoDoTitular(titularAntes, titularAgora, listaPessoas);
+  const fraseTitular = fraseDoTitular(titularAgora);
 
   useEffect(() => {
     if (!aberto) return;
     const f0 = formularioDaConta(conta, fazendas[0]?.id ?? '', internaAtual);
     /* CONTAS-BANCARIAS-AJUSTES-01 (c): a conta nova já vem com o próximo código livre do tipo (2 dígitos; editável) */
     setForm(conta ? f0 : { ...f0, codigo: proximoCodigoLivre(contas, tipoContaDoFormulario(f0, null)) });
-    setAba(abaInicial); setNovoNome(''); setArquivo(null); setErro(null);
+    setAba(abaInicial); setNovoNome(''); setArquivo(null); setErro(null); setEscolha(null); setModo(modoDeAbrir);
     // eslint-disable-next-line react-hooks/exhaustive-deps -- reabre o formulario quando o modal abre ou troca de conta
   }, [aberto, conta?.id]);
 
@@ -149,7 +185,7 @@ export function ContaBancariaModal({ aberto, onFechar, clienteId, clienteNome, c
     : previaInativar.isLoading ? 'a conferência da inativação (lendo…)'
     : !previaInativar.data ? 'a conferência da inativação (não consegui conferir; tente de novo)'
     : !previaInativar.data.pode ? fraseDaPreviaInativar(previaInativar.data) : null;
-  const faltas = pendenciaDaInativacao ? [...faltasDoCadastro, pendenciaDaInativacao] : faltasDoCadastro;
+  const faltas = [...faltasDoCadastro, ...(pendenciaDaInativacao ? [pendenciaDaInativacao] : []), ...(fraseTitular ? [`o titular (${fraseTitular})`] : [])];
   const campoInativaRuim = !form.ativa && !nova && (!inativaDesdeValida(form.inativaDesde) || (!!previaInativar.data && !previaInativar.data.pode));
   const tituloInativa = form.ativa ? 'A conta está ativa.' : nova ? 'A conta nova nasce ativa.'
     : previaInativar.data ? listaDaPreviaInativar(previaInativar.data)
@@ -160,7 +196,7 @@ export function ContaBancariaModal({ aberto, onFechar, clienteId, clienteNome, c
     const depois = { ...f, tipo: v };
     return nova && f.codigo.trim() === antes ? { ...depois, codigo: proximoCodigoLivre(contas, tipoContaDoFormulario(depois, conta)) } : depois;
   });
-  const nadaMudou = !nova && Object.keys(diff).length === 0 && !arquivo;
+  const nadaMudou = !nova && Object.keys(diff).length === 0 && !arquivo && planoTitular.passo === 'nada';
 
   /* ─── leituras ─────────────────────────────────────────────────────────── */
   const painel = useQuery({
@@ -220,6 +256,11 @@ export function ContaBancariaModal({ aberto, onFechar, clienteId, clienteNome, c
   })), [bancos]);
   const opcoesBancoComAtual = useMemo(() => (form.banco && !opcoesBanco.some(o => o.value === form.banco)
     ? [{ value: form.banco, label: form.banco, busca: form.banco }, ...opcoesBanco] : opcoesBanco), [opcoesBanco, form.banco]);
+  /* CONTAS-CADASTRO-02 — quem paga a fatura: só conta corrente ativa do cliente (o banco recusa outra), mais a de hoje se estiver inativa */
+  const opcoesContaPagadora = useMemo(() => contas
+    .filter(c => c.id !== conta?.id && (c.tipo_conta || 'cc') === 'cc' && !ehCaixa(c) && (c.ativa || c.id === form.pagaPelaContaId))
+    .map(c => ({ value: c.id, label: [c.codigo_conta, nomeDaConta(c)].filter(Boolean).join(' · ') })), [contas, conta?.id, form.pagaPelaContaId]);
+  const finalRuim = cartao && form.cartaoFinal.trim() !== '' && !finalDoCartaoValido(form.cartaoFinal);
   const opcoesFazenda = useMemo(() => fazendas.filter(f => f.id !== '__global__').map(f => ({ value: f.id, label: f.nome })), [fazendas]);
   const opcoesVinculo = useMemo(() => {
     const alvoTipo = form.tipo === 'inv' ? 'cc' : 'inv';
@@ -237,8 +278,23 @@ export function ContaBancariaModal({ aberto, onFechar, clienteId, clienteNome, c
       if (Object.keys(diff).length > 0) {
         // eslint-disable-next-line @typescript-eslint/no-explicit-any -- idioma documentado: o `.rpc` do repo
         const { data, error } = await (supabase as any).rpc('fn_conta_bancaria_salvar', { p_cliente_id: clienteId, p_conta_id: contaId, p_dados: diff });
-        if (error) { setErro(error.message || 'Não foi possível salvar a conta.'); return; }
+        if (error) { setErro(fraseDoErroDaConta(error, 'salvar conta')); return; }
         contaId = (data as { id?: string } | null)?.id ?? contaId;
+      }
+      /* o titular, pelo dono do banco (depois da conta existir): criar o terceiro, se for "outro titular", e vincular */
+      if (contaId && planoTitular.passo !== 'nada') {
+        let titularId: string | null = planoTitular.passo === 'vincular' ? planoTitular.titularId : null;
+        if (planoTitular.passo === 'criar_e_vincular') {
+          // eslint-disable-next-line @typescript-eslint/no-explicit-any -- idioma documentado: o `.rpc` do repo
+          const t = await (supabase as any).rpc('fn_fiscal_titular_gravar', { p_cliente_id: clienteId, p_titular_id: null,
+            p_dados: { nome: planoTitular.nome, documento: planoTitular.documento, papel: 'terceiro' }, p_simular: false });
+          if (t.error) { setErro(`Conta salva, mas o titular não: ${fraseDoErroDaConta(t.error, 'titular da conta')}`); return; }
+          titularId = (t.data as { titular_id?: string } | null)?.titular_id ?? null;
+        }
+        // eslint-disable-next-line @typescript-eslint/no-explicit-any -- idioma documentado: o `.rpc` do repo
+        const v = await (supabase as any).rpc('fn_fiscal_conta_titular_gravar', { p_conta_id: contaId, p_titular_id: titularId, p_simular: false });
+        if (v.error) { setErro(`Conta salva, mas o titular não: ${fraseDoErroDaConta(v.error, 'titular da conta')}`); return; }
+        void qc.invalidateQueries({ queryKey: ['pessoas-do-cliente', clienteId] });
       }
       const mes = (diff.mes_inicio as string | undefined) ?? conta?.mes_inicio ?? null;
       if (arquivo && contaId && mes) {
@@ -268,11 +324,11 @@ export function ContaBancariaModal({ aberto, onFechar, clienteId, clienteNome, c
     setNovoNome('');
   };
 
-  const titulo = nova ? 'Nova conta bancária' : 'Editar conta';
+  const titulo = nova ? 'Nova conta bancária' : modo === 'ver' ? (cartao ? 'Cartão' : 'Conta') : 'Editar conta';
   const subtitulo = conta ? subtituloDaConta(conta, bancos) : (clienteNome ?? '');
   const ultimaAlteracao = painel.data?.ultima_alteracao?.em
     ? `Última alteração ${dataBr(painel.data.ultima_alteracao.em)}${autor.data ? ` por ${autor.data}` : ''}` : '';
-  const rodapeTexto = erro ? erro : faltas.length > 0 && !nova ? `Falta: ${faltas.join(', ')}` : nova ? 'Campos com * são obrigatórios' : ultimaAlteracao;
+  const rodapeTexto = erro ? erro : modo === 'ver' ? ultimaAlteracao : faltas.length > 0 && !nova ? `Falta: ${faltas.join(', ')}` : nova ? 'Campos com * são obrigatórios' : ultimaAlteracao;
 
   const campo = (k: keyof FormularioConta, rotulo: string, opts: { obrig?: boolean; span?: string; placeholder?: string; testId?: string; desabilitado?: boolean; erro?: string } = {}) => (
     <label className={cn('min-w-0', opts.span)}>
@@ -282,6 +338,26 @@ export function ContaBancariaModal({ aberto, onFechar, clienteId, clienteNome, c
         disabled={opts.desabilitado} onChange={e => muda(k, e.target.value as never)} data-testid={opts.testId} />
     </label>
   );
+
+  /* CADASTROS-PADRAO-01 — o modo VER: os nomes prontos (o mesmo que o formulário mostra) e o que falta (linha laranja do topo) */
+  const titularEscolhido = titularAgora.modo === 'cadastro' ? listaPessoas.find(p => p.id === titularAgora.titularId) ?? null : null;
+  const nomesDaFicha: NomesDaFicha = {
+    banco: caixa ? '' : (opcoesBancoComAtual.find(o => o.value === form.banco)?.label ?? form.banco),
+    bandeira: OPCOES_BANDEIRA.find(o => o.value === form.bandeira)?.label ?? '',
+    fazenda: opcoesFazenda.find(o => o.value === form.fazendaId)?.label ?? '',
+    titular: titularEscolhido?.nome ?? (titularAgora.modo === 'outro' ? titularAgora.nome : ''),
+    titularDocumento: titularEscolhido?.documento ?? (titularAgora.modo === 'outro' ? titularAgora.documento : ''),
+    pagaPela: opcoesContaPagadora.find(o => o.value === form.pagaPelaContaId)?.label ?? '',
+    vinculada: opcoesVinculo.find(o => o.value === form.contaVinculada)?.label ?? '',
+    comprovante: comprovante?.nome ?? '',
+  };
+  const faltasDaFicha = faltasDaFichaDaConta(form, nomesDaFicha.titular.trim() !== '');
+  const ver = modo === 'ver';
+  const cancelarEdicao = () => {
+    if (nova || modoInicial === 'editar') { onFechar(); return; }
+    setForm(formularioDaConta(conta, fazendas[0]?.id ?? '', internaAtual)); setEscolha(null); setArquivo(null); setNovoNome(''); setErro(null); setModo('ver');
+  };
+  const VER_CORPO = 'min-h-0 flex-1 overflow-auto rounded-md bg-card px-3 py-1';
 
   const usoLinhas: Array<[string, Painel['extratos']]> = [
     ['Extratos importados', painel.data?.extratos], ['Lançamentos financeiros', painel.data?.lancamentos], ['Recorrências', painel.data?.recorrencias],
@@ -300,6 +376,8 @@ export function ContaBancariaModal({ aberto, onFechar, clienteId, clienteNome, c
           <button type="button" onClick={onFechar} className="shrink-0 rounded p-0.5 hover:bg-white/10" aria-label="Fechar"><X className="h-3.5 w-3.5" /></button>
         </div>
 
+        {ver && <LinhaDoQueFalta faltas={faltasDaFicha.map(c => ROTULO_DO_QUE_FALTA[c])} testId="ficha-conta-falta" />}
+
         {/* CONTAS-REGUA: as abas são NAVEGAÇÃO → as Abas da casa (ABAS-PADRAO-01; 26 / 10); na conta nova a do saldo diz "obrigatório" */}
         <div className="shrink-0 bg-card px-2 pt-1">
           <Abas valor={aba} onEscolher={setAba} testId="aba-conta" rotuloDaLista="Abas da conta"
@@ -309,7 +387,13 @@ export function ContaBancariaModal({ aberto, onFechar, clienteId, clienteNome, c
         {/* o miolo de cada aba troca de propósito (outros campos): `data-desloca-livre`; cabeçalho, abas e rodapé ficam medidos */}
         <div className="flex min-h-0 flex-1 flex-col" data-desloca-livre="">
         <CorpoFormulario className="min-h-0 flex-1 overflow-hidden">
-          {aba === 'dados' && (<>
+          {ver && (aba === 'dados' || aba === 'gerente') && (
+            <div className={VER_CORPO} data-testid="ficha-conta-ver">
+              <FichaDaContaVer aba={aba} form={form} nomes={nomesDaFicha} faltas={faltasDaFicha} />
+              {aba === 'gerente' && <p className="pt-1 text-[10px] text-muted-foreground">{FRASE_SEM_SENHA}</p>}
+            </div>
+          )}
+          {!ver && aba === 'dados' && (<>
             <BlocoFormulario titulo="Identificação" testId="bloco-identificacao">
               <div className={cn(GRADE_FORMULARIO, 'grid-cols-4')}>
                 {campo('nome', 'Nome da conta', { obrig: true, span: 'col-span-2', testId: 'campo-nome-conta' })}
@@ -384,8 +468,27 @@ export function ContaBancariaModal({ aberto, onFechar, clienteId, clienteNome, c
                   {campo('agencia', 'Agência', { desabilitado: caixa })}
                   {campo('contaComDigito', 'Conta e dígito', { desabilitado: caixa, placeholder: '00000-0' })}
                 </>)}
-                {campo('titular', 'Titular', { span: 'col-span-2' })}
-                {campo('titularDocumento', 'CPF ou CNPJ do titular')}
+                {/* CONTA-TITULAR-LIVRE: a pessoa do cliente (com busca) ou "outro titular" (nome + CPF/CNPJ); o mesmo lugar e tamanho (nada se desloca) */}
+                <div className="col-span-2 min-w-0" data-testid="campo-titular">
+                  <Rotulo texto="Titular" />
+                  {titularAgora.modo === 'outro'
+                    ? <div className="relative"><Input className={cn(CAMPO, fraseTitular && 'border-destructive')} value={titularAgora.nome} placeholder="nome do titular (outra pessoa)"
+                        onChange={e => setEscolha({ modo: 'outro', nome: e.target.value, documento: titularAgora.documento })} data-testid="campo-titular-outro-nome" />
+                        <button type="button" className="absolute right-2 top-1/2 -translate-y-1/2 text-[9px] text-primary underline" onClick={() => setEscolha({ modo: 'nenhum' })}
+                          data-testid="campo-titular-voltar-lista">escolher da lista</button></div>
+                    : <SearchableSelect value={titularAgora.modo === 'cadastro' ? titularAgora.titularId : ''} semTodos allValue="" allLabel="Selecione"
+                        placeholder={pessoas.isLoading ? 'lendo as pessoas do cliente…' : 'Selecione'} dense triggerClassName={CAMPO}
+                        options={[...listaPessoas.map(p => ({ value: p.id, label: rotuloDaPessoa(p) })), { value: OUTRO_TITULAR, label: 'Outro titular (pessoa fora do cadastro)…' }]}
+                        onValueChange={v => setEscolha(v === OUTRO_TITULAR ? { modo: 'outro', nome: '', documento: '' } : v ? { modo: 'cadastro', titularId: v } : { modo: 'nenhum' })} />}
+                </div>
+                <label className="min-w-0" data-testid="campo-titular-documento">
+                  <Rotulo texto="CPF ou CNPJ do titular" />
+                  {titularAgora.modo === 'outro'
+                    ? <Input className={cn(CAMPO, 'tabular-nums', fraseTitular && 'border-destructive')} value={titularAgora.documento} placeholder="000.000.000-00" title={fraseTitular ?? undefined}
+                        onChange={e => setEscolha({ modo: 'outro', nome: titularAgora.nome, documento: e.target.value })} data-testid="campo-titular-outro-documento" />
+                    : <Input className={cn(CAMPO, 'tabular-nums')} disabled readOnly
+                        value={titularAgora.modo === 'cadastro' ? (listaPessoas.find(p => p.id === titularAgora.titularId)?.documento ?? '') : ''} placeholder="vem da pessoa escolhida" />}
+                </label>
                 {/* NF-CARTAO-SUGERE-01 (D1) — no cartão, a Chave Pix (que ele não usa) dá lugar à BANDEIRA, no mesmo lugar e tamanho; vazia, o
                     nome do cartão sugere ("pelo nome: Visa · usar") */}
                 {cartao ? (
@@ -402,10 +505,43 @@ export function ContaBancariaModal({ aberto, onFechar, clienteId, clienteNome, c
                     </div>
                   </div>
                 ) : campo('chavePix', 'Chave Pix')}
-                <label className="col-span-4 min-w-0">
-                  <Rotulo texto="Observação" />
-                  <Textarea className="h-[44px] min-h-0 resize-none px-2 py-1 text-[10px]" value={form.observacao} onChange={e => muda('observacao', e.target.value)} />
-                </label>
+                {/* CONTAS-CADASTRO-02 (D10) — o cartão pede o que é de cartão: o FINAL (4 dígitos, nunca o número inteiro), o limite, a conta que paga
+                    a fatura, como paga e o fim de semana (o banco já tinha as colunas; a tela não mostrava). A observação vira uma linha no cartão. */}
+                {cartao ? (<>
+                  <label className="min-w-0" data-testid="campo-cartao-final">
+                    <Rotulo texto="Final do cartão" />
+                    <Input className={cn(CAMPO, 'tabular-nums tracking-[0.5px]', finalRuim && 'border-destructive focus-visible:ring-destructive')} value={form.cartaoFinal}
+                      inputMode="numeric" maxLength={4} placeholder="4 últimos dígitos" aria-invalid={finalRuim || undefined}
+                      title={finalRuim ? 'os 4 últimos dígitos do cartão' : 'só os 4 últimos dígitos — o número inteiro nunca fica no sistema'}
+                      onChange={e => muda('cartaoFinal', e.target.value.replace(/\D/g, '').slice(0, 4))} />
+                  </label>
+                  <div className="min-w-0" data-testid="campo-cartao-limite">
+                    <Rotulo texto="Limite" />
+                    <CampoMoeda valor={form.limite} onChange={v => muda('limite', v)} className={CAMPO} />
+                  </div>
+                  <div className="col-span-2 min-w-0" data-testid="campo-cartao-paga-pela">
+                    <Rotulo texto="Conta que paga a fatura" />
+                    {/* P102: o nome longo da conta ROLA no gatilho (fora de tabela nada de "…") */}
+                    <SearchableSelect value={form.pagaPelaContaId} onValueChange={v => muda('pagaPelaContaId', v)} options={opcoesContaPagadora} nomeInteiro
+                      semTodos allValue="" allLabel="Selecione" placeholder="Selecione uma conta corrente" dense triggerClassName={CAMPO} />
+                  </div>
+                  <div className="min-w-0" data-testid="campo-cartao-como-paga">
+                    <Rotulo texto="Como paga" />
+                    <SearchableSelect value={form.formaPagamentoFatura} onValueChange={v => muda('formaPagamentoFatura', formaDoCampo(v))} options={OPCOES_FORMA_FATURA}
+                      semTodos allValue="" allLabel="Selecione" placeholder="Selecione" dense triggerClassName={CAMPO} />
+                  </div>
+                  <div className="min-w-0" data-testid="campo-cartao-fim-de-semana">
+                    <Rotulo texto="Fim de semana" />
+                    <SearchableSelect value={form.fimDeSemana} onValueChange={v => muda('fimDeSemana', fimDoCampo(v))} options={OPCOES_FIM_DE_SEMANA}
+                      semTodos allValue="" allLabel="Selecione" placeholder="Selecione" dense triggerClassName={CAMPO} />
+                  </div>
+                  {campo('observacao', 'Observação', { span: 'col-span-2' })}
+                </>) : (
+                  <label className="col-span-4 min-w-0">
+                    <Rotulo texto="Observação" />
+                    <Textarea className="h-[44px] min-h-0 resize-none px-2 py-1 text-[10px]" value={form.observacao} onChange={e => muda('observacao', e.target.value)} />
+                  </label>
+                )}
               </div>
             </BlocoFormulario>
             {/* CARTAO-LANCAMENTO-01 — em qual fatura cai a compra, no espaço vazio de baixo (o modal não muda de altura); a frase sai da MESMA
@@ -419,7 +555,7 @@ export function ContaBancariaModal({ aberto, onFechar, clienteId, clienteNome, c
             )}
           </>)}
 
-          {aba === 'gerente' && (<>
+          {!ver && aba === 'gerente' && (<>
             <BlocoFormulario titulo="Gerente" testId="bloco-gerente">
               <div className={cn(GRADE_FORMULARIO, 'grid-cols-3')}>
                 {campo('gerenteNome', 'Nome')}
@@ -449,6 +585,11 @@ export function ContaBancariaModal({ aberto, onFechar, clienteId, clienteNome, c
 
           {aba === 'saldo' && (
             <div className="grid min-h-0 flex-1 grid-cols-1 gap-1.5 min-[820px]:grid-cols-[minmax(0,1.5fr)_minmax(0,1fr)]">
+              {ver ? (
+                <div className={VER_CORPO} data-testid="ficha-conta-ver">
+                  <FichaDaContaVer aba="saldo" form={form} nomes={nomesDaFicha} faltas={faltasDaFicha} />
+                </div>
+              ) : (
               <BlocoFormulario titulo="Ponto de partida da conta" testId="bloco-saldo-inicial">
                 <div className={cn(GRADE_FORMULARIO, 'grid-cols-2')}>
                   <div className="min-w-0">
@@ -478,6 +619,7 @@ export function ContaBancariaModal({ aberto, onFechar, clienteId, clienteNome, c
                     mudaOSaldoInicial(diff) && 'font-semibold')} data-testid="aviso-saldo-inicial">{FRASE_AVISO_SALDO}</p>
                 )}
               </BlocoFormulario>
+              )}
               <BlocoFormulario titulo="Efeito na Conciliação" className="hidden min-[820px]:flex" testId="bloco-efeito-conciliacao">
                 <dl className="grid grid-cols-[max-content_minmax(0,1fr)] gap-x-2.5 gap-y-0.5 text-[10px]">
                   <dt className="whitespace-nowrap text-muted-foreground">Conciliação desde</dt>
@@ -504,6 +646,11 @@ export function ContaBancariaModal({ aberto, onFechar, clienteId, clienteNome, c
           )}
 
           {aba === 'importacao' && (<>
+            {ver ? (
+              <div className="shrink-0 rounded-md bg-card px-3 py-1" data-testid="ficha-conta-ver">
+                <FichaDaContaVer aba="importacao" form={form} nomes={nomesDaFicha} faltas={faltasDaFicha} />
+              </div>
+            ) : (
             <BlocoFormulario titulo="Como a conta é reconhecida na importação" dica="nomes que aparecem no extrato ou na planilha" testId="bloco-reconhecimento">
               <div className="flex min-h-[24px] flex-wrap items-center gap-1 rounded-md border bg-card px-1 py-0.5" data-testid="nomes-reconhecimento">
                 {form.nomesReconhecimento.map(n => (
@@ -534,6 +681,7 @@ export function ContaBancariaModal({ aberto, onFechar, clienteId, clienteNome, c
                 {form.formato === 'sem_extrato' ? FRASE_SEM_EXTRATO : 'A conta de investimento aparece separada na Conciliação e somada nos saldos por conta.'}
               </p>
             </BlocoFormulario>
+            )}
             <BlocoFormulario titulo="Uso da conta" className="min-h-0 flex-1" testId="bloco-uso">
               <div className="min-h-0 flex-1 overflow-auto rounded-md border">
                 <table className="w-full border-separate border-spacing-0 text-[10px]">
@@ -562,11 +710,16 @@ export function ContaBancariaModal({ aberto, onFechar, clienteId, clienteNome, c
         <div className="flex shrink-0 items-center gap-2 border-t bg-card px-3 py-1.5">
           <span className={cn('uma-linha-que-rola min-w-0 flex-1 text-[10px]', erro ? 'text-destructive' : 'text-muted-foreground')} title={rodapeTexto}
             data-testid="rodape-conta">{rodapeTexto}</span>
-          <Button variant="outline" size="sm" className={CLASSE_REGUA.controle} onClick={onFechar}>Cancelar</Button>
-          <Button size="sm" className={CLASSE_REGUA.controle} onClick={() => void salvar()} disabled={gravando || faltas.length > 0 || nadaMudou}
-            title={faltas.length > 0 ? `Falta: ${faltas.join(', ')}` : undefined} data-testid="salvar-conta">
-            {gravando ? 'Salvando…' : nova ? 'Criar' : 'Salvar'}
-          </Button>
+          {ver ? (<>
+            <Button variant="outline" size="sm" className={CLASSE_REGUA.controle} onClick={onFechar} data-testid="fechar-conta">Fechar</Button>
+            <Button size="sm" className={CLASSE_REGUA.controle} onClick={() => setModo('editar')} data-testid="editar-conta">Editar</Button>
+          </>) : (<>
+            <Button variant="outline" size="sm" className={CLASSE_REGUA.controle} onClick={cancelarEdicao} data-testid="cancelar-conta">Cancelar</Button>
+            <Button size="sm" className={CLASSE_REGUA.controle} onClick={() => void salvar()} disabled={gravando || faltas.length > 0 || nadaMudou}
+              title={faltas.length > 0 ? `Falta: ${faltas.join(', ')}` : undefined} data-testid="salvar-conta">
+              {gravando ? 'Salvando…' : nova ? 'Criar' : 'Salvar'}
+            </Button>
+          </>)}
         </div>
       </DialogContent>
     </Dialog>

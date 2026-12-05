@@ -59,6 +59,11 @@ vi.mock('@/components/ui/date-picker', () => ({
   DatePicker: ({ value, onChange }: { value: string; onChange: (v: string) => void }) =>
     <input aria-label="data-de-mentira" value={value} onChange={e => onChange(e.target.value)} />,
 }));
+/* RECORRENCIA-MODAL-02 — Início e Fim viraram o campo de MÊS (MesDaVigencia, o seletor com busca): o mesmo substituto de sempre */
+vi.mock('./MesDaVigencia', () => ({
+  MesDaVigencia: ({ value, onChange }: { value: string; onChange: (v: string) => void }) =>
+    <input aria-label="data-de-mentira" value={value} onChange={e => onChange(e.target.value)} />,
+}));
 
 import { RecorrenciaDialog } from './RecorrenciaDialog';
 import { PropagarRecorrenciaDialog } from './PropagarRecorrenciaDialog';

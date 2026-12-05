@@ -1,3 +1,5 @@
+import { TermoOpenFinancePage } from '@/pages/TermoOpenFinancePage';
+import { tokenDoCaminho } from '@/lib/openfinance/termoTela';
 import { useEffect, useRef, type ReactNode } from 'react';
 import { Navigate, Route, Routes, useLocation, useNavigate } from 'react-router-dom';
 import { useAuth } from '@/contexts/AuthContext';
@@ -58,6 +60,10 @@ export default function AppRouter() {
   const estado = estadoDaAbertura({ carregando: loadingCliente || fazendaLoading, jaAbriu: jaAbriu.current, temFazenda: !!fazendaAtual });
   const desenhaAsRotas = !authLoading && !!user && location.pathname !== CAMINHO_DEFINIR_SENHA && estado !== 'abrindo' && !!fazendaAtual;
   useEffect(() => { if (desenhaAsRotas) jaAbriu.current = true; }, [desenhaAsRotas]);
+
+  /* OF-TERMO-01 — a página do TERMO do Open Finance abre pelo link, SEM login (o titular não tem conta no sistema); quem protege é o token */
+  const tokenDoTermo = tokenDoCaminho(location.pathname);
+  if (tokenDoTermo) return <TermoOpenFinancePage token={tokenDoTermo} />;
 
   if (authLoading) {
     return (

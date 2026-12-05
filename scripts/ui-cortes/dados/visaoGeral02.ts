@@ -102,7 +102,7 @@ const snapshotsArea = (): Reg[] => {
   const out: Reg[] = [];
   for (const m of mesesAte(MES_ATUAL)) for (const [fid, s] of Object.entries(SNAP)) {
     out.push({ fazenda_id: fid, cliente_id: CLI, ano_mes: `${ANO}-${pad(m)}-01`, area_total_ha: s.total, area_pecuaria_ha: s.pec,
-      area_agricultura_ha: s.agri, area_produtiva_ha: s.pec + s.agri, area_silvicultura_ha: s.silvi, area_reserva_ha: s.reserva,
+      area_agricultura_ha: s.agri, area_produtiva_ha: s.pec + s.agri + s.silvi /* VG-AREA-FONTE-UNICA-01: a produtiva do banco inclui a floresta (NJ out/26: 4.831 + 279 + 823 = 5.933) */, area_silvicultura_ha: s.silvi, area_reserva_ha: s.reserva,
       area_app_ha: s.app, area_benfeitorias_ha: s.benf, area_outras_ha: s.outras });
   }
   return out;
@@ -406,6 +406,14 @@ function dreLavoura(safraId: string): Reg {
   };
 }
 
+/* VG-AJUSTES-02 item 3 — o "Próximos 30 dias" (SINTÉTICO) */
+const FORN_P30 = [
+  { id: 'fp1', cliente_id: CLI, nome: 'Cooperativa Agroindustrial Exemplo do Centro-Oeste Ltda' }, { id: 'fp2', cliente_id: CLI, nome: 'Posto Exemplo Ltda' },
+  { id: 'fp3', cliente_id: CLI, nome: 'Arrendador Exemplo' }, { id: 'fp4', cliente_id: CLI, nome: 'Máquinas Exemplo S/A' },
+  { id: 'fp5', cliente_id: CLI, nome: 'Nutrição Animal Exemplo' }, { id: 'fp6', cliente_id: CLI, nome: 'Frigorífico Exemplo S A' },
+  { id: 'fp7', cliente_id: CLI, nome: 'Florestal Exemplo Ltda' },
+];
+
 /* ── o banco ───────────────────────────────────────────────────────────────────── */
 const CACHE_ZOOT = zootCache();
 const SALDOS = saldosBancarios();
@@ -420,6 +428,7 @@ const TABELAS: Record<string, Reg[]> = {
   vw_zoot_fazenda_mensal: zootFazendaMensal(CACHE_ZOOT),
   saldos_iniciais: ['fA', 'fB'].flatMap((fid) => CATEGORIAS_SINT.map((c, i) => ({ fazenda_id: fid, cliente_id: CLI, ano: ANO, mes: 1, categoria_id: c.id, quantidade: BASE_CAB[fid][i] }))),
   financeiro_contas_bancarias: CONTAS.map((c) => ({ ...c })),
+  financeiro_fornecedores: FORN_P30.map((f) => ({ ...f })),
   financeiro_saldos_bancarios_v2: SALDOS,
   vw_fin_classificacao_por_parte: lancamentosCaixa(SALDOS),
   chuvas: chuvas(),
@@ -434,6 +443,39 @@ const TABELAS: Record<string, Reg[]> = {
   nota_fiscal: [],
 };
 
+const somaDiasP30 = (iso: string, n: number) => { const d = new Date(`${iso}T12:00:00`); d.setDate(d.getDate() + n); return `${d.getFullYear()}-${pad(d.getMonth() + 1)}-${pad(d.getDate())}`; };
+function listaP30(a: Reg): unknown {
+  const f = (a.p_filtros ?? {}) as Reg; const de = String(f.de ?? ''); const ate = String(f.ate ?? ''); const saida = String(f.tipo_operacao) === '2-Saídas';
+  const vencidos = de === '2000-01-01';
+  const l = (id: string, dia: string, forn: string, desc: string, conta: string | null, valor: number, origem: string | null = null) =>
+    ({ id, data_vencimento: dia, favorecido_id: forn, descricao: desc, conta_bancaria_id: conta, valor: saida ? -valor : valor, origem_lancamento: origem });
+  if (EM_DIA) return { total_linhas: 0, totais: { entradas: 0, saidas: 0 }, linhas: [] };
+  if (vencidos) return saida ? { total_linhas: 0, totais: { entradas: 0, saidas: 0 }, linhas: [] }
+    : { total_linhas: 1, totais: { entradas: 447261.84, saidas: 0 }, linhas: [l('r1', somaDiasP30(ate, -17), 'fp6', 'Abate 054 cab · Recebimento', null, 447261.84, 'operacao_comercial')] };
+  return saida
+    ? { total_linhas: 280, totais: { entradas: 0, saidas: 842473.46 }, linhas: [
+      l('s1', de, 'fp3', 'Arrendamento Pastagem', 'cb1', 44000, 'recorrencia'), l('s2', somaDiasP30(de, 11), 'fp1', 'Consultoria de gestão - verificar', 'cb1', 42500),
+      l('s3', somaDiasP30(de, 6), 'fp1', 'Resíduo de soja - casca de soja peletizada', 'cb1', 37576), l('s4', somaDiasP30(de, 12), 'fp2', 'Óleo diesel · 2 itens', 'cb1', 30585),
+      l('s5', somaDiasP30(de, 6), 'fp4', 'Trator 6125J 5/5', 'cb1', 25000)].slice(0, Number(a.p_por_pagina ?? 5)) }
+    : { total_linhas: 6, totais: { entradas: 114416.52, saidas: 0 }, linhas: [
+      l('e1', somaDiasP30(de, 6), 'fp7', 'Arrendamento Eucalipto', null, 102532.2, 'recorrencia'), l('e2', somaDiasP30(de, 6), 'fp5', 'Reembolso aluguel escritório', null, 4210.42, 'recorrencia'),
+      l('e3', somaDiasP30(de, 6), 'fp5', 'Reembolso aluguel escritório', null, 2973.9, 'recorrencia')].slice(0, Number(a.p_por_pagina ?? 3)) };
+}
+const venc = (id: string, caso: string, dias: number, forn: string, desc: string, conta: string, valor: number) => {
+  const d = new Date(); d.setDate(d.getDate() - dias);
+  return { lancamento_id: id, caso, tipo_operacao: '2-Saídas', vencimento: `${d.getFullYear()}-${pad(d.getMonth() + 1)}-${pad(d.getDate())}`,
+    descricao: desc, fornecedor: forn, conta, valor };
+};
+const VENCIDOS_P30 = [
+  venc('v1', 'saldo_contrato', 93, 'Metalúrgica Exemplo', 'Construção Armazém - saldo com recurso próprio', 'Conta Corrente Principal', 250000),
+  venc('v2', 'pago_direto', 24, 'Balanças Exemplo', 'Balança rodoviária', 'Conta Corrente Principal', 108000),
+  venc('v3', 'sem_pista', 60, 'Cooperativa Agroindustrial Exemplo do Centro-Oeste Ltda', 'Farelo de milho (DDGS)', 'Conta Corrente Principal', 46851),
+  venc('v4', 'sem_pista', 65, 'Máquinas Exemplo S/A', 'Caixa de sementes 2/2', 'Conta Corrente Principal', 42075),
+  venc('v5', 'sem_pista', 31, 'Nutrição Animal Exemplo', 'Suplemento 30 BS', 'Conta Corrente Principal', 38400),
+  venc('v6', 'extrato', 12, 'Posto Exemplo Ltda', 'Óleo diesel', 'Conta Corrente Principal', 9200),
+  venc('v7', 'cartao', 8, 'Loja Exemplo', 'Peças', 'Conta Corrente Principal', 1450),
+];
+
 export const bancoVG02 = {
   from: (tabela: string, e: Estado): Reg[] => filtrar(TABELAS[tabela] ?? [], e),
   rpc: (fn: string, a: Reg): unknown => {
@@ -446,10 +488,11 @@ export const bancoVG02 = {
         return { p1_mapa_pastos: { status: s.p1 }, p2_valor_rebanho: { status: s.p2 } };
       }
       case 'fn_dre_pecuaria': return drePecuaria(a);
-      /* VISAO-GERAL-3-BLOCOS-01 P1 — o "Próximos 30 dias" pela RPC da lista (sintético): saídas com o pronto para pagar, entradas */
-      case 'fn_fin_v2_lista_pagina': return String((a.p_filtros ?? {}).tipo_operacao) === '2-Saídas'
-        ? { total_linhas: 23, totais: { entradas: 0, saidas: 184320.55 }, pronto_pagar: { prontos: 15, prontos_valor: 120400, faltando: 8, faltando_valor: 63920.55 } }
-        : { total_linhas: 4, totais: { entradas: 96000, saidas: 0 }, pronto_pagar: null };
+      /* VISAO-GERAL-3-BLOCOS-01 P1 + VG-AJUSTES-02 item 3 — o "Próximos 30 dias" pela RPC da lista (SINTÉTICO): a janela (de hoje a +29) e os
+         vencidos a receber (de 2000-01-01), com as maiores linhas; nomes longos de propósito (o corte com "…" e o title) */
+      case 'fn_fin_v2_lista_pagina': return listaP30(a);
+      /* VG-AJUSTES-02 item 3 — o caso de cada vencido (o banco): em aberto (sem pista, saldo do contrato) e já pagos sem baixa */
+      case 'fn_vencidos_proposta': return EM_DIA ? [] : VENCIDOS_P30;
       case 'fn_cliente_atividades_liberadas': return { cadastrado: true, atividades: [
         { id: 'a1', nome: 'Pecuária de corte', familia: 'pecuaria', grupo_menu: 'pecuaria', ordem: 1, ativo: true },
         { id: 'a2', nome: 'Lavoura', familia: 'lavoura_anual', grupo_menu: 'agricultura', ordem: 2, ativo: true },
@@ -461,6 +504,13 @@ export const bancoVG02 = {
         : { novo: 2, ligado: 5, sem_par: 1, descartado: 0, substituido: 0 } };
       case 'fn_estoque_graos_resumo': return [{ cultura: 'amendoim', saldo: 5400, valor: 756000, colhido: 21000, entregue: 15600, recebido: 0 }];
       case 'fn_dre_lavoura': return dreLavoura(String(a.p_safra_id ?? ''));
+      /* VG-AREA-FONTE-UNICA-01 — a área de cada pasto em cada mês (a do banco: congelada no P1, senão a vigência); sintético = a do cadastro */
+      case 'fn_pastos_area_do_mes': {
+        const faz = new Set(Array.isArray(a.p_fazendas) ? a.p_fazendas.map(String) : []);
+        const de = Number(String(a.p_de ?? '').slice(5, 7)); const ate = Number(String(a.p_ate ?? '').slice(5, 7));
+        return PASTOS.filter((p) => faz.has(p.fazenda_id)).flatMap((p) => mesesAte(12).filter((m) => m >= de && m <= ate)
+          .map((m) => ({ pasto_id: p.id, fazenda_id: p.fazenda_id, ano_mes: `${ANO}-${pad(m)}`, area_ha: p.area, fonte: 'vigencia' })));
+      }
       default: return null;
     }
   },

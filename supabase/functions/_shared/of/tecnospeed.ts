@@ -186,6 +186,9 @@ export interface PedidoConta {
   token: string | null; clienteId: unknown; banco: unknown; agencia: unknown; agenciaDigito?: unknown; conta: unknown; contaDigito?: unknown;
   contaBancariaId: unknown; rotulo: unknown; simular?: unknown;
 }
+/** OF-TERMO-01 — a frase da trava (a tela mostra no formulário e oferece o passo do termo) */
+export const FRASE_SEM_TERMO = 'Esta conta ainda não tem o termo de autorização assinado: faça o passo 2 (Termo) e peça a assinatura do titular. Nada foi criado.';
+
 export async function criarConta(pedido: PedidoConta, p: PecasTecnoSpeed): Promise<RespostaDaBorda> {
   const q = await quem(pedido.token, p);
   if (!('autor' in q)) return q;
@@ -201,6 +204,10 @@ export async function criarConta(pedido: PedidoConta, p: PecasTecnoSpeed): Promi
   if (g === 'erro') return fim(500, false, 'Não consegui ler o cadastro agora. Nada foi gravado.');
   if (!g) return fim(409, false, 'Cadastre primeiro o pagador deste cliente na TecnoSpeed.');
   if (!g.operational_cadastrada_em) return fim(409, false, fraseDaFalha('pagador'));
+  /* OF-TERMO-01 (119930) — a TRAVA: sem o termo de autorização ASSINADO que inclui esta conta do sistema, o link do banco não sai (nem a prévia) */
+  const termo = await p.rpc('_fn_of_termo_conta_liberada', { p_conta_bancaria: contaSistema });
+  if (termo.error) return fim(500, false, 'Não consegui conferir o termo de autorização agora. Nada foi criado.');
+  if (termo.data !== true) return fim(409, false, FRASE_SEM_TERMO, { sem_termo: true });
   if (pedido.simular === true) {
     return fim(200, true, `Vou criar na TecnoSpeed a conta do banco ${banco}, agência ${agencia}, conta final ${conta.slice(-4)} e gerar o link de autorização.`, { simulado: true });
   }
@@ -256,7 +263,8 @@ export async function estadoDaConta(pedido: { token: string | null; permitidaId:
     await p.rpc('_fn_openfinance_tecnospeed_conta_gravar', { p_pagador: g.id, p_account_hash: c.account_id, p_tipo: 'BANK', p_final4: null, p_rotulo: 'conta',
       p_conta_bancaria: null, p_status: lida.status, p_link: false, p_autor: autor, p_simular: false });
   }
-  return fim(200, true, lida.status ? `Estado no Open Finance: ${lida.status}.` : 'A TecnoSpeed não informou o estado ainda.', { status_of: lida.status });
+  /* BUG 10:48: a conta já criada e ainda PENDENTE — se a TecnoSpeed devolve o link, ele volta à TELA (o "Copiar link" da linha; nunca ao banco) */
+  return fim(200, true, lida.status ? `Estado no Open Finance: ${lida.status}.` : 'A TecnoSpeed não informou o estado ainda.', { status_of: lida.status, link: lida.link });
 }
 
 /* ─── OF-TECNOSPEED-F4 — o EXTRATO: protocolo (gasta crédito; o limite é do banco: 4/dia de Brasília + 6 h, BANK e CREDIT_CARD separados) →

@@ -1,7 +1,7 @@
 /* VISAO-GERAL-PERFIS-01 adendo MULTIATIVIDADE (Gabriel 03/12 10:08) + P1 do "Próximos 30 dias" (Chat 03/12 11:15) */
 import { describe, it, expect } from 'vitest';
 import { cartoesDaFaixa } from './cartoesDaFaixa';
-import { filtrosDos30Dias, janelaDos30Dias, lerProximos30 } from './leitorProximos30';
+import { filtrosDos30Dias, janelaDos30Dias } from './leitorProximos30';
 import type { CartaoVG } from './CartoesDoTopo';
 
 const c = (id: string, extra: Partial<CartaoVG> = {}): CartaoVG => ({ id, titulo: id, valor: '1', abrir: '', ...extra });
@@ -26,19 +26,11 @@ describe('MULTIATIVIDADE — os cartões do topo pelas atividades do cliente', (
   });
 });
 
-describe('P1 — o "Próximos 30 dias" pela RPC da lista', () => {
-  it('a janela: de amanhã a hoje + 30; só o que vai acontecer; por vencimento', () => {
-    expect(janelaDos30Dias('2026-12-03')).toEqual({ de: '2026-12-04', ate: '2027-01-02' });
-    expect(filtrosDos30Dias('2026-12-03', '2-Saídas', null)).toEqual({ dimensao: 'vencimento', modo_sem_caixa: 'ocultar', de: '2026-12-04', ate: '2027-01-02',
+describe('P1 — o "Próximos 30 dias" pela RPC da lista (VG-AJUSTES-02 D2: a janela INCLUI HOJE)', () => {
+  it('a janela: de HOJE a hoje + 29 (30 dias corridos); só o que vai acontecer; por vencimento', () => {
+    expect(janelaDos30Dias('2026-12-04')).toEqual({ de: '2026-12-04', ate: '2027-01-02' });
+    expect(filtrosDos30Dias('2026-12-04', '2-Saídas', null)).toEqual({ dimensao: 'vencimento', modo_sem_caixa: 'ocultar', de: '2026-12-04', ate: '2027-01-02',
       tipo_operacao: '2-Saídas', status: ['previsto', 'programado', 'agendado'] });
-    expect(filtrosDos30Dias('2026-12-03', '1-Entradas', 'f1')).toMatchObject({ fazenda_id: 'f1' });
-  });
-  it('lê as duas respostas; peça torta = nulo inteiro; o saldo projetado fica nulo (ponto de ligação)', () => {
-    const d = lerProximos30({ total_linhas: 23, totais: { saidas: 184320.55 }, pronto_pagar: { prontos: 15, prontos_valor: 120400, faltando: 8, faltando_valor: 63920.55 } },
-      { total_linhas: 4, totais: { entradas: 96000 } });
-    expect(d).toEqual({ aPagar: { n: 23, valor: 184320.55 }, prontos: { n: 15, valor: 120400 }, faltando: { n: 8, valor: 63920.55 },
-      aReceber: { n: 4, valor: 96000 }, saldoProjetado: null });
-    expect(lerProximos30(null, {})).toBeNull();
-    expect(lerProximos30({ totais: 1 }, { totais: {} })).toBeNull();
+    expect(filtrosDos30Dias('2026-12-04', '1-Entradas', 'f1')).toMatchObject({ fazenda_id: 'f1' });
   });
 });

@@ -1,7 +1,7 @@
 /* ABAS-PADRAO-01 (opção A) — as abas da casa: navegação acessível, contador, e a largura que não muda ao escolher */
 import { describe, it, expect, vi } from 'vitest';
 import { render, screen, fireEvent } from '@testing-library/react';
-import { Abas } from './abas';
+import { Abas, deslocamentoParaVer } from './abas';
 
 import type { OpcaoDeAba } from './abas';
 type Aba = 'a' | 'b' | 'c';
@@ -48,5 +48,16 @@ describe('Abas da casa (ABAS-PADRAO-01, opção A)', () => {
     expect(screen.getByTestId('abas-a').className).toMatch(/bg-white/);
     expect(screen.getByTestId('abas-a').className).toMatch(/inset_0_2px_0_#1e3a5f/);
     expect(screen.getByTestId('abas-b').className).toMatch(/bg-\[#e8edf3\]/);
+  });
+  it('VG-AREA-FONTE-UNICA-01 — abrir NUNCA rola a página (nada de scrollIntoView); só a fileira rola, o bastante para a aba aparecer', () => {
+    const espiao = vi.fn();
+    const antes = Element.prototype.scrollIntoView;
+    Element.prototype.scrollIntoView = espiao;
+    try { render(<Abas<Aba> valor={'c'} onEscolher={() => {}} opcoes={OP} />); } finally { Element.prototype.scrollIntoView = antes; }
+    expect(espiao).not.toHaveBeenCalled();
+    expect(deslocamentoParaVer({ left: 100, right: 300 }, { left: 150, right: 250 })).toBe(0);
+    expect(deslocamentoParaVer({ left: 100, right: 300 }, { left: 280, right: 360 })).toBe(60);
+    expect(deslocamentoParaVer({ left: 100, right: 300 }, { left: 60, right: 140 })).toBe(-40);
+    expect(deslocamentoParaVer({ left: 100, right: 300 }, { left: 250, right: 600 })).toBe(150);
   });
 });

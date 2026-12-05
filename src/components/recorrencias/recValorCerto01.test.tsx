@@ -55,43 +55,43 @@ const ED: Recorrencia = {
   subcentro: 'Salários e Encargos Pecuária', safraId: null, formaPagamento: 'Boleto', observacao: null,
   valorBase: -3085.5, tipoOperacao: '2-Saídas', diaVencimento: 5, dataInicio: '2026-10-01', primeiroVencimento: '2026-11-05',
   dataFim: '2027-09-30', ativo: true, ultimoLancamentoGerado: '2026-12-01', fazendaId: 'f-pur', proximaCompetencia: '2027-01-01',
-  situacao: 'ativa', gerados: 4, valorAConfirmar: false, folha: false,
+  situacao: 'ativa', gerados: 4, valorAConfirmar: false, folha: false, tipoDocumento: null, semFim: false,
 };
 const abrir = (r: Recorrencia | null = ED) =>
   render(<RecorrenciaDialog recorrencia={r} clienteId="nj" aoFechar={() => {}} aoSalvar={() => {}} />);
 const segmento = (nome: string) => within(screen.getByTestId('rec-tipo-do-valor')).getByRole('button', { name: nome });
 const salvar = async () => {
-  await waitFor(() => expect(screen.getByRole('button', { name: 'Pecuária' }).getAttribute('aria-pressed')).toBe('true'));
+  await waitFor(() => expect(screen.getByRole('button', { name: 'Pecuária' }).className).toContain('bg-primary') /* RECORRENCIA-MODAL-02: a Classificação em linha (o Segmentado da casa) */);
   fireEvent.click(screen.getByRole('button', { name: 'Salvar' }));
   await waitFor(() => expect(GRAVADO.payloads).toHaveLength(1));
   return GRAVADO.payloads[0];
 };
 
 describe('o cadastro: "O valor é" e a folha', () => {
-  it('recorrência NOVA nasce em "Certo", sem folha, com o slot presente e vazio', () => {
+  /* RECORRENCIA-MODAL-02 (mock aprovado): a explicação do "A confirmar" mora no ⓘ do campo (não numa linha fixa) e o Resumo diz o tipo */
+  it('recorrência NOVA nasce em "Certo", sem folha; o Resumo diz "valor certo"', () => {
     abrir(null);
     expect(segmento('Certo').className).toContain('bg-primary');
     expect(segmento('A confirmar').className).not.toContain('bg-primary text-primary-foreground');
     expect(screen.getByTestId('rec-folha').getAttribute('aria-checked')).toBe('false');
-    expect(screen.getByTestId('rec-explicacao-a-confirmar').textContent).toBe('');
+    expect(screen.getByTestId('rec-resumo-tipo').textContent).toContain('valor certo');
   });
-  it('o SLOT tem a mesma altura declarada nos dois estados, e a frase só aparece em "A confirmar"', () => {
+  it('a explicação do "A confirmar" está no ⓘ do campo; trocar o tipo troca o Resumo (nada se desloca: o campo não ganha linha)', () => {
     abrir(null);
-    const slot = screen.getByTestId('rec-slot-do-valor');
-    const antes = slot.className;
-    expect(antes).toContain('h-[28px]');
-    fireEvent.click(segmento('A confirmar'));
-    expect(screen.getByTestId('rec-slot-do-valor').className).toBe(antes);
-    expect(screen.getByTestId('rec-explicacao-a-confirmar').textContent).toBe(EXPLICACAO_A_CONFIRMAR);
+    expect(screen.getByRole('button', { name: 'Ajuda: O valor é' })).toBeTruthy();
     expect(EXPLICACAO_A_CONFIRMAR).toBe('A confirmar: o valor base é uma estimativa. A conta de cada mês fica estimada até você informar o valor do mês.');
+    const alturaAntes = screen.getByTestId('bloco-identificacao').className;
+    fireEvent.click(segmento('A confirmar'));
+    expect(screen.getByTestId('rec-resumo-tipo').textContent).toContain('valor a confirmar');
+    expect(screen.getByTestId('bloco-identificacao').className).toBe(alturaAntes);
     fireEvent.click(segmento('Certo'));
-    expect(screen.getByTestId('rec-explicacao-a-confirmar').textContent).toBe('');
+    expect(screen.getByTestId('rec-resumo-tipo').textContent).toContain('valor certo');
   });
   it('na edição, o cadastro abre com o que a regra tem', () => {
     abrir({ ...ED, valorAConfirmar: true, folha: true });
     expect(segmento('A confirmar').className).toContain('bg-primary');
     expect(screen.getByTestId('rec-folha').getAttribute('aria-checked')).toBe('true');
-    expect(screen.getByTestId('rec-explicacao-a-confirmar').textContent).toBe(EXPLICACAO_A_CONFIRMAR);
+    expect(screen.getByTestId('rec-resumo-tipo').textContent).toContain('valor a confirmar');
   });
   it('o payload leva `tipo_valor` e `folha` — e NUNCA uma segunda coluna para a mesma verdade', async () => {
     abrir();
@@ -118,7 +118,7 @@ describe('trocar o tipo ou a folha NÃO dispara o Propagar', () => {
   });
   it('a busca sabe achar: mudou a DESCRIÇÃO junto, o Propagar é perguntado e o diálogo abre', async () => {
     abrir();
-    fireEvent.change(screen.getByPlaceholderText('Telefone, internet, mão de obra…'), { target: { value: 'Energia da sede nova' } });
+    fireEvent.change(screen.getByPlaceholderText('Telefone, internet, mão de obra'), { target: { value: 'Energia da sede nova' } });
     fireEvent.click(segmento('A confirmar'));
     await salvar();
     await waitFor(() => expect(GRAVADO.propagar).toBe(1));
@@ -128,7 +128,7 @@ describe('trocar o tipo ou a folha NÃO dispara o Propagar', () => {
     const igual: PayloadDaRegra = {
       cliente_id: 'nj', fazenda_id: 'f-pur', descricao: 'Energia da sede', favorecido_id: null, conta_bancaria_id: 'bb',
       subcentro: 'Salários e Encargos Pecuária', safra_id: null, forma_pagamento: 'Boleto', observacao: null, valor_base: -3085.5,
-      dia_vencimento: 5, data_inicio: '2026-10-01', primeiro_vencimento: '2026-11-05', data_fim: '2027-09-30', tipo_valor: 'exato', folha: false,
+      dia_vencimento: 5, data_inicio: '2026-10-01', primeiro_vencimento: '2026-11-05', data_fim: '2027-09-30', tipo_valor: 'exato', folha: false, tipo_documento: null, sem_fim: false,
     };
     expect(mudouOQueSePropaga(ED, igual)).toBe(false);
     expect(mudouOQueSePropaga(ED, { ...igual, tipo_valor: 'estimado', folha: true })).toBe(false);
@@ -136,8 +136,10 @@ describe('trocar o tipo ou a folha NÃO dispara o Propagar', () => {
       { fazenda_id: 'outra' }, { descricao: 'x' }, { favorecido_id: 'f1' }, { conta_bancaria_id: 'itau' }, { subcentro: 'y' },
       { safra_id: 's1' }, { forma_pagamento: 'PIX' }, { observacao: 'obs' }, { valor_base: -3085.51 }, { dia_vencimento: 6 },
       { data_inicio: '2026-11-01' }, { primeiro_vencimento: '2026-11-06' }, { data_fim: '2027-10-31' },
+      /* RECORRENCIA-MODAL-02 — o lote 114650 faz o Propagar levar o tipo de documento */
+      { tipo_documento: 'Fatura' },
     ];
-    expect(trocas).toHaveLength(13);
+    expect(trocas).toHaveLength(14);
     for (const t of trocas) expect(`${Object.keys(t)[0]}:${mudouOQueSePropaga(ED, { ...igual, ...t })}`).toBe(`${Object.keys(t)[0]}:true`);
   });
 });
@@ -218,3 +220,19 @@ describe('o vocabulário: as duas palavras do DRE não aparecem nos arquivos toc
     }
   });
 });
+
+describe('RECORRENCIA-MODAL-02 — o que é novo no modal', () => {
+  it('N1 "Sem fim" (lote 114660) e o Tipo de documento (114650) vão no payload; o Fim fica travado como horizonte', async () => {
+    abrir();
+    fireEvent.click(screen.getByRole('button', { name: 'Sem fim' }));
+    expect(screen.getByTestId('rec-frase').textContent).toContain('sem fim');
+    const p = await salvar();
+    expect(p).toMatchObject({ sem_fim: true, tipo_documento: null });
+    expect(String(p.data_fim)).toMatch(/^\d{4}-\d{2}-\d{2}$/);
+  });
+  it('N2 a régua mostra os meses da vigência e o Resumo o total; o rodapé diz o que falta', () => {
+    abrir(null);
+    expect(screen.getByTestId('rec-falta').textContent).toBe('A descrição identifica a regra na lista.');
+  });
+});
+

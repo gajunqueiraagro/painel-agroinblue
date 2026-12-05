@@ -30,6 +30,15 @@ import { EXPLICACAO_A_CONFIRMAR, ROTULO_TIPO } from '@/lib/financeiro/recorrenci
 import { PropagarRecorrenciaDialog } from './PropagarRecorrenciaDialog';
 import { GeradoAposSalvarDialog, type EstadoDoGerado } from './GeradoAposSalvarDialog';
 import { cn } from '@/lib/utils';
+import { CampoMoeda } from '@/components/ui/campo-moeda';
+import { SearchableSelect } from '@/components/ui/searchable-select';
+import { Ajuda } from '@/components/ui/ajuda';
+import { useFormasPagamento } from '@/hooks/useFormasPagamento';
+import { SeletorDeForma } from '@/components/financeiro-v2/SeletorDeForma';
+import { MesDaVigencia } from './MesDaVigencia';
+import { hojeLocal } from '@/lib/datas/hojeLocal';
+import { lerRegraDaConta, ROTULO_DO_LADO, type LadoDoLivro } from '@/lib/financeiro/livroCaixa';
+import { aplicarAtalho, atalhoDe, ATALHOS_DA_VIGENCIA, fraseDaVigencia, mesesDaVigencia, rotuloDoMes, type AtalhoDaVigencia } from '@/lib/financeiro/vigenciaDaRecorrencia';
 import { NovoFornecedorDialog } from '@/components/financeiro-v2/NovoFornecedorDialog';
 
 /** As duas respostas. O rótulo diz o QUE, o exemplo diz QUANDO usar. */
@@ -66,8 +75,8 @@ interface Props {
   aoSalvar: () => void | Promise<void>;
 }
 
-/* CARTAO-LANCAMENTO-01 — o cartão grava "Cartão de crédito" (as 5 regras com 'Cartão' se juntam pela migration 20261028113110) */
-const FORMAS = ['PIX', 'TED', 'Boleto', 'Cartão de crédito', 'Dinheiro', 'Débito', 'Outro'];
+/* RECORRENCIA-MODAL-02 (lote 114650) — os tipos de documento que a recorrência aceita (o CHECK da coluna). A FORMA vem do catálogo único (useFormasPagamento + SeletorDeForma, Code 2). */
+export const TIPOS_DE_DOCUMENTO_DA_RECORRENCIA = ['Nota Fiscal', 'Fatura', 'Recibo', 'Contrato', 'Folha de Pagamento', 'Outros'] as const;
 
 export function RecorrenciaDialog({ recorrencia, clienteId, aoFechar, aoSalvar }: Props) {
   const { fazendas } = useFazenda();
@@ -141,6 +150,55 @@ export function RecorrenciaDialog({ recorrencia, clienteId, aoFechar, aoSalvar }
     ed ? mesDoFatoDe(ed.dataInicio, ed.primeiroVencimento) : 'anterior',
   );
   const [dataFim, setDataFim] = useState(ed?.dataFim?.slice(0, 10) ?? '');
+  /* RECORRENCIA-MODAL-02 — o tipo de documento (lote 114650) e o "sem fim" (lote 114660: a data_fim vira o horizonte que anda) */
+  const [tipoDocumento, setTipoDocumento] = useState(ed?.tipoDocumento ?? '');
+  const [semFim, setSemFim] = useState(ed?.semFim ?? false);
+  /* FORMA-PAGAMENTO-PADRAO-01 (Code 2, fa43410a) — o leitor único do catálogo; o seletor é o SeletorDeForma */
+  const { formas } = useFormasPagamento();
+  const hoje = hojeLocal();
+  /* o fim da safra escolhida (o atalho "Até o fim da safra") */
+  const [fimDaSafra, setFimDaSafra] = useState<string | null>(null);
+  useEffect(() => {
+    let vivo = true;
+    if (!classificacao.safra_id) { setFimDaSafra(null); return; }
+    void (async () => {
+      try {
+        const { data } = await (supabase as any).from('financeiro_safras').select('data_fim').eq('id', classificacao.safra_id).maybeSingle();
+        if (vivo) setFimDaSafra(typeof data?.data_fim === 'string' ? data.data_fim : null);
+      } catch { if (vivo) setFimDaSafra(null); }
+    })();
+    return () => { vivo = false; };
+  }, [classificacao.safra_id]);
+  const [atalho, setAtalho] = useState<AtalhoDaVigencia>(() => (ed ? atalhoDe(ed.dataInicio ?? '', ed.dataFim ?? '', ed.semFim, null) : 'escolher'));
+  const escolherAtalho = (a: AtalhoDaVigencia) => {
+    setAtalho(a);
+    const r = aplicarAtalho(a, { inicio: dataInicio, hoje, fimDaSafra });
+    if (!r) { setSemFim(false); return; }
+    setDataInicio(r.inicio); setDataFim(r.fim); setSemFim(r.semFim);
+  };
+  /* Editar: os meses JÁ GERADOS (competência → status), para a régua pintá-los de verde e a frase dizer o que fica */
+  const [jaGerados, setJaGerados] = useState<Map<string, string>>(new Map());
+  useEffect(() => {
+    let vivo = true;
+    if (!ed?.id) return;
+    void (async () => {
+      let data: { data_competencia: string | null; status_transacao: string | null }[] | null = null;
+      try { ({ data } = await supabase.from('financeiro_lancamentos_v2').select('data_competencia, status_transacao').eq('recorrencia_id', ed.id).eq('cancelado', false)); } catch { data = null; }
+      if (!vivo) return;
+      const m = new Map<string, string>();
+      for (const l of data ?? []) if (l.data_competencia) m.set(l.data_competencia.slice(0, 7), l.status_transacao ?? 'previsto');
+      setJaGerados(m);
+    })();
+    return () => { vivo = false; };
+  }, [ed?.id]);
+  /* D1 — o Livro Caixa é LEITURA, pela regra da conta (a mesma da vw_fin_livro_caixa) */
+  const [livro, setLivro] = useState<{ lado: LadoDoLivro; motivo: string } | null>(null);
+  useEffect(() => {
+    let vivo = true;
+    if (!clienteId || !classificacao.plano_conta_id) { setLivro(null); return; }
+    void lerRegraDaConta(clienteId, classificacao.plano_conta_id).then((r) => { if (vivo) setLivro(r); }, () => { if (vivo) setLivro(null); });
+    return () => { vivo = false; };
+  }, [clienteId, classificacao.plano_conta_id]);
   const [salvando, setSalvando] = useState(false);
   /* A regra já gravada, esperando a decisão de até onde alcançar o que ela gerou. */
   const [propagar, setPropagar] = useState<{ previa: ResultadoPropagacao | null; recusa: string | null; geraDepois: boolean } | null>(null);
@@ -195,6 +253,16 @@ export function RecorrenciaDialog({ recorrencia, clienteId, aoFechar, aoSalvar }
     ? primeiroVencimentoDe(dataInicio, Number(diaVencimento) || 1, mesDoFato)
     : '';
   const resumo = resumoVivo(dataInicio, primeiroVenc, dataFim);
+  const meses = mesesDaVigencia(dataInicio, dataFim, Number(diaVencimento) || 1, mesDoFato);
+  const frase = fraseDaVigencia(meses, Number(diaVencimento) || 1, mesDoFato, valorNum, semFim);
+  const gerou = meses.filter((m) => jaGerados.has(m.competencia.slice(0, 7)));
+  const aGerar = meses.length - gerou.length;
+  const realizados = gerou.filter((m) => ['realizado', 'conciliado'].includes(jaGerados.get(m.competencia.slice(0, 7)) ?? '')).length;
+  /* D2 — o DRE é LEITURA, pelo plano (o subcentro decide, como no lançamento) */
+  const dreDoPlano = classificacoes.find((c) => (c.subcentro || '').trim().toLowerCase() === (subcentro || '').trim().toLowerCase())?.compoe_dre;
+  const contaNome = contasBancarias.find((c) => c.id === contaId);
+  const fazendaNome = fazendas.find((f) => f.id === fazendaId)?.nome ?? '';
+  const formaEscolhida = formas.find((f) => f.nome === formaPgto);
 
   /* ⚠ UMA FRASE, TRÊS USOS: `disabled`, `title` e a dica do rodapé. */
   const impedimento: string | null =
@@ -256,6 +324,8 @@ export function RecorrenciaDialog({ recorrencia, clienteId, aoFechar, aoSalvar }
         data_fim: dataFim,
         tipo_valor: valorAConfirmar ? 'estimado' : 'exato',
         folha,
+        tipo_documento: tipoDocumento || null,
+        sem_fim: semFim,
       };
       // eslint-disable-next-line @typescript-eslint/no-explicit-any -- idioma documentado
       const q = (supabase as any).from('financeiro_recorrencias');
@@ -337,245 +407,169 @@ export function RecorrenciaDialog({ recorrencia, clienteId, aoFechar, aoSalvar }
     );
   }
 
+  const LBL = 'text-[9.5px] text-muted-foreground';
+  const TITULO_BLOCO = 'mb-0.5 text-[11px] font-bold leading-[14px] text-foreground';
+  const BLOCO = 'rounded-md border border-border bg-card px-2.5 py-1.5';
+  const moedaBr = (n: number) => n.toLocaleString('pt-BR', { style: 'currency', currency: 'BRL' });
+  const linhaResumo = (rotulo: string, valor: string, testid?: string) => (
+    <div className="flex items-start justify-between gap-2 py-px text-[10px]" data-testid={testid}>
+      <span className="flex-none text-muted-foreground">{rotulo}</span><span className="min-w-0 break-words text-right">{valor || '—'}</span>
+    </div>
+  );
   return (
     <>
     <Dialog open onOpenChange={o => !o && aoFechar()}>
-      {/* UI-MODAL-BLOCOS-01 — altura fixa pela tela (igual em todo estado): só o corpo rola, e só quando a janela é baixa. */}
-      <DialogContent className="flex h-[min(560px,calc(100dvh-48px))] w-[min(1000px,calc(100vw-32px))] max-w-none flex-col gap-0 overflow-hidden p-0">
-        <DialogHeader className="shrink-0 border-b bg-primary/10 px-4 py-2 pr-12 text-left">
-          <DialogTitle className="flex items-center gap-1.5 text-[13px] font-medium leading-none text-primary">
-            <Repeat className="h-3.5 w-3.5" />
+      {/* RECORRENCIA-MODAL-02 (mock v1 aprovado, D1–D5) — NO PADRÃO DO MODAL DO LANÇAMENTO: cabeçalho navy, os blocos à esquerda, o Resumo de
+          240 px à direita, o rodapé com a frase do que falta. Altura fixa pela tela; nada rola a 1168 (só o corpo, em janela baixa). */}
+      <DialogContent className="flex h-[min(728px,calc(100dvh-32px))] w-[min(1024px,calc(100vw-32px))] max-w-none flex-col gap-0 overflow-hidden p-0 text-[11px] [&>button.absolute]:top-2 [&>button.absolute]:text-primary-foreground [&>button.absolute]:opacity-90" data-testid="recorrencia-dialogo">
+        <DialogHeader className="shrink-0 bg-primary px-4 py-2 pr-12 text-left text-primary-foreground">
+          <DialogTitle className="flex items-baseline gap-2 text-[13px] font-semibold leading-tight text-primary-foreground">
+            <Repeat className="h-3.5 w-3.5 self-center" />
             {ed ? 'Editar recorrência' : 'Nova recorrência'}
+            <span className="text-[10px] font-normal opacity-80">· a regra que gera os previstos de cada mês</span>
           </DialogTitle>
-          <DialogDescription className="mt-0.5 truncate text-[10px] leading-snug">
-            A recorrência é uma regra: ela não é um lançamento, gera lançamentos previstos.
-          </DialogDescription>
+          <DialogDescription className="sr-only">A recorrência é uma regra: ela não é um lançamento, gera lançamentos previstos.</DialogDescription>
         </DialogHeader>
 
-        {/* UI-MODAL-BLOCOS-01 (correção 18/10) — duas colunas na ordem de sempre: Identificação e Classificação à esquerda,
-            Vigência e Pagamento à direita (com o título dentro, uma coluna só passava de 800px de altura). */}
-        <div className="grid min-h-0 flex-1 grid-cols-[minmax(0,1fr)_440px] items-start gap-2 overflow-y-auto bg-muted p-2" data-testid="corpo-da-recorrencia">
-          <div className="flex min-w-0 flex-col gap-2">
-          <BlocoFormulario titulo="Identificação" testId="bloco-identificacao" className="gap-1">
-          {/* LINHA 1 — Descrição | Tipo | Valor base | O valor é.
-              ⚠ LARGURAS EM px, MEDIDAS NA TELA (REC-VALOR-CERTO-01, janela de 1.126): Descrição 268 · Tipo 92 · Valor base 112
-              ("99.999.999,99" pede 87 dos 90 úteis — 3px de folga) · "O valor é" 142 (os dois segmentos pedem 117). Nenhum
-              número corta. O modal tem 514px em "Certo", em "A confirmar" e com a folha marcada. */}
-          <div className="grid grid-cols-[minmax(0,1fr)_92px_112px_142px] gap-2">
-            <div className="min-w-0">
-              <Label className="text-[10px] text-muted-foreground">Descrição *</Label>
-              <Input value={descricao} onChange={e => setDescricao(e.target.value)}
-                className={REGUA_CAMPO} placeholder="Telefone, internet, mão de obra…" />
-            </div>
-
-            <div>
-              <Label className="text-[10px] text-muted-foreground">Tipo *</Label>
-              <Select value={ehSaida ? 'saida' : 'entrada'} onValueChange={v => setEhSaida(v === 'saida')}>
-                <SelectTrigger className={REGUA_CAMPO}><SelectValue /></SelectTrigger>
-                <SelectContent>
-                  <SelectItem value="saida">Saída</SelectItem>
-                  <SelectItem value="entrada">Entrada</SelectItem>
-                </SelectContent>
-              </Select>
-            </div>
-
-            <div>
-              <Label className="text-[10px] text-muted-foreground">Valor base *</Label>
-              <Input value={valorTexto} onChange={e => setValorTexto(e.target.value)}
-                className={`${REGUA_CAMPO} tabular-nums`} placeholder="350,00"
-                title="Sempre positivo — o sinal vem do Tipo ao lado." />
-            </div>
-
-            <div>
-              <Label className="text-[10px] text-muted-foreground">O valor é *</Label>
-              <div className="flex h-7 items-center" data-testid="rec-tipo-do-valor">
-                <Segmentado altura={22} valor={valorAConfirmar ? 'a_confirmar' : 'certo'}
-                  onEscolher={v => setValorAConfirmar(v === 'a_confirmar')}
-                  opcoes={[
-                    { valor: 'certo', rotulo: ROTULO_TIPO.certo, title: 'Valor certo: a conta de cada mês nasce com este valor' },
-                    { valor: 'a_confirmar', rotulo: ROTULO_TIPO.a_confirmar, title: EXPLICACAO_A_CONFIRMAR },
-                  ]} />
+        <div className="grid min-h-0 flex-1 grid-cols-[minmax(0,1fr)_240px] overflow-hidden">
+          <div className="flex min-h-0 flex-col gap-1.5 overflow-y-auto bg-muted p-1.5" data-testid="corpo-da-recorrencia">
+            {/* IDENTIFICAÇÃO — Descrição · Tipo · Valor base (R$) · O valor é ⓘ / Favorecido (+) · Conta · Fazenda */}
+            <section className={BLOCO} data-testid="bloco-identificacao">
+              <div className={TITULO_BLOCO}>Identificação</div>
+              <div className="grid grid-cols-[minmax(0,1fr)_104px_120px_124px] gap-2">
+                <div className="min-w-0"><Label className={LBL}>Descrição *</Label>
+                  <Input value={descricao} onChange={e => setDescricao(e.target.value)} className="h-6 text-[10px]" placeholder="Telefone, internet, mão de obra" data-testid="rec-descricao" /></div>
+                <div><Label className={LBL}>Tipo *</Label>
+                  <Segmentado altura={24} fonte={10} valor={ehSaida ? 'saida' : 'entrada'} onEscolher={v => setEhSaida(v === 'saida')}
+                    opcoes={[{ valor: 'saida', rotulo: 'Saída' }, { valor: 'entrada', rotulo: 'Entrada' }]} /></div>
+                <div><Label className={LBL}>Valor base *</Label>
+                  <CampoMoeda valor={valorNum || null} onChange={(n) => setValorTexto(n == null ? '' : String(Math.abs(n)).replace('.', ','))}
+                    className="h-6 text-[10px]" title="Sempre positivo — o sinal vem do Tipo ao lado." /></div>
+                <div><Label className={cn(LBL, 'flex items-center gap-1')}>O valor é * <Ajuda titulo="O valor é" oQueE="Certo: cada mês nasce com este valor. A confirmar: é estimativa até o valor do mês ser informado." porQue={EXPLICACAO_A_CONFIRMAR} comoFazer="Escolha A confirmar para conta que varia (energia, água); Certo para mensalidade fixa." /></Label>
+                  <div data-testid="rec-tipo-do-valor"><Segmentado altura={24} fonte={10} valor={valorAConfirmar ? 'a_confirmar' : 'certo'} onEscolher={v => setValorAConfirmar(v === 'a_confirmar')}
+                    opcoes={[{ valor: 'certo', rotulo: ROTULO_TIPO.certo, title: 'Valor certo: a conta de cada mês nasce com este valor' },
+                      { valor: 'a_confirmar', rotulo: ROTULO_TIPO.a_confirmar, title: EXPLICACAO_A_CONFIRMAR }]} /></div></div>
               </div>
-            </div>
-          </div>
-
-          {/* ⚠ SLOT DE ALTURA FIXA, SEMPRE PRESENTE (nada se move): a explicação do "A confirmar" à esquerda — vazia em "Certo"
-              — e a caixa da folha à direita. O modal não muda de altura entre os dois estados. */}
-          <div className="flex h-[28px] items-start gap-3" data-testid="rec-slot-do-valor">
-            <p className="min-w-0 flex-1 text-[10px] leading-[14px] text-muted-foreground" data-testid="rec-explicacao-a-confirmar">
-              {valorAConfirmar ? EXPLICACAO_A_CONFIRMAR : ''}
-            </p>
-            <label className="flex h-[14px] shrink-0 cursor-pointer items-center gap-1.5 whitespace-nowrap text-[10px]">
-              <Checkbox checked={folha} onCheckedChange={v => setFolha(v === true)} className="h-3.5 w-3.5"
-                data-testid="rec-folha" />
-              Folha de pagamento
-            </label>
-          </div>
-
-          {/* LINHA 2 — Conta | Favorecido | Fazenda.
-              ⚠ A FAZENDA É NOSSA E NÃO EXISTE NO ORIGINAL: ela entra aqui, na
-              linha dos cadastros, porque é da mesma natureza dos dois vizinhos —
-              a quem o lançamento pertence. A linha passou de dois para três
-              campos; a estrutura das outras não mudou.
-              ⚠ LARGURAS MEDIDAS NA TELA (PR-FIN-RECORRENCIA-MODAL-01, janela de 1.130): Conta 207 ("Banco do Brasil
-              (8974-3)" pede ~147 + a seta) e Fazenda 150 (as fazendas têm nome curto); o Favorecido fica com o resto —
-              era 171 e cortava "Porto Seguro Com…". Nome maior trunca com `title`. */}
-          <div className="grid grid-cols-[minmax(0,1fr)_minmax(0,1.2fr)_minmax(0,0.8fr)] gap-2">
-            <div className="min-w-0">
-              <Label className="text-[10px] text-muted-foreground">Conta *</Label>
-              <ContaBancariaSelect value={contaId} onValueChange={setContaId}
-                contas={contasBancarias} showBankDetails="agencia" placeholder="Selecionar conta" className={REGUA_CAMPO} />
-            </div>
-
-            <div className="min-w-0">
-              <FavorecidoSelect
-                value={favorecidoId} onChange={setFavorecidoId}
-                /* FORN-SELETOR-PADRAO-01 fatia 2a — a lista é a do leitor único (ativos com documento) */
-                clienteId={clienteId} search={fornecedorSearch} onSearchChange={setFornecedorSearch}
-                /* 2a-fix1 — o "+" abre o MESMO cadastro do modal do lançamento (`NovoFornecedorDialog`); o novo volta escolhido, sem F5 */
-                onCriarNovo={() => setNovoFornecedorAberto(true)}
-                label="Favorecido"
-                triggerClassName={REGUA_CAMPO} novoButtonClassName="h-7 w-7"
-              />
-            </div>
-
-            <div className="min-w-0">
-              <FazendaSelect value={fazendaId} onChange={setFazendaId} fazendas={fazendas}
-                forcaAdministrativo={false} label="Fazenda *" hideAviso triggerClassName={REGUA_CAMPO} />
-            </div>
-          </div>
-
-          </BlocoFormulario>
-
-          {/* LINHA 3 — A CLASSIFICAÇÃO DO LANÇAMENTO (atividade · subcentro · safra), o mesmo componente.
-              ⚠ MONTADO FORA DE GRADE: ele devolve as duas grades dele (ver o aviso no próprio componente).
-              ⚠ A SAFRA SE SUGERE PELO PRIMEIRO VENCIMENTO (Início + Dia venc. + de que mês é a conta); sem ele, pelo
-              Início. A escolha à mão cala a sugestão; empate sem sigla não escolhe. */}
-          <BlocoFormulario titulo="Classificação" testId="bloco-classificacao" className="gap-1">
-          <ClassificacaoLancamento regua="compacta" clienteId={clienteId}
-            value={classificacao}
-            onChange={setClassificacao}
-            classificacoes={classificacoes}
-            safras={safras}
-            dataCompetencia={primeiroVenc || dataInicio}
-            tipoOperacao={ehSaida ? '2-Saídas' : '1-Entradas'}
-            ocultarCulturaFase
-          />
-          </BlocoFormulario>
-
-          {/* LINHA 4 — Periodicidade | Dia venc. | Início | Fim.
-              ⚠ A SAFRA SAIU DAQUI (PR-FIN-RECORRENCIA-MODAL-01): mora na grade da classificação, com a sugestão.
-              ⚠ LARGURAS MEDIDAS NA TELA: "30/09/2026" pede ~71px a 12px, + o ícone e o padding = 118 cada (eram 154);
-              o dia é um número de dois dígitos numa grade, 64 (era 100). */}
-          </div>
-          <div className="flex min-w-0 flex-col gap-2">
-          <BlocoFormulario titulo="Vigência" testId="bloco-vigencia" className="gap-1">
-          <div className="grid grid-cols-[90px_64px_118px_118px] gap-2">
-            <div>
-              <Label className="text-[10px] text-muted-foreground">Periodicidade</Label>
-              {/* Só mensal existe — e o campo aparece porque o dia em que uma
-                  segunda periodicidade chegar, ela chega neste lugar. */}
-              <Select value="mensal" disabled>
-                <SelectTrigger className={REGUA_CAMPO}><SelectValue /></SelectTrigger>
-                <SelectContent><SelectItem value="mensal">Mensal</SelectItem></SelectContent>
-              </Select>
-            </div>
-
-            <div>
-              <Label className="text-[10px] text-muted-foreground">Dia venc. *</Label>
-              <DiaVencimentoGrade value={Number(diaVencimento) || 1} onChange={(d) => setDiaVencimento(String(d))} className="h-7 text-[11px]" />
-            </div>
-
-            <div>
-              <Label className="text-[10px] text-muted-foreground">Início *</Label>
-              <div title="A COMPETÊNCIA do primeiro lançamento — o mês do fato.">
-                <DatePicker value={dataInicio} onChange={setDataInicio} className="h-7 text-[10px]" />
+              <div className="mt-1 grid grid-cols-[minmax(0,1.6fr)_minmax(0,1fr)_minmax(0,0.9fr)] gap-2">
+                <div className="min-w-0">
+                  <FavorecidoSelect value={favorecidoId} onChange={setFavorecidoId} clienteId={clienteId} search={fornecedorSearch} onSearchChange={setFornecedorSearch}
+                    onCriarNovo={() => setNovoFornecedorAberto(true)} label="Favorecido" triggerClassName="h-6 text-[10px]" novoButtonClassName="h-6 w-6" />
+                </div>
+                <div className="min-w-0"><Label className={LBL}>Conta *</Label>
+                  <ContaBancariaSelect value={contaId} onValueChange={setContaId} contas={contasBancarias} showBankDetails="agencia" placeholder="Selecionar conta" className="h-6 text-[10px]" /></div>
+                <div className="min-w-0">
+                  <FazendaSelect value={fazendaId} onChange={setFazendaId} fazendas={fazendas} forcaAdministrativo={false} label="Fazenda *" hideAviso triggerClassName="h-6 text-[10px]" /></div>
               </div>
-            </div>
+            </section>
 
-            <div>
-              <Label className="text-[10px] text-muted-foreground">Fim *</Label>
-              <div title="Limita a COMPETÊNCIA, não o vencimento: com deslocamento, o último pagamento cai depois desta data — e está certo.">
-                <DatePicker value={dataFim} onChange={setDataFim} className="h-7 text-[10px]" />
+            {/* CLASSIFICAÇÃO — o mesmo componente do lançamento (Atividade · Subcentro com Macro › Grupo › Centro · Safra sugerida pelo 1º venc.) */}
+            <section className={BLOCO} data-testid="bloco-classificacao">
+              <div className={TITULO_BLOCO}>Classificação</div>
+              <ClassificacaoLancamento regua="linha" clienteId={clienteId} value={classificacao} onChange={setClassificacao} classificacoes={classificacoes}
+                safras={safras} dataCompetencia={primeiroVenc || dataInicio} tipoOperacao={ehSaida ? '2-Saídas' : '1-Entradas'} ocultarCulturaFase />
+            </section>
+
+            {/* VIGÊNCIA — os atalhos · Início · Fim · Dia venc. · de qual mês · a FRASE · a RÉGUA dos meses (os já gerados em verde) */}
+            <section className={BLOCO} data-testid="bloco-vigencia">
+              <div className={cn(TITULO_BLOCO, 'flex items-center gap-1')}>Vigência <Ajuda titulo="Vigência" oQueE="Os meses de competência em que a regra gera um previsto." porQue="O Fim limita a COMPETÊNCIA, não o vencimento: com 'do mês anterior' o último pagamento cai depois do Fim — e está certo." comoFazer="Use um atalho ou escolha Início e Fim. Sem fim: a regra anda 12 meses à frente sozinha." /></div>
+              <Label className={LBL}>Por quanto tempo</Label>
+              <div data-testid="rec-atalhos"><Segmentado<AtalhoDaVigencia> altura={24} fonte={10} valor={atalho} onEscolher={escolherAtalho}
+                opcoes={ATALHOS_DA_VIGENCIA.map((a) => ({ valor: a.valor, rotulo: a.rotulo, title: a.valor === 'fim_da_safra' && !fimDaSafra ? 'Escolha a safra na Classificação' : undefined }))} /></div>
+              <div className="mt-1 grid grid-cols-[112px_112px_64px_minmax(0,1fr)] items-end gap-2">
+                <div><Label className={LBL}>Início *</Label>
+                  <MesDaVigencia rotulo="Início" value={dataInicio} hoje={hoje} fim={false} onChange={(v) => { setDataInicio(v); setAtalho('escolher'); setSemFim(false); }} /></div>
+                <div><Label className={LBL}>Fim {semFim ? '(horizonte)' : '*'}</Label>
+                  <MesDaVigencia rotulo="Fim" value={dataFim} hoje={hoje} fim disabled={semFim} onChange={(v) => { setDataFim(v); setAtalho('escolher'); setSemFim(false); }} /></div>
+                <div><Label className={LBL}>Dia venc. *</Label>
+                  <DiaVencimentoGrade value={Number(diaVencimento) || 1} onChange={(d) => setDiaVencimento(String(d))} className="h-6 text-[10px]" /></div>
+                <div><Label className={cn(LBL, 'flex items-center gap-1')}>O que se paga é de qual mês? <Ajuda titulo="De qual mês" oQueE="De que mês é o fato que se paga (a competência)." porQue="A água consumida em agosto vence em setembro: o fato é agosto." comoFazer={OPCOES_MES_DO_FATO.map((o) => `${o.rotulo}: ${o.exemplo}`).join(' · ')} /></Label>
+                  <Segmentado<MesDoFato> altura={24} fonte={10} valor={mesDoFato} onEscolher={setMesDoFato} opcoes={OPCOES_MES_DO_FATO.map((o) => ({ valor: o.valor, rotulo: o.rotulo, title: o.exemplo }))} /></div>
               </div>
-            </div>
-
-          </div>
-
-          {/* ── DE QUE MÊS É O QUE SE PAGA ──────────────────────────────────
-              ⚠ A PERGUNTA EXISTE porque a água consumida em agosto vence em
-              setembro, e o fato econômico é agosto. SÃO DUAS OPÇÕES, NÃO UM
-              NÚMERO: a mecânica — âncora, deslocamento, primeiro vencimento —
-              não aparece, porque o operador sabe de quem é a conta e não precisa
-              saber o resto. */}
-          <div>
-            <Label className="text-[10px] text-muted-foreground">O que se paga aqui é de qual mês?</Label>
-            <div className="mt-1 grid gap-1 sm:grid-cols-2">
-              {OPCOES_MES_DO_FATO.map(o => {
-                const sel = mesDoFato === o.valor;
-                return (
-                  <button key={o.valor} type="button" aria-pressed={sel}
-                    onClick={() => setMesDoFato(o.valor)}
-                    className={cn('rounded border px-2 py-1.5 text-left transition-colors',
-                      sel ? 'border-primary bg-primary/10' : 'border-border bg-background hover:bg-muted/60')}>
-                    <span className="block text-[11px] font-semibold">{o.rotulo}</span>
-                    <span className="block text-[9px] leading-tight text-muted-foreground">{o.exemplo}</span>
-                  </button>
-                );
-              })}
-            </div>
-            {/* ⚠ A CONSEQUÊNCIA, com os valores que ele acabou de escolher — e
-                some quando falta data, em vez de narrar meia verdade. */}
-            {resumo && (
-              <p className="mt-1.5 rounded bg-primary/10 px-2 py-1 text-[11px] leading-snug text-primary">
-                {resumo}
+              <p className="mt-1.5 min-h-[18px] rounded bg-primary/10 px-2 py-0.5 text-[10px] leading-[16px] text-primary" data-testid="rec-frase">
+                {ed && gerou.length > 0
+                  ? `Já gerou ${gerou.length} (${rotuloDoMes(gerou[0].competencia).split('/')[0]}–${rotuloDoMes(gerou[gerou.length - 1].competencia).split('/')[0]}, ${realizados} ${realizados === 1 ? 'realizado' : 'realizados'}) · ${aGerar} a gerar · ao salvar, o Propagar pergunta até onde levar; os realizados ficam.`
+                  : (frase ?? resumo ?? 'Escolha o período: os atalhos acima ou Início e Fim.')}
               </p>
-            )}
-            {/* Dia 29-31 tem consequência visível; dizê-la aqui evita a surpresa
-                de ver 28/02 numa regra cadastrada como 31. */}
-            {Number(diaVencimento) > 28 && (
-              <p className="mt-1 text-[10px] leading-snug text-muted-foreground">
-                Em meses mais curtos o vencimento cai no último dia — dia {diaVencimento} vira 28/02
-                e 30/04. O dia escolhido não muda.
-              </p>
-            )}
+              <div className="mt-1 grid grid-cols-12 gap-1" data-testid="rec-regua">
+                {meses.slice(0, 12).map((m) => {
+                  const gerado = jaGerados.has(m.competencia.slice(0, 7));
+                  return (
+                    <div key={m.competencia} className={cn('flex h-[36px] flex-col items-center justify-center rounded border text-center leading-[11px]', gerado ? 'border-[#bbf7d0] bg-[#ecfdf3] text-[#15803d]' : 'border-border bg-card')}
+                      title={`competência ${rotuloDoMes(m.competencia)} · vence ${m.vencimento.slice(8, 10)}/${m.vencimento.slice(5, 7)}/${m.vencimento.slice(0, 4)}${gerado ? ' · já gerado' : ''}`} data-testid="rec-mes" data-gerado={gerado ? '' : undefined}>
+                      <span className="text-[10px] font-semibold">{m.rotulo}</span>
+                      <span className="text-[9px] tabular-nums text-muted-foreground">{m.vencimento.slice(8, 10)}/{m.vencimento.slice(5, 7)}</span>
+                      <span className="text-[9px] tabular-nums">{valorNum ? valorNum.toLocaleString('pt-BR', { minimumFractionDigits: 2 }) : '—'}</span>
+                    </div>
+                  );
+                })}
+              </div>
+              <div className="h-[14px] text-[9px] text-muted-foreground" data-testid="rec-regua-mais">
+                {meses.length > 12 ? `+ ${meses.length - 12} meses depois de ${rotuloDoMes(meses[11].competencia)}` : Number(diaVencimento) > 28 ? `Em meses curtos o vencimento cai no último dia (dia ${diaVencimento} vira 28/02).` : ''}
+              </div>
+            </section>
+
+            {/* PAGAMENTO E FISCAL — Forma (catálogo único) · Tipo de documento · Livro Caixa/LCDPR (leitura, D1) · Compõe DRE (leitura, D2) · Folha · Observação */}
+            <section className={cn(BLOCO, 'flex min-h-0 flex-1 flex-col')} data-testid="bloco-pagamento">
+              <div className={TITULO_BLOCO}>Pagamento e fiscal</div>
+              <div className="grid grid-cols-[150px_150px_minmax(0,1fr)_minmax(0,0.8fr)_auto] items-end gap-2">
+                <div><Label className={LBL}>Forma de pagamento</Label>
+                  <SeletorDeForma valor={formaPgto} aoMudar={(f) => setFormaPgto(f ?? '')} className="h-6 text-[10px]" testid="rec-forma" /></div>
+                <div><Label className={LBL}>Tipo de documento</Label>
+                  <SearchableSelect value={tipoDocumento || '__none__'} onValueChange={(v) => setTipoDocumento(v === '__none__' ? '' : v)} allValue="__none__" allLabel="—" dense placeholder="Buscar tipo"
+                    options={TIPOS_DE_DOCUMENTO_DA_RECORRENCIA.map((t) => ({ value: t, label: t }))} triggerClassName="h-6 min-h-0 py-0 text-[10px]" /></div>
+                <div className="min-w-0"><Label className={cn(LBL, 'flex items-center gap-1')}>Livro Caixa / LCDPR <Ajuda titulo="Livro Caixa / LCDPR" oQueE="Se os previstos entram no Livro Caixa do produtor." porQue="Quem decide é a regra da conta do plano — a mesma do lançamento (D1: leitura, não interruptor)." comoFazer="Depois de gerado, a exceção se faz no lançamento (Mudar)." /></Label>
+                  <div className="flex h-6 items-center gap-1 text-[10px]" title={livro?.motivo} data-testid="rec-livro">
+                    <span className={cn('h-2 w-2 rounded-full', livro?.lado === 'entra' ? 'bg-[#15803d]' : livro ? 'bg-muted-foreground' : 'bg-border')} />
+                    {livro ? `${ROTULO_DO_LADO[livro.lado]} · pela regra da conta` : '—'}
+                  </div></div>
+                <div className="min-w-0"><Label className={LBL}>Compõe DRE</Label>
+                  <div className="flex h-6 items-center gap-1 text-[10px]" data-testid="rec-dre">
+                    <span className={cn('h-2 w-2 rounded-full', dreDoPlano === true ? 'bg-[#15803d]' : dreDoPlano === false ? 'bg-muted-foreground' : 'bg-border')} />
+                    {dreDoPlano == null ? '—' : `${dreDoPlano ? 'Sim' : 'Não'} · pelo plano`}
+                  </div></div>
+                <label className="flex h-6 cursor-pointer items-center gap-1.5 whitespace-nowrap text-[10px]">
+                  <Checkbox checked={folha} onCheckedChange={v => setFolha(v === true)} className="h-3.5 w-3.5" data-testid="rec-folha" /> Folha de pagamento</label>
+              </div>
+              <Label className={cn(LBL, 'mt-1')}>Observação</Label>
+              <Textarea value={observacao} onChange={e => setObservacao(e.target.value)} className="min-h-[40px] flex-1 resize-none text-[10px]" data-testid="rec-observacao" />
+            </section>
           </div>
 
-          </BlocoFormulario>
-
-          {/* LINHA FINAL — os dois campos nossos que o original não tem. Ficam
-              no fim de propósito: são opcionais e não participam da âncora, e
-              pô-los antes empurraria a pergunta do mês para baixo da dobra. */}
-          <BlocoFormulario titulo="Pagamento" testId="bloco-pagamento">
-          <div className="grid grid-cols-12 gap-2">
-            <div className="col-span-4">
-              <Label className="text-[10px] text-muted-foreground">Forma de pagamento</Label>
-              <Select value={formaPgto || '__none__'} onValueChange={v => setFormaPgto(v === '__none__' ? '' : v)}>
-                <SelectTrigger className={REGUA_CAMPO}><SelectValue placeholder="—" /></SelectTrigger>
-                <SelectContent>
-                  <SelectItem value="__none__">—</SelectItem>
-                  {FORMAS.map(f => <SelectItem key={f} value={f}>{f}</SelectItem>)}
-                </SelectContent>
-              </Select>
+          {/* RESUMO — o que vai ser gerado, à direita, sem rolar */}
+          <aside className="flex min-h-0 flex-col gap-1.5 overflow-hidden border-l border-border bg-card px-3 py-2" data-testid="rec-resumo">
+            <div className="text-[11px] font-bold text-foreground">Resumo</div>
+            <div className={cn('text-[16px] font-bold tabular-nums', ehSaida ? 'text-destructive' : 'text-[#15803d]')} data-testid="rec-resumo-valor">
+              {valorNum ? `${ehSaida ? '− ' : '+ '}${moedaBr(valorNum)}` : '—'}</div>
+            <div className="-mt-1 text-[9.5px] text-muted-foreground" data-testid="rec-resumo-tipo">por mês · valor {valorAConfirmar ? 'a confirmar' : 'certo'} · {ehSaida ? 'saída' : 'entrada'}</div>
+            <div className="border-t border-border pt-1">
+              {linhaResumo('Favorecido', ed?.favorecidoNome && favorecidoId === ed.favorecidoId ? ed.favorecidoNome : favorecidoId ? 'escolhido' : '')}
+              {linhaResumo('Conta', contaNome ? (contaNome.nome_exibicao || contaNome.nome_conta) : '')}
+              {linhaResumo('Fazenda', fazendaNome)}
+              {linhaResumo('Plano', subcentro)}
             </div>
-            <div className="col-span-8">
-              <Label className="text-[10px] text-muted-foreground">Observação</Label>
-              <Textarea value={observacao} onChange={e => setObservacao(e.target.value)}
-                rows={2} className="min-h-[48px] resize-none text-[11px]" />
+            <div className="border-t border-border pt-1">
+              {linhaResumo('Previstos', ed ? `${gerou.length} gerados · ${aGerar} a gerar` : meses.length ? String(meses.length) : '', 'rec-resumo-previstos')}
+              {linhaResumo('1º venc.', meses[0] ? `${meses[0].vencimento.slice(8, 10)}/${meses[0].vencimento.slice(5, 7)}/${meses[0].vencimento.slice(0, 4)}` : '')}
+              {linhaResumo('Último venc.', meses.length ? `${meses[meses.length - 1].vencimento.slice(8, 10)}/${meses[meses.length - 1].vencimento.slice(5, 7)}/${meses[meses.length - 1].vencimento.slice(0, 4)}` : '')}
+              {linhaResumo('Total no período', meses.length && valorNum ? moedaBr(valorNum * meses.length) : '')}
             </div>
-          </div>
-          </BlocoFormulario>
-          </div>
+            <div className="border-t border-border pt-1">
+              {linhaResumo('Forma', formaEscolhida ? `${formaEscolhida.sigla} · ${formaEscolhida.nome}` : formaPgto)}
+              {linhaResumo('Documento', tipoDocumento)}
+              {linhaResumo('Livro Caixa', livro ? ROTULO_DO_LADO[livro.lado] : '')}
+              {linhaResumo('DRE', dreDoPlano == null ? '' : dreDoPlano ? 'Sim' : 'Não')}
+            </div>
+            {ehAdministrativo && safraId && <p className="text-[9.5px] text-amber-700">Administrativo não tem safra: os previstos nascem sem safra.</p>}
+          </aside>
         </div>
 
-        <DialogFooter className="shrink-0 items-center gap-2 border-t bg-accent px-4 py-1.5 sm:justify-between">
-          <span className="text-[10px] leading-snug text-muted-foreground">{impedimento ?? ''}</span>
-          <span className="flex items-center gap-2">
-            <Button variant="outline" size="sm" onClick={aoFechar}>Cancelar</Button>
-            <Button type="button" size="sm" className="gap-1.5"
-              disabled={impedimento !== null || salvando}
-              title={impedimento ?? undefined}
-              onClick={() => { void salvar(); }}>
+        <DialogFooter className="flex h-[40px] shrink-0 flex-row items-center gap-2 border-t bg-accent px-4 sm:justify-between">
+          <span className="min-w-0 truncate text-[10px] text-muted-foreground" title={impedimento ?? ''} data-testid="rec-falta">
+            {impedimento ?? (ed && gerou.length > 0 ? `Muda ${aGerar} previstos · ${gerou.length} já gerados ficam.` : 'Tudo pronto para criar.')}</span>
+          <span className="flex flex-none items-center gap-2">
+            <Button variant="outline" size="sm" className="h-[24px] px-3 text-[10px]" onClick={aoFechar}>Cancelar</Button>
+            <Button type="button" size="sm" className="h-[24px] gap-1.5 px-3 text-[10px]" disabled={impedimento !== null || salvando} title={impedimento ?? undefined}
+              onClick={() => { void salvar(); }} data-testid="rec-salvar">
               {salvando && <Loader2 className="h-3.5 w-3.5 animate-spin" />}
               {ed ? 'Salvar' : 'Criar recorrência'}
             </Button>
