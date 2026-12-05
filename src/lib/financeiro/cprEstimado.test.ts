@@ -147,7 +147,8 @@ describe('uma regra só, e a tela só desenha (lido da FONTE)', () => {
     /* P152: a linha virou `div role="button"` (cursor próprio); a altura e a fonte são as mesmas */
     /* CPR-LAYOUT-04: a linha a 11px em 22px de altura — fixa, o selo de 14px cabe */
     /* CPR-REGUA-03 (1): o recuo px-3 → px-1.5 */
-    expect(f).toContain("'flex h-[22px] w-full shrink-0 cursor-pointer items-center gap-1 border-b px-1.5 text-left', FONTE_LINHA,");
+    /* UI-CLEAN-01 (4, Gabriel 15:42): a linha 22 → 18px, a fonte igual */
+    expect(f).toContain("'flex h-[18px] w-full shrink-0 cursor-pointer items-center gap-1 border-b px-1.5 text-left', FONTE_LINHA,");
     /* CPR-REGUA-03 (3): a linha a 10 (era 10,5), a data a 9 (menor que o texto) */
     expect(f).toContain("const FONTE_LINHA = 'text-[10px]';");
     expect(f).toContain("const FONTE_DATA = 'text-[9px]';");

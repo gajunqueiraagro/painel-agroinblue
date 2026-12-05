@@ -2023,7 +2023,11 @@ export default function V2Index() {
           <div className={
             appShell
               ? "w-full min-w-0 pb-16 md:pb-0 md:flex-1 md:min-h-0 md:flex md:flex-col"
-              : "w-full min-w-0 pb-16 md:pb-0"
+              /* UI-TABELA-ROLA-01 P1 (Gabriel 15:42) — a seção FORA do app-shell também ganha ALTURA (md:h-full): a tela escrita para
+                 rolar por dentro (h-full → flex-1 min-h-0 overflow-auto, cabeçalho e total sticky) tem referência e a página não cresce
+                 (era o caso de Contas bancárias, Config › Bancário, Visão consolidada, Evolução no ano, PC-100, Painel financiamentos).
+                 A tela que CRESCE de propósito segue rolando: o que passa de uma caixa sem corte rola no <section> (overflow-auto). */
+              : "w-full min-w-0 pb-16 md:pb-0 md:h-full"
           }>
             {/* ⚠ A GUARDA DA ROTA, NUM PONTO SO' — ACESSOS-02a. Qualquer `section` com nivel 'nao' para a pessoa (endereco
                 digitado, parametro de URL, `sessionStorage`, navegacao interna de outra tela) desenha o aviso, NUNCA a tela. */}

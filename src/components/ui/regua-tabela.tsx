@@ -29,7 +29,7 @@ export const SECUNDARIA_REGUA = 'text-[9.5px]';
 /** o quadro: borda, cantos e fundo; o corpo rola dentro dele e a barra do rodapé fica presa no pé */
 export const QUADRO_REGUA = 'flex h-full min-h-0 flex-col overflow-hidden rounded-lg border border-border bg-card shadow-[0_1px_3px_0_rgb(0_0_0/0.04)]';
 /** a barra navy do pé do quadro */
-export const RODAPE_REGUA = 'shrink-0 border-t bg-primary text-primary-foreground text-[10px]';
+export const RODAPE_REGUA = 'shrink-0 border-t bg-tabela-cab text-primary-foreground text-[10px]';
 
 /** Texto com a largura do maior valor possível (`reserva`), algarismos tabulares; o valor de agora por cima, alinhado como pedir.
  *  A reserva é um `::before` invisível (`attr(data-reserva)`) na mesma célula da grade: ocupa a largura e fica fora do texto da página

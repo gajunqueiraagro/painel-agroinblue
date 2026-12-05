@@ -53,12 +53,20 @@ beforeEach(() => {
 });
 afterEach(() => { cleanup(); vi.useRealTimers(); });
 
-describe('P106 — período por mês e abertura padrão (tela montada)', () => {
-  it('A1 abre em Mês atual + Ambos, mesmo com o instantâneo antigo ("60 dias" + "A Pagar") ou novo ("Mês futuro" + "A Receber")', async () => {
+/* UI-CLEAN-01 (3, Gabriel 15:42) — o período SÓ pelo calendário (regra de 03/12): os botões Mês anterior/atual/futuro saíram; o mês é o atalho
+   do popup compacto ("Mês pass." · "Este mês" · "Próx. mês") + Aplicar. A abertura segue: mês atual + Ambos, nunca o instantâneo antigo. */
+const periodoPeloAtalho = async (id: string) => {
+  fireEvent.click(screen.getByTestId('cpr-periodo'));
+  fireEvent.click(document.querySelector(`[data-testid="cpr-periodo-popup"] [data-atalho="${id}"]`) as HTMLElement);
+  fireEvent.click(screen.getByTestId('cpr-periodo-aplicar'));
+  await act(async () => { await Promise.resolve(); });
+};
+
+describe('P106 + UI-CLEAN-01 — período pelo calendário e abertura padrão (tela montada)', () => {
+  it('A1 abre no mês atual + Ambos, mesmo com o instantâneo antigo ("60 dias" + "A Pagar") ou novo ("Mês futuro" + "A Receber")', async () => {
     for (const antigo of [{ atalho: '60', segmento: 'pagar' }, { atalho: 'futuro', datas: null, segmento: 'receber' }, { atalho: 'datas', datas: { de: '2026-01-01', ate: '2026-01-31' }, segmento: 'pagar' }]) {
       sessionStorage.setItem(CHAVE_RETORNO_CPR, JSON.stringify({ visao: 'lista', contaSel: null, statusLigados: ['previsto', 'programado', 'agendado'], ampliado: false, ...antigo }));
       await montar();
-      expect(ativo('Mês atual')).toBe(true);
       expect(ativo('Ambos')).toBe(true);
       expect(ativo('A Pagar')).toBe(false);
       expect(ativo('A Receber')).toBe(false);
@@ -67,33 +75,26 @@ describe('P106 — período por mês e abertura padrão (tela montada)', () => {
     }
   });
 
-  it('A2 os três botões dão o mês inteiro e as datas mostram o intervalo; trocar de lado é livre', async () => {
+  it('A2 os atalhos do calendário dão o mês inteiro (passado, próximo, este); trocar de lado é livre', async () => {
     await montar();
-    fireEvent.click(screen.getByRole('button', { name: 'Mês anterior' }));
-    await act(async () => { await Promise.resolve(); });
-    expect(ativo('Mês anterior')).toBe(true);
+    await periodoPeloAtalho('mes-passado');
     expect(datas()).toEqual(['01/09/2026', '30/09/2026']);
-    fireEvent.click(screen.getByRole('button', { name: 'Mês futuro' }));
-    await act(async () => { await Promise.resolve(); });
+    await periodoPeloAtalho('proximo-mes');
     expect(datas()).toEqual(['01/11/2026', '30/11/2026']);
-    fireEvent.click(screen.getByRole('button', { name: 'Mês atual' }));
-    await act(async () => { await Promise.resolve(); });
+    await periodoPeloAtalho('este-mes');
     expect(datas()).toEqual(['01/10/2026', '31/10/2026']);
     fireEvent.click(screen.getByRole('button', { name: 'A Pagar' }));
     await act(async () => { await Promise.resolve(); });
     expect(ativo('A Pagar')).toBe(true);
   });
 
-  it('A3 sem "30 dias" e "60 dias"; a ordem dos botões do período', async () => {
+  it('A3 sem "30 dias"/"60 dias" e SEM os botões de mês: o período é só o calendário, com o intervalo no gatilho', async () => {
     await montar();
-    expect(screen.queryByRole('button', { name: '30 dias' })).toBeNull();
-    expect(screen.queryByRole('button', { name: '60 dias' })).toBeNull();
-    const rotulos = screen.getAllByRole('button').map((b) => b.textContent);
-    const i = rotulos.indexOf('Mês anterior');
-    expect(rotulos.slice(i, i + 4)).toEqual(['Mês anterior', 'Mês atual', 'Mês futuro', 'Escolher datas']);
+    for (const n of ['30 dias', '60 dias', 'Mês anterior', 'Mês atual', 'Mês futuro']) expect(screen.queryByRole('button', { name: n })).toBeNull();
+    expect(screen.getByTestId('cpr-periodo').textContent).not.toBe('Escolher datas');
   });
 
-  it('A4 "Escolher datas" abre o componente único; "Este ano" + Aplicar = o ano inteiro, e os botões de mês apagam', async () => {
+  it('A4 "Este ano" + Aplicar = o ano inteiro, no gatilho', async () => {
     await montar();
     fireEvent.click(screen.getByTestId('cpr-periodo'));
     fireEvent.click(screen.getByRole('button', { name: 'Este ano' }));
@@ -101,10 +102,5 @@ describe('P106 — período por mês e abertura padrão (tela montada)', () => {
     await act(async () => { await Promise.resolve(); });
     expect(datas()).toEqual(['01/01/2026', '31/12/2026']);
     expect(screen.getByTestId('cpr-periodo').textContent).toBe('2026');
-    expect(ativo('Mês atual')).toBe(false);
-    fireEvent.click(screen.getByRole('button', { name: 'Mês atual' }));
-    await act(async () => { await Promise.resolve(); });
-    expect(datas()).toEqual(['01/10/2026', '31/10/2026']);
-    expect(screen.getByTestId('cpr-periodo').textContent).toBe('Escolher datas');
   });
 });

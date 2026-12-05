@@ -264,7 +264,7 @@ describe('a tela só renderiza o dono (lido da fonte)', () => {
     expect(tela.indexOf('testId="cpr-total"')).toBeGreaterThan(tela.indexOf('overflow-auto rolagem-fina'));
     /* o rodapé é navy, 26px e `sticky bottom-0` DENTRO do scrollport (as colunas de valor alinham com as linhas) */
     /* CPR-LAYOUT-03 (ponto 7): o fim do período a 12px negrito, fundo azul claro e filete navy em cima (a cor do saldo lê nele) */
-    expect(tela).toMatch(/testId="cpr-total" regua=\{regua\}\s+className=\{cn\('sticky bottom-0 z-20 h-\[24px\] border-t-2 border-t-primary text-\[11px\] font-bold text-primary', FUNDO_FIM\)\}/);
+    expect(tela).toMatch(/testId="cpr-total" regua=\{regua\}\s+className=\{cn\('sticky bottom-0 z-20 h-\[24px\] border-t-2 border-t-primary text-\[10px\] font-bold text-primary', FUNDO_FIM\)\}/);
     /* CPR-SEM-CORTE-01: UM scrollport só — a lista rola nos dois eixos (overflow-auto), nenhum outro rola na vertical */
     expect(Array.from(tela.matchAll(/overflow-y-auto/g)).length).toBe(0);
     expect(Array.from(tela.matchAll(/overflow-auto rolagem-fina/g)).length).toBe(1);
@@ -303,12 +303,13 @@ describe('a tela só renderiza o dono (lido da fonte)', () => {
        1.126px com "−R$ 99.999.999,99" nos OITO valores (cinco totais, o "a receber" dos vencidos e as duas linhas do caixa) */
     /* CPR-REGUA-01 (UI-FONTES-REGUA-01): o valor do cartão a 15 (era 12); o gate de tela mede o pior valor a 1.126 */
     expect(tela).toMatch(/data-valor-do-cartao\n\s+className=\{cn\('whitespace-nowrap text-\[15px\] font-semibold leading-\[20px\] tabular-nums', classeValor\)\}/);
-    expect(tela).toContain('grid grid-cols-[1.75fr_1fr_1fr_1fr_1.94fr] gap-1.5');
+    /* UI-CLEAN-01 (8, D2, Gabriel 15:42): os cartões numa LINHA de 26px (o mesmo CardResumo, `emLinha`) */
+    expect(tela).toContain('flex min-h-[26px] flex-wrap items-stretch whitespace-nowrap rounded-md border border-border bg-card'); /* quebra, nunca corta (gate 05/12) */
     /* rótulos curtos, que não cortam; o período fica só na barra 1 e o nome completo no `title` */
     for (const r of ['rotulo="Vencidos"', 'rotulo="A pagar"', 'rotulo="A receber"', 'rotulo="Mínimo"']) expect(tela, r).toContain(r);
     expect(tela).not.toMatch(/rotulo="(A pagar no período|A receber no período|Saldo do período|Saldo em caixa)"/);
     const cartao = tela.slice(tela.indexOf('function CardResumo('), tela.indexOf('function CelValor('));
-    expect(cartao.match(/data-valor-do-cartao/g)?.length).toBe(2);
+    expect(cartao.match(/data-valor-do-cartao/g)?.length).toBe(4); /* o cartão e a sua versão em linha (UI-CLEAN-01) */
     expect(cartao).toContain("<div key={i} title={l.title} className={cn('whitespace-nowrap', l.classe ?? 'text-muted-foreground')}>");
     /* CPR-SEM-CORTE-01 (CPR-AJUSTES-20-10): nada de "…" — o rótulo que não cabe ROLA dentro do lugar dele */
     expect(cartao).not.toMatch(/truncate/);
@@ -545,22 +546,25 @@ describe('CPR-SALDO-DIA-01 (G/H) — saldo do gráfico sem segmento; Ampliado co
     expect(serie).not.toMatch(/segmento|doSegmentoCpr/);   // vale também para os agregados da folha exportada, que vêm depois
   });
   it('H: cada controle é UM nó, posicionado na tela normal OU no Ampliado — um estado só', () => {
-    for (const ctl of ['ctlVisao', 'ctlAtalho', 'ctlDatas', 'ctlConta', 'ctlSegmento']) {
+    /* UI-CLEAN-01 (3): o ctlAtalho (botões de mês) saiu — o período é só o calendário */
+    for (const ctl of ['ctlVisao', 'ctlDatas', 'ctlConta', 'ctlSegmento']) {
       expect(Array.from(tela.matchAll(new RegExp(`const ${ctl} = \\(`, 'g'))).length, ctl).toBe(1);
       expect(Array.from(tela.matchAll(new RegExp(`\\{${ctl}\\}`, 'g'))).length, ctl).toBe(2);   // normal + ampliado
     }
-    for (const unico of ['onEscolher={setVisao}', 'onEscolher={escolherAtalho}', 'onEscolher={setSegmento}', 'data-testid="cpr-conta"', 'data-testid="cpr-datas"', 'data-testid="cpr-intervalo"']) {
+    for (const unico of ['onEscolher={setVisao}', 'onEscolher={setSegmento}', 'data-testid="cpr-conta"', 'data-testid="cpr-datas"', 'data-testid="cpr-intervalo"']) {
       expect(Array.from(tela.matchAll(new RegExp(unico.replace(/[{}()]/g, '\\$&'), 'g'))).length, unico).toBe(1);
     }
     /* os obrigatórios estão na barra do Ampliado, numa linha de 26px, com o Recolher */
     const barra = tela.slice(tela.indexOf('data-testid="cpr-barra-ampliada"'), tela.indexOf('data-testid="cpr-faixa-recolhida"'));
     expect(barra).toContain('className="flex h-[26px] flex-nowrap items-center gap-1.5 whitespace-nowrap"');
-    for (const ctl of ['{ctlVisao}', '{ctlDatas}', '{ctlConta}', '{ctlAtalho}', '{ctlSegmento}', 'data-testid="cpr-recolher"']) expect(barra, ctl).toContain(ctl);
+    /* UI-CLEAN-01 (3): sem o {ctlAtalho} (botões de mês) */
+    for (const ctl of ['{ctlVisao}', '{ctlDatas}', '{ctlConta}', '{ctlSegmento}', 'data-testid="cpr-recolher"']) expect(barra, ctl).toContain(ctl);
     /* tela normal e Ampliado são alternativas: os dois cabeçalhos nunca se montam juntos */
     expect(tela).toMatch(/\{ampliado && \(\s*<div className="shrink-0 space-y-1 px-4 pb-1 pt-1">/);
     /* CPR-REGUA-01: a tela normal abre com o cabeçalho NAVY da casa e, embaixo, o bloco dos controles (mais baixo: pt/pb 1,5 e vão 1,5) */
-    expect(tela).toMatch(/\{!ampliado && \(<>\s*\{\/\*[\s\S]*?\*\/\}\s*<CabecalhoDaTela testId="cpr-cabecalho-navy"/);
-    expect(tela).toContain('<div className="shrink-0 px-4 pt-1.5 pb-1.5 space-y-1.5">');
+    /* UI-CLEAN-01 (1, 7): sem a faixa navy de título (o caminho da barra diz a tela) e a 8px da barra lateral */
+    expect(tela).not.toContain('<CabecalhoDaTela testId="cpr-cabecalho-navy"');
+    expect(tela).toMatch(/\{!ampliado && \(<>\s*\{\/\*[\s\S]*?\*\/\}\s*<div className="shrink-0 space-y-1 px-2 pb-1 pt-1">/);
     /* o corpo (Lista ou Fluxo) é o mesmo nos dois modos: trocar a visão não mexe no Ampliado */
     expect(Array.from(tela.matchAll(/<CprFluxoPrevisto/g)).length).toBe(1);
     expect(tela).not.toMatch(/setVisao\([^)]*\)[^\n]*setAmpliado|setAmpliado\(false\)[^\n]*setVisao/);

@@ -39,6 +39,8 @@ export default {
         },
         "mes-aberto": "hsl(var(--mes-aberto))",
         foreground: "hsl(var(--foreground))",
+        /* UI-CLEAN-01 (D1): cabeçalho/rodapé de tabela */
+        "tabela-cab": "hsl(var(--tabela-cabecalho))",
         primary: {
           DEFAULT: "hsl(var(--primary))",
           foreground: "hsl(var(--primary-foreground))",
