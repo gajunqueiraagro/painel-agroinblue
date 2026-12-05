@@ -1318,7 +1318,7 @@ if (tela === 'mesclar') {
       : t === 'fiscal_titulares' ? [{ id: 'tit-s', nome: 'Fazenda Santa Rita Sintética Agropecuária Produtora com Nome Comprido', documento: '12345674321', endereco: 'Fazenda Santa Rita Sintética',
           numero: 's/n', bairro: 'Zona Rural', municipio: 'Cidade Exemplo', uf: 'MS', rep_nome: null, rep_cargo: null, ativo: true }]
       : t === 'openfinance_termo_tecnospeed_versoes' ? [{ versao: 2, texto: TEXTO_DO_TERMO_BANCADA }]
-      : t === 'openfinance_termo_assinaturas' ? (q.get('termo') === 'sem' ? [] : [
+      : t === 'openfinance_termo_assinaturas' ? (q.get('termo') === 'sem' || q.get('termo') === 'sem-pagador' ? [] : [
           { id: 'ta-1', canal: 'link', criado_em: '2026-12-04T19:10:00Z', expira_em: '2026-12-11T19:10:00Z', aberto_em: '2026-12-04T19:20:00Z', aberturas: 2, assinado_em: '2026-12-04T19:31:00Z',
             nome_confere: false, substituido_em: null, pdf_path: 'p', representado: null, contas: [
               { banco: '341', agencia: '0471', conta: '12345-6', tipo: 'cc', nome: 'Itaú Santa Rita Conta Movimento Sintética' },
@@ -1329,7 +1329,8 @@ if (tela === 'mesclar') {
             nome_confere: null, substituido_em: '2026-12-04T18:00:00Z', contas: [{}], pdf_path: null }])
       /* OF-TECNOSPEED-F5 — `&of=tecnospeed`: a aba TecnoSpeed de "Bancos conectados" (SINTÉTICO): pagador cadastrado, chave cadastrada, 2 contas
          (a cc esperando o titular com o rótulo mais longo; o cartão ativo) */
-      : t === 'openfinance_pagadores' ? (q.get('of') === 'tecnospeed' ? [{ id: 'pag-s', ambiente: 'producao', nome: 'Fazenda Santa Rita Sintética Agropecuária',
+      /* OF-TERMO-01 (Chat 18:26) — `&termo=sem-pagador`: o caso da Santa Rita (o pagador é cadastrado depois; o termo vem antes) */
+      : t === 'openfinance_pagadores' ? (q.get('of') === 'tecnospeed' && q.get('termo') !== 'sem-pagador' ? [{ id: 'pag-s', ambiente: 'producao', nome: 'Fazenda Santa Rita Sintética Agropecuária',
           documento_tipo: 'cpf', documento_final4: '4321', payer_cadastrado_em: '2026-12-04T12:00:00Z', operational_cadastrada_em: '2026-12-04T13:42:00Z', operational_por: 'u1',
           titular_id: q.get('termo') === 'sem' ? null : 'tit-s' }] : [])
       : t === 'openfinance_contas_permitidas' ? (q.get('of') === 'tecnospeed' ? [
@@ -1352,7 +1353,7 @@ if (tela === 'mesclar') {
       : t === 'financeiro_saldos_bancarios_v2' ? [{ saldo_final: 30943.91, saldo_data: '2026-08-31' }] : [],
     rpc: (fn: string, a: any) => fn === 'fn_conta_bancaria_painel' ? CONTAS_BANC.PAINEL
       /* OF-TERMO-01 — preparar o termo (o link volta UMA vez; o presencial abre o diálogo) */
-      : fn === 'fn_of_termo_preparar' ? { ok: true, simulado: false, id: 'ta-1', token: a.p_canal === 'link' ? 'e'.repeat(48) : null }
+      : fn === 'fn_of_termo_preparar_titular' ? { ok: true, simulado: false, id: 'ta-1', token: a.p_canal === 'link' ? 'e'.repeat(48) : null }
       : fn === 'fn_nomes_dos_autores' ? [{ user_id: 'u1', nome: 'Usuário Exemplo', email: null, situacao: 'membro ativo' }]
       : fn === 'fn_conciliacao_status_ano' ? CONTAS_BANC.reguaDoAno(Number(a.p_ano))
       : fn === 'fn_cartao_dias_de_vencimento' ? [{ dia: 10, lancamentos: 12, ultimo: '2026-10-10' }]
