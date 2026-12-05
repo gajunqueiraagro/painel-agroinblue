@@ -1,6 +1,6 @@
 /**
- * CONC-CRIAR-COM-NOTA-02 E2 (homologação 09:48, caso Edson) — o Casar com N lançamentos em TABELA: uma linha por lançamento, o extrato numa
- * faixa em cima, Aplicado editável na linha, Fica (inteira/parcial/a mais) e o rodapé aplicado × extrato × diferença. Sintético.
+ * CONC-CRIAR-COM-NOTA-02 E2 (homologação 09:48, caso Edson) — o Casar com N lançamentos: um bloco por lançamento, o extrato no bloco de cima,
+ * Aplicado editável na linha e o rodapé aplicado × extrato × diferença (CASAR-MODAL-REGUA-01 v3: o "Fica" saiu da linha, vai ao rodapé). Sintético.
  */
 import { describe, expect, it, vi } from 'vitest';
 import { fireEvent, render, screen, within } from '@testing-library/react';
@@ -22,10 +22,8 @@ describe('E2 — TabelaDosLevados', () => {
     const linhas = screen.getAllByTestId('levado-linha');
     expect(linhas).toHaveLength(5);
     expect(linhas.map((l) => within(l).getByTestId('levado-linha-nf').textContent)).toEqual(['000.000.404', '000.000.402', '000.000.288', '000.000.405', '000.000.289']);
-    expect(within(linhas[0]).getByTestId('levado-linha-fica').textContent).toBe('parcial · falta 4.863,35');
-    expect(within(linhas[1]).getByTestId('levado-linha-fica').textContent).toBe('inteira');
-    /* o title leva o que a célula mostra E o texto cru do banco (gate 26/11) */
-    expect(screen.getByTestId('levados-extrato-historico').getAttribute('title')).toBe(`${screen.getByTestId('levados-extrato-historico').textContent}\n${EXT.historico}`);
+    /* v3: o histórico do banco INTEIRO, como veio (nunca "…") */
+    expect(screen.getByTestId('levados-extrato-historico').textContent).toBe(EXT.historico);
     expect(screen.getByTestId('levados-total-aplicado').textContent).toBe('6.000,00');
     expect(screen.getByTestId('levados-diferenca').textContent).toBe('0,00');
     expect(screen.getByTestId('levados-rodape').textContent).toContain('5 lançamentos · 4 inteiras + 1 parcial');
