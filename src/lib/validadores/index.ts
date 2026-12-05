@@ -5,3 +5,4 @@ export * from './cep';
 export * from './uf';
 export * from './email';
 export * from './telefone';
+export * from './municipio';

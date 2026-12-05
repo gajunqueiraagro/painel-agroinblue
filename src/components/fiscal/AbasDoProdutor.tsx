@@ -8,8 +8,9 @@
  * certificado é da frente FISCAL-DFE-01 (só o lugar, apagado).
  */
 import { CAMPO_DA_FICHA, BOTAO_DA_FICHA } from './camposDaFicha';
-import { useMemo, useState } from 'react';
-import { consultarCep, fraseDoCep, fraseDoDocumento, fraseDoEmail, fraseDoTelefone, mascararAoDigitar, mascararCep, mascararTelefone, UFS_OFICIAIS, type CepAchado } from '@/lib/validadores';
+import { useEffect, useMemo, useState } from 'react';
+import { consultarCep, fraseDoCep, fraseDoDocumento, fraseDoEmail, fraseDoTelefone, mascararAoDigitar, mascararCep, mascararTelefone, UFS_OFICIAIS, municipioDaTabela, opcoesDoMunicipio, type CepAchado } from '@/lib/validadores';
+import { useMunicipiosDaUf } from '@/hooks/useMunicipiosDaUf';
 import { Plus, X } from 'lucide-react';
 import { Dialog, DialogContent, DialogDescription, DialogTitle } from '@/components/ui/dialog';
 import { Button } from '@/components/ui/button';
@@ -61,12 +62,19 @@ type Previa = (titulo: string, pedido: Pedido, depois?: (r: unknown) => void) =>
 const MES_NA_REGUA = 'contents [&_button]:h-[24px] [&_button]:text-[10px] [&_span]:text-[10px]';
 
 /* ── Identificação ─────────────────────────────────────────────────────────────────────────────────────────────────────────── */
-export function AbaIdentificacao({ form, set, erros, fazendas, frases = {}, consultaCep = consultarCep }: {
+export function AbaIdentificacao({ form, set, erros, fazendas, frases = {}, consultaCep = consultarCep, municipiosDaUf = useMunicipiosDaUf }: {
   form: FormTitular; set: SetForm; erros: Partial<Record<'nome' | 'documento' | 'ies', string>>;
   fazendas: ReadonlyArray<{ id: string; nome: string }>; frases?: Frases;
   /** a consulta de CEP (injetável: o teste nunca vai à rede) */
   consultaCep?: (cep: string) => Promise<CepAchado | null>;
+  /** CADASTROS-PADRAO-01 — os municípios da UF, da tabela do IBGE (injetável: o teste não vai ao banco) */
+  municipiosDaUf?: typeof useMunicipiosDaUf;
 }) {
+  /* MUNICIPIO PROFISSIONAL (Gabriel 15:23): UF primeiro; o município só entre os daquela UF, da tabela oficial do IBGE (o gatilho do banco liga o
+     código de 7 dígitos pelo nome + UF). O CEP preenche e o nome dele vira o OFICIAL quando casa; não casou = dito no campo, nunca chute. */
+  const { municipios, carregando: lendoMunicipios, erro: erroMunicipios } = municipiosDaUf(form.uf);
+  const [doCep, setDoCep] = useState<{ nome: string; uf: string } | null>(null);
+  const casouNaTabela = !!form.municipio.trim() && !!municipioDaTabela(form.municipio, municipios);
   /* a parte do endereço que falta: o banco diz (a frase por campo); o campo vazio fica âmbar */
   const falta = (c: 'endereco' | 'numero' | 'bairro' | 'municipio' | 'uf' | 'cep') => !!(frases[c] || frases.endereco) && !String(form[c] ?? '').trim();
   /* PRODUTORES-TELA-02 (09:39): o FORMATO na digitação — a frase diz o que está errado NO campo (validadores únicos); aparece depois de sair do campo */
@@ -100,8 +108,19 @@ export function AbaIdentificacao({ form, set, erros, fazendas, frases = {}, cons
       if (!form.bairro.trim() && achado.bairro) set('bairro', achado.bairro);
       if (!form.endereco.trim() && achado.logradouro) set('endereco', achado.logradouro);
       setCepInfo(`achado: ${achado.municipio}/${achado.uf}`);
+      setDoCep({ nome: achado.municipio, uf: achado.uf });
     });
   };
+  /* o município do CEP confere com a tabela quando a lista da UF chega: casou = a grafia oficial; não casou = dito (o operador escolhe) */
+  useEffect(() => {
+    if (!doCep || lendoMunicipios || doCep.uf !== form.uf.trim().toUpperCase() || municipios.length === 0) return;
+    const m = municipioDaTabela(doCep.nome, municipios);
+    if (m && m.nome !== form.municipio) set('municipio', m.nome);
+    if (!m) setCepInfo(`o CEP diz ${doCep.nome}/${doCep.uf}, que não está na tabela do IBGE: escolha o município`);
+    setDoCep(null);
+    // eslint-disable-next-line react-hooks/exhaustive-deps -- confere uma vez, quando a lista da UF do CEP chega
+  }, [doCep, lendoMunicipios, municipios]);
+  const opcoesMunicipio = useMemo(() => opcoesDoMunicipio(form.municipio, municipios), [form.municipio, municipios]);
   const tipo = tipoDoDocumento(form.documento);
   const pf = tipo !== 'PJ';
   /* PRODUTORES-CONTATOS-01: um campo de contato = rótulo + input + a frase (formato do validador único, ou a pendência do banco); telefone e CPF
@@ -229,7 +248,7 @@ export function AbaIdentificacao({ form, set, erros, fazendas, frases = {}, cons
       {/* PRODUTORES-TELA-02 (Chat 09:37/09:39, mock v1 aprovado): o ENDEREÇO FISCAL em partes — o mesmo vai à TecnoSpeed (o pagador do Open
           Finance) e às notas. CEP com máscara e consulta (preenche município/UF; falhou = manual); o bairro com o atalho "Zona Rural"; o nº com "s/n" */}
       <BlocoFormulario titulo="Endereço fiscal" dica="o mesmo vai à TecnoSpeed (Open Finance) e às notas">
-        {/* duas linhas (cabe a 918): CEP · Logradouro · Nº / Bairro · Município · UF */}
+        {/* duas linhas (cabe a 918) */}
         <div className={cn(GRADE_FORMULARIO, 'grid-cols-[120px_minmax(0,1fr)_64px]')}>
           <div data-campo-pendente="cep"><Rotulo texto="CEP" />
             <Input value={form.cep} onChange={e => mudarCep(e.target.value)} inputMode="numeric" placeholder="00000-000" onBlur={() => tocar('cep')}
@@ -244,7 +263,8 @@ export function AbaIdentificacao({ form, set, erros, fazendas, frases = {}, cons
               className={cn(CAMPO_DA_FICHA, 'tabular-nums', formato.numero ? 'border-destructive' : falta('numero') && AMBAR)} data-testid="produtor-numero" />
             <FraseDoCampo texto={frases.numero ? 'falta (use s/n)' : undefined} formato={formato.numero} testid="produtor-frase-numero" /></div>
         </div>
-        <div className={cn(GRADE_FORMULARIO, 'grid-cols-[minmax(0,1fr)_minmax(0,1fr)_64px]')}>
+        {/* duas linhas: CEP · Logradouro · Nº / Bairro · UF · Município (UF PRIMEIRO; o município da tabela do IBGE, só os da UF) */}
+        <div className={cn(GRADE_FORMULARIO, 'grid-cols-[minmax(0,1fr)_64px_minmax(0,1fr)]')}>
           <div data-campo-pendente="bairro">
             <div className="flex items-center"><Rotulo texto="Bairro" className="mb-0.5" />
               {!form.bairro.trim() && <button type="button" className="ml-auto text-[9px] text-primary underline" onClick={() => set('bairro', 'Zona Rural')}
@@ -252,14 +272,20 @@ export function AbaIdentificacao({ form, set, erros, fazendas, frases = {}, cons
             <Input value={form.bairro} onChange={e => set('bairro', e.target.value)} placeholder="bairro ou localidade"
               className={cn(CAMPO_DA_FICHA, falta('bairro') && AMBAR)} data-testid="produtor-bairro" />
             <FraseDoCampo texto={frases.bairro} testid="produtor-frase-bairro" /></div>
-          <div data-campo-pendente="municipio"><Rotulo texto="Município" />
-            <Input value={form.municipio} onChange={e => set('municipio', e.target.value)} className={cn(CAMPO_DA_FICHA, falta('municipio') && AMBAR)} data-testid="produtor-municipio" />
-            <FraseDoCampo texto={frases.municipio} testid="produtor-frase-municipio" /></div>
           <div data-campo-pendente="uf">
             <Rotulo texto="UF" />
-            <SearchableSelect value={form.uf} onValueChange={v => set('uf', v)} allLabel="—" allValue="" options={UFS_OFICIAIS.map(u => ({ value: u, label: u }))}
-              triggerClassName={cn(CAMPO_DA_FICHA, falta('uf') && AMBAR)} />
+            <SearchableSelect value={form.uf} onValueChange={v => { set('uf', v); if (v !== form.uf) set('municipio', ''); }} allLabel="—" allValue=""
+              options={UFS_OFICIAIS.map(u => ({ value: u, label: u }))} triggerClassName={cn(CAMPO_DA_FICHA, falta('uf') && AMBAR)} />
             <FraseDoCampo texto={frases.uf ? 'falta' : undefined} testid="produtor-frase-uf" />
+          </div>
+          <div data-campo-pendente="municipio" data-testid="produtor-municipio"><Rotulo texto="Município" />
+            <SearchableSelect value={form.municipio} onValueChange={v => set('municipio', v)} semTodos allValue="" dense nomeInteiro
+              allLabel={!form.uf.trim() ? 'escolha a UF primeiro' : lendoMunicipios ? 'lendo os municípios…' : 'busque o município'}
+              placeholder={!form.uf.trim() ? 'escolha a UF primeiro' : lendoMunicipios ? 'lendo os municípios…' : 'busque o município'}
+              disabled={!form.uf.trim()} options={opcoesMunicipio}
+              triggerClassName={cn(CAMPO_DA_FICHA, falta('municipio') || (form.municipio.trim() && !lendoMunicipios && !casouNaTabela) ? AMBAR : '')} />
+            <FraseDoCampo texto={frases.municipio} testid="produtor-frase-municipio"
+              info={erroMunicipios ? 'não consegui ler a tabela do IBGE: tente de novo' : form.municipio.trim() && !lendoMunicipios && municipios.length > 0 && !casouNaTabela ? 'não está na tabela do IBGE: escolha da lista' : null} />
           </div>
         </div>
       </BlocoFormulario>
