@@ -367,7 +367,8 @@ const PAR_ABR24 = (mae = MAE_ABR24(), interna = INTERNA_ABR24()) => [mae, intern
     motivos: [{ motivo: 'contas_nao_conciliadas', qtde: 1, contas: [{ conta_id: 'brad', conta_nome: 'Bradesco', status: 'nao_conciliado', motivos: [{ motivo: 'saldo_diverge', valor: -15.18 }], avisos: [] }] }] }),
 ];
 /* P141: Conta · Data · Arquivos · SISTEMA · EXTRATO · DIFERENÇA · ações — os três números são as células 3 a 5 */
-const celulas = (id: string) => [...linhaDaConta(id).querySelectorAll('td')].slice(3, 6).map((td) => n(td.textContent));
+/* CONC-SALDOS-LAYOUT-01 (ajuste 08:26): Conta · Sistema · Extrato · Diferença · Fech. extr. · arquivos · ações → Sistema, Extrato e Diferença são as células 1, 2 e 3 */
+const celulas = (id: string) => { const tds = [...linhaDaConta(id).querySelectorAll('td')]; return [1, 2, 3].map((i) => n(tds[i].textContent)); };
 const grupoDe = (id: string) => n(linhaDaConta(id).closest('tbody')?.querySelector('tr td')?.textContent);
 const TITULO_PAR = (nome: string) => `o mês desta conta só fecha junto com ${nome}: o arquivo do banco traz o saldo das duas somado`;
 
@@ -685,7 +686,8 @@ describe('LAYOUT — "Saldos por conta": sem a faixa amarela, negativo vermelho 
         filhos: cel.children.length,
         data: within(linha).getByTestId('slot-data').textContent ?? '',
         slots: ['slot-data', 'slot-ofx', 'slot-pdf', 'slot-lapis'].map((t) => within(linha).queryAllByTestId(t).length).join(''),
-        altura: Array.from(linha.querySelectorAll('td')).every((td) => td.className.includes('h-[19px]')),
+        /* CONC-SALDOS-LAYOUT-01: a linha da conta tem 22px (botões ✎/↗ de 22), pela regra da LINHA, igual em toda célula */
+        altura: linha.className.includes('[&>td]:h-[22px]'),
       };
     });
     /* a busca sabe achar: há conta COM data de saldo e conta SEM, e as duas têm a mesma forma */
@@ -711,18 +713,44 @@ describe('LAYOUT — "Saldos por conta": sem a faixa amarela, negativo vermelho 
     }
     /* a régua, lida da FONTE: tabela fixa e as seis larguras em px (a Conta fica com o resto) — P141 */
     const fonte = readFileSync(resolve(process.cwd(), 'src/pages/ConciliacaoBancariaTab.tsx'), 'utf8');
-    const temReguaFixa = (f: string) => /tableLayout:'fixed'/.test(f) && /const REGUA_SALDOS = \[38, 44, 86, 86, 86, 38\];/.test(f)
+    const temReguaFixa = (f: string) => /tableLayout:'fixed'/.test(f) && /const REGUA_SALDOS = \[86, 86, 86, 60, 44, 52\];/.test(f)
       && /REGUA_SALDOS\.map\(\(w, i\) => <col key=\{i\} style=\{\{width:`\$\{w\}px`\}\} \/>\)/.test(f);
     expect(temReguaFixa(fonte)).toBe(true);
     expect(fonte).not.toMatch(/tableLayout:'auto'/);
     /* a busca sabe achar: a tabela de antes (auto, sem a régua) é recusada */
     expect(temReguaFixa(fonte.split("tableLayout:'fixed'").join("tableLayout:'auto'"))).toBe(false);
-    expect(temReguaFixa(fonte.replace('[38, 44, 86, 86, 86, 38]', '[95, 95, 112, 34]'))).toBe(false);
+    expect(temReguaFixa(fonte.replace('[86, 86, 86, 60, 44, 52]', '[95, 95, 112, 34]'))).toBe(false);
     /* e o colgroup desenhado tem as quatro larguras */
     const cols = Array.from(total.closest('table')!.querySelectorAll('col')).map((c) => c.style.width);
     /* CONC-LAYOUT-FIXO-01 — a Conta volta a ser "o resto" (o card tem 60% fixos; a largura nunca vem do maior nome) */
-    expect(cols.slice(1)).toEqual(['38px', '44px', '86px', '86px', '86px', '38px']);
+    expect(cols.slice(1)).toEqual(['86px', '86px', '86px', '60px', '44px', '52px']);
     expect(cols[0]).toBe('');
+  });
+});
+
+describe('CONC-SALDOS-LAYOUT-01 — os números juntos (Sistema · Extrato · Diferença) e depois o grupo do extrato: Fech. extr. · OFX/PDF · ✎ · ↗', () => {
+  it('cabeçalho Conta · Sistema · Extrato · Diferença · Fech. extr. · (arquivos) · (ações) e a linha da conta na mesma ordem', async () => {
+    montar();
+    await screen.findAllByTestId('linha-saldo-conta');
+    const th = screen.getByTestId('th-fech-extr');
+    expect(th.textContent).toBe('Fech. extr.');
+    expect(th.getAttribute('title')).toBe('Fechamento do extrato');
+    const rotulos = Array.from(th.closest('tr')!.querySelectorAll('th')).map((c) => n(c.textContent ?? ''));
+    expect(rotulos.slice(0, 5).map((r) => r.replace(/[↑↓]/g, '').trim())).toEqual(['Conta', 'Sistema', 'Extrato', 'Diferença', 'Fech. extr.']);
+    for (const linha of screen.getAllByTestId('linha-saldo-conta')) {
+      const tds = Array.from(linha.querySelectorAll('td'));
+      const i = (t: string) => tds.findIndex((td) => td.getAttribute('data-testid') === t);
+      expect(i('slot-data')).toBe(i('conta-extrato') + 2);   // depois da Diferença
+      expect(i('celula-arquivos')).toBe(i('slot-data') + 1);
+      expect(i('slot-lapis')).toBe(tds.length - 1);
+      expect(tds[i('slot-data')].className).toContain('text-[9px]');
+    }
+    /* o ✎ e o ↗ maiores: botão 22 × 22 e ícone 14 (Gabriel 08:26) */
+    for (const t of ['botao-lapis', 'abrir-extrato-sistema']) for (const b of screen.queryAllByTestId(t)) {
+      expect(b.className).toContain('h-[22px]'); expect(b.className).toContain('w-[22px]');
+      expect(b.querySelector('svg')?.getAttribute('class') ?? '').toContain('h-[14px]');
+    }
+    expect(screen.getAllByTestId('botao-lapis').length).toBeGreaterThan(0);
   });
 });
 
@@ -974,7 +1002,7 @@ describe('P141 D6 — a cor da Diferença em "Saldos por conta"', () => {
       saldo_extrato: 300100, diferenca: -100, motivos: [{ motivo: 'saldo_diverge', valor: -100 }] }) : l))];
     montar();
     await screen.findAllByTestId('linha-saldo-conta');
-    const dif = (id: string) => linhaDaConta(id).querySelectorAll('td')[5];
+    const dif = (id: string) => linhaDaConta(id).querySelectorAll('td')[3];
     expect(n(dif('cartao').textContent)).toBe('6.470,73');
     expect(corDe(dif('cartao'))).toContain('text-success');
     expect(corDe(dif('cartao'))).not.toContain('text-destructive');
@@ -982,7 +1010,7 @@ describe('P141 D6 — a cor da Diferença em "Saldos por conta"', () => {
     expect(n(dif('parada').textContent)).toBe('-100,00');
     expect(corDe(dif('parada'))).toContain('text-destructive');
     const grupoCartao = screen.getAllByTestId('faixa-grupo').find((g) => n(g.textContent) === 'Cartão')!.parentElement!;
-    const tdDif = grupoCartao.querySelectorAll('td')[5];
+    const tdDif = grupoCartao.querySelectorAll('td')[3];
     expect(n(tdDif.textContent)).toBe('6.470,73');
     expect(corDe(tdDif)).toContain('text-success');
   });

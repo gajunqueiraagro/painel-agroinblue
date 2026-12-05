@@ -63,10 +63,10 @@ describe('o complemento das linhas', () => {
     };
     const m = await lerComplementoDasLinhas('cli', ['a', 'b', 'a']);
     expect(m?.get('a')).toEqual({ dataPagamento: '2026-09-16', fazendaId: 'fz1', fazendaCodigo: 'RET', fazendaNome: 'Fazenda Exemplo Retiro',
-      tipoDocumento: 'Nota Fiscal', numeroDocumento: '000.120.001', subcentro: 'Manutenção Máquinas Pecuária', escopoNegocio: 'pecuaria',
+      tipoDocumento: 'Nota Fiscal', numeroDocumento: '000.120.001', subcentro: 'Manutenção Máquinas Pecuária', escopoNegocio: 'pecuaria', competencia: null,
       documentos: [{ especie: 'nf', numero: '241542', cancelado: false, chave_acesso: null }] });
     expect(m?.get('b')).toEqual({ dataPagamento: null, fazendaId: null, fazendaCodigo: null, fazendaNome: null, tipoDocumento: null, numeroDocumento: null,
-      subcentro: null, escopoNegocio: null, documentos: [] });
+      subcentro: null, escopoNegocio: null, competencia: null, documentos: [] });
     expect(B.pedidos).toEqual(['financeiro_lancamentos_v2', 'fazendas', 'vw_lancamento_documentos']);
   });
   it('sem ids, nada vai ao banco; a leitura que falha devolve null (nunca "sem documento" calado)', async () => {

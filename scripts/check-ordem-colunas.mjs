@@ -24,7 +24,6 @@ const BASELINE = {
   'src/components/conciliacao/EnriquecerProgressoDialog.tsx': 1,
   'src/components/conciliacao/EstacaoConciliar.tsx': 1,
   'src/components/conciliacao/PainelDaConta.tsx': 1,
-  'src/components/conciliacao/TabelaDosLevados.tsx': 1,
   'src/components/financeiro-v2/CaixaDeBoletosDialog.tsx': 1,
   'src/components/financeiro-v2/ConferenciaImportacaoDialog.tsx': 1,
   'src/components/financeiro-v2/FinanceiroV2ExportMenu.tsx': 1,

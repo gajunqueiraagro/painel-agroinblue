@@ -9,7 +9,8 @@ import { useEffect, useRef, useState } from 'react';
 import { supabase } from '@/integrations/supabase/client';
 import { Button } from '@/components/ui/button';
 import { Dialog, DialogContent, DialogDescription, DialogTitle } from '@/components/ui/dialog';
-import { CONTROLE, TITULO_MODAL } from '@/components/ui/regua-fontes';
+import { TITULO_MODAL } from '@/components/ui/regua-fontes';
+import { CLASSE_REGUA } from '@/lib/ui/regua';
 
 /* a RÉGUA DO CPR (F5c, medida a 1168): cabeçalho 9,5 em 22 · texto 10 · data 9 · linha 24 · botão 22 */
 const TH = 'h-[22px] px-1 text-[9.5px] font-medium text-primary-foreground';
@@ -127,7 +128,7 @@ export function TrazerDaTecnoSpeed({ contaId, contaNome, permitidaId, desabilita
 
   return (
     <>
-      <Button type="button" size="sm" className={cn(CONTROLE, 'shrink-0')} disabled={desabilitado} onClick={() => setAberto(true)} data-testid="trazer-tecnospeed">Trazer do banco</Button>
+      <Button type="button" size="sm" className={cn(CLASSE_REGUA.controle, 'shrink-0 px-2')} disabled={desabilitado} onClick={() => setAberto(true)} data-testid="trazer-tecnospeed">Trazer do banco</Button>
       <Dialog open={aberto} onOpenChange={(v) => { if (!v) fechar(); }}>
         {/* F5b/F5c (Chat 04/12 06:25): o modal no PADRÃO da casa — cabeçalho azul 34px e o X ÚNICO (o do Dialog) em BRANCO */}
         <DialogContent className="flex h-[min(520px,90vh)] max-w-[min(720px,95vw)] flex-col gap-0 overflow-hidden p-0 [&>button]:top-2.5 [&>button]:text-primary-foreground focus:outline-none focus-visible:outline-none" data-testid="trazer-tecnospeed-modal">

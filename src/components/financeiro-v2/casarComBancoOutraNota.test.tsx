@@ -61,7 +61,7 @@ describe('1:1 com NF: o aplicado é o valor da NF, travado', () => {
     expect(aplicado.getAttribute('data-travado')).toBe('nf');
     expect(screen.queryByTestId('usar-valor-banco')).toBeNull();
     expect(screen.getByTestId('levados-diferenca').textContent).toBe('-2.000,16');
-    expect(screen.getByTestId('levado-linha-fica').textContent).toBe('inteira');
+    expect(screen.getByTestId('levados-resumo').textContent).toBe('1 lançamento · 1 inteira'); /* v3: o "Fica" foi ao rodapé */
     await screen.findByTestId('pergunta-nf');
     expect(CHAMADAS[0].p_itens[0]).toMatchObject({ lancamento_id: 'l-585', valor: 3404.16 });
     expect(screen.queryByTestId('aceitar-valor-extrato')).toBeNull();

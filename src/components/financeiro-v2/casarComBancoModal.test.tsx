@@ -171,14 +171,12 @@ describe('o modal não corta nada (a estrutura que a medida da tela exigiu)', ()
     const dialogo = screen.getByRole('dialog');
     expect(dialogo.className).toContain('grid-cols-[minmax(0,1fr)]');
     expect(dialogo.className).toContain('w-[1200px]');
-    const linha = screen.getByTestId('levado-linha');
-    const celulas = [...linha.querySelectorAll('td')].map((td) => td.textContent);
-    /* CONC-SUGESTOES-V2 C: Venc. · Pgto. (a data do banco) · Δ dias logo no começo; a linha a 26px (a régua) */
-    expect(celulas.slice(0, 5)).toEqual(['08/09/2026', '01/09/2026', '−7', LONGO.descricao, LONGO.fornecedor]);
-    expect(celulas[9]).toBe('Programado');
-    expect(linha.querySelectorAll('td')[3].getAttribute('title')).toBe(LONGO.descricao);
-    expect(linha.querySelectorAll('td')[4].getAttribute('title')).toBe(LONGO.fornecedor);
-    expect(linha.className).toContain('h-[26px]');
+    /* CASAR-MODAL-REGUA-01 v3: 1º andar Venc. · Descrição (… + title) · NF · Valor · Status (o de HOJE); 2º andar o Fornecedor INTEIRO (quebra) */
+    expect(screen.getByTestId('levado-linha-venc').textContent).toBe('08/09/2026');
+    expect(screen.getByTestId('levado-linha-descricao').getAttribute('title')).toBe(LONGO.descricao);
+    expect(screen.getByTestId('levado-linha-status').textContent).toBe('Programado');
+    expect(screen.getByTestId('levado-linha-fornecedor').textContent).toBe(LONGO.fornecedor);
+    expect(screen.getByTestId('levado-linha-fornecedor').className).not.toContain('truncate');
     expect(screen.getByTestId('usar-valor-banco').className).toContain('h-[17px]');
     const cab = within(dialogo).getAllByText('Banco do Brasil · 01/09').find((e) => e.className.includes('opacity-90'))!;
     expect(cab.className).not.toContain('truncate');
@@ -189,9 +187,10 @@ describe('o levado sem vencimento nem status mostra "—" (dado ausente), nunca 
   it('VIVO sem os campos novos (nem Faz./Ativ./Plano)', async () => {
     montar([VIVO]);
     await frase();
-    const c = [...screen.getByTestId('levado-linha').querySelectorAll('td')].map((td) => td.textContent);
-    /* CONC-SUGESTOES-V2 C: Venc. · Pgto. · Δ dias · Descrição · Fornecedor · NF · Faz. · Ativ. · Plano · Status */
-    expect([c[0], c[2], c[3], c[4], c[6], c[7], c[8], c[9]]).toEqual(['—', '—', 'Vivo Casa', 'Telefonica Brasil S.A.', '—', '—', '—', '—']);
+    /* CASAR-MODAL-REGUA-01 v3: Venc. · Descrição · NF · Status (1º andar) · Fornecedor · Fazenda · Atividade · Plano (2º andar) */
+    const t = (id: string) => screen.getByTestId(id).textContent;
+    expect(['levado-linha-venc', 'levado-linha-descricao', 'levado-linha-fornecedor', 'levado-linha-nf', 'levado-linha-fazenda', 'levado-linha-atividade',
+      'levado-linha-plano', 'levado-linha-status'].map(t)).toEqual(['—', 'Vivo Casa', 'Telefonica Brasil S.A.', '—', '—', '—', '—', '—']);
   });
 });
 
