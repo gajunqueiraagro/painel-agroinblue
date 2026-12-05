@@ -16,7 +16,7 @@ import type { ErroDeFormato } from '@/lib/financeiro/formatoDoLancamento';
 import { useState, useEffect, useCallback, useMemo, useRef } from 'react';
 import { formatMoeda } from '@/lib/calculos/formatters';
 import { idDoLancamento, valorDividido } from '@/lib/financeiro/divisaoDaClassificacao';
-import { ClassificacaoComSelo, ValorDaParte } from '@/components/financeiro-v2/CelulasDaDivisao';
+import { ClassificacaoComSelo, textoDoSeloDaDivisao, ValorDaParte } from '@/components/financeiro-v2/CelulasDaDivisao';
 // PR-FIN-STATUS-UX-03A-1 — domínio financeiro (dono único); statusOperacional (compartilhado) não é mais usado aqui.
 import {
   STATUS_FINANCEIRO_OPCOES_FILTRO,
@@ -128,6 +128,7 @@ import { ATIVIDADES } from '@/lib/financeiro/ultimaAtividade';
 import { filtrosAplicadosDaLista } from '@/lib/financeiro/listaPaginadaV2';
 import { lerListaInteira, abrirDivididasParaExportar, type PedirPaginaDaLista } from '@/lib/financeiro/exportacaoPelaLista';
 import { TrocarFornecedorDialog } from '@/components/financeiro-v2/TrocarFornecedorDialog';
+import { textoDaConta } from '@/lib/financeiro/contaDoLancamento';
 import { hojeLocal } from '@/lib/datas/hojeLocal';
 import { useListaPaginaV2 } from '@/hooks/useListaPaginaV2';
 import { useAlturaAteOFim } from '@/hooks/useAlturaAteOFim';
@@ -1379,9 +1380,8 @@ export function FinanceiroV2Tab({ onBack, filtroAnoInicial, filtroMesInicial, on
     const hasContaOrigem = contaOrigem && contaOrigem !== '__all__';
     const hasContaDestino = contaDestino && contaDestino !== '__all__';
 
-    if (hasContaOrigem && !hasContaDestino) {
-      items = items.filter(l => l.sinal < 0 || isTransferenciaTipo(l.tipo_operacao));
-    } else if (hasContaDestino && !hasContaOrigem) {
+    /* LANC-CONTA-COLUNA-01 (D2): o filtro "Conta" é a conta DO LANÇAMENTO (a entrada pelo destino) — não restringe mais a saídas */
+    if (hasContaDestino && !hasContaOrigem) {
       items = items.filter(l => l.sinal > 0 || isTransferenciaTipo(l.tipo_operacao));
     }
 
@@ -2104,7 +2104,7 @@ export function FinanceiroV2Tab({ onBack, filtroAnoInicial, filtroMesInicial, on
     { campo: 'atividade', rotulo: 'Atividade', texto: ATIVIDADES.find(a => a.valor === atividadeFiltro)?.rotulo ?? atividadeFiltro, ativo: atividadeFiltro !== '__all__' },
     { campo: 'safra', rotulo: 'Safra', texto: safraFiltro === SEM_SAFRA ? 'Sem safra' : (safrasDoFiltro.find(sf => sf.id === safraFiltro)?.codigo ?? '—'), ativo: safraFiltro !== '__all__' },
     { campo: 'cultura', rotulo: 'Cultura', texto: culturaFiltro === SEM_CULTURA ? 'Sem cultura' : (CULTURAS_LANCAMENTO.find(c => c.valor === culturaFiltro)?.label ?? culturaFiltro), ativo: culturaFiltro !== '__all__' },
-    { campo: 'contaOrigem', rotulo: 'Conta origem', texto: contaNomeMap.get(contaOrigem) ?? '—', ativo: contaOrigem !== '__all__' },
+    { campo: 'contaOrigem', rotulo: 'Conta', texto: contaNomeMap.get(contaOrigem) ?? '—', ativo: contaOrigem !== '__all__' }, /* LANC-CONTA-COLUNA-01 (D2) */
     { campo: 'contaDestino', rotulo: 'Conta destino', texto: contaNomeMap.get(contaDestino) ?? '—', ativo: contaDestino !== '__all__' },
     { campo: 'documento', rotulo: 'Documento', texto: documentoFiltro.trim(), ativo: documentoFiltro.trim() !== '' },
     { campo: 'macro', rotulo: 'Macro', texto: macroFiltro, ativo: macroFiltro !== '__all__' },
@@ -2290,7 +2290,8 @@ export function FinanceiroV2Tab({ onBack, filtroAnoInicial, filtroMesInicial, on
               {/* MOBILE: Row 2 — Conta Origem | Conta Destino | Macro */}
               <div className="grid grid-cols-3 gap-1 items-end">
                 <div>
-                  <label className={lblCls}>Conta Origem</label>
+                  {/* LANC-CONTA-COLUNA-01 (D2) — a conta DO LANÇAMENTO (a entrada pelo destino; a transferência pelas duas pontas) */}
+                  <label className={lblCls}>Conta</label>
                   {/* PR-H2 — ContaBancariaSelect compartilhado. */}
                   <ContaBancariaSelect
                     value={contaOrigem}
@@ -2298,10 +2299,9 @@ export function FinanceiroV2Tab({ onBack, filtroAnoInicial, filtroMesInicial, on
                     onValueChange={setContaOrigem}
                     contas={sortedContas}
                     placeholder="Todas"
-                    disabled={isEntrada}
                     showBankDetails="agencia"
                     prependItems={[{ value: '__all__', label: 'Todas' }]}
-                    className={`${selCls} bg-white border-[#C9D4E2] ${isEntrada ? 'opacity-40' : ''}`}
+                    className={`${selCls} bg-white border-[#C9D4E2]`}
                   />
                 </div>
                 <div>
@@ -2728,11 +2728,13 @@ export function FinanceiroV2Tab({ onBack, filtroAnoInicial, filtroMesInicial, on
                     <div className={cn(campoCls(false), 'flex items-center text-muted-foreground opacity-60')} title="A cultura é da Agricultura: escolha a atividade Agricultura (ou Todas)">—</div>
                   )}
                 </div>
-                <div className="min-w-0">
-                  <label className={LBL}>Conta origem</label>
+                <div className="min-w-0" title="A conta do lançamento: saída = a de saída, entrada = a de entrada, transferência = qualquer das duas pontas">
+                  {/* LANC-CONTA-COLUNA-01 (D2) — "Conta" = a conta DO LANÇAMENTO (saída = a de saída · entrada = a de entrada · transferência pelas
+                      DUAS pontas), a mesma regra da coluna; vale também com o tipo Entradas */}
+                  <label className={LBL}>Conta</label>
                   <ContaBancariaSelect value={contaOrigem} valorInexistente={inexistente('contaOrigem')} onValueChange={setContaOrigem} contas={sortedContas}
-                    placeholder="Todas" disabled={isEntrada} showBankDetails="agencia" prependItems={[{ value: '__all__', label: 'Todas' }]}
-                    className={cn(campoCls(contaOrigem !== '__all__'), isEntrada && 'opacity-40')} />
+                    placeholder="Todas" showBankDetails="agencia" prependItems={[{ value: '__all__', label: 'Todas' }]}
+                    className={campoCls(contaOrigem !== '__all__')} />
                 </div>
                 <div className="min-w-0">
                   <label className={LBL}>Conta destino</label>
@@ -3068,16 +3070,17 @@ export function FinanceiroV2Tab({ onBack, filtroAnoInicial, filtroMesInicial, on
                 /* LIVRO CAIXA F1 (mock v2): com a coluna LC (22px), Produto −8, Fornecedor −7 e Classificação −7 — a soma não muda */
                 /* FIN-LISTA-CONTA-01 (opção A, Gabriel 02/12 10:06): com a coluna Conta (56), Produto −19, Fornecedor −19, Classificação −18 —
                     a soma não muda; valor, datas, Doc., Forma e Status não perdem 1 px */
-                (modoIntensivo ? (contasAmpliado ? 108 : 170) : 103) - (comLivro ? 8 : 0) - (comConta ? 19 : 0),
+                /* LANC-CONTA-COLUNA-01 (D1): a Conta 56→100 ("BRAD → BBIF" inteiro na transferência); −15 aqui, −15 no Fornecedor, −14 na Classificação */
+                (modoIntensivo ? (contasAmpliado ? 108 : 170) : 103) - (comLivro ? 8 : 0) - (comConta ? 34 : 0),
                 /* Fornecedor 140→120 — FIN-LISTA-VISUAL-06; 120→100 no fix1. Trunca com o nome inteiro no `title`. */
                 /* ⚠ 100 → 124 — PARC-LIVRES-01 fechamento C (pedido do Gabriel: Fornecedor mais largo). Os 24px saem de Macro (49→33,
                     que já cortava em 5.250 de 5.251 linhas do NJ) e de Centro (49→41). Medido no NJ a 1.126. */
                 /* FIN-PRONTO-PAGAR-02 (Gabriel 08:27): +6 da Forma (52→40), aqui e no Ampliado. */
-                (modoIntensivo ? (contasAmpliado ? 86 : 147) : 99) - (comLivro ? 7 : 0) - (comConta ? 19 : 0),
+                (modoIntensivo ? (contasAmpliado ? 86 : 147) : 99) - (comLivro ? 7 : 0) - (comConta ? 34 : 0),
                 /* Macro e Centro 66→56, a 8,5px (`.celula-classe`, exceção ao piso só nesta lista): cortam com o texto inteiro no
                     `title`, como já cortavam — medido no NJ: 3 das 11 macros cabiam em 66 a 9px, e as mesmas 3 cabem em 56 a 8,5. */
                 /* FIN-V2-COLUNAS-02: Macro e Centro viram UMA coluna, a Classificação no nível escolhido. */
-                (modoIntensivo ? (contasAmpliado ? 92 : 153) : 96) - (comLivro ? 7 : 0) - (comConta ? 18 : 0),
+                (modoIntensivo ? (contasAmpliado ? 92 : 153) : 96) - (comLivro ? 7 : 0) - (comConta ? 32 : 0),
                 /* FIN-V2-HOMOLOG-FIX-01: a coluna OC (58px, do FIN-V2-SEM-CAIXA-01) SAIU — empurrava a tabela para a rolagem
                     horizontal e escondia o "…" (onde mora "Criar OC a partir deste lançamento"). A OC continua a um clique: o
                     icone ao lado do produto abre a operacao na aba Financeiro, e o "…" ganhou "Abrir OC". */
@@ -3137,7 +3140,7 @@ export function FinanceiroV2Tab({ onBack, filtroAnoInicial, filtroMesInicial, on
                 /* FIN-V2-COLUNAS-02: Doc. 90→78. */
                 78,
                 /* FIN-LISTA-CONTA-01 — a coluna Conta (o apelido ≤ 8, "SIC 3114" pede ~44px a 9px/600 + o padding), entre Doc. e Forma */
-                ...(comConta ? [56] : []),
+                ...(comConta ? [100] : []),
                 /* FIN-PRONTO-PAGAR-01 PR B (Gabriel 24/11 09:01) — a coluna FORMA (ponto + sigla: Bol · Pix · DA · TED · Créd · Déb · Din · Out · —),
                     52px. A soma NÃO cresce: Produto −18, Fornecedor −17 e a Classificação −17 (as três cortam com o texto inteiro no `title`). */
                 /* FIN-PRONTO-PAGAR-02 (Gabriel 08:27: "Forma um pouco menor, o que sobrar para Produto e Fornecedor"): 52→40. O aviso foi para a
@@ -3195,7 +3198,7 @@ export function FinanceiroV2Tab({ onBack, filtroAnoInicial, filtroMesInicial, on
                       de grupo antes dela e antes do Status */}
                   <ThDaLista recuo="px-0.5" separador title="Documentos anexados: clique no clipe para abrir">Anexo</ThDaLista>
                   <ThDaLista recuo="px-1" ordenar={() => toggleSort('doc')}>Doc.<SortIndicator field="doc" /></ThDaLista>
-                  {comConta && <ThDaLista recuo="px-1" title="Conta do lançamento (o apelido do cadastro; o nome inteiro no mouse)" data-testid="th-conta">Conta</ThDaLista>}
+                  {comConta && <ThDaLista recuo="px-1" title="Conta do lançamento: saída = a de saída · entrada = a de entrada · transferência = origem → destino (o nome inteiro no mouse)" data-testid="th-conta">Conta</ThDaLista>}
                   <ThDaLista recuo="px-1" title="Forma de pagamento · ponto verde = pronto para pagar, laranja = falta algo (passe o mouse na linha: diz o quê)">Forma</ThDaLista>
                   <ThDaLista recuo="px-1" separador ordenar={() => toggleSort('status')}>Status<SortIndicator field="status" /></ThDaLista>
                   {/* ⚠ O "…" NÃO É FIXO — decisão soberana do Gabriel, 30/09 (PR-FIN-V2-STATUS-PGTO-01-fix1),
@@ -3341,8 +3344,10 @@ export function FinanceiroV2Tab({ onBack, filtroAnoInicial, filtroMesInicial, on
                         {/* FIN-V2-COLUNAS-02 — a Classificação no nível escolhido; o caminho inteiro no `title`. */}
                         {/* FIN-CLASSIF-DIVIDIDA-01c — o lancamento dividido: o selo "1 de 2 contas" (o filtro pega parte) ou "dividido" (sem filtro
                             de conta), sempre a' vista; quem corta e' o texto da classificacao */}
-                        <td className="celula-classe truncate px-1 py-1 align-middle text-[11px] leading-tight text-muted-foreground" data-testid="celula-classificacao"
-                          title={caminhoDaClassificacao(l)}>{dividida
+                        {/* LANC-CONTA-COLUNA-01: na linha dividida quem corta é SÓ o texto (o `truncate` de dentro do `ClassificacaoComSelo`); o selo fica
+                            inteiro — a célula não corta (o gate lia "Suplementação1 de 2 contas" como um texto só) */}
+                        <td className={cn('celula-classe px-1 py-1 align-middle text-[11px] leading-tight text-muted-foreground', dividida ? 'overflow-hidden whitespace-nowrap' : 'truncate')} data-testid="celula-classificacao"
+                          title={dividida ? `${caminhoDaClassificacao(l)} · ${textoDoSeloDaDivisao(dividida)}` : caminhoDaClassificacao(l)}>{dividida
                             ? <ClassificacaoComSelo texto={textoDaClassificacao(l, nivelClassif)} dividida={dividida} />
                             : textoDaClassificacao(l, nivelClassif)}</td>
                         <CelulaFaz codigo={fazendaCodigoMap.get(l.fazenda_id)} nome={fazendaNameMap.get(l.fazenda_id)} />
@@ -3420,10 +3425,12 @@ export function FinanceiroV2Tab({ onBack, filtroAnoInicial, filtroMesInicial, on
                         <CelulaDoc rotulo={doc.rotulo} titulo={doc.titulo} />
                         {/* FIN-LISTA-CONTA-01 — a conta pelo APELIDO (≤ 8; sem cadastro, a sigla automática), o nome inteiro no `title` */}
                         {comConta && (() => {
-                          const c = l.conta_bancaria_id ? contaDaColuna.get(l.conta_bancaria_id) : undefined;
+                          /* LANC-CONTA-COLUNA-01 (D1) — a conta DO LANÇAMENTO (`textoDaConta`): saída = a de saída · entrada = a de ENTRADA (lia só
+                             a de saída: a entrada saía "—") · transferência = "origem → destino" (azul); os nomes inteiros no title */
+                          const c = textoDaConta(l, contaDaColuna);
                           return (
-                            <td className="truncate whitespace-nowrap px-1 py-1 align-middle text-[9px] font-semibold tabular-nums text-foreground/80"
-                              title={c?.nome ?? 'sem conta'} data-testid="celula-conta">{c?.apelido ?? '—'}</td>
+                            <td className={cn('whitespace-nowrap px-1 py-1 align-middle text-[9px] font-semibold tabular-nums',
+                              c.transferencia ? 'text-sky-700' : 'text-foreground/80')} title={c.titulo} data-testid="celula-conta">{c.texto}</td>
                           );
                         })()}
                         {/* FIN-PRONTO-PAGAR-01 PR B — a coluna Forma: o ponto do pronto para pagar + a sigla; o clique abre na aba Pagamento */}

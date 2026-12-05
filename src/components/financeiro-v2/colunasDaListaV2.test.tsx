@@ -31,7 +31,8 @@ describe('Classificação por nível', () => {
     /* CONC-SUGESTOES-TABELA-01 — o cabeçalho é a peça `ThDaLista` (a ordem pelo `ordenar`) */
     expect(tela).toContain('ordenar={() => toggleSort(\'centro\')} data-testid="th-classificacao">{ROTULO_NIVEL[nivelClassif]}');
     /* FIN-CLASSIF-DIVIDIDA-01c — o lancamento dividido leva o selo; o texto e' o MESMO nivel */
-    expect(tela).toContain('title={caminhoDaClassificacao(l)}>{dividida');
+    /* LANC-CONTA-COLUNA-01: o title é o caminho (+ o selo "1 de 2 contas" na linha dividida, que agora pode cortar) */
+    expect(tela).toContain('title={dividida ? `${caminhoDaClassificacao(l)} · ${textoDoSeloDaDivisao(dividida)}` : caminhoDaClassificacao(l)}>{dividida');
     expect(tela).toContain('? <ClassificacaoComSelo texto={textoDaClassificacao(l, nivelClassif)} dividida={dividida} />');
     expect(tela).toContain(': textoDaClassificacao(l, nivelClassif)}</td>');
     expect(tela).toContain("lerPreferencia(CHAVE_PREF.nivel, null, NIVEIS_CLASSIFICACAO, 'centro')");
@@ -141,7 +142,7 @@ describe('o Ampliado com e sem as contas, e as preferências', () => {
     /* FIN-PRONTO-PAGAR-02 (Gabriel 08:27): Forma 52→40, +6 para o Produto nos três modos */
     /* LIVRO CAIXA F1: com a coluna LC (só com produtor rural) o Produto cede mais 8 (colunaLivroCaixa.test.tsx) */
     /* FIN-LISTA-CONTA-01: a coluna Conta (56) tirou 19 do Produto fora do Ampliado com as contas */
-    expect(tela).toContain('(modoIntensivo ? (contasAmpliado ? 108 : 170) : 103) - (comLivro ? 8 : 0) - (comConta ? 19 : 0),');
+    expect(tela).toContain('(modoIntensivo ? (contasAmpliado ? 108 : 170) : 103) - (comLivro ? 8 : 0) - (comConta ? 34 : 0),');
   });
   it('a escolha é lembrada; valor desconhecido = o padrão', () => {
     instalarStorage();

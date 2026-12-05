@@ -89,25 +89,27 @@ describe('as larguras (FIN-V2-COLUNAS-02)', () => {
   /* ⚠ CONTRATO MUDOU NO FIN-LISTA-CONTA-01 (opção A, Gabriel 02/12 10:06): a coluna CONTA (56) entre Doc. e Forma; os 56px saem de Produto
      (−19), Fornecedor (−19) e Classificação (−18) — as três que cortam com o `title`; a soma segue 916 (e 1.088 no Ampliado sem as contas;
      com as contas ligadas a Conta não aparece, a mesma informação já está em C. Origem / C. Destino) */
-  it('normal: datas 46 · Vínc 36 · Produto 84 · Fornecedor 80 · Classificação 78 · Faz 30 · Safra 50 · Valor 94 · Anexo 36 · Doc 78 · Conta 56 · Forma 40 · Status 60 = 916', () => {
+  /* ⚠ CONTRATO MUDOU NO LANC-CONTA-COLUNA-01 (mock aprovado 05/12, D1): a Conta 56→100 ("A → B" na transferência); os 44px saem de Produto
+     (−15), Fornecedor (−15) e Classificação (−14) — a soma segue 916 e 1.088 */
+  it('normal: datas 46 · Vínc 36 · Produto 69 · Fornecedor 65 · Classificação 64 · Faz 30 · Safra 50 · Valor 94 · Anexo 36 · Doc 78 · Conta 100 · Forma 40 · Status 60 = 916', () => {
     const n = larguras('normal');
-    expect(n).toEqual([28, 46, 46, 46, 36, 84, 80, 78, 30, 50, 94, 36, 78, 56, 40, 60, 28]);
+    expect(n).toEqual([28, 46, 46, 46, 36, 69, 65, 64, 30, 50, 94, 36, 78, 100, 40, 60, 28]);
     expect(soma(n)).toBe(916);
   });
   it('Ampliado com e sem as contas: a mesma soma (1.088); desligadas, os 184px vão para Produto, Fornecedor e Classificação', () => {
     const a = larguras('amp'); const s = larguras('ampSem');
     expect(a).toEqual([28, 46, 46, 46, 36, 108, 86, 92, 30, 50, 92, 92, 94, 36, 78, 40, 60, 28]);
-    expect(s).toEqual([28, 46, 46, 46, 36, 151, 128, 135, 30, 50, 94, 36, 78, 56, 40, 60, 28]);
+    expect(s).toEqual([28, 46, 46, 46, 36, 136, 113, 121, 30, 50, 94, 36, 78, 100, 40, 60, 28]);
     expect(soma(a)).toBe(1088); expect(soma(s)).toBe(1088);
-    expect((s[5] - a[5]) + (s[6] - a[6]) + (s[7] - a[7])).toBe(92 + 92 - 56);
+    expect((s[5] - a[5]) + (s[6] - a[6]) + (s[7] - a[7])).toBe(92 + 92 - 100);
     expect(tela).toContain('<td colSpan={(modoIntensivo && contasAmpliado ? 18 : 17) + (comLivro ? 1 : 0)}');
   });
   /* LIVRO CAIXA F1 (L1 = (a), Gabriel 25/11; mock livro-caixa-selo-lista-v2) — com produtor rural, a coluna LC (22px) logo depois do Valor;
      Produto −8, Fornecedor −7, Classificação −7: as somas NÃO mudam (916 e 1.088), nos três modos */
   it('com produtor rural: a LC (22) depois do Valor e as mesmas somas', () => {
-    expect(larguras('normal', true)).toEqual([28, 46, 46, 46, 36, 76, 73, 71, 30, 50, 94, 22, 36, 78, 56, 40, 60, 28]);
+    expect(larguras('normal', true)).toEqual([28, 46, 46, 46, 36, 61, 58, 57, 30, 50, 94, 22, 36, 78, 100, 40, 60, 28]);
     expect(larguras('amp', true)).toEqual([28, 46, 46, 46, 36, 100, 79, 85, 30, 50, 92, 92, 94, 22, 36, 78, 40, 60, 28]);
-    expect(larguras('ampSem', true)).toEqual([28, 46, 46, 46, 36, 143, 121, 128, 30, 50, 94, 22, 36, 78, 56, 40, 60, 28]);
+    expect(larguras('ampSem', true)).toEqual([28, 46, 46, 46, 36, 128, 106, 114, 30, 50, 94, 22, 36, 78, 100, 40, 60, 28]);
     expect(soma(larguras('normal', true))).toBe(916);
     expect(soma(larguras('amp', true))).toBe(1088); expect(soma(larguras('ampSem', true))).toBe(1088);
   });
@@ -122,7 +124,9 @@ describe('as fontes — exceção ao piso só nesta lista, por classe da tabela 
   it('Status a 8px e a Classificação a 8,5px no index.css; as células levam a classe', () => {
     expect(css).toMatch(/\.table-financeiro td\.celula-status,\s*\.table-financeiro td\.celula-status \* \{\s*font-size: 8px !important;/);
     expect(css).toMatch(/\.table-financeiro td\.celula-classe,\s*\.table-financeiro td\.celula-classe \* \{\s*font-size: 8\.5px !important;/);
-    expect(tela.match(/<td className="celula-classe truncate /g)?.length).toBe(1);   // FIN-V2-COLUNAS-02: uma coluna, a Classificação
+    /* LANC-CONTA-COLUNA-01: a célula leva a classe sempre; o `truncate` só sem o selo da divisão (com ele, corta só o texto de dentro) */
+    expect(tela.match(/<td className=\{cn\('celula-classe px-1 /g)?.length).toBe(1);   // FIN-V2-COLUNAS-02: uma coluna, a Classificação
+    expect(tela).toContain("dividida ? 'overflow-hidden whitespace-nowrap' : 'truncate')} data-testid=\"celula-classificacao\"");
     expect(peca).toContain("<td className={`celula-status px-0.5 py-1 text-center align-middle leading-tight${separador ? ' border-l border-[#c9d1dc]' : ''}`}");
     expect(tela).toContain('<CelulaStatus ');
     /* forma e cor continuam do dono */
@@ -156,7 +160,7 @@ describe('passo 3 — clipe, Doc. e origem (lidos da fonte da lista)', () => {
     for (const modo of ['normal', 'amp', 'ampSem'] as const) {
       const n = larguras(modo);
       /* FIN-LISTA-CONTA-01: a Conta (56) entre Doc. e Forma, fora do Ampliado com as contas */
-      expect(n.slice(-6)).toEqual(modo === 'amp' ? [94, 36, 78, 40, 60, 28] : [36, 78, 56, 40, 60, 28]);  /* FIN-PRONTO-PAGAR-02: Forma 52→40 */               // Valor 94, Anexo 36 (DOC-ANEXO F2), Doc 78, Status 60
+      expect(n.slice(-6)).toEqual(modo === 'amp' ? [94, 36, 78, 40, 60, 28] : [36, 78, 100, 40, 60, 28]);  /* FIN-PRONTO-PAGAR-02: Forma 52→40 · LANC-CONTA-COLUNA-01: Conta 100 */               // Valor 94, Anexo 36 (DOC-ANEXO F2), Doc 78, Status 60
       expect(n[1]).toBe(46);
     }
   });

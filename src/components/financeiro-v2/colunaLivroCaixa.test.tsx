@@ -79,9 +79,9 @@ describe('a tela: a coluna LC logo depois do Valor, só com produtor rural', () 
   it('22px depois do Valor; Produto −8, Fornecedor −7, Classificação −7 (a soma não muda); as contagens de coluna +1', () => {
     expect(tela).toMatch(/ {16}94,\n[^\n]*\n {16}\.\.\.\(comLivro \? \[22\] : \[\]\),/);
     /* FIN-LISTA-CONTA-01: e com a coluna Conta, −19/−19/−18 */
-    expect(tela).toContain('(modoIntensivo ? (contasAmpliado ? 108 : 170) : 103) - (comLivro ? 8 : 0) - (comConta ? 19 : 0),');
-    expect(tela).toContain('(modoIntensivo ? (contasAmpliado ? 86 : 147) : 99) - (comLivro ? 7 : 0) - (comConta ? 19 : 0),');
-    expect(tela).toContain('(modoIntensivo ? (contasAmpliado ? 92 : 153) : 96) - (comLivro ? 7 : 0) - (comConta ? 18 : 0),');
+    expect(tela).toContain('(modoIntensivo ? (contasAmpliado ? 108 : 170) : 103) - (comLivro ? 8 : 0) - (comConta ? 34 : 0),');
+    expect(tela).toContain('(modoIntensivo ? (contasAmpliado ? 86 : 147) : 99) - (comLivro ? 7 : 0) - (comConta ? 34 : 0),');
+    expect(tela).toContain('(modoIntensivo ? (contasAmpliado ? 92 : 153) : 96) - (comLivro ? 7 : 0) - (comConta ? 32 : 0),');
     /* FIN-LISTA-CONTA-01: +1 coluna (Conta) fora do Ampliado com as contas */
     expect(tela).toContain('colunas={(modoIntensivo && contasAmpliado ? 17 : 16) + (comLivro ? 1 : 0)}');
     expect(tela).toContain('colSpan={(modoIntensivo && contasAmpliado ? 18 : 17) + (comLivro ? 1 : 0)}');
