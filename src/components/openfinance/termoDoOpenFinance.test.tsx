@@ -1,6 +1,8 @@
 /**
  * OF-TERMO-01 — o passo "Termo de autorização" na tela da TecnoSpeed. Banco e borda FALSOS; dados SINTÉTICOS.
- *   C1 sem produtor ligado: escolher → Conferir (prévia) → Ligar (grava); os botões do termo esperam o produtor
+ *   C1 com pagador sem produtor: escolher o produtor → "Ligar ao pagador…" (prévia) → "Ligar ao pagador" (grava); os botões esperam o produtor
+ *   C4 (Chat 18:26, Santa Rita) SEM PAGADOR: a lista de produtores vem do cliente, o termo prepara por cliente + produtor; produtor sem conta
+ *      dele = a frase que manda escolher o titular em Contas bancárias
  *   C2 com produtor: só as contas DELE marcam (a de outro titular fica apagada); "Gerar link do termo" prepara com as marcadas e mostra o link
  *      "/termo/<token>"; "Enviar por e-mail" desligado com a frase do SES
  *   C3 "Assinar aqui": prepara presencial, abre o TEXTO do doc preenchido, "Li e concordo" manda o CPF só dígitos e pede o PDF
@@ -38,7 +40,7 @@ beforeEach(() => {
   rpc.mockReset(); borda.mockReset(); estado.titular = null;
   rpc.mockImplementation(async (fn: string, a: Record<string, unknown>) => {
     if (fn === 'fn_of_pagador_ligar_titular') return { data: { frase: a.p_simular ? 'O pagador passa a ser de Rita Sintética (CPF final 4725).' : 'Pagador ligado a Rita Sintética.' }, error: null };
-    if (fn === 'fn_of_termo_preparar') return { data: a.p_canal === 'link' ? { id: 't1', token: TOK } : { id: 't2', token: null }, error: null };
+    if (fn === 'fn_of_termo_preparar_titular') return { data: a.p_canal === 'link' ? { id: 't1', token: TOK } : { id: 't2', token: null }, error: null };
     if (fn === 'fn_of_termo_assinar_presencial') return { data: { frase: 'Termo assinado.', nome_confere: true }, error: null };
     return { data: null, error: null };
   });
@@ -47,10 +49,10 @@ beforeEach(() => {
 const abrir = (painel: HTMLElement, texto: RegExp) => { fireEvent.click(within(painel).getByText(texto)); };
 
 describe('OF-TERMO-01 — o passo do termo', () => {
-  it('C1 sem produtor: escolher → Conferir → Ligar; o termo espera o produtor', async () => {
+  it('C1 com pagador sem produtor: escolher → Ligar ao pagador (prévia → grava); o termo espera o produtor', async () => {
     render(<TermoDoOpenFinance clienteId="cli" pagadorId="pag" />);
     await waitFor(() => expect(screen.getByTestId('termo-gerar-link')).toBeDisabled());
-    expect(screen.getByTestId('termo-assinar-aqui').getAttribute('title')).toBe('Ligue primeiro o pagador ao produtor.');
+    expect(screen.getByTestId('termo-assinar-aqui').getAttribute('title')).toBe('Escolha o produtor (Cadastros › Produtores).');
     await new Promise(r => setTimeout(r, 400));
     fireEvent.click(within(screen.getByTestId('termo-produtor')).getAllByRole('button')[0]);
     abrir(await screen.findByTestId('searchable-select-painel'), /Rita Sintética/);
@@ -59,12 +61,26 @@ describe('OF-TERMO-01 — o passo do termo', () => {
     estado.titular = 'pA';
     fireEvent.click(await screen.findByTestId('termo-ligar-confirmar'));
     await waitFor(() => expect(rpc).toHaveBeenCalledWith('fn_of_pagador_ligar_titular', { p_pagador: 'pag', p_titular: 'pA', p_simular: false }));
-    await screen.findByTestId('termo-produtor-nome');
+    await waitFor(() => expect(screen.queryByTestId('termo-ligar')).toBeNull());
+  });
+
+  it('C4 SEM PAGADOR (Santa Rita): produtores do cliente; o termo prepara por cliente + produtor; sem conta do produtor = a frase', async () => {
+    render(<TermoDoOpenFinance clienteId="cli" pagadorId={null} />);
+    await new Promise(r => setTimeout(r, 400));
+    fireEvent.click(within(screen.getByTestId('termo-produtor')).getAllByRole('button')[0]);
+    abrir(await screen.findByTestId('searchable-select-painel'), /Rita Sintética/);
+    await waitFor(() => expect(screen.getAllByTestId('termo-conta')).toHaveLength(1));
+    expect(screen.queryByTestId('termo-ligar')).toBeNull();
+    expect(screen.getByTestId('termo-aviso').textContent).toBe('O termo vem antes do pagador (cadastrado depois na TecnoSpeed): escolha o produtor, marque as contas e gere o link.');
+    fireEvent.click(screen.getByTestId('termo-conta'));
+    fireEvent.click(screen.getByTestId('termo-gerar-link'));
+    await waitFor(() => expect(rpc).toHaveBeenCalledWith('fn_of_termo_preparar_titular', { p_cliente: 'cli', p_titular: 'pA', p_contas: ['c1'], p_canal: 'link', p_simular: false }));
+    expect((await screen.findByTestId('termo-link')).textContent).toBe(`${window.location.origin}/termo/${TOK}`);
   });
   it('C2 só as contas do produtor; o link prepara com as marcadas; o e-mail desligado com a frase', async () => {
     estado.titular = 'pA';
     render(<TermoDoOpenFinance clienteId="cli" pagadorId="pag" />);
-    await screen.findByTestId('termo-produtor-nome');
+    await waitFor(() => expect(screen.getAllByTestId('termo-conta')).toHaveLength(1));
     expect(screen.getAllByTestId('termo-conta')).toHaveLength(1);
     expect(screen.getByTestId('termo-conta-outra').textContent).toContain('BB do Outro');
     expect(screen.getByTestId('termo-enviar-email')).toBeDisabled();
@@ -73,18 +89,18 @@ describe('OF-TERMO-01 — o passo do termo', () => {
     fireEvent.click(screen.getByTestId('termo-conta'));
     await waitFor(() => expect(screen.getByTestId('termo-gerar-link')).not.toBeDisabled());
     fireEvent.click(screen.getByTestId('termo-gerar-link'));
-    await waitFor(() => expect(rpc).toHaveBeenCalledWith('fn_of_termo_preparar', { p_pagador: 'pag', p_contas: ['c1'], p_canal: 'link', p_simular: false }));
+    await waitFor(() => expect(rpc).toHaveBeenCalledWith('fn_of_termo_preparar_titular', { p_cliente: 'cli', p_titular: 'pA', p_contas: ['c1'], p_canal: 'link', p_simular: false }));
     expect((await screen.findByTestId('termo-link')).textContent).toBe(`${window.location.origin}/termo/${TOK}`);
   });
   it('C3 assinar aqui: o texto do doc preenchido; o CPF vai só dígitos; o PDF é pedido', async () => {
     estado.titular = 'pA';
     render(<TermoDoOpenFinance clienteId="cli" pagadorId="pag" />);
-    await screen.findByTestId('termo-produtor-nome');
+    await waitFor(() => expect(screen.getAllByTestId('termo-conta')).toHaveLength(1));
     fireEvent.click(screen.getByTestId('termo-conta'));
     await waitFor(() => expect(screen.getByTestId('termo-assinar-aqui')).not.toBeDisabled());
     fireEvent.click(screen.getByTestId('termo-assinar-aqui'));
     const dlg = await screen.findByTestId('termo-dialogo');
-    expect(rpc).toHaveBeenCalledWith('fn_of_termo_preparar', { p_pagador: 'pag', p_contas: ['c1'], p_canal: 'presencial', p_simular: false });
+    expect(rpc).toHaveBeenCalledWith('fn_of_termo_preparar_titular', { p_cliente: 'cli', p_titular: 'pA', p_contas: ['c1'], p_canal: 'presencial', p_simular: false });
     expect(within(dlg).getByTestId('termo-texto').textContent).toContain('Rita Sintética, ***.982.247-**.');
     fireEvent.change(within(dlg).getByTestId('termo-nome'), { target: { value: 'Rita Sintética' } });
     fireEvent.change(within(dlg).getByTestId('termo-cpf'), { target: { value: '52998224725' } });

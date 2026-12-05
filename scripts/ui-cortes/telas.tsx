@@ -1298,7 +1298,9 @@ if (tela === 'mesclar') {
      saldo|importacao`, aberto pela 1ª linha) e a nova conta (`&v=nova`). SINTÉTICO (`dados/contas.ts`). */
   const listaBase = q.get('n') === 'longo' ? CONTAS_BANC.CONTAS_LONGAS : CONTAS_BANC.CONTAS;
   /* CARTAO-LANCAMENTO-01 — `&cartao=1`: o cartão SINTÉTICO (k9) com os dias digitados (fecha 3, vence 10) — o modal abre nele */
-  const lista = q.get('cartao') === '1' ? listaBase.map((c: any) => (c.id === 'k9' ? { ...c, dia_fechamento: 3, dia_vencimento: 10 } : c)) : listaBase;
+  /* CONTAS-CADASTRO-02 — o pior caso do cartão: o final, o limite máximo, a conta que paga de nome mais longo (k7), como paga e o fim de semana */
+  const lista = q.get('cartao') === '1' ? listaBase.map((c: any) => (c.id === 'k9' ? { ...c, dia_fechamento: 3, dia_vencimento: 10, cartao_final: '3146',
+    limite_total: 999999999.99, paga_pela_conta_id: 'k7', forma_pagamento_fatura: 'transferencia', fim_de_semana: 'proximo_dia_util' } : c)) : listaBase;
   /* CONTAS-OF-LINHA-01 — a coluna "Open Finance" com os 5 estados (SINTÉTICO): k1 Itaú conectado (lido hoje 07:40), k2 Bradesco ligado mas o
      último aviso do item pede o titular (⚠ Reconectar), k3 BTG e k5 Bradesco Pessoal "Conectar", k4 Dinheiro "—"; `&of=link` = um link do
      titular vivo (as não ligadas viram "Link enviado"); `&of=conectar` abre o modal do "Conectar" da 1ª linha que o tem */
@@ -1318,7 +1320,7 @@ if (tela === 'mesclar') {
       : t === 'fiscal_titulares' ? [{ id: 'tit-s', nome: 'Fazenda Santa Rita Sintética Agropecuária Produtora com Nome Comprido', documento: '12345674321', endereco: 'Fazenda Santa Rita Sintética',
           numero: 's/n', bairro: 'Zona Rural', municipio: 'Cidade Exemplo', uf: 'MS', rep_nome: null, rep_cargo: null, ativo: true }]
       : t === 'openfinance_termo_tecnospeed_versoes' ? [{ versao: 2, texto: TEXTO_DO_TERMO_BANCADA }]
-      : t === 'openfinance_termo_assinaturas' ? (q.get('termo') === 'sem' ? [] : [
+      : t === 'openfinance_termo_assinaturas' ? (q.get('termo') === 'sem' || q.get('termo') === 'sem-pagador' ? [] : [
           { id: 'ta-1', canal: 'link', criado_em: '2026-12-04T19:10:00Z', expira_em: '2026-12-11T19:10:00Z', aberto_em: '2026-12-04T19:20:00Z', aberturas: 2, assinado_em: '2026-12-04T19:31:00Z',
             nome_confere: false, substituido_em: null, pdf_path: 'p', representado: null, contas: [
               { banco: '341', agencia: '0471', conta: '12345-6', tipo: 'cc', nome: 'Itaú Santa Rita Conta Movimento Sintética' },
@@ -1329,7 +1331,8 @@ if (tela === 'mesclar') {
             nome_confere: null, substituido_em: '2026-12-04T18:00:00Z', contas: [{}], pdf_path: null }])
       /* OF-TECNOSPEED-F5 — `&of=tecnospeed`: a aba TecnoSpeed de "Bancos conectados" (SINTÉTICO): pagador cadastrado, chave cadastrada, 2 contas
          (a cc esperando o titular com o rótulo mais longo; o cartão ativo) */
-      : t === 'openfinance_pagadores' ? (q.get('of') === 'tecnospeed' ? [{ id: 'pag-s', ambiente: 'producao', nome: 'Fazenda Santa Rita Sintética Agropecuária',
+      /* OF-TERMO-01 (Chat 18:26) — `&termo=sem-pagador`: o caso da Santa Rita (o pagador é cadastrado depois; o termo vem antes) */
+      : t === 'openfinance_pagadores' ? (q.get('of') === 'tecnospeed' && q.get('termo') !== 'sem-pagador' ? [{ id: 'pag-s', ambiente: 'producao', nome: 'Fazenda Santa Rita Sintética Agropecuária',
           documento_tipo: 'cpf', documento_final4: '4321', payer_cadastrado_em: '2026-12-04T12:00:00Z', operational_cadastrada_em: '2026-12-04T13:42:00Z', operational_por: 'u1',
           titular_id: q.get('termo') === 'sem' ? null : 'tit-s' }] : [])
       : t === 'openfinance_contas_permitidas' ? (q.get('of') === 'tecnospeed' ? [
@@ -1352,7 +1355,7 @@ if (tela === 'mesclar') {
       : t === 'financeiro_saldos_bancarios_v2' ? [{ saldo_final: 30943.91, saldo_data: '2026-08-31' }] : [],
     rpc: (fn: string, a: any) => fn === 'fn_conta_bancaria_painel' ? CONTAS_BANC.PAINEL
       /* OF-TERMO-01 — preparar o termo (o link volta UMA vez; o presencial abre o diálogo) */
-      : fn === 'fn_of_termo_preparar' ? { ok: true, simulado: false, id: 'ta-1', token: a.p_canal === 'link' ? 'e'.repeat(48) : null }
+      : fn === 'fn_of_termo_preparar_titular' ? { ok: true, simulado: false, id: 'ta-1', token: a.p_canal === 'link' ? 'e'.repeat(48) : null }
       : fn === 'fn_nomes_dos_autores' ? [{ user_id: 'u1', nome: 'Usuário Exemplo', email: null, situacao: 'membro ativo' }]
       : fn === 'fn_conciliacao_status_ano' ? CONTAS_BANC.reguaDoAno(Number(a.p_ano))
       : fn === 'fn_cartao_dias_de_vencimento' ? [{ dia: 10, lancamentos: 12, ultimo: '2026-10-10' }]
@@ -1394,6 +1397,8 @@ if (tela === 'mesclar') {
     const doCartao = q.get('cartao') === '1' ? [...document.querySelectorAll('[data-testid="linha-conta"]')].find((tr) => (tr.textContent ?? '').includes('Cartão Corporativo Exemplo')) : null;
     const alvo = abre === 'nova' ? document.querySelector('[data-testid="nova-conta"]') : doCartao ?? document.querySelector('[data-testid="linha-conta"]');
     (alvo as HTMLElement | null)?.click();
+    /* CADASTROS-PADRAO-01 — a conta existente abre em VER; `v=editar` passa ao formulário pelo botão Editar (as abas são as mesmas) */
+    if (abre === 'editar') setTimeout(() => (document.querySelector('[data-testid="editar-conta"]') as HTMLElement | null)?.click(), 100);
     const aba = q.get('aba');
     if (aba) setTimeout(() => (document.querySelector(`[data-testid="aba-conta-${aba}"]`) as HTMLElement | null)?.click(), 200);
   }, 400);

@@ -2164,6 +2164,8 @@ const CENARIOS = [
   { nome: 'termo-of', url: 'tela=termo-of', tamanhos: [[390, 844], [750, 483], [1000, 600], [1168, 700], [1440, 800]], reguaDoToque: true },
   { nome: 'termo-of-assinado', url: 'tela=termo-of&estado=assinado', tamanhos: [[390, 844], [1168, 700]], reguaDoToque: true },
   { nome: 'contas-of-tecnospeed-termo', url: 'tela=contas&barra=32&of=tecnospeed', tamanhos: TAMANHOS_DO_CONTRATO.filter(([w]) => w >= 1000), regiao: '[data-testid="termo-do-of"]' },
+  /* OF-TERMO-01 (Chat 18:26) — SEM PAGADOR (a Santa Rita): o produtor se escolhe direto; o termo vem antes do pagador */
+  { nome: 'contas-of-tecnospeed-termo-sem-pagador', url: 'tela=contas&barra=32&of=tecnospeed&termo=sem-pagador', tamanhos: TAMANHOS_DO_CONTRATO.filter(([w]) => w >= 1000), regiao: '[data-testid="termo-do-of"]' },
   { nome: 'contas-of-tecnospeed-termo-sem', url: 'tela=contas&barra=32&of=tecnospeed&termo=sem', tamanhos: TAMANHOS_DO_CONTRATO.filter(([w]) => w >= 1000), regiao: '[data-testid="termo-do-of"]' },
   { nome: 'contas-of-lista', url: 'tela=contas&barra=32&of=lista', tamanhos: TAMANHOS_DO_CONTRATO, regiao: '[data-testid="openfinance-desconectar-dialogo"]',
     visivelNaTela: { sels: ['[data-testid="openfinance-conexao-frase"]'], inteirosEm: ['[data-testid="openfinance-conexoes"]'] },
@@ -2184,6 +2186,11 @@ const CENARIOS = [
       await p.locator('[data-testid="campo-inativa-desde-frase"]', { hasText: v === 'ok' ? 'Confere' : 'mova-os' }).waitFor({ state: 'attached' });
       await p.waitForTimeout(300);
     } })),
+  /* CADASTROS-PADRAO-01 — o modo VER (ficha de banco) nas mesmas abas; o cartão com o final '•••• 3146' e a conta que paga */
+  ...['dados', 'gerente', 'saldo', 'importacao'].map((aba) => ({ nome: `contas-ver-${aba}`, url: `tela=contas&barra=32&v=ver&aba=${aba}`,
+    tamanhos: TAMANHOS_DO_CONTRATO, regiao: '[data-testid="modal-conta-bancaria"]' })),
+  { nome: 'contas-ver-cartao', url: 'tela=contas&barra=32&n=longo&v=ver&aba=dados&cartao=1', tamanhos: [...TAMANHOS_DO_CONTRATO, [1366, 768]],
+    regiao: '[data-testid="modal-conta-bancaria"]' },
   ...['dados', 'saldo', 'importacao'].map((aba) => ({ nome: `contas-nova-${aba}`, url: `tela=contas&barra=32&v=nova&aba=${aba}`,
     tamanhos: TAMANHOS_DO_CONTRATO, regiao: '[data-testid="modal-conta-bancaria"]' })),
   /* UI-SIDEBAR-ESTREITA-01 — a barra lateral de verdade (V2Sidebar, `LARGURA_DA_LATERAL`) com o grupo Financeiro aberto. Com nomes que

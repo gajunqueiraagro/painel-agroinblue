@@ -33,12 +33,13 @@ type Aviso = { ok: boolean; frase: string } | null;
 /* eslint-disable @typescript-eslint/no-explicit-any -- idioma documentado: o `.from`/`.rpc` do repo */
 
 export function TermoDoOpenFinance({ clienteId, pagadorId, onMudou }: { clienteId: string; pagadorId: string | null; onMudou?: () => void }) {
+  /* TERMO ANTES DO PAGADOR (Chat 18:26, lote 119970): o produtor se escolhe AQUI (o do pagador, quando houver e estiver ligado, vem marcado) */
+  const [titularDoPagador, setTitularDoPagador] = useState<string | null>(null);
   const [titularId, setTitularId] = useState<string | null>(null);
   const [produtores, setProdutores] = useState<Produtor[]>([]);
   const [contas, setContas] = useState<ContaDoCadastro[]>([]);
   const [termos, setTermos] = useState<TermoDaLista[]>([]);
   const [marcadas, setMarcadas] = useState<string[]>([]);
-  const [escolhido, setEscolhido] = useState('');
   const [previaLigar, setPreviaLigar] = useState<string | null>(null);
   const [aviso, setAviso] = useState<Aviso>(null);
   const [ocupado, setOcupado] = useState(false);
@@ -46,15 +47,16 @@ export function TermoDoOpenFinance({ clienteId, pagadorId, onMudou }: { clienteI
   const [presencial, setPresencial] = useState<{ id: string; texto: string; assinante: string; pj: boolean } | null>(null);
 
   const ler = useCallback(async () => {
-    if (!pagadorId) return;
     const [g, p, c, t] = await Promise.all([
-      (supabase as any).from('openfinance_pagadores').select('titular_id').eq('id', pagadorId).maybeSingle(),
+      pagadorId ? (supabase as any).from('openfinance_pagadores').select('titular_id').eq('id', pagadorId).maybeSingle() : Promise.resolve({ data: null }),
       (supabase as any).from('fiscal_titulares').select('id, nome, documento, endereco, numero, bairro, municipio, uf, rep_nome, rep_cargo, ativo').eq('cliente_id', clienteId).order('nome'),
       (supabase as any).from('financeiro_contas_bancarias').select('id, nome_conta, nome_exibicao, tipo_conta, banco, agencia, numero_conta, conta_digito, titular_documento').eq('cliente_id', clienteId).eq('ativa', true),
       (supabase as any).from('openfinance_termo_assinaturas').select('id, canal, criado_em, expira_em, aberto_em, aberturas, assinado_em, nome_confere, substituido_em, contas, pdf_path')
-        .eq('pagador_id', pagadorId).order('criado_em', { ascending: false }).limit(20),
+        .eq('cliente_id', clienteId).order('criado_em', { ascending: false }).limit(20),
     ]);
-    setTitularId(typeof g.data?.titular_id === 'string' ? g.data.titular_id : null);
+    const doPagador = typeof g.data?.titular_id === 'string' ? g.data.titular_id : null;
+    setTitularDoPagador(doPagador);
+    setTitularId(atual => atual ?? doPagador);
     setProdutores((Array.isArray(p.data) ? p.data : []).filter((x: any) => x.ativo !== false).map((x: any) => ({
       id: String(x.id), nome: String(x.nome ?? ''), documento: String(x.documento ?? ''),
       endereco: [x.endereco, x.numero, x.bairro].filter(Boolean).join(', ') + (x.municipio ? ` · ${x.municipio}/${x.uf ?? ''}` : ''),
@@ -69,21 +71,23 @@ export function TermoDoOpenFinance({ clienteId, pagadorId, onMudou }: { clienteI
   useEffect(() => { setMarcadas(m => m.filter(id => dele.some(c => c.id === id))); }, [dele]);
   const agora = Date.now();
 
+  /* o "ligar ao pagador" só existe quando HÁ pagador e ele ainda não aponta para o produtor escolhido */
   const ligar = async (simular: boolean) => {
-    if (!pagadorId || !escolhido) return;
+    if (!pagadorId || !titularId) return;
     setOcupado(true);
-    const { data, error } = await (supabase as any).rpc('fn_of_pagador_ligar_titular', { p_pagador: pagadorId, p_titular: escolhido, p_simular: simular });
+    const { data, error } = await (supabase as any).rpc('fn_of_pagador_ligar_titular', { p_pagador: pagadorId, p_titular: titularId, p_simular: simular });
     setOcupado(false);
     if (error) { setPreviaLigar(null); setAviso({ ok: false, frase: error.code === '22023' || error.code === '42501' ? error.message : 'Não consegui ligar agora.' }); return; }
     if (simular) { setPreviaLigar(typeof data?.frase === 'string' ? data.frase : 'Confirme.'); return; }
     setPreviaLigar(null); setAviso({ ok: true, frase: typeof data?.frase === 'string' ? data.frase : 'Pagador ligado.' }); void ler(); onMudou?.();
   };
 
-  /* preparar = o banco grava o pedido (o anterior aberto do mesmo pagador vira "substituído"); o token volta UMA vez */
+  /* preparar = o banco grava o pedido do CLIENTE + PRODUTOR (o aberto anterior do mesmo produtor vira "substituído"; pagador não é exigido);
+     o token volta UMA vez */
   const preparar = async (canal: 'presencial' | 'link') => {
-    if (!pagadorId) return null;
+    if (!titularId) return null;
     setOcupado(true); setLink(null);
-    const { data, error } = await (supabase as any).rpc('fn_of_termo_preparar', { p_pagador: pagadorId, p_contas: marcadas, p_canal: canal, p_simular: false });
+    const { data, error } = await (supabase as any).rpc('fn_of_termo_preparar_titular', { p_cliente: clienteId, p_titular: titularId, p_contas: marcadas, p_canal: canal, p_simular: false });
     setOcupado(false);
     if (error) { setAviso({ ok: false, frase: error.code === '22023' || error.code === '42501' ? error.message : 'Não consegui preparar o termo agora.' }); return null; }
     void ler();
@@ -122,7 +126,9 @@ export function TermoDoOpenFinance({ clienteId, pagadorId, onMudou }: { clienteI
   };
 
   const podeTermo = !!produtor && marcadas.length > 0;
-  const motivoTermo = !produtor ? 'Ligue primeiro o pagador ao produtor.' : marcadas.length === 0 ? 'Marque as contas que entram no termo.' : undefined;
+  const motivoTermo = !produtor ? 'Escolha o produtor (Cadastros › Produtores).' : marcadas.length === 0
+    ? (dele.length === 0 ? 'Nenhuma conta corrente tem este produtor como titular: escolha o titular em Cadastros › Contas bancárias.' : 'Marque as contas que entram no termo.') : undefined;
+  const pedeLigar = !!pagadorId && !!produtor && titularDoPagador !== produtor.id;
 
   return (
     <section className="flex h-[204px] flex-none flex-col gap-1 rounded-md border px-2 py-1" data-testid="termo-do-of">
@@ -136,23 +142,25 @@ export function TermoDoOpenFinance({ clienteId, pagadorId, onMudou }: { clienteI
       {/* o produtor do pagador + as contas do termo (uma linha cada; altura fixa) */}
       <div className="flex h-[24px] items-center gap-1.5" data-testid="termo-produtor">
         <span className="flex-none text-muted-foreground">Produtor</span>
-        {produtor ? <span className="min-w-0 truncate font-medium" title={`${produtor.nome} · ${mascarado(produtor.documento)}`} data-testid="termo-produtor-nome">{produtor.nome} · {mascarado(produtor.documento)}</span>
-          : <>
-            <div className="w-[220px]"><SearchableSelect value={escolhido} semTodos allValue="" allLabel="escolha o produtor" options={produtores.map(p => ({ value: p.id, label: `${p.nome} · ${mascarado(p.documento)}` }))}
-              onValueChange={v => { setEscolhido(v); setPreviaLigar(null); }} placeholder="escolha o produtor" className="h-[22px] text-[10px]" /></div>
-            {previaLigar ? <Button size="sm" className={BTN} disabled={ocupado} onClick={() => void ligar(false)} data-testid="termo-ligar-confirmar">Ligar</Button>
-              : <Button size="sm" variant="outline" className={BTN} disabled={ocupado || !escolhido} title={!escolhido ? 'Escolha o produtor (o mesmo documento do pagador).' : undefined} onClick={() => void ligar(true)} data-testid="termo-ligar">Conferir</Button>}
-            <span className="min-w-0 flex-1 truncate text-muted-foreground" title={previaLigar ?? undefined}>{previaLigar ?? ''}</span>
-          </>}
+        {/* TERMO ANTES DO PAGADOR: o produtor do cliente se escolhe direto (com busca); o "ligar ao pagador" só quando houver pagador */}
+        <div className="min-w-0 flex-1"><SearchableSelect value={titularId ?? ''} semTodos allValue="" allLabel="escolha o produtor"
+          options={produtores.map(p => ({ value: p.id, label: `${p.nome} · ${mascarado(p.documento)}` }))}
+          onValueChange={v => { setTitularId(v || null); setPreviaLigar(null); setMarcadas([]); }} placeholder={produtores.length ? 'escolha o produtor' : 'nenhum produtor no cadastro'}
+          className="h-[22px] text-[10px]" /></div>
+        {pedeLigar ? <>
+          {previaLigar ? <Button size="sm" className={BTN} disabled={ocupado} onClick={() => void ligar(false)} data-testid="termo-ligar-confirmar">Ligar ao pagador</Button>
+            : <Button size="sm" variant="outline" className={BTN} disabled={ocupado} title="O pagador na TecnoSpeed passa a ser deste produtor (o mesmo documento)." onClick={() => void ligar(true)} data-testid="termo-ligar">Ligar ao pagador…</Button>}
+        </> : null}
       </div>
       <div className="flex h-[24px] items-center gap-2 overflow-x-auto whitespace-nowrap" data-testid="termo-contas-marcar">
         <span className="flex-none text-muted-foreground">Contas</span>
-        {!produtor ? <span className="text-muted-foreground">—</span> : dele.length === 0 && outras.length === 0 ? <span className="text-muted-foreground">nenhuma conta corrente ativa no cadastro</span> : null}
+        {!produtor ? <span className="text-muted-foreground">—</span> : dele.length === 0
+          ? <span className="text-amber-700" data-testid="termo-sem-conta-do-produtor">nenhuma conta corrente tem este produtor como titular: escolha o titular em Cadastros › Contas bancárias</span> : null}
         {produtor && dele.map(c => (
           <label key={c.id} className="flex flex-none items-center gap-1" title={`${c.banco ?? ''} · ag. ${c.agencia ?? '—'} · c/c ${c.conta ?? '—'}`}>
             <Checkbox className="h-3 w-3" checked={marcadas.includes(c.id)} onCheckedChange={v => setMarcadas(m => (v === true ? [...m, c.id] : m.filter(x => x !== c.id)))} data-testid="termo-conta" />
             {c.nome}</label>))}
-        {produtor && outras.map(c => (
+        {produtor && dele.length > 0 && outras.map(c => (
           <span key={c.id} className="flex flex-none items-center gap-1 text-muted-foreground/60" title="O titular desta conta é outro (Cadastros › Contas bancárias): não entra neste termo." data-testid="termo-conta-outra">
             <Checkbox disabled className="h-3 w-3" aria-label={`${c.nome}: titular é outro`} />{c.nome}</span>))}
       </div>
@@ -163,7 +171,8 @@ export function TermoDoOpenFinance({ clienteId, pagadorId, onMudou }: { clienteI
           <Button size="sm" className={BTN} onClick={() => { void navigator.clipboard?.writeText(link); setAviso({ ok: true, frase: 'Link do termo copiado: envie ao titular pelo WhatsApp.' }); }} data-testid="termo-copiar-link">Copiar link</Button>
           <Button size="sm" variant="ghost" className={BTN} onClick={() => setLink(null)}>Fechar</Button>
         </> : <p className={`min-w-0 flex-1 truncate ${aviso ? (aviso.ok ? 'text-emerald-700' : 'text-rose-700') : 'text-muted-foreground'}`} title={aviso?.frase} data-testid="termo-aviso">
-          {aviso?.frase ?? 'Sem o termo assinado, o link do banco não sai: marque as contas e assine aqui ou gere o link.'}</p>}
+          {aviso?.frase ?? previaLigar ?? (pagadorId ? 'Sem o termo assinado, o link do banco não sai: marque as contas e assine aqui ou gere o link.'
+            : 'O termo vem antes do pagador (cadastrado depois na TecnoSpeed): escolha o produtor, marque as contas e gere o link.')}</p>}
       </div>
       <div className="min-h-0 flex-1 overflow-y-auto rounded border">
         <table className="w-full table-fixed border-collapse">

@@ -49,7 +49,7 @@ function montar(conta: ContaBancariaCadastro | null, aba?: 'dados' | 'gerente' |
   const onSalvo = vi.fn(); const onFechar = vi.fn();
   render(<QueryClientProvider client={new QueryClient({ defaultOptions: { queries: { retry: false } } })}>
     <ContaBancariaModal aberto onFechar={onFechar} clienteId="cli" clienteNome="Cliente" conta={conta} contas={conta ? [conta] : []}
-      bancos={BANCOS} fazendas={FAZ} abaInicial={aba} onSalvo={onSalvo} />
+      bancos={BANCOS} fazendas={FAZ} abaInicial={aba} modoInicial="editar" onSalvo={onSalvo} />
   </QueryClientProvider>);
   return { onSalvo, onFechar };
 }
