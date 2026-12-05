@@ -166,7 +166,9 @@ describe('passo 3 — clipe, Doc. e origem (lidos da fonte da lista)', () => {
     expect(tela).not.toContain('aria-label="Origem"');
     /* FIN-PRONTO-PAGAR-02: + o documento que falta (clipe âmbar) e o "Anexar" que abre a aba Documentos */
     expect(tela).toContain('qtd={doc.clipe ? Math.max(1, quantasLinhasDoClipe(documentosPorLancamento?.get(l.id))) : 0} resumo={doc.resumo}');
-    expect(tela).toContain("falta={faltaDoDocumentoDaLinha(l)} onAnexar={() => { setAbaDoLancamento('documentos'); openEdit(l); }} />");
+    expect(tela).toContain("falta={faltaDoDocumentoDaLinha(l)} onAnexar={() => { setAbaDoLancamento('documentos'); openEdit(l); }}");
+    /* PAGAR-O-QUE-FALTA-01 D3: + a linha "Para pagar" pelo MESMO código da bolinha */
+    expect(tela).toContain("codigoPronto={codigoProntoDaLinha(l)} semNfMotivo={semNfDaLinha(l)} onResolver={(aba) => { setAbaDoLancamento(aba); openEdit(l); }} />");
     expect(tela).toContain('<CelulaStatus separador title=');
   });
   it('a coluna Doc. escreve o texto do DONO (`docDaLinha`), nunca o número cru; a legenda dos ícones saiu', () => {

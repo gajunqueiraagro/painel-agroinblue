@@ -141,6 +141,7 @@ import { codigoProntoDaLinha, corProntoDaLinha, faltaDoDocumentoDaLinha, formaEf
 import { temProdutorRural, type FiltroDoLivro } from '@/lib/financeiro/livroCaixa';
 import { CelulaDoLivro } from '@/components/financeiro-v2/MarcaDoLivroCaixa';
 import { PontoProntoPagar } from '@/components/financeiro-v2/PontoProntoPagar';
+import { FaltaParaPagarSelect, valorDoSegmentado } from '@/components/financeiro-v2/FaltaParaPagarSelect';
 import { FormaPeloExtratoDialog } from '@/components/financeiro-v2/FormaPeloExtratoDialog';
 import { RODAPE_REGUA, TextoReservado, reservaDeNumero } from '@/components/ui/regua-tabela';
 import { apelidoDaConta } from '@/lib/financeiro/apelidoDaConta';
@@ -2567,13 +2568,15 @@ export function FinanceiroV2Tab({ onBack, filtroAnoInicial, filtroMesInicial, on
                           { valor: 'so_dre', rotulo: 'Só c/ DRE', title: 'Só os lançamentos sem caixa que compõem o DRE' },
                         ]} />
                         <span className="text-muted-foreground">Pagamento</span>
-                        <Segmentado altura={20} valor={prontoPagarFiltro} onEscolher={setProntoPagarFiltro} opcoes={[
+                        <Segmentado altura={20} valor={valorDoSegmentado(prontoPagarFiltro)} onEscolher={setProntoPagarFiltro} opcoes={[
                           { valor: 'todos', rotulo: 'Todos', title: 'Todos os lançamentos' },
                           { valor: 'prontos', rotulo: <>Prontos <TextoReservado reserva={RESERVA_CONTAGEM_PRONTO} alinhar="direita" texto={paginaDaLista?.prontoPagar ? paginaDaLista.prontoPagar.prontos.toLocaleString('pt-BR') : '—'} /></>,
                             title: 'Saídas a pagar com o que a forma de pagamento precisa (boleto ligado, chave PIX, dados bancários) ou que não precisam de nada' },
                           { valor: 'faltando', rotulo: <>Faltando <TextoReservado reserva={RESERVA_CONTAGEM_PRONTO} alinhar="direita" texto={paginaDaLista?.prontoPagar ? paginaDaLista.prontoPagar.faltando.toLocaleString('pt-BR') : '—'} /></>,
                             title: 'Saídas a pagar em que falta algo: a forma, o boleto, a chave PIX ou os dados bancários' },
                         ]} />
+                        {/* PAGAR-O-QUE-FALTA-01 D2/D5: "Falta para pagar" (o filtro é do banco, lote 113900; as contagens do resumo, a NF = "ver") */}
+                        <FaltaParaPagarSelect valor={prontoPagarFiltro} onEscolher={setProntoPagarFiltro} resumo={paginaDaLista?.prontoPagar ?? null} />
                         {/* LIVRO CAIXA F1 sobre o LANC-FILTROS-02a (D6): no desktop o seletor "Livro caixa" mora aqui, junto do Pagamento (no mobile segue
                             na faixa de totais) — o MESMO estado, filtro do BANCO; só com produtor rural no cliente */}
                         {comLivro && (<>
@@ -2918,13 +2921,15 @@ export function FinanceiroV2Tab({ onBack, filtroAnoInicial, filtroMesInicial, on
             {/* FIN-PRONTO-PAGAR-01 — o seletor "Pagamento"; a contagem é a do recorte sem ele (não encolhe ao escolher) */}
             <span className="inline-flex shrink-0 items-center gap-1.5">
             <span className="text-muted-foreground">Pagamento</span>
-            <Segmentado altura={20} valor={prontoPagarFiltro} onEscolher={setProntoPagarFiltro} opcoes={[
+            <Segmentado altura={20} valor={valorDoSegmentado(prontoPagarFiltro)} onEscolher={setProntoPagarFiltro} opcoes={[
               { valor: 'todos', rotulo: 'Todos', title: 'Todos os lançamentos' },
               { valor: 'prontos', rotulo: <>Prontos <TextoReservado reserva={RESERVA_CONTAGEM_PRONTO} alinhar="direita" texto={paginaDaLista?.prontoPagar ? paginaDaLista.prontoPagar.prontos.toLocaleString('pt-BR') : '—'} /></>,
                 title: 'Saídas a pagar com o que a forma de pagamento precisa (boleto ligado, chave PIX, dados bancários) ou que não precisam de nada' },
               { valor: 'faltando', rotulo: <>Faltando <TextoReservado reserva={RESERVA_CONTAGEM_PRONTO} alinhar="direita" texto={paginaDaLista?.prontoPagar ? paginaDaLista.prontoPagar.faltando.toLocaleString('pt-BR') : '—'} /></>,
                 title: 'Saídas a pagar em que falta algo: a forma, o boleto, a chave PIX ou os dados bancários' },
             ]} />
+            {/* PAGAR-O-QUE-FALTA-01 D2/D5: "Falta para pagar" (o filtro é do banco, lote 113900; as contagens do resumo, a NF = "ver") */}
+            <FaltaParaPagarSelect valor={prontoPagarFiltro} onEscolher={setProntoPagarFiltro} resumo={paginaDaLista?.prontoPagar ?? null} />
             </span>
             {/* LIVRO CAIXA F1 — o seletor "Livro caixa" é do BANCO (`livro` da `fn_fin_v2_lista_pagina`): contagem, totais e páginas seguem
                 o recorte; troca de cliente volta a "Todos" (P94). Só com produtor rural no cliente. */}
@@ -3406,7 +3411,9 @@ export function FinanceiroV2Tab({ onBack, filtroAnoInicial, filtroMesInicial, on
                           {/* FIN-PRONTO-PAGAR-02: o clipe fica âmbar quando falta o DOCUMENTO (o código do banco); sem documento, "Anexar" abre a aba */}
                           <ClipeDaLinha clienteId={clienteAtual?.id ?? null} lancamentoId={l.id}
                             qtd={doc.clipe ? Math.max(1, quantasLinhasDoClipe(documentosPorLancamento?.get(l.id))) : 0} resumo={doc.resumo}
-                            falta={faltaDoDocumentoDaLinha(l)} onAnexar={() => { setAbaDoLancamento('documentos'); openEdit(l); }} />
+                            falta={faltaDoDocumentoDaLinha(l)} onAnexar={() => { setAbaDoLancamento('documentos'); openEdit(l); }}
+                            /* PAGAR-O-QUE-FALTA-01 D3: a linha "Para pagar" do popover, pelo MESMO código da bolinha */
+                            codigoPronto={codigoProntoDaLinha(l)} semNfMotivo={semNfDaLinha(l)} onResolver={(aba) => { setAbaDoLancamento(aba); openEdit(l); }} />
                           {duplicatasDaPagina.get(l.id) && (() => {
                             const par = duplicatasDaPagina.get(l.id);
                             return par ? (
