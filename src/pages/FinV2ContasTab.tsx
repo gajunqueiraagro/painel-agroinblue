@@ -28,6 +28,7 @@ import { ContaBancariaModal } from '@/components/financeiro-v2/ContaBancariaModa
 import { ContasExportMenu } from '@/components/financeiro-v2/ContasExportMenu';
 import { OpenFinanceDoAdmin, SeloOpenFinance, usePodeOpenFinance, usePodeConectarOpenFinance, type PedidoOpenFinance } from '@/components/financeiro-v2/OpenFinanceDoAdmin';
 import { MOTIVO_SO_PROPRIETARIO } from '@/lib/openfinance/openfinanceTela';
+import { useEstadoTecnoSpeedAoAbrir } from '@/hooks/useEstadoTecnoSpeedAoAbrir';
 import { useOpenFinanceDasContas } from '@/hooks/useOpenFinanceDasContas';
 import { bancoDaConta, bancosConectados, estadoNaLinha, finaisDaConta, textoDoEstado, type EstadoNaLinha } from '@/lib/openfinance/openfinanceNaLinha';
 import {
@@ -67,6 +68,8 @@ export function FinV2ContasTab() {
   const [pedidoOF, setPedidoOF] = useState<PedidoOpenFinance | null>(null);
   const fecharPedidoOF = useCallback(() => setPedidoOF(null), []);
   const of = useOpenFinanceDasContas(clienteId, podeOF);
+  /* OF 13:23 (2): as contas da TecnoSpeed ainda pendentes se consultam SOZINHAS ao abrir a tela (consulta velha > 5 min; no máximo 5) */
+  useEstadoTecnoSpeedAoAbrir(of.dados?.permitidas ?? null, of.recarregar, podeOF);
   const [contas, setContas] = useState<ContaBancariaCadastro[]>([]);
   const [bancos, setBancos] = useState<BancoReferencia[]>([]);
   const [carregando, setCarregando] = useState(false);

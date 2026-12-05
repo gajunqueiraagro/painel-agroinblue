@@ -27,7 +27,7 @@ export function useOpenFinanceDasContas(clienteId: string | null, ligado: boolea
       const [ev, pe, sa, co] = await Promise.all([
         sb.from('openfinance_eventos').select('evento, item_id, cliente_id, client_user_id, connector_id, recebido_em')
           .or(`cliente_id.eq.${clienteId},client_user_id.eq.${clienteId}`).order('recebido_em'),
-        sb.from('openfinance_contas_permitidas').select('item_id, conta_bancaria_id, final4, ativo, provedor, status_of, account_id').eq('cliente_id', clienteId).eq('ativo', true),
+        sb.from('openfinance_contas_permitidas').select('id, item_id, conta_bancaria_id, final4, ativo, provedor, status_of, status_em, account_id, tipo').eq('cliente_id', clienteId).eq('ativo', true),
         sb.from('openfinance_saldos').select('conta_bancaria_id, lido_em').eq('cliente_id', clienteId),
         sb.from('openfinance_convites').select('expira_em, usado_em, revogado_em').eq('cliente_id', clienteId),
       ]);

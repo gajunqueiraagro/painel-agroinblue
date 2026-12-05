@@ -1,6 +1,6 @@
 // CONTAS-OF-LINHA-01 — os 5 estados da coluna "Open Finance" de Contas bancárias (sintético).
 import { describe, expect, it } from 'vitest';
-import { bancoDaConta, bancosConectados, estadoNaLinha, estadoTecnoSpeed, finaisDaConta, FRASE_CARTAO_EM_BREVE, FRASE_INVESTIMENTO_SEM_OF, itemPedeOTitular, linkVivo, textoDoEstado } from './openfinanceNaLinha';
+import { bancoDaConta, bancosConectados, estadoNaLinha, estadoTecnoSpeed, pendentesParaConsultar, finaisDaConta, FRASE_CARTAO_EM_BREVE, FRASE_INVESTIMENTO_SEM_OF, itemPedeOTitular, linkVivo, textoDoEstado } from './openfinanceNaLinha';
 import type { EventoDaFila } from './openfinanceTela';
 
 const BANCOS = [
@@ -108,9 +108,9 @@ describe('OF DUAS VERDADES (Chat 04/12 10:49) — a conta da TecnoSpeed na linha
     ({ item_id: 'chave-do-pagador', conta_bancaria_id, final4: null, ativo: true, provedor: 'tecnospeed', status_of, account_id });
   it('N1 pendente = "Aguardando o titular" (nunca Conectado); ativo = Conectado; estado estranho = "⚠ Ver no banco"', () => {
     const permitidas = [ts('a', 'PENDENTE_ATIVACAO', 'h1'), ts('b', 'ATIVO', 'h2'), ts('c', 'REVOGADO', 'h3')];
-    expect(estadoNaLinha(conta('a', 'Sicredi'), { ...vazio, permitidas })).toEqual({ tipo: 'aguardando' });
+    expect(estadoNaLinha(conta('a', 'Sicredi'), { ...vazio, permitidas })).toEqual({ tipo: 'aguardando', atualizadoEm: null });
     expect(estadoNaLinha(conta('b', 'Sicredi'), { ...vazio, permitidas }).tipo).toBe('conectado');
-    expect(estadoNaLinha(conta('c', 'Sicredi'), { ...vazio, permitidas })).toEqual({ tipo: 'erro_of', status: 'REVOGADO' });
+    expect(estadoNaLinha(conta('c', 'Sicredi'), { ...vazio, permitidas })).toEqual({ tipo: 'erro_of', status: 'REVOGADO', atualizadoEm: null });
     expect(textoDoEstado({ tipo: 'aguardando' }).texto).toBe('Aguardando o titular');
     expect(estadoTecnoSpeed(null)).toBe('aguardando');
     expect(estadoTecnoSpeed('active')).toBe('ativo');
@@ -121,5 +121,19 @@ describe('OF DUAS VERDADES (Chat 04/12 10:49) — a conta da TecnoSpeed na linha
     const linhas = ['a', 'b', 'c', 'd', 'e'].map(id => ({ contaId: id, estado: estadoNaLinha(conta(id, 'Sicredi'), { ...vazio, permitidas }) }));
     expect(bancosConectados(permitidas, linhas)).toBe(3);   // h2 + h3 (TecnoSpeed) + it9 (Pluggy)
     expect(bancosConectados(permitidas, linhas.filter(l => l.contaId === 'a'))).toBe(0);
+  });
+  it('N3 (13:23) quem se consulta sozinho ao abrir: só TecnoSpeed, só conta (não cartão), só não-ATIVA, só consulta velha (> 5 min), no máximo 5', () => {
+    const agora = Date.parse('2026-12-04T13:30:00Z');
+    const base = { item_id: 'k', conta_bancaria_id: 'x', final4: null, ativo: true, provedor: 'tecnospeed', account_id: 'h' };
+    const ps = [
+      { ...base, id: 'velha', status_of: 'PENDENTE_ATIVACAO', status_em: '2026-12-04T13:00:00Z', tipo: 'BANK' },
+      { ...base, id: 'nova', status_of: 'PENDENTE_ATIVACAO', status_em: '2026-12-04T13:28:00Z', tipo: 'BANK' },
+      { ...base, id: 'ativa', status_of: 'ATIVO', status_em: '2026-12-04T13:00:00Z', tipo: 'BANK' },
+      { ...base, id: 'cartao', status_of: 'PENDENTE_ATIVACAO', status_em: null, tipo: 'CREDIT' },
+      { ...base, id: 'nunca', status_of: null, status_em: null, tipo: 'BANK' },
+      { item_id: 'p', conta_bancaria_id: 'y', final4: null, ativo: true, id: 'pluggy', status_of: null },
+    ];
+    expect(pendentesParaConsultar(ps, agora)).toEqual(['velha', 'nunca']);
+    expect(pendentesParaConsultar(Array.from({ length: 9 }, (_, i) => ({ ...base, id: `p${i}`, status_of: null, status_em: null, tipo: 'BANK' })), agora)).toHaveLength(5);
   });
 });
