@@ -75,7 +75,7 @@ import { Button } from '@/components/ui/button';
 import { Textarea } from '@/components/ui/textarea';
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@/components/ui/select';
 import { Tabs, TabsList, TabsTrigger, TabsContent } from '@/components/ui/tabs';
-import { computeValidacaoModal, faltaNaGeral, type AbaFinanceira } from './lancamentoDialogTabs';
+import { computeValidacaoModal, faltaNaGeral, pendenciasDoResumo, type AbaFinanceira } from './lancamentoDialogTabs';
 import { AbaAuditoriaLancamento } from '@/components/financeiro-v2/AbaAuditoriaLancamento';
 import { AlertCircle, AlertTriangle, Copy, RefreshCw, DollarSign, Beef, Repeat, Loader2, Link2, Unlink, FilePlus2, Lock } from 'lucide-react';
 import { LancamentoZooModal } from '@/v2/components/edicao/LancamentoZooModal';
@@ -131,7 +131,7 @@ import { contasSugeridasDosItens, type ItemSugerido } from '@/lib/financeiro/nfe
 import { lembrarContasDosItens, sugestaoDosItensDaNota } from '@/lib/financeiro/nfeConsultas';
 import { dadosNovosDaNota, propostaDoEmitente, type CadastroParaComparar } from '@/lib/fornecedores/compararCadastro';
 import { documentoFormatado, reais } from '@/lib/financeiro/nfe/formatos';
-import { avisosQueValem, fraseParcelasComoNaNota, type CampoDoXml } from '@/lib/financeiro/nfe/proporLancamento';
+import { avisosQueValem, fraseParcelasComoNaNota, origemDoSubcentro, type CampoDoXml } from '@/lib/financeiro/nfe/proporLancamento';
 import { AvisosDoXml, CAMPO_AMBAR, FaixaDoFornecedor, OrigemDoXml, PilulaDoXml, faixaDoFornecedorAparece } from './LancamentoDoXml';
 import { Popover, PopoverContent, PopoverTrigger } from '@/components/ui/popover';
 import { ItensDaNota } from './ItensDaNota';
@@ -2110,6 +2110,10 @@ export function LancamentoV2Dialog({
   const [tentouVencimento, setTentouVencimento] = useState(false);
   const faltaVencimento = !modoOC && formaPagamentoParc !== 'parcelada' && !isOCTitulo && !parcelaPaga && !dataVencimento;
   const vencimentoEmErro = tentouVencimento && faltaVencimento;
+  /* SUGESTAO-CNPJ-FAZENDA-01 (Chat 12:34) — o "✓ completo" do Resumo só com tudo de asterisco preenchido: a lista do Salvar + fornecedor,
+     vencimento e a safra que o rodapé já cobra (nenhuma regra nova: os três booleanos são os que o modal já calcula) */
+  const pendenciasNoResumo = pendenciasDoResumo(validacao.faltando,
+    { fornecedor: !isTransferencia && !favorecidoId, vencimento: faltaVencimento, safra: semSafraOperacional });
   const favorecidoDoModoOC = favorecidoId && favorecidoId !== '__none_forn__' ? favorecidoId : null;
   const classificacoesDoModal = useMemo(
     () => (modoOC?.natureza === 'obrigacao' ? [...classificacoesDaDespesa(classificacoes, modoOC.tipoOperacao)] : classificacoes),
@@ -2868,7 +2872,7 @@ export function LancamentoV2Dialog({
      nota propôs: o cadastro sem CNPJ (a Sendas LJ307) não é achado pela nota, a proposta sai sem fornecedor e a sugestão vinha "Nenhuma".
      Trocar o fornecedor relê. Sem nada no formulário, o da proposta. */
   const fornecedorDaSugestao = (favorecidoId && favorecidoId !== '__none_forn__' ? favorecidoId : null) ?? xml?.proposta.favorecidoId ?? null;
-  const historicoContas = useHistoricoDeContas(clienteAtual?.id ?? null, fornecedorDaSugestao, sugerirConta);
+  const historicoContas = useHistoricoDeContas(clienteAtual?.id ?? null, fornecedorDaSugestao, sugerirConta, fazendaId);
   const dadosDosCartoes = useDadosDosCartoes(clienteAtual?.id ?? null, sugerirConta);
   const sugestaoConta = useMemo(() => {
     if (!xml || historicoContas === undefined || dadosDosCartoes === undefined) return null;
@@ -3419,8 +3423,8 @@ export function LancamentoV2Dialog({
                   ) : null
                 ) : xmlAmbar('subcentro') && (
                   <div className="flex h-6 min-w-0 items-center overflow-hidden rounded border border-amber-300 bg-amber-50 px-2 text-[10px] text-amber-900" data-testid="origem-xml-subcentro"
-                    title={`Classificação sugerida: ${xml.proposta.classificacao?.subcentro ?? ''} · ${xml.proposta.origens.subcentro ?? ''}`}>
-                    <span className="min-w-0 truncate">Classificação sugerida: {xml.proposta.classificacao?.subcentro} · {xml.proposta.origens.subcentro} deste fornecedor</span>
+                    title={`Classificação sugerida: ${xml.proposta.classificacao?.subcentro ?? ''} · ${origemDoSubcentro(xml.proposta.origens.subcentro)}`}>
+                    <span className="min-w-0 truncate">Classificação sugerida: {xml.proposta.classificacao?.subcentro} · {origemDoSubcentro(xml.proposta.origens.subcentro)}</span>
                   </div>
                 )}
               </div>
@@ -4645,7 +4649,7 @@ export function LancamentoV2Dialog({
                 /* a FASE (cria/recria/engorda) só existe na PECUÁRIA (`FASES`, o CHECK do banco; o campo só aparece nela): fora dela, "não se aplica".
                    O resumo do D3 dizia "fora da lavoura" — trocado: na pecuária o campo mostra "Todas (rateia)" e o Resumo dizia "não se aplica". */
                 faseNaoSeAplica={atividade !== 'pecuaria'}
-                faltando={validacao.faltando}
+                faltando={pendenciasNoResumo}
                 pronto={prontoDoBanco}
                 fase={fase || null}
                 centro={centroCusto || null}

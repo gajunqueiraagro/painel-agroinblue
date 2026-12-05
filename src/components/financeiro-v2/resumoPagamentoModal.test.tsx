@@ -130,7 +130,8 @@ describe('a ordem do bloco e o vencimento', () => {
   it('sem vencimento: "—"; realizado mostra as duas datas', async () => {
     await abrir({ ...FOLHA, data_vencimento: null, status_transacao: 'realizado', data_pagamento: '2026-11-06' });
     const l = linhasPagamento();
-    expect([l[0], l[2], l[3]]).toEqual([['Status', 'Realizado'], ['Venc.', '—'], ['Pgto.', '06/11/2026']]);
+    /* SUGESTAO-CNPJ-FAZENDA-01 (Chat 12:34): vencimento vazio é PENDÊNCIA no Resumo ("falta", como o Salvar cobra no clique), nunca "—" */
+    expect([l[0], l[2], l[3]]).toEqual([['Status', 'Realizado'], ['Venc.', 'falta'], ['Pgto.', '06/11/2026']]);
   });
   it('"Status" não aparece mais em Financeiro: uma linha só no resumo inteiro', async () => {
     await abrir(FOLHA);

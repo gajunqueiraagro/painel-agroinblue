@@ -50,6 +50,9 @@ export interface HistoricoDeContas {
   /** NF-CARTAO-SUGERE-02 (lote 119550) — a janela usada no `fornecedor` (12; vazia → 24) e as 10 últimas compras; o banco antigo não manda */
   meses?: number;
   ultimas?: UltimaCompra[];
+  /** SUGESTAO-CNPJ-FAZENDA-01 (Gabriel 04/12: D1–D4 sim; mock aprovado 15:42) — o 1º DEGRAU: as mesmas contagens do `fornecedor` só na FAZENDA da nota (a da IE do
+   *  destinatário), na mesma janela. Ausente = o banco ainda não manda (lote a escrever): só o degrau do fornecedor, como hoje. */
+  fazenda?: { nome: string; contas: { contaId: string; n: number; ultimo: string }[] };
 }
 export type Confere = 'sim' | 'nao' | 'sem';
 export interface LinhaDaSugestao {
@@ -63,7 +66,9 @@ export interface Sugestao {
   /** o vencedor (pré-preenche com "sugerido"); null = empate ou nada claro (a lista vem ordenada) */
   contaId: string | null;
   /** por que (ícones): só os critérios que pesaram a favor do vencedor */
-  motivos: ('bandeira' | 'fornecedor' | 'titular' | 'unico-do-titular' | 'atividade')[];
+  motivos: ('bandeira' | 'fazenda' | 'fornecedor' | 'titular' | 'unico-do-titular' | 'atividade')[];
+  /** SUGESTAO-CNPJ-FAZENDA-01 — o porquê curto do selo ("27× nesta fazenda" / "45× com este fornecedor"); ausente = o selo de sempre */
+  porque?: string;
   /** as linhas da tabela do ⓘ, na ordem do ranking */
   linhas: LinhaDaSugestao[];
   /** a ordem para a lista do seletor */
@@ -74,19 +79,31 @@ const NADA: Sugestao = { contaId: null, motivos: [], linhas: [], ordem: [] };
 const nomeDe = (c: ContaParaSugerir) => c.nome_exibicao || c.nome_conta;
 const docs = (x: string | null | undefined) => (x ?? '').replace(/\D/g, '');
 
+/** SUGESTAO-CNPJ-FAZENDA-01 — a conta mais usada de um degrau, se for CLARA (≥ `minimoClaro` e ≥ `fatiaClara` do degrau); senão null */
+function degrauClaro(fs: { contaId: string; n: number; ultimo: string }[], regra: { minimoClaro: number; fatiaClara: number }) {
+  const total = fs.reduce((a, f) => a + f.n, 0);
+  const top = [...fs].sort((a, b) => b.n - a.n || b.ultimo.localeCompare(a.ultimo))[0];
+  return top && total >= regra.minimoClaro && top.n / total >= regra.fatiaClara ? top : null;
+}
+
 export function sugerirContaDaNota(nota: NotaParaSugerir, contas: readonly ContaParaSugerir[], hist: HistoricoDeContas | null,
   regra: { minimoClaro: number; fatiaClara: number } = { minimoClaro: 3, fatiaClara: 0.8 }): Sugestao {
   const ativas = contas.filter((c) => c.ativa !== false);
   const porFornecedor = new Map((hist?.fornecedor ?? []).map((f) => [f.contaId, f]));
   if (nota.forma !== 'Cartão de crédito') {
-    /* boleto/PIX/…: só o histórico CLARO do fornecedor, nas contas que não são cartão */
+    /* boleto/PIX/…: só o histórico CLARO, nas contas que não são cartão. SUGESTAO-CNPJ-FAZENDA-01 — os DEGRAUS: 1º o fornecedor NESTA FAZENDA
+       (claro = a mesma regra), 2º o fornecedor em todas, 3º nada */
     const naoCartao = new Set(ativas.filter((c) => c.tipo_conta !== 'cartao').map((c) => c.id));
+    const daFazenda = degrauClaro((hist?.fazenda?.contas ?? []).filter((f) => naoCartao.has(f.contaId)), regra);
+    const cf = daFazenda && nota.forma ? ativas.find((x) => x.id === daFazenda.contaId) : undefined;
+    if (cf && daFazenda) return { contaId: cf.id, motivos: ['fazenda'], ordem: [cf.id], porque: `${daFazenda.n}× nesta fazenda`,
+      linhas: [{ contaId: cf.id, nome: nomeDe(cf), bandeira: { confere: 'sem', texto: '—' }, fornecedor: { n: daFazenda.n, ultimo: daFazenda.ultimo }, titular: 'sem', atividade: { n: 0, total: 0 } }] };
     const fs = (hist?.fornecedor ?? []).filter((f) => naoCartao.has(f.contaId));
     const total = fs.reduce((a, f) => a + f.n, 0);
     const top = [...fs].sort((a, b) => b.n - a.n || b.ultimo.localeCompare(a.ultimo))[0];
     if (!nota.forma || !top || total < regra.minimoClaro || top.n / total < regra.fatiaClara) return NADA;
     const c = ativas.find((x) => x.id === top.contaId);
-    return c ? { contaId: c.id, motivos: ['fornecedor'], ordem: [c.id],
+    return c ? { contaId: c.id, motivos: ['fornecedor'], ordem: [c.id], porque: `${top.n}× com este fornecedor`,
       linhas: [{ contaId: c.id, nome: nomeDe(c), bandeira: { confere: 'sem', texto: '—' }, fornecedor: { n: top.n, ultimo: top.ultimo }, titular: 'sem', atividade: { n: 0, total: 0 } }] } : NADA;
   }
   const cartoes = ativas.filter((c) => c.tipo_conta === 'cartao');

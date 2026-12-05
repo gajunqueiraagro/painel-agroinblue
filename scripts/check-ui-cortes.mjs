@@ -2341,6 +2341,10 @@ const CENARIOS = [
         antes: async (p) => { await pronto(p); await clicarTexto('Documentos')(p); } },
     ];
   }),
+  /* SUGESTAO-CNPJ-FAZENDA-01 (MOCK, Gabriel 04/12 D1–D4) — a nota da Retiro do Indaiá: a conta pelo 1º degrau ("sugerido · 27× nesta fazenda"), os chips
+     "Nesta fazenda" | "Outras" e o subcentro "21× nesta fazenda"; `degrau=fornecedor` = o de hoje, para comparar */
+  ...[['', ''], ['-hoje', '&degrau=fornecedor']].map(([n, q]) => ({ nome: `nota-fazenda-sugere${n}`, url: `tela=lancamento&m=novo&v=notafazenda${q}`, tamanhos: TAMANHOS_DO_CONSORCIO,
+    antes: async (p) => { await p.locator('[role="dialog"]').first().waitFor({ timeout: 15000 }); await p.waitForTimeout(900); } })),
   /* P74 B — "Parcelar este lançamento" (aba Pagamento do Editar): fechado, aberto com 4 no cartão (a sugestão em âmbar, a Situação) e a
      confirmação antes → depois; e o pago (o botão apagado com a frase) */
   { nome: 'lancamento-parcelar-fechado', url: 'tela=lancamento&m=editar&v=salcartao', tamanhos: TAMANHOS_DO_CONTRATO, antes: clicarTexto('Pagamento') },

@@ -10,6 +10,7 @@ import type { Confere, Sugestao } from '@/lib/financeiro/contaSugerida';
 
 const ICONE: Record<Sugestao['motivos'][number], { i: string; t: string }> = {
   bandeira: { i: '💳', t: 'a bandeira da nota confere com a do cartão' },
+  fazenda: { i: '📍', t: 'o mesmo fornecedor, nesta fazenda (a da inscrição estadual da nota), foi pago nesta conta' },
   fornecedor: { i: '🏷', t: 'o mesmo fornecedor foi pago nesta conta nos últimos 12 meses' },
   titular: { i: '👤', t: 'o cartão é do titular da nota (destinatário)' },
   'unico-do-titular': { i: '👤', t: 'o único cartão ativo do titular da nota (destinatário)' },
@@ -34,7 +35,8 @@ export function MarcaContaSugerida({ sugestao, contaId }: { sugestao: Sugestao |
     <span className="ml-1 inline-flex h-[13px] flex-none items-center gap-0.5 align-middle" data-testid="conta-sugerida">
       <span className="inline-flex h-[13px] items-center rounded-full border border-[#9cb3e6] bg-[#e8eefc] px-1.5 text-[9.5px] leading-none text-[#1a2742]"
         title="sugerido pelo sistema — veja o porquê no ⓘ">{/* NF-CARTAO-SUGERE-02 — o histórico do fornecedor pesou: diz no selo */}
-        {sugestao.motivos.includes('fornecedor') ? 'sugerido · histórico' : 'sugerido'}</span>
+        {/* SUGESTAO-CNPJ-FAZENDA-01 — o porquê curto do degrau que decidiu ("27× nesta fazenda" / "45× com este fornecedor") */}
+        {sugestao.porque ? `sugerido · ${sugestao.porque}` : sugestao.motivos.includes('fornecedor') ? 'sugerido · histórico' : 'sugerido'}</span>
       {sugestao.motivos.map((m) => (
         <span key={m} className="text-[10px] leading-none" title={ICONE[m].t} data-testid={`conta-sugerida-motivo-${m}`}>{ICONE[m].i}</span>
       ))}
