@@ -2699,7 +2699,7 @@ export function FinanceiroV2Tab({ onBack, filtroAnoInicial, filtroMesInicial, on
                 </span>
               }>
 
-              {/* a grade (FIN-FILTROS-LAYOUT-01, Gabriel 01/12 09:44): L1 Período (1) · Atividade · Data por · Tipo · Status · Fazenda | L2 Safra ·
+              {/* a grade (FIN-FILTROS-LAYOUT-01, Gabriel 01/12 09:44): L1 Período (1) · Data por · Atividade · Tipo · Status · Fazenda (FIN-FILTROS-04, Gabriel 05/12 08:04) | L2 Safra ·
                   Cultura · Conta origem · Conta destino · Documento · Produto | L3 Macro · Grupo · Centro · Subcentro · Fornecedor (2, com a linha
                   CNPJ · cidade/UF SEMPRE reservada). Só a POSIÇÃO mudou: os blocos são os mesmos (filtros salvos/URL iguais).
                   `min-w-0` em cada célula: a faixa manda, o texto não empurra o vizinho (FIN-LISTA-LAYOUT-01). */}
@@ -2712,15 +2712,8 @@ export function FinanceiroV2Tab({ onBack, filtroAnoInicial, filtroMesInicial, on
                     anoMaisAntigo={anoMaisAntigoDaLista} todos={todosOsAnos}
                     className={cn('w-full', periodoAtivo ? 'border-[#9fb3d6] bg-[#eef3fb]' : 'border-[#1a2742] bg-white', 'text-[10px] text-[#1a2742]')} />
                 </div>
-                <div className="min-w-0">
-                  <label className={LBL}>Atividade</label>
-                  {/* FIN-FILTROS-03 (3, lote 115700) — ESCOLHA MÚLTIPLA em todo filtro: o SelectMultiplo de Status e Fornecedor */}
-                  <SelectMultiplo testid="filtro-atividade" valores={listaDoValor(atividadeFiltro)} plural="atividades"
-                    onValoresChange={(v) => setAtividadeFiltro(valorDaLista(v))} opcoes={opAtividade} semBusca
-                    valorInexistente={inexistente('atividadeFiltro')}
-                    triggerClassName={cn(campoCls(atividadeFiltro !== '__all__'), 'hover:bg-[#e6eaf1]')} />
-                </div>
-                <div className="min-w-0">
+                <div className="min-w-0" data-testid="filtro-data-por">
+                  {/* FIN-FILTROS-04 (Gabriel 08:04): o "Data por" é do PERÍODO — fica ao lado dele; escolha ÚNICA (o único filtro não múltiplo) */}
                   <label className={LBL}>Data por</label>
                   <Select value={dataPor} onValueChange={handleDataPorChange}>
                     <SelectTrigger className={campoCls(dataPor !== 'financeira')}><SelectValue /></SelectTrigger>
@@ -2731,6 +2724,14 @@ export function FinanceiroV2Tab({ onBack, filtroAnoInicial, filtroMesInicial, on
                       <SelectItem value="pagamento">Pagamento</SelectItem>
                     </SelectContent>
                   </Select>
+                </div>
+                <div className="min-w-0">
+                  <label className={LBL}>Atividade</label>
+                  {/* FIN-FILTROS-03 (3, lote 115700) — ESCOLHA MÚLTIPLA em todo filtro: o SelectMultiplo de Status e Fornecedor */}
+                  <SelectMultiplo testid="filtro-atividade" valores={listaDoValor(atividadeFiltro)} plural="atividades"
+                    onValoresChange={(v) => setAtividadeFiltro(valorDaLista(v))} opcoes={opAtividade} semBusca
+                    valorInexistente={inexistente('atividadeFiltro')}
+                    triggerClassName={cn(campoCls(atividadeFiltro !== '__all__'), 'hover:bg-[#e6eaf1]')} />
                 </div>
                 <div className="min-w-0">
                   <label className={LBL}>Tipo</label>
