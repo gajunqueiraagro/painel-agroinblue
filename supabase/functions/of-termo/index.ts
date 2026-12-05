@@ -11,7 +11,7 @@
  */
 import { createClient } from "https://esm.sh/@supabase/supabase-js@2.45.4";
 import { PDFDocument, StandardFonts, rgb, type PDFFont, type PDFPage } from "https://esm.sh/pdf-lib@1.17.1";
-import { blocosDoTermo, caminhoDoPdf, ipParcial, linhasDasEvidencias, preencherTermo, type DadosDoTermo, type Trecho } from "../_shared/of/termo.ts";
+import { blocosDoTermo, caminhoDoPdf, FRASE_RESTOS_DO_MODELO, ipParcial, linhasDasEvidencias, preencherTermo, restosDoModelo, type DadosDoTermo, type Trecho } from "../_shared/of/termo.ts";
 
 const corsHeaders = {
   "Access-Control-Allow-Origin": "*",
@@ -101,18 +101,34 @@ Deno.serve(async (req) => {
   /* a frase do banco (as nossas exceções são frases prontas; erro estranho nunca vai cru) */
   const frase = (e: { code?: string; message?: string } | null) => (e?.code === "22023" && e.message ? e.message : "Não consegui concluir agora. Tente de novo em instantes.");
 
+  /* OF-TERMO-V3 — o item 6 mostra "código · nome do banco"; a assinatura da PJ leva o CPF MASCARADO do representante (do cadastro do produtor) */
+  const lerBancos = async () => (await admin.from("bancos_referencia").select("codigo_banco, nome_banco, nome_curto").eq("ativo", true)).data ?? [];
+  const repCpfDoToken = async (token: string): Promise<string | null> => {
+    const hash = await sha256(new TextEncoder().encode(token));
+    const { data: a } = await admin.from("openfinance_termo_assinaturas").select("titular_id").eq("token_hash", hash).maybeSingle();
+    if (!a?.titular_id) return null;
+    const { data: t } = await admin.from("fiscal_titulares").select("rep_cpf").eq("id", a.titular_id).maybeSingle();
+    return t?.rep_cpf ? mascarado(t.rep_cpf) : null;
+  };
+  const dadosDoToken = async (token: string, data: Record<string, any>): Promise<DadosDoTermo> => ({ titular_nome: data.titular_nome,
+    titular_documento_mascarado: data.titular_documento_mascarado, titular_endereco: data.titular_endereco, representado: data.representado,
+    assinante_nome: data.assinante_nome, contas: Array.isArray(data.contas) ? data.contas : [], bancos: await lerBancos(),
+    representante_cpf_mascarado: data.representado ? await repCpfDoToken(token) : null });
+
   /* o PDF de um termo assinado (uma vez); falhar aqui não desfaz o aceite */
   const gerarPdf = async (id: string): Promise<{ ok: boolean; frase?: string }> => {
     const { data: a } = await admin.from("openfinance_termo_assinaturas").select("*").eq("id", id).maybeSingle();
     if (!a || !a.assinado_em) return { ok: false, frase: "Termo não assinado." };
     if (a.pdf_sha256) return { ok: true };
     const { data: v } = await admin.from("openfinance_termo_tecnospeed_versoes").select("versao, texto, texto_md5").eq("versao", a.versao).maybeSingle();
-    const { data: t } = await admin.from("fiscal_titulares").select("nome, documento, endereco, numero, bairro, municipio, uf, rep_nome").eq("id", a.titular_id).maybeSingle();
+    const { data: t } = await admin.from("fiscal_titulares").select("nome, documento, endereco, numero, bairro, municipio, uf, rep_nome, rep_cpf").eq("id", a.titular_id).maybeSingle();
+    const bancos = await lerBancos();
     if (!v || !t) return { ok: false, frase: "Não achei o texto ou o cadastro do termo." };
     const dados: DadosDoTermo = {
       titular_nome: t.nome, titular_documento_mascarado: mascarado(t.documento),
       titular_endereco: [t.endereco, t.numero, t.bairro].filter(Boolean).join(", ") + (t.municipio ? ` · ${t.municipio}/${t.uf ?? ""}` : ""),
       representado: a.representado, assinante_nome: a.representado ? (t.rep_nome ?? "—") : t.nome, contas: Array.isArray(a.contas) ? a.contas : [],
+      representante_cpf_mascarado: t.rep_cpf ? mascarado(t.rep_cpf) : null, bancos,
     };
     const evid = linhasDasEvidencias({ protocolo: a.id, versao: v.versao, texto_md5: v.texto_md5, canal: a.canal, email_destino: a.email_destino, criado_em: a.criado_em,
       enviado_em: a.enviado_em, aberto_em: a.aberto_em, aberturas: a.aberturas, assinado_em: a.assinado_em, nome_digitado: a.nome_digitado, nome_confere: a.nome_confere,
@@ -131,10 +147,20 @@ Deno.serve(async (req) => {
     if (acao === "abrir") {
       const { data, error } = await admin.rpc("_fn_of_termo_por_token", { p_token: token, p_abrir: true });
       if (error || !data) return fim(error?.code === "22023" ? 404 : 500, { ok: false, frase: frase(error) });
-      const dados: DadosDoTermo = { titular_nome: data.titular_nome, titular_documento_mascarado: data.titular_documento_mascarado, titular_endereco: data.titular_endereco,
-        representado: data.representado, assinante_nome: data.assinante_nome, contas: Array.isArray(data.contas) ? data.contas : [] };
-      return fim(200, { ok: true, situacao: data.situacao, texto: preencherTermo(data.texto, dados), assinante_nome: data.assinante_nome,
+      const dados = await dadosDoToken(token, data);
+      const texto = preencherTermo(data.texto, dados);
+      /* OF-TERMO-V3 — a TRAVA: o termo com resto de modelo ("[…]", "☐", "não se aplica") não sai para o titular */
+      if (data.situacao === "aberto" && restosDoModelo(texto).length) return fim(409, { ok: false, frase: FRASE_RESTOS_DO_MODELO, restos: true });
+      return fim(200, { ok: true, situacao: data.situacao, texto, assinante_nome: data.assinante_nome,
         pj: !!data.representado, empresa: data.representado?.nome ?? null, expira_em: data.expira_em, contas: dados.contas.length });
+    }
+    /* OF-TERMO-V3 — a mesma TRAVA antes de gravar o aceite (o texto que o titular assinaria é conferido de novo) */
+    {
+      const { data: t } = await admin.rpc("_fn_of_termo_por_token", { p_token: token, p_abrir: false });
+      if (t && t.situacao === "aberto") {
+        const texto = preencherTermo(t.texto, await dadosDoToken(token, t));
+        if (restosDoModelo(texto).length) return fim(409, { ok: false, frase: FRASE_RESTOS_DO_MODELO, restos: true });
+      }
     }
     const nome = typeof corpo.nome === "string" ? corpo.nome.slice(0, 160) : "";
     const cpf = typeof corpo.cpf === "string" ? corpo.cpf.slice(0, 20) : "";

@@ -49,17 +49,18 @@ function api(titulares: Titular[]): ProdutoresApi {
 function montar(titulares: Titular[] = [PENDENTE, COMPLETO], largura = 1440) {
   Object.defineProperty(window, 'innerWidth', { configurable: true, writable: true, value: largura });
   const qc = new QueryClient({ defaultOptions: { queries: { retry: false } } });
-  return render(<QueryClientProvider client={qc}><ProdutoresApiProvider api={api(titulares)}><ProdutoresTela /></ProdutoresApiProvider></QueryClientProvider>);
+  return render(<QueryClientProvider client={qc}><ProdutoresApiProvider api={api(titulares)}><ProdutoresTela modoInicial="editar" /></ProdutoresApiProvider></QueryClientProvider>);
 }
 
 describe('PROD-PENDENCIAS-VISIVEIS-01', () => {
   it('V1 o mapa conhece exatamente os textos da função do banco', () => {
-    const sql = readFileSync('supabase/migrations/20261028117290_cadastro_produtor_01.sql', 'utf8');
+    /* a definição VIGENTE é a do lote 119940 (PRODUTORES-CONTATOS-01: + o que falta para o Open Finance) */
+    const sql = readFileSync('supabase/migrations/20261028119940_produtores_contatos_pessoais.sql', 'utf8');
     const i = sql.indexOf('function public._fn_fiscal_titular_pendencias');
     expect(i).toBeGreaterThan(0);
-    const corpo = sql.slice(i, sql.indexOf('$$;', i));
+    const corpo = sql.slice(i, sql.indexOf('$function$;', i));
     const textos = [...corpo.matchAll(/then '([^']+)' end/g)].map(m => m[1]);
-    expect(textos.length).toBe(7);
+    expect(textos.length).toBe(15);
     expect([...textos].sort()).toEqual(Object.keys(ONDE_RESOLVER).sort());
   });
 
@@ -67,17 +68,19 @@ describe('PROD-PENDENCIAS-VISIVEIS-01', () => {
     const l = pendenciasDaFicha(['Sem fazenda', 'Texto novo do banco', 'Sem e-mail fiscal']);
     expect(l.map(p => [p.texto, p.aba])).toEqual([['Sem fazenda', 'fazendas'], ['Texto novo do banco', null], ['Sem e-mail fiscal', 'identificacao']]);
     expect(pendenciasPorAba(['Sem e-mail fiscal', 'Sem data de nascimento', 'Sem regime do IR'])).toEqual({ identificacao: 2, fiscal: 1 });
-    expect(frasesPorCampo(['Endereço fiscal incompleto'])).toEqual({ endereco: 'Endereço fiscal incompleto' });
+    expect(frasesPorCampo(['Endereço sem bairro', 'Endereço sem CEP'])).toEqual({ bairro: 'Endereço sem bairro', cep: 'Endereço sem CEP' });
   });
 
   it('V3 o selo abre a lista e o atalho leva à aba com a frase sob o campo', async () => {
     montar();
     const botao = await screen.findByTestId('produtor-pendencias-botao');
-    expect(botao.textContent).toContain('3');
+    /* PRODUTORES-TELA-02 (5): o cabeçalho DIZ o que falta */
+    expect(screen.getByTestId('produtor-pendencias-resumo').textContent).toBe('e-mail das notas · regime do IR · fazenda');
     fireEvent.click(botao);
     const lista = await screen.findByTestId('produtor-pendencias-lista');
     const itens = within(lista).getAllByTestId('produtor-pendencia');
-    expect(itens.map(i => i.textContent)).toEqual(['Sem e-mail fiscalIdentificação', 'Sem regime do IRFiscal', 'Sem fazendaFazendas']);
+    /* PRODUTORES-CONTATOS-01: cada item diz PARA QUE falta */
+    expect(itens.map(i => i.textContent)).toEqual(['para a nota: e-mail das notasIdentificação', 'para o LCDPR: regime do IRFiscal', 'para o LCDPR: fazendaFazendas']);
     expect(screen.getByTestId('produtor-frase-email').textContent).toBe('Sem e-mail fiscal');
     fireEvent.click(itens[1]);
     await waitFor(() => expect(screen.getByTestId('produtor-aba-fiscal-miolo')).toBeTruthy());
@@ -85,22 +88,15 @@ describe('PROD-PENDENCIAS-VISIVEIS-01', () => {
     expect(screen.getByTestId('produtor-frase-condicao').textContent).toBe('');
   });
 
-  it('V4 o ponto âmbar com o número por aba', async () => {
+  it('V4 (PRODUTORES-TELA-02) as Abas da casa: o nº de pendências da aba no title (o nome por extenso, o longo no title); o resumo no cabeçalho', async () => {
     montar();
     await screen.findByTestId('produtor-pendencias-botao');
-    expect(screen.getByTestId('produtor-guia-identificacao').textContent).toContain('● 1');
-    expect(screen.getByTestId('produtor-guia-fiscal').textContent).toContain('● 1');
-    expect(screen.getByTestId('produtor-guia-fazendas').textContent).toContain('● 1');
-    expect(screen.getByTestId('produtor-guia-contas').textContent).not.toContain('●');
-  });
-
-  it('V4b abaixo de 1200px o número da aba vai só no title (as seis abas cabem a 750px)', async () => {
-    montar([PENDENTE, COMPLETO], 918);
-    await screen.findByTestId('produtor-pendencias-botao');
-    const guia = screen.getByTestId('produtor-guia-fiscal');
-    expect(guia.textContent).not.toContain('●');
-    expect(guia.closest('button')?.getAttribute('title')).toBe('Fiscal e Reforma · 1 pendência(s)');
-    expect(screen.getByTestId('produtor-guia-contas').closest('button')?.getAttribute('title')).toBe('Contas bancárias');
+    const titulo = (v: string) => screen.getByTestId(`produtor-guia-${v}`).getAttribute('title');
+    expect(titulo('identificacao')).toBe('Identificação · 1 pendência(s)');
+    expect(titulo('fiscal')).toBe('Fiscal e Reforma · 1 pendência(s)');
+    expect(titulo('fazendas')).toBe('Fazendas e participação · 1 pendência(s)');
+    expect(titulo('contas')).toBe('Contas bancárias');
+    expect(screen.getByTestId('produtor-guia-fiscal').textContent).toContain('Fiscal');
   });
 
   it('V5 a lista mostra o CPF mascarado; o CNPJ inteiro', async () => {

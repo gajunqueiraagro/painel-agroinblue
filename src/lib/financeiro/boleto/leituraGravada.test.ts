@@ -122,7 +122,10 @@ const ASSINATURA: Record<string, string> = { 'caixa-1': '8591035d6c3d97bd2416cca
   'caixa-12': '4d5a05218fffa7699dcd7f81b6f1fa8b',
   /* caixa-13 (Code 6, 03/12, FOLHA peça 4): o pedido do recibo do contador leva o anexo a tirar e o documento do mês (folhaNaCaixa, na cadeia do
      lerDaCaixa); a LEITURA não muda — sobe a versão pela regra (mudou um arquivo da cadeia) */
-  'caixa-13': '84aca82bbf0faae6708e10bb333320fb' };
+  'caixa-13': '84aca82bbf0faae6708e10bb333320fb',
+  /* caixa-14 (Code 5, 04/12, CAIXA-BOLETO-CRIA-01): o candidato 'longe' (caixaApi), o "Criar lançamento" e o prefill do boleto (caixaPorEmail),
+     na cadeia do lerDaCaixa; a LEITURA não muda — sobe a versão pela regra (mudou um arquivo da cadeia) */
+  'caixa-14': '58004c7a39e2c9dc23f0a7cb85eb27fc' };
 
 describe('a versão do leitor', () => {
   it('o leitor de hoje tem a assinatura desta versão (mudou um arquivo do leitor = suba LEITOR_VERSAO)', () => {

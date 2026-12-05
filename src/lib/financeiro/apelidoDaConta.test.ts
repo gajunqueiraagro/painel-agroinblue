@@ -54,8 +54,8 @@ describe('FIN-LISTA-CONTA-01 — o apelido no cadastro e na lista', () => {
   it('a lista: o th "Conta" entre Doc. e Forma, a célula com o apelido e o nome inteiro no title; some só no Ampliado com as contas', () => {
     const tela = readFileSync(resolve(__dirname, '../../pages/FinanceiroV2Tab.tsx'), 'utf8');
     const iDoc = tela.indexOf("toggleSort('doc')}>Doc.");
-    const iConta = tela.indexOf('data-testid="th-conta">Conta</ThDaLista>');
-    const iForma = tela.indexOf('passe o mouse na linha: diz o quê)">Forma</ThDaLista>');
+    const iConta = tela.indexOf('data-testid="th-conta" ordenar={() => toggleSort(\'conta\')}>Conta<SortIndicator field="conta" /></ThDaLista>');   // FIN-ORDENAR-TODAS-01: ordena
+    const iForma = tela.indexOf('passe o mouse na linha: diz o quê)" ordenar={() => toggleSort(\'forma\')}>Forma<SortIndicator field="forma" /></ThDaLista>');
     expect(iDoc).toBeGreaterThan(0);
     expect(iConta).toBeGreaterThan(iDoc);
     expect(iForma).toBeGreaterThan(iConta);

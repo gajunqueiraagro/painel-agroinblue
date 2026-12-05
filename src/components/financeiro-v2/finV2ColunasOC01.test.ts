@@ -74,7 +74,7 @@ describe('a coluna Vínc. (FIN-V2-COLUNAS-02; era "OC")', () => {
     expect(tela.match(/sticky left-\[(28|74|120)px\]/g)?.length).toBe(3);   // os três `th` congelados
     expect((tela + peca).match(/left-\[(68|108)px\]/g)).toBeNull();
     expect(larguras('normal').slice(0, 4)).toEqual([28, 46, 46, 46]);
-    expect(tela).toContain('>Vínc.</ThDaLista>');
+    expect(tela).toContain('>Vínc.<SortIndicator field="vinc" /></ThDaLista>');   // FIN-ORDENAR-TODAS-01: ordena
   });
 });
 
@@ -154,7 +154,7 @@ describe('passo 3 — clipe, Doc. e origem (lidos da fonte da lista)', () => {
     expect(linha.slice(valor, clipe).match(/<td|<Celula/g)).toEqual(['<Celula', '<Celula', '<td']);    // o Valor, a LC e o `<td` do clipe
     expect(linha.slice(valor, clipe)).toContain('{comLivro && <CelulaDoLivro ');
     expect(/<td className="[^"]*sticky[^"]*" data-testid="celula-clipe"/.test(linha)).toBe(false);
-    const [thValor, thClipe, thDoc] = ordem(tela, "toggleSort('valor')}", '>Anexo</ThDaLista>', "toggleSort('doc')}");
+    const [thValor, thClipe, thDoc] = ordem(tela, "toggleSort('valor')}", '>Anexo<SortIndicator field="anexo" /></ThDaLista>', "toggleSort('doc')}");
     expect(thClipe).toBeGreaterThan(thValor);
     expect(thDoc).toBeGreaterThan(thClipe);
     for (const modo of ['normal', 'amp', 'ampSem'] as const) {
@@ -166,7 +166,7 @@ describe('passo 3 — clipe, Doc. e origem (lidos da fonte da lista)', () => {
   });
   /* DOC-ANEXO-E-IMPORT-01 F2 — o clipe ABRE (o `ClipeDaLinha`); o número sai das linhas da aba (`quantasLinhasDoClipe`) e o `title`, do resumo */
   it('o clipe acende por `doc.clipe`, com o que tem no `title`, e é o `ClipeDaLinha` (abre sem o modal)', () => {
-    expect(tela).toContain('separador title="Documentos anexados: clique no clipe para abrir">Anexo</ThDaLista>');
+    expect(tela).toContain('separador ordenar={() => toggleSort(\'anexo\')} title="Documentos anexados: clique no clipe para abrir">Anexo<SortIndicator field="anexo" /></ThDaLista>');
     expect(tela).not.toContain('aria-label="Origem"');
     /* FIN-PRONTO-PAGAR-02: + o documento que falta (clipe âmbar) e o "Anexar" que abre a aba Documentos */
     expect(tela).toContain('qtd={doc.clipe ? Math.max(1, quantasLinhasDoClipe(documentosPorLancamento?.get(l.id))) : 0} resumo={doc.resumo}');

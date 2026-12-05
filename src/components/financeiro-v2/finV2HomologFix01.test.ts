@@ -22,7 +22,7 @@ describe('item 3 — lista sem a coluna OC de 58px, "..." sempre visivel, "Abrir
      codigo da OC — `CelulaOC` — continua fora da lista: era ela que empurrava a tabela para a rolagem). A soma segue 874. */
   /* ⚠ CONTRATO MUDOU DE NOVO NO FIN-V2-COLUNAS-02 (Gabriel, 16/10): a coluna e' a "Vinc.", com todos os selos de vinculo. */
   it('a celula de 58px da OC segue fora das linhas; a coluna dos vinculos e a linha vazia ocupa todas as colunas', () => {
-    expect(tela).toContain('>Vínc.</ThDaLista>');
+    expect(tela).toContain('>Vínc.<SortIndicator field="vinc" /></ThDaLista>');   // FIN-ORDENAR-TODAS-01: ordena
     expect(tela).not.toContain('<CelulaOC oc={lancamentosComOC.get(l.id)}');
     /* FIN-PRONTO-PAGAR-01 PR B: + a coluna Forma (16 na normal, 18 no Ampliado com as contas) */
     /* LIVRO CAIXA F1: + a coluna LC com produtor rural */

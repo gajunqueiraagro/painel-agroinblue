@@ -321,6 +321,9 @@ interface Props {
   };
   /** FIN-NFE-XML-01d — chamado quando o LANCAMENTO (ou o parcelamento) nasceu; os documentos vem depois. */
   onLancamentoCriado?: () => void;
+  /** CAIXA-BOLETO-CRIA-01 (o mock aprovado 17:41) — o Novo aberto pelo "Criar lançamento" da Caixa: o botão diz "Salvar e ligar o boleto" (quem liga é a
+   *  Caixa, depois de salvar). Só o rótulo e o `title`; o formulário é o de sempre. */
+  doBoleto?: boolean;
   /**
    * Esconde o bloco de Frequência/Modalidade/Parcelas.
    *
@@ -676,7 +679,7 @@ const REGRA_DA_NF_LIDA: RegraDeAceite = { tipos: ['xml', 'pdf'] };
 
 export function LancamentoV2Dialog({
   open, carregando, onClose, onSave, onDelete, lancamento: lancamentoDaProp, fazendas, contas, contasInativas, classificacoes,
-  fornecedores, safras, defaultFazendaId, onCriarFornecedor, prefill: prefillDaProp, lockedFields: travasDaProp, onLancamentoCriado,
+  fornecedores, safras, defaultFazendaId, onCriarFornecedor, prefill: prefillDaProp, lockedFields: travasDaProp, onLancamentoCriado, doBoleto = false,
   ocultarParcelamento, parceladoDoExtrato, tiposOperacaoPermitidos, origemOC,
   referenciaOperacionalInfo, excelContext, permiteEditarFavorecidoOC, onAbrirOperacaoOC, onAbrirContrato, onTrocarLancamento, onAbrirFuncionario,
   documentosAntesDeSalvar, onLerNotaFiscal, onLerNotaNoNovo, abaInicial,
@@ -2824,6 +2827,7 @@ export function LancamentoV2Dialog({
     if (isEdit) return 'Salvar Alterações';
     if (modoOC) return formaPagamentoParc === 'parcelada' ? `Programar ${numParcelas} parcelas` : modoOC.natureza === 'obrigacao' ? 'Lançar despesa' : 'Programar';
     if (formaPagamentoParc === 'parcelada') return `Criar ${numParcelas} Parcelas`;
+    if (doBoleto) return 'Salvar e ligar o boleto';
     return 'Criar Lançamento';
   };
 
@@ -4602,7 +4606,8 @@ export function LancamentoV2Dialog({
               /* NOTA-NOVA-MODAL-REAL — largura mínima onde cabem "Criar Lançamento" e "Criar 10 Parcelas": trocar À vista ↔ Parcelada (ou a nota
                  com N duplicatas ↔ sem) não empurra o rodapé (gate ui-desloca `nota-nova-modal`, 30/10: o botão andava 9px; o de 10 parcelas mede
                  ~100px no print de 1440) */
-              <Button tabIndex={17} onClick={() => handleSubmit()} disabled={saving || gravandoDocs || !canSave} className="h-[22px] min-w-[104px] px-[9px] text-[10px] font-semibold shadow-md shadow-primary/25 ring-1 ring-primary/20">
+              <Button tabIndex={17} onClick={() => handleSubmit()} disabled={saving || gravandoDocs || !canSave}
+                title={doBoleto && !isEdit ? 'grava o lançamento e a Caixa liga o boleto a ele (programado pelo documento: vencimento, valor, forma Boleto e linha digitável)' : undefined} className="h-[22px] min-w-[104px] px-[9px] text-[10px] font-semibold shadow-md shadow-primary/25 ring-1 ring-primary/20">
                 {gravandoDocs ? 'Gravando documentos…' : getSubmitLabel()}
               </Button>
             )}

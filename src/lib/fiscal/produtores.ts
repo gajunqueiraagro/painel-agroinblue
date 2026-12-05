@@ -9,6 +9,7 @@
  * ⚠ A COMPOSIÇÃO DA FAZENDA ("com quem divide") sai da MESMA lista (`fn_fiscal_titulares_lista` → `fazendas` de cada titular, a versão
  * vigente hoje): `composicaoPorFazenda` só agrupa.
  */
+import { mascararCep, mascararTelefone } from '@/lib/validadores';
 import { dataBR } from '@/lib/datas/dataBR';
 
 export type Papel = 'produtor' | 'terceiro';
@@ -27,11 +28,20 @@ export interface ParticipacaoDoTitular {
 export interface EmpresaDoGrupo { empresa_id: string; empresa: string; participacao: number; atividade: string | null; entra_no_limite: boolean }
 export interface Titular {
   id: string; nome: string; documento: string; documento_formatado: string; tipo: Tipo; papel: Papel; cnpj_produtor: string | null;
-  nascimento: string | null; email_fiscal: string | null; endereco: string | null; municipio: string | null; uf: string | null; cep: string | null;
-  regime_ir: RegimeIr | null; ativo: boolean; ies: IeDoTitular[]; fazendas: ParticipacaoDoTitular[];
+  nascimento: string | null; email_fiscal: string | null; endereco: string | null; numero: string | null; bairro: string | null; municipio: string | null;
+  uf: string | null; cep: string | null; regime_ir: RegimeIr | null; ativo: boolean; ies: IeDoTitular[]; fazendas: ParticipacaoDoTitular[];
   condicao_ibs: { condicao: CondicaoIbs; desde: string | null; motivo: string | null } | null;
   grupo: EmpresaDoGrupo[]; contas: Array<{ conta_id: string; conta: string }>; acordos: number; pendencias: string[];
+  /** PRODUTORES-CONTATOS-01 (lote 119940): os contatos pessoais e o representante da PJ (telefones e CPF só dígitos, como o banco grava) */
+  contatos: Record<CampoDeContato, string | null>;
 }
+
+export type CampoDeContato = 'nome_uso' | 'email_pessoal' | 'celular' | 'telefone_fixo' | 'contato_preferencia' | 'contato_alt_nome' | 'contato_alt_relacao'
+  | 'contato_alt_celular' | 'contato_alt_email' | 'rep_nome' | 'rep_cpf' | 'rep_cargo' | 'rep_email' | 'rep_celular';
+export const CAMPOS_DE_CONTATO: readonly CampoDeContato[] = ['nome_uso', 'email_pessoal', 'celular', 'telefone_fixo', 'contato_preferencia', 'contato_alt_nome',
+  'contato_alt_relacao', 'contato_alt_celular', 'contato_alt_email', 'rep_nome', 'rep_cpf', 'rep_cargo', 'rep_email', 'rep_celular'];
+export const CAMPOS_DE_TELEFONE: ReadonlySet<CampoDeContato> = new Set<CampoDeContato>(['celular', 'telefone_fixo', 'contato_alt_celular', 'rep_celular']);
+
 export interface Acordo {
   acordo_id: string; nome: string; produtor_id: string; produtor: string; terceiro_id: string; terceiro: string; fazenda_id: string | null;
   fazenda: string | null; parte_produtor: number | null; documento_em: DocumentoEm; como_paga: ComoPaga; palavras: string[];
@@ -60,10 +70,17 @@ const COMO: readonly ComoPaga[] = ['transfere_ao_terceiro', 'direto'];
 export function titularDaLinha(r: Linha): Titular {
   const c = ehLinha(r.condicao_ibs) ? r.condicao_ibs : null;
   const condicao = c ? umDe(CONDICOES_IBS, c.condicao) : null;
+  const contatos = Object.fromEntries(CAMPOS_DE_CONTATO.map(k => [k, txt(r[k])]));
   return {
+    contatos: { nome_uso: contatos.nome_uso ?? null, email_pessoal: contatos.email_pessoal ?? null, celular: contatos.celular ?? null,
+      telefone_fixo: contatos.telefone_fixo ?? null, contato_preferencia: contatos.contato_preferencia ?? null, contato_alt_nome: contatos.contato_alt_nome ?? null,
+      contato_alt_relacao: contatos.contato_alt_relacao ?? null, contato_alt_celular: contatos.contato_alt_celular ?? null,
+      contato_alt_email: contatos.contato_alt_email ?? null, rep_nome: contatos.rep_nome ?? null, rep_cpf: contatos.rep_cpf ?? null,
+      rep_cargo: contatos.rep_cargo ?? null, rep_email: contatos.rep_email ?? null, rep_celular: contatos.rep_celular ?? null },
     id: String(r.id ?? ''), nome: txt(r.nome) ?? '', documento: txt(r.documento) ?? '', documento_formatado: txt(r.documento_formatado) ?? txt(r.documento) ?? '',
     tipo: r.tipo === 'PJ' ? 'PJ' : 'PF', papel: r.papel === 'terceiro' ? 'terceiro' : 'produtor', cnpj_produtor: txt(r.cnpj_produtor),
-    nascimento: txt(r.nascimento), email_fiscal: txt(r.email_fiscal), endereco: txt(r.endereco), municipio: txt(r.municipio), uf: txt(r.uf),
+    nascimento: txt(r.nascimento), email_fiscal: txt(r.email_fiscal), endereco: txt(r.endereco), numero: txt(r.numero), bairro: txt(r.bairro),
+    municipio: txt(r.municipio), uf: txt(r.uf),
     cep: txt(r.cep), regime_ir: umDe(REGIMES, r.regime_ir), ativo: r.ativo !== false,
     ies: linhas(r.ies).map(i => ({ uf: txt(i.uf) ?? '', ie: txt(i.ie) ?? '', fazenda_id: txt(i.fazenda_id) })),
     fazendas: linhas(r.fazendas).map(f => ({
@@ -162,17 +179,40 @@ export const somaDaFazenda = (partes: ReadonlyArray<{ participacao: number }>): 
 /* ── o formulário da ficha (Identificação + regime do IR) ─────────────────────────────────────────────────────────────────── */
 export interface FormTitular {
   nome: string; documento: string; papel: Papel; cnpj_produtor: string; nascimento: string; email_fiscal: string; endereco: string;
-  municipio: string; uf: string; cep: string; regime_ir: RegimeIr | ''; ies: IeDoTitular[];
+  /* PRODUTORES-CONTATOS-01 (Chat 15:31, lote 119940): os contatos PESSOAIS (o termo do OF vai para o e-mail pessoal / o do representante) — o
+     email_fiscal é o das notas (contador). Telefones mascarados na tela; o banco grava só dígitos. */
+  nome_uso: string; email_pessoal: string; celular: string; telefone_fixo: string; contato_preferencia: '' | 'email' | 'whatsapp';
+  contato_alt_nome: string; contato_alt_relacao: string; contato_alt_celular: string; contato_alt_email: string;
+  rep_nome: string; rep_cpf: string; rep_cargo: string; rep_email: string; rep_celular: string;
+  /* PRODUTORES-TELA-02: o endereço em partes (lote 119910: o Gravar aceita número e bairro) */
+  numero: string; bairro: string; municipio: string; uf: string; cep: string; regime_ir: RegimeIr | ''; ies: IeDoTitular[];
 }
 export const FORM_VAZIO: FormTitular = {
-  nome: '', documento: '', papel: 'produtor', cnpj_produtor: '', nascimento: '', email_fiscal: '', endereco: '', municipio: '', uf: '', cep: '',
+  nome: '', documento: '', papel: 'produtor', cnpj_produtor: '', nascimento: '', email_fiscal: '', endereco: '',
+  nome_uso: '', email_pessoal: '', celular: '', telefone_fixo: '', contato_preferencia: '', contato_alt_nome: '', contato_alt_relacao: '', contato_alt_celular: '',
+  contato_alt_email: '', rep_nome: '', rep_cpf: '', rep_cargo: '', rep_email: '', rep_celular: '', numero: '', bairro: '', municipio: '', uf: '', cep: '',
   regime_ir: '', ies: [],
 };
+function contatosDoForm(c: Titular['contatos'] | undefined): Pick<FormTitular, CampoDeContato> {
+  const v = (k: CampoDeContato): string => {
+    const x = c?.[k] ?? '';
+    return CAMPOS_DE_TELEFONE.has(k) ? mascararTelefone(x) : k === 'rep_cpf' && x.length === 11 ? `${x.slice(0, 3)}.${x.slice(3, 6)}.${x.slice(6, 9)}-${x.slice(9)}` : x;
+  };
+  const pref = c?.contato_preferencia;
+  return {
+    nome_uso: v('nome_uso'), email_pessoal: v('email_pessoal'), celular: v('celular'), telefone_fixo: v('telefone_fixo'),
+    contato_preferencia: pref === 'email' || pref === 'whatsapp' ? pref : '', contato_alt_nome: v('contato_alt_nome'), contato_alt_relacao: v('contato_alt_relacao'),
+    contato_alt_celular: v('contato_alt_celular'), contato_alt_email: v('contato_alt_email'), rep_nome: v('rep_nome'), rep_cpf: v('rep_cpf'), rep_cargo: v('rep_cargo'),
+    rep_email: v('rep_email'), rep_celular: v('rep_celular'),
+  };
+}
 export function formDoTitular(t: Titular | null): FormTitular {
   if (!t) return { ...FORM_VAZIO, ies: [] };
   return {
     nome: t.nome, documento: t.documento_formatado, papel: t.papel, cnpj_produtor: t.cnpj_produtor ?? '', nascimento: t.nascimento ?? '',
-    email_fiscal: t.email_fiscal ?? '', endereco: t.endereco ?? '', municipio: t.municipio ?? '', uf: t.uf ?? '', cep: t.cep ?? '',
+    ...contatosDoForm(t.contatos),
+    email_fiscal: t.email_fiscal ?? '', endereco: t.endereco ?? '', numero: t.numero ?? '', bairro: t.bairro ?? '', municipio: t.municipio ?? '', uf: t.uf ?? '',
+    cep: t.cep ? mascararCep(t.cep) : '',   /* PRODUTORES-TELA-02: o CEP já mascarado (00000-000); o banco tira a pontuação ao gravar */
     regime_ir: t.regime_ir ?? '', ies: t.ies.map(i => ({ ...i })),
   };
 }
@@ -187,8 +227,8 @@ const iesIguais = (a: readonly IeDoTitular[], b: readonly IeDoTitular[]): boolea
 };
 /** O `p_dados` da `fn_fiscal_titular_gravar`: no NOVO, tudo; na edição, só o que mudou (chave ausente = o banco mantém; vazio = limpa). */
 export function dadosDoForm(antes: FormTitular | null, depois: FormTitular): Record<string, unknown> {
-  const campos: Array<keyof Omit<FormTitular, 'ies'>> = ['nome', 'documento', 'papel', 'nascimento', 'email_fiscal', 'endereco',
-    'municipio', 'uf', 'cep', 'regime_ir'];
+  const campos: Array<keyof Omit<FormTitular, 'ies'>> = ['nome', 'documento', 'papel', 'nascimento', 'email_fiscal', 'endereco', ...CAMPOS_DE_CONTATO,
+    'numero', 'bairro', 'municipio', 'uf', 'cep', 'regime_ir'];
   const d: Record<string, unknown> = {};
   for (const c of campos) {
     const v = depois[c].trim();
@@ -212,8 +252,11 @@ export function pendenciasDoForm(f: FormTitular): Partial<Record<'nome' | 'docum
 /* ── a prévia do banco (as funções devolvem formatos parecidos; a tela mostra uma lista de frases) ───────────────────────── */
 export interface Previa { frase: string; linhas: string[]; avisos: string[]; nadaMuda: boolean }
 const ROTULO_CAMPO: Record<string, string> = {
-  nome: 'Nome', documento: 'CPF/CNPJ', papel: 'Papel', cnpj_produtor: 'CNPJ do produtor PF', nascimento: 'Nascimento', email_fiscal: 'E-mail que recebe as notas',
-  endereco: 'Endereço', municipio: 'Município', uf: 'UF', cep: 'CEP', regime_ir: 'Regime do IR', ativo: 'Ativo', ies: 'Inscrições estaduais',
+  nome: 'Nome', documento: 'CPF/CNPJ', papel: 'Papel', cnpj_produtor: 'CNPJ do produtor PF', nascimento: 'Nascimento', email_fiscal: 'E-mail que recebe as notas', nome_uso: 'Nome de uso', email_pessoal: 'E-mail pessoal', celular: 'Celular / WhatsApp',
+  telefone_fixo: 'Telefone fixo', contato_preferencia: 'Preferência de contato', contato_alt_nome: 'Contato alternativo', contato_alt_relacao: 'Relação',
+  contato_alt_celular: 'Celular do contato alternativo', contato_alt_email: 'E-mail do contato alternativo', rep_nome: 'Representante legal',
+  rep_cpf: 'CPF do representante', rep_cargo: 'Cargo do representante', rep_email: 'E-mail do representante', rep_celular: 'Celular do representante',
+  endereco: 'Logradouro', numero: 'Número', bairro: 'Bairro', municipio: 'Município', uf: 'UF', cep: 'CEP', regime_ir: 'Regime do IR', ativo: 'Ativo', ies: 'Inscrições estaduais',
   produtor_id: 'Produtor', terceiro_id: 'Terceiro', fazenda_id: 'Fazenda', parte_produtor: 'Parte do produtor', documento_em: 'Documento em nome de',
   como_paga: 'Como paga', palavras: 'Palavras da sugestão', vigencia_inicio: 'Início', vigencia_fim: 'Fim', observacao: 'Observação',
 };

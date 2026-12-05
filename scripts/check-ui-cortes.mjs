@@ -1603,7 +1603,7 @@ const CENARIOS = [
     const seq = (...f) => async (p) => { for (const x of f) await x(p); };
     const clicar = (sel) => async (p) => { await p.locator(sel).first().click(); await p.waitForTimeout(600); };
     return [
-      { nome: 'produtores', url: URL, tamanhos: T },
+      { nome: 'produtores', url: URL, tamanhos: [...T, [1168, 657]] },
       { nome: 'produtores-fazendas', url: URL, tamanhos: T, antes: aba('Fazendas') },
       { nome: 'produtores-fiscal', url: URL, tamanhos: T, antes: aba('Fiscal') },
       { nome: 'produtores-contas', url: URL, tamanhos: T, antes: aba('Contas') },
@@ -1621,6 +1621,9 @@ const CENARIOS = [
       { nome: 'produtores-terceiro', url: URL, tamanhos: T, antes: seq(titular('Terceiro Exemplo'), aba('Fazendas')) },
       { nome: 'produtores-pj', url: URL, tamanhos: T, antes: titular('Agropecuária Exemplo') },
       { nome: 'produtores-novo', url: URL, tamanhos: T, antes: clicar('[data-testid="produtores-novo"]') },
+      /* CADASTROS-PADRAO-01 — a ficha abre em VER (produtores, produtores-pj); o formulário segue medido em EDITAR (&modo=editar), PF e PJ */
+      { nome: 'produtores-editar', url: `${URL}&modo=editar`, tamanhos: [...T, [1168, 657]] },
+      { nome: 'produtores-pj-editar', url: `${URL}&modo=editar`, tamanhos: T, antes: titular('Agropecuária Exemplo') },
       { nome: 'produtores-composicao', url: URL, tamanhos: T, regiao: '[role="dialog"]',
         antes: seq(aba('Fazendas'), clicar('[data-testid="produtor-fazenda"] button[title="editar a composição desta fazenda"]')) },
       { nome: 'produtores-acordo', url: URL, tamanhos: T, regiao: '[role="dialog"]', antes: seq(aba('Fazendas'), clicar('[data-testid="produtor-acordo-novo"]')) },
@@ -1748,6 +1751,11 @@ const CENARIOS = [
     const R = '[data-testid="caixa-de-boletos"]';
     return [
       { nome: 'caixa-boletos', url: URL, tamanhos: T, regiao: R, antes: pronto },
+      /* CAIXA-BOLETO-CRIA-01 — a busca leva às linhas novas: o achado LONGE ("Ligar e mover para 14/12" · "Criar mesmo assim") e o sem par ("Criar lançamento") */
+      { nome: 'caixa-boletos-criar', url: URL, tamanhos: T, regiao: R, antes: async (p) => { await pronto(p);
+        await p.locator('[data-testid="caixa-busca"]').fill('Fornecedor B'); await p.waitForTimeout(500); } },
+      { nome: 'caixa-boletos-longe', url: URL, tamanhos: T, regiao: R, antes: async (p) => { await pronto(p);
+        await p.locator('[data-testid="caixa-busca"]').fill('Seguradora'); await p.waitForTimeout(500); } },
       { nome: 'caixa-boletos-arrastados', url: URL, tamanhos: T, regiao: R, antes: soltar },
       { nome: 'caixa-boletos-senha-aberta', url: URL, tamanhos: T, regiao: R, antes: async (p) => {
         await pronto(p); await p.locator('[data-testid="sugestao-de-senha"]').first().click(); await p.waitForTimeout(700); } },
@@ -2239,6 +2247,9 @@ const CENARIOS = [
       semRolagem: { dentro: '[role="dialog"]' } },
     { nome: `criar-do-${o}-Pagamento-longo`, url: `tela=lancamento&m=novo&v=${o}&ref=longo`, tamanhos: TAMANHOS_DO_CONSORCIO, antes: clicarTexto('Pagamento') }]),
   { nome: 'lancamento-novo-Geral-7', url: 'tela=lancamento&m=novo', tamanhos: TAMANHOS_DO_CONSORCIO },
+  /* CAIXA-BOLETO-CRIA-01 — o Novo aberto pelo "Criar lançamento" da Caixa (Programado, Boleto, competência = vencimento, o fornecedor pelo CNPJ) */
+  ...['Geral', 'Pagamento'].map((aba) => ({ nome: `lancamento-boleto-${aba}`, url: 'tela=lancamento&m=novo&v=boleto', tamanhos: [...TAMANHOS_DO_CONSORCIO, [1168, 657]],
+    antes: clicarTexto(aba) })),
   /* CARTAO-LANCAMENTO-01 — a compra à vista no cartão (o vencimento da fatura com 💳, a frase embaixo da conta, a forma "auto" e o resumo);
      `&dias=sem`: sem dia digitado, a frase mais longa ("sugerido pelas faturas; sem dia de fechamento") */
   ...['', '&dias=sem'].flatMap((d) => ['Geral', 'Pagamento'].map((aba) => ({ nome: `lancamento-cartao${d ? '-sem-dias' : ''}-${aba}`,
