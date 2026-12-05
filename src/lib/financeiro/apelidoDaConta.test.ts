@@ -54,13 +54,15 @@ describe('FIN-LISTA-CONTA-01 — o apelido no cadastro e na lista', () => {
   it('a lista: o th "Conta" entre Doc. e Forma, a célula com o apelido e o nome inteiro no title; some só no Ampliado com as contas', () => {
     const tela = readFileSync(resolve(__dirname, '../../pages/FinanceiroV2Tab.tsx'), 'utf8');
     const iDoc = tela.indexOf("toggleSort('doc')}>Doc.");
-    const iConta = tela.indexOf('data-testid="th-conta">Conta</ThDaLista>');
-    const iForma = tela.indexOf('passe o mouse na linha: diz o quê)">Forma</ThDaLista>');
+    const iConta = tela.indexOf('data-testid="th-conta" ordenar={() => toggleSort(\'conta\')}>Conta<SortIndicator field="conta" /></ThDaLista>');   // FIN-ORDENAR-TODAS-01: ordena
+    const iForma = tela.indexOf('passe o mouse na linha: diz o quê)" ordenar={() => toggleSort(\'forma\')}>Forma<SortIndicator field="forma" /></ThDaLista>');
     expect(iDoc).toBeGreaterThan(0);
     expect(iConta).toBeGreaterThan(iDoc);
     expect(iForma).toBeGreaterThan(iConta);
     expect(tela).toContain('const comConta = !(modoIntensivo && contasAmpliado);');
-    expect(tela).toContain('title={c?.nome ?? \'sem conta\'} data-testid="celula-conta">{c?.apelido ?? \'—\'}</td>');
+    /* LANC-CONTA-COLUNA-01: a célula lê a conta DO LANÇAMENTO (entrada = destino; transferência = origem → destino) — o apelido continua vindo do mapa */
+    expect(tela).toContain('const c = textoDaConta(l, contaDaColuna);');
+    expect(tela).toContain('title={c.titulo} data-testid="celula-conta">{c.texto}</td>');
     expect(tela).toContain('apelido: apelidoDaConta({ nome, tipo: c.tipo_conta, banco: c.banco, numero: c.numero_conta, apelido: c.apelido ?? null })');
   });
 });

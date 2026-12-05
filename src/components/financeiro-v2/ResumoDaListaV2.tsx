@@ -29,6 +29,15 @@ export function aPagarDoResumo(p: ResumoPronto | null): { prontos: number; total
   return { prontos: p.prontos, total, faltando: p.faltando, faltandoValor: p.faltandoValor, fracaoPronta: total > 0 ? p.prontos / total : 0 };
 }
 
+/** PAGAR-O-QUE-FALTA-01 D5 (D5 ajustado 05/12) — o detalhe do Faltando: quantos pedem cada coisa (o `faltas` do banco, lote 113900); a NF
+ *  não tem número ("NF: ver" no seletor "Falta para pagar"). Sem `faltas` = a frase de sempre. */
+export function detalheDoFaltando(p: ResumoPronto | null): string {
+  const f = p?.faltas;
+  const base = 'Saídas a pagar em que falta algo: a forma, o boleto, a chave PIX ou os dados bancários.';
+  if (!f) return base;
+  return `${base}\nboleto ${f.boleto.toLocaleString('pt-BR')} · chave Pix ${f.chave.toLocaleString('pt-BR')} · dados bancários ${f.dados.toLocaleString('pt-BR')} · forma ${f.forma.toLocaleString('pt-BR')} · NF: ver (Falta para pagar › Falta NF/recibo/guia)`;
+}
+
 /** A cor do valor: negativo vermelho, positivo verde, zero cinza. */
 export const corDoValor = (v: number) => (v < 0 ? 'text-[#c03030]' : v > 0 ? 'text-[#1f8a3e]' : 'text-[#8b96aa]');
 
@@ -91,7 +100,7 @@ export function ResumoDaListaV2({ totais, pronto, bpoAtivo, peloExtrato, carrega
         {/* o "pelo extrato" na 3ª linha, como a barra dos prontos (na linha do rótulo ele passava da caixa: gate 1126/1280) */}
         <Card rotulo={`Faltando · ${p ? p.faltando.toLocaleString('pt-BR') : '—'} lanç.`}
           valor={p ? moedaComSinal(p.faltandoValor) : semValor} cor={p && p.faltando > 0 ? 'text-[#a86a00]' : 'text-[#8b96aa]'} testid="resumo-faltando"
-          title="Saídas a pagar em que falta algo: a forma, o boleto, a chave PIX ou os dados bancários.">
+          title={detalheDoFaltando(pronto)}>
           <span className="block h-[13px] text-[10px] leading-[13px]">{peloExtrato}</span>
         </Card>
         <Card rotulo="Aprovação" cor="text-[#8b96aa]" testid="resumo-aprovacao"

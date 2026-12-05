@@ -19,7 +19,7 @@ const cartaoNoBanco = vi.hoisted(() => ({ diasDoCartao: vi.fn(async (_c: string)
 vi.mock('@/lib/financeiro/diasDoCartao', () => cartaoNoBanco);
 
 import { ParcelarEsteLancamento } from './ParcelarEsteLancamento';
-import type { GravadoresDoParcelar, LancamentoParaParcelar } from '@/lib/financeiro/parcelarLancamento';
+import type { GravadoresDoParcelar, LancamentoParaParcelar, SituacaoDoParcelar } from '@/lib/financeiro/parcelarLancamento';
 import type { PayloadParcelamento } from '@/lib/financiamentos/montarPayloadParcelamento';
 
 const LANC: LancamentoParaParcelar = {
@@ -38,7 +38,7 @@ function falsos() {
   const como: GravadoresDoParcelar = g;
   return { g, como };
 }
-function montar(extra: { situacao?: typeof ABERTO | { status: string; dataPagamento: string | null; conciliadoEm: string | null }; cartao?: boolean; g?: GravadoresDoParcelar } = {}) {
+function montar(extra: { situacao?: SituacaoDoParcelar; cartao?: boolean; g?: GravadoresDoParcelar } = {}) {
   const onParcelado = vi.fn();
   render(<ParcelarEsteLancamento clienteId="cli" lancamento={LANC} situacao={extra.situacao ?? ABERTO} vencimentoAtual="2026-08-10"
     conta={{ id: 'elo', nome: 'Cartão Elo Sintetico', cartao: extra.cartao ?? true }} onParcelado={onParcelado} gravadores={extra.g} />);
@@ -84,17 +84,14 @@ describe('P74 B — Parcelar este lançamento', () => {
         { numero: 3, data_vencimento: '2026-11-10', valor: 821.22 }, { numero: 4, data_vencimento: '2026-12-10', valor: 821.22 }] });
     expect(g.vincular).toHaveBeenCalledWith('cli', 'doc-nf', ['lanc-1', 'lanc-2', 'lanc-3', 'lanc-4']);
   });
-  it('B2 realizado (o status da TELA): o botão apagado, com a frase que diz o que fazer (nunca some)', () => {
-    montar({ situacao: { status: 'realizado', dataPagamento: '2026-08-12', conciliadoEm: null } });
-    const b = screen.getByTestId('parcelar-este-abrir');
-    expect(b).toBeDisabled();
-    const frase = 'Realizado (pago em 12/08/2026): mude o status para Programado na aba Geral para parcelar.';
-    expect(b.getAttribute('title')).toBe(frase);
-    expect(screen.getByTestId('parcelar-este-trava').textContent).toBe(frase);
+  it('B2 realizado (PARCELAR-PAGO-02): o botão ABERTO — pago parcela, a 1ª é o pagamento', () => {
+    montar({ situacao: { status: 'realizado', dataPagamento: '2026-08-12', conciliadoEm: null, valorCent: 82122 } });
+    expect(screen.getByTestId('parcelar-este-abrir')).toBeEnabled();
+    expect(screen.queryByTestId('parcelar-este-trava')).toBeNull();
   });
-  it('B3 conciliado: a frase da conciliação (a data do extrato) e o que fazer', () => {
-    montar({ situacao: { status: 'conciliado', dataPagamento: '2026-08-12', conciliadoEm: '2026-08-15T10:00:00Z' } });
-    expect(screen.getByTestId('parcelar-este-abrir').getAttribute('title')).toBe('Conciliado com o extrato de 12/08/2026: desconcilie primeiro (Conciliação › desfazer o vínculo).');
+  it('B3 conciliado (D1 do 08:41): também parcela', () => {
+    montar({ situacao: { status: 'conciliado', dataPagamento: '2026-08-12', conciliadoEm: '2026-08-15T10:00:00Z', valorCent: 82122 } });
+    expect(screen.getByTestId('parcelar-este-abrir')).toBeEnabled();
   });
   it('B4 conta que não é cartão: sem sugestão, o 1º vencimento vazio e obrigatório', async () => {
     montar({ cartao: false });
@@ -175,41 +172,88 @@ describe('BLOQUEANTE 08:21 — o parcelar usa o valor ATUAL do campo', () => {
   });
 });
 
-/* PARCELAR-PAGO-HOTFIX (Chat 02/12 09:14, URGENTE; o caso Shark Tratores 1.064,25 no Cartão Sicredi, dado SINTÉTICO): "pago" é o STATUS DA TELA,
-   nunca a mera data de pagamento; trocar Realizado → Programado no formulário libera o Parcelar na hora, e a RPC recebe o mesmo status. */
-describe('PARCELAR-PAGO-HOTFIX — o status da tela, não a data de pagamento', () => {
-  const SHARK: LancamentoParaParcelar = { ...LANC, valorCent: 106425, dataCompetencia: '2026-09-08' };
-  it('à vista realizado → (a tela) programado → parcelar 3 → a RPC recebe status_da_tela e as 3', async () => {
+/* PARCELAR-PAGO-02 (Chat 04/12 08:37; o caso Hilux, dado SINTÉTICO): parcelar um REALIZADO nunca tira o pagamento — a 1/N é o pagamento e
+   segue paga; a 1ª fica no valor pago e o resto se reparte; o status da tela não vai mais à RPC (a 119690 o ignora). A 115680 (o rebaixo
+   do Shark) saiu: status mudado na aba Geral e não salvo trava com a frase. */
+describe('PARCELAR-PAGO-02 — o pago parcela e a 1/N segue paga', () => {
+  const HILUX: LancamentoParaParcelar = { ...LANC, valorCent: 298553, descricao: 'Revisao sintetica', dataCompetencia: '2026-08-10' };
+  const PAGO = { status: 'realizado', dataPagamento: '2026-08-12', conciliadoEm: null, valorCent: 49763, statusDaTela: 'realizado' };
+  const base = () => ({ clienteId: 'cli', vencimentoAtual: '2026-08-12', conta: { id: 'elo', nome: 'Cartão Elo Sintetico', cartao: true }, onParcelado: vi.fn() });
+  it('P1 realizado 497,63 com o Valor no total da nota (2.985,53) em 6: 1ª = 497,63 "paga", 5 × 497,58; o payload sem status_da_tela', async () => {
     const { g, como } = falsos();
-    g.parcelas.mockResolvedValue([1, 2, 3].map((numero) => ({ numero, lancamentoId: numero === 1 ? 'lanc-1' : `lanc-${numero}` })));
-    const base = { clienteId: 'cli', vencimentoAtual: '2026-10-10', conta: { id: 'elo', nome: 'Cartão Sicredi Sintetico', cartao: true }, onParcelado: vi.fn(), gravadores: como };
-    const { rerender } = render(<ParcelarEsteLancamento {...base} lancamento={{ ...SHARK, statusDaTela: 'realizado' }}
-      situacao={{ status: 'realizado', dataPagamento: '2026-10-10', conciliadoEm: null }} />);
-    expect(screen.getByTestId('parcelar-este-abrir')).toBeDisabled();
-    /* o operador troca o status na aba Geral: o formulário diz programado e a data de pagamento sai */
-    rerender(<ParcelarEsteLancamento {...base} lancamento={{ ...SHARK, statusDaTela: 'programado' }}
-      situacao={{ status: 'programado', dataPagamento: null, conciliadoEm: null }} />);
-    expect(screen.getByTestId('parcelar-este-abrir')).toBeEnabled();
-    expect(screen.queryByTestId('parcelar-este-trava')).toBeNull();
+    g.parcelas.mockResolvedValue([1, 2, 3, 4, 5, 6].map((numero) => ({ numero, lancamentoId: numero === 1 ? 'lanc-1' : `lanc-${numero}` })));
+    const b = base();
+    render(<ParcelarEsteLancamento {...b} lancamento={HILUX} situacao={PAGO} gravadores={como} />);
     fireEvent.click(screen.getByTestId('parcelar-este-abrir'));
-    fireEvent.change(screen.getByTestId('parcelar-este-n'), { target: { value: '3' } });
-    await waitFor(() => expect(screen.getAllByTestId('cel-vencimento')).toHaveLength(3), { timeout: 4000 });
+    fireEvent.change(screen.getByTestId('parcelar-este-n'), { target: { value: '6' } });
+    await waitFor(() => expect(screen.getAllByTestId('cel-valor')).toHaveLength(6), { timeout: 4000 });
+    expect(screen.getAllByTestId('cel-valor').map((c) => c.textContent)).toEqual(['497,63', '497,58', '497,58', '497,58', '497,58', '497,58']);
+    expect(screen.getByTestId('parcelar-este-primeira-paga').textContent).toBe('paga 12/08/2026');
+    expect(screen.getByTestId('parcelar-este-recado').textContent).toContain('segue paga em 12/08/2026: o valor pago não muda');
+    expect(screen.getByTestId('parcelar-este-motivo').textContent).toBe('');
+    fireEvent.click(screen.getByTestId('parcelar-este-confirmar'));
+    await screen.findByTestId('parcelar-este-antes-depois');
+    expect(screen.getByTestId('parcelar-este-pago-fica').textContent).toContain('A 1/6 é o pagamento de 12/08/2026 e segue realizada');
+    fireEvent.click(screen.getByTestId('parcelar-este-gravar'));
+    await waitFor(() => expect(b.onParcelado).toHaveBeenCalled());
+    const payload = g.parcelar.mock.calls[0][1];
+    expect(payload).toMatchObject({ valor_total: 2985.53, total_parcelas: 6 });
+    expect((payload.parcelas ?? []).map((p) => p.valor)).toEqual([497.63, 497.58, 497.58, 497.58, 497.58, 497.58]);
+    expect(Object.keys(payload)).not.toContain('status_da_tela');
+  });
+  it('P6 (o print 1168) a 1ª paga fica no VENCIMENTO do lançamento, nunca depois do pagamento; o campo é o "2º vencimento" e vale para a 2ª', async () => {
+    const { g, como } = falsos();
+    g.parcelas.mockResolvedValue([1, 2, 3, 4].map((numero) => ({ numero, lancamentoId: `lanc-${numero}` })));
+    render(<ParcelarEsteLancamento {...base()} lancamento={{ ...HILUX, valorCent: 4 * 49763 }} situacao={PAGO} gravadores={como} />);
+    fireEvent.click(screen.getByTestId('parcelar-este-abrir'));
+    fireEvent.change(screen.getByTestId('parcelar-este-n'), { target: { value: '4' } });
+    await waitFor(() => expect(screen.getAllByTestId('cel-vencimento')).toHaveLength(4), { timeout: 4000 });
+    expect(screen.getByTestId('parcelar-este-rotulo-venc').textContent).toContain('2º vencimento');
+    /* régua do Chat 15:08: as parcelas são saída — o valor em vermelho */
+    expect(screen.getAllByTestId('cel-valor').every((c) => c.className.includes('text-destructive'))).toBe(true);
+    fireEvent.change(screen.getByTestId('parcelar-este-venc').querySelector('input') ?? screen.getByTestId('parcelar-este-venc'), { target: { value: '2026-09-10' } });
     fireEvent.click(screen.getByTestId('parcelar-este-confirmar'));
     await screen.findByTestId('parcelar-este-antes-depois');
     fireEvent.click(screen.getByTestId('parcelar-este-gravar'));
-    await waitFor(() => expect(base.onParcelado).toHaveBeenCalled());
-    const payload = g.parcelar.mock.calls[0][1];
-    expect(payload).toMatchObject({ valor_total: 1064.25, total_parcelas: 3, status_da_tela: 'programado' });
-    expect((payload.parcelas ?? []).map((p) => p.valor)).toEqual([354.75, 354.75, 354.75]);
+    await waitFor(() => expect(g.parcelar).toHaveBeenCalled());
+    const datas = (g.parcelar.mock.calls[0][1].parcelas ?? []).map((p) => p.data_vencimento);
+    expect(datas[0]).toBe('2026-08-12');
+    expect(datas.slice(1).every((d) => d > '2026-08-12')).toBe(true);
+    expect(new Set(datas.map((d) => d.slice(0, 7))).size).toBe(4);
   });
-  it('cartão PROGRAMADO com a data da fatura NÃO é pago: o Parcelar fica aberto', () => {
-    montar({ situacao: { status: 'programado', dataPagamento: '2026-10-10', conciliadoEm: null } });
-    expect(screen.getByTestId('parcelar-este-abrir')).toBeEnabled();
+  it('P7 (régua 15:08) o X do Editar lançamento é branco no cabeçalho azul — no próprio modal, nunca no componente comum', () => {
+    const src = readFileSync(resolve(__dirname, 'LancamentoV2Dialog.tsx'), 'utf8');
+    expect(src).toContain('"[&>button.absolute]:text-white [&>button.absolute]:opacity-90"');
+    const comum = readFileSync(resolve(__dirname, '../ui/dialog.tsx'), 'utf8');
+    expect(comum).not.toContain('text-white');
   });
-  it('a fonte: o modal passa o status e a data de pagamento do FORMULÁRIO (não os salvos) e manda o status à RPC', () => {
+  it('P2 o Valor ainda no pago (497,63): não grava, a frase diz para pôr o total da compra', async () => {
+    render(<ParcelarEsteLancamento {...base()} lancamento={{ ...HILUX, valorCent: 49763 }} situacao={PAGO} />);
+    fireEvent.click(screen.getByTestId('parcelar-este-abrir'));
+    fireEvent.change(screen.getByTestId('parcelar-este-n'), { target: { value: '6' } });
+    await waitFor(() => expect(screen.getByTestId('parcelar-este-motivo').textContent)
+      .toBe('A 1ª parcela é o pagamento de 12/08/2026 (R$ 497,63) e segue realizada: ponha no Valor o total da compra para repartir o resto nas demais.'), { timeout: 4000 });
+    expect(screen.getByTestId('parcelar-este-confirmar')).toBeDisabled();
+  });
+  it('P3 status mudado na aba Geral e não salvo: trava com a frase (o Parcelar parte do gravado)', () => {
+    render(<ParcelarEsteLancamento {...base()} lancamento={HILUX} situacao={{ ...PAGO, statusDaTela: 'programado' }} />);
+    expect(screen.getByTestId('parcelar-este-abrir')).toBeDisabled();
+    expect(screen.getByTestId('parcelar-este-trava').textContent).toBe('O status mudou na aba Geral e não foi salvo: salve antes de parcelar (o Parcelar parte do lançamento gravado).');
+  });
+  it('P4 cartão PROGRAMADO com a data da fatura não é pago: a grade de sempre (sem 1ª presa)', async () => {
+    render(<ParcelarEsteLancamento {...base()} lancamento={HILUX} situacao={{ status: 'programado', dataPagamento: '2026-09-10', conciliadoEm: null, valorCent: 49763 }} />);
+    fireEvent.click(screen.getByTestId('parcelar-este-abrir'));
+    fireEvent.change(screen.getByTestId('parcelar-este-n'), { target: { value: '6' } });
+    await waitFor(() => expect(screen.getAllByTestId('cel-valor')).toHaveLength(6), { timeout: 4000 });
+    expect(screen.getAllByTestId('cel-valor').map((c) => c.textContent)).toEqual(['497,59', '497,59', '497,59', '497,59', '497,59', '497,58']);
+    expect(screen.queryByTestId('parcelar-este-primeira-paga')).toBeNull();
+  });
+  it('P5 a fonte: o modal passa o GRAVADO (status, pagamento, valor) e o status do formulário só na situação; nada de statusDaTela no lançamento', () => {
     const tela = readFileSync(resolve(__dirname, './LancamentoV2Dialog.tsx'), 'utf8');
-    expect(tela).toContain("situacao={{ status: statusTransacao, dataPagamento: dataPagamento || null, conciliadoEm: lancamento.conciliado_em }}");
-    expect(tela).toContain('statusDaTela: statusTransacao,');
-    expect(tela).not.toContain('situacao={{ status: lancamento.status_transacao, dataPagamento: lancamento.data_pagamento');
+    expect(tela).toContain('situacao={{ status: lancamento.status_transacao, dataPagamento: lancamento.data_pagamento, conciliadoEm: lancamento.conciliado_em,');
+    expect(tela).toContain('valorCent: centavosDoGravado(lancamento.valor), statusDaTela: statusTransacao }}');
+    expect(tela).not.toContain('statusDaTela: statusTransacao,');
+    const lib = readFileSync(resolve(__dirname, '../../lib/financeiro/parcelarLancamento.ts'), 'utf8');
+    expect(lib).not.toMatch(/status_da_tela:/);
   });
 });

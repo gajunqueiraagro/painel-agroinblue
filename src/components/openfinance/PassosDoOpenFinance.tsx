@@ -20,7 +20,7 @@ import { SearchableSelect } from '@/components/ui/searchable-select';
 import { Dialog, DialogContent, DialogDescription, DialogTitle } from '@/components/ui/dialog';
 import { TextoDoTermo } from './TextoDoTermo';
 import { bordaDoTermo } from '@/lib/openfinance/bordaDoTermo';
-import { preencherTermo, type ContaDoTermo } from '../../../supabase/functions/_shared/of/termo';
+import { FRASE_RESTOS_DO_MODELO, preencherTermo, restosDoModelo, type ContaDoTermo } from '../../../supabase/functions/_shared/of/termo';
 import { caminhoDoTermo, FRASE_EMAIL_EM_CONFIGURACAO, situacaoDoTermo, ROTULO_DO_CANAL } from '@/lib/openfinance/termoTela';
 import { chaveDoDocumento, mascararAoDigitar } from '@/lib/fornecedores/documentoFiscal';
 import { fraseDoCpf } from '@/pages/TermoOpenFinancePage';
@@ -102,7 +102,7 @@ export function PassosDoOpenFinance({ clienteId, contaInicial = null, onMudou }:
     setPagadores(lista(g.data, pagadorDaLinha));
     setPermitidas(lista(p.data, permitidaDaLinha));
     setBancos(Array.isArray(b.data) ? b.data.filter((x: unknown) => x && typeof x === 'object' && typeof Reflect.get(x, 'codigo_banco') === 'string')
-      .map((x: object) => ({ codigo_banco: String(Reflect.get(x, 'codigo_banco')), nome_curto: String(Reflect.get(x, 'nome_curto') ?? ''), nome_banco: null })) : []);
+      .map((x: object) => ({ codigo_banco: String(Reflect.get(x, 'codigo_banco')), nome_curto: String(Reflect.get(x, 'nome_curto') ?? ''), nome_banco: String(Reflect.get(x, 'nome_banco') ?? '') || null })) : []);
     setAgora(Date.now());
   }, [clienteId]);
   useEffect(() => { void ler(); }, [ler]);
@@ -171,16 +171,18 @@ export function PassosDoOpenFinance({ clienteId, contaInicial = null, onMudou }:
     const r = await preparar('presencial');
     const id = typeof r?.id === 'string' ? r.id : null;
     if (!id) return;
-    const [v, a] = await Promise.all([
-      (supabase as any).from('openfinance_termo_tecnospeed_versoes').select('texto').order('versao', { ascending: false }).limit(1).maybeSingle(),
-      (supabase as any).from('openfinance_termo_assinaturas').select('contas, representado').eq('id', id).maybeSingle(),
-    ]);
+    /* o texto da VERSÃO com que o termo nasceu (não a última que existir) */
+    const a = await (supabase as any).from('openfinance_termo_assinaturas').select('contas, representado, versao').eq('id', id).maybeSingle();
+    const v = await (supabase as any).from('openfinance_termo_tecnospeed_versoes').select('texto').eq('versao', a.data?.versao ?? 0).maybeSingle();
     const pj = !!a.data?.representado;
     const contasDoTermo: ContaDoTermo[] = Array.isArray(a.data?.contas) ? a.data.contas : [];
     const assinante = pj ? titular.repNome ?? '—' : titular.nome;
     const endereco = [titular.rua, titular.numero, titular.bairro].filter(Boolean).join(', ') + (titular.municipio ? ` · ${titular.municipio}/${titular.uf ?? ''}` : '');
     const texto = preencherTermo(typeof v.data?.texto === 'string' ? v.data.texto : '', { titular_nome: titular.nome, titular_documento_mascarado: mascarado(titular.documento),
-      titular_endereco: endereco, representado: a.data?.representado ?? null, assinante_nome: assinante, contas: contasDoTermo });
+      titular_endereco: endereco, representado: a.data?.representado ?? null, assinante_nome: assinante, contas: contasDoTermo,
+      representante_cpf_mascarado: pj && titular.repCpf ? mascarado(titular.repCpf.replace(/\D/g, '')) : null, bancos });
+    /* OF-TERMO-V3 — a TRAVA: resto de modelo no texto preenchido = não abre para assinar */
+    if (restosDoModelo(texto).length) { setAviso({ ok: false, frase: FRASE_RESTOS_DO_MODELO }); return; }
     setPresencial({ id, texto, assinante, pj });
   };
   const baixar = async (id: string) => {
