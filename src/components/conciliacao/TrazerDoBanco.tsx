@@ -51,7 +51,7 @@ export function useContaLigadaAoBanco(contaId: string): ContaLigadaAoBanco {
     void (async () => {
       // eslint-disable-next-line @typescript-eslint/no-explicit-any -- idioma documentado: a tabela nova ainda não está no types.ts
       const { data, error } = await (supabase as any).from('openfinance_contas_permitidas').select('*')
-        .eq('cliente_id', clienteId).eq('conta_bancaria_id', contaId).eq('ativo', true).eq('tipo', 'BANK').limit(1);
+        .eq('cliente_id', clienteId).eq('conta_bancaria_id', contaId).eq('ativo', true).eq('tipo', 'BANK').eq('provedor', 'tecnospeed').limit(1);   // OF-PLUGGY-SAIR-01: só a TecnoSpeed
       const l = !error && Array.isArray(data) && data.length === 1 ? data[0] : null;
       if (vivo) setR({ ligada: !!l, itemId: l && typeof l.item_id === 'string' ? l.item_id : null,
         provedor: l && l.provedor === 'tecnospeed' ? 'tecnospeed' : 'pluggy', permitidaId: l && typeof l.id === 'string' ? l.id : null });
