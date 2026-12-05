@@ -2596,10 +2596,11 @@ const CENARIOS = [
   { nome: 'financeiro-barra-lote', url: 'tela=financeiro', tamanhos: TAMANHOS_DO_CONTRATO, regiao: '[data-testid="barra-lote"]',
     antes: async (p) => { await p.locator('tbody button[role="checkbox"]').first().click(); await p.waitForTimeout(500); } },
   /* LANC-ACOES-MASSA-01 fatia 1 — o menu "Ações ▾" aberto (escuro, título de grupo cinza mais escuro) e a PRÉVIA do Excluir com 4 marcadas */
-  { nome: 'financeiro-acoes-menu', url: 'tela=financeiro', tamanhos: TAMANHOS_DO_CONTRATO,
+  /* regiao: a cena prova o MENU; a lista atrás com linhas marcadas perde o cabeçalho preso a 1366/1440 já na base (a barra dos marcados: 20 achados iguais no origin) — dívida própria */
+  { nome: 'financeiro-acoes-menu', url: 'tela=financeiro', tamanhos: TAMANHOS_DO_CONTRATO, regiao: '[data-testid="lote-acoes-menu"]',
     antes: async (p) => { await p.locator('tbody button[role="checkbox"]').first().click(); await p.waitForTimeout(400);
       await p.locator('[data-testid="lote-acoes"]').click(); await p.locator('[data-testid="lote-acoes-menu"]').waitFor({ timeout: 5000 }); await p.waitForTimeout(300); } },
-  { nome: 'financeiro-acoes-previa', url: 'tela=financeiro', tamanhos: TAMANHOS_DO_CONTRATO,
+  { nome: 'financeiro-acoes-previa', url: 'tela=financeiro', tamanhos: TAMANHOS_DO_CONTRATO, regiao: '[data-testid="previa-excluir"]',
     antes: async (p) => { const cx = p.locator('tbody button[role="checkbox"]'); for (let i = 0; i < 4; i++) { await cx.nth(i).click(); await p.waitForTimeout(150); }
       await p.locator('[data-testid="lote-excluir"]').click(); await p.locator('[data-testid="previa-excluir"] tr[data-situacao]').first().waitFor({ timeout: 5000 }); await p.waitForTimeout(300); } },
   /* BPO-FUNCIONAR-01 — o "Enviar para aprovação" SAIU da barra (entra sozinho pela regra, 118500): as cenas dele saíram junto */
