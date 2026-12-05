@@ -43,8 +43,10 @@ export interface BoletoDaCaixa {
   beneficiarioNome: string | null; beneficiarioDocumento: string | null; pagadorNome: string | null; pagadorDocumento: string | null;
   origem: string | null; situacao: SituacaoDoTitulo; arquivoNome: string | null; storagePath: string | null; criadoEm: string | null;
 }
-export type TipoDeCandidato = 'exato' | 'soma' | 'por_nome';
-export interface CandidatoDoBoleto { tipo: TipoDeCandidato; soma: number; lancamentos: LancamentoDaCaixa[] }
+/** CAIXA-BOLETO-CRIA-01 D2 (119820) — 'longe': nada perto (±5 dias); o MESMO CNPJ com o valor exato, aberto, a até 60 dias (`dias` = vencimento do
+ *  lançamento − o do boleto; negativo = antes) */
+export type TipoDeCandidato = 'exato' | 'soma' | 'por_nome' | 'longe';
+export interface CandidatoDoBoleto { tipo: TipoDeCandidato; soma: number; lancamentos: LancamentoDaCaixa[]; dias?: number | null }
 export type AvisoDoBoleto =
   | { codigo: 'ja_pago' }
   | { codigo: 'ja_programado'; por: ProgramadoPor | null }
@@ -110,11 +112,11 @@ const avisos = (v: unknown): AvisoDoBoleto[] => linhas(v).map(avisoDaLinha).filt
 export function situacaoDaLinha(r: Linha): SituacaoDoBoleto {
   return { lancamentos: linhas(r.lancamentos).map(lancamentoDaLinha), somaLigada: numOuNulo(r.soma_ligada), avisos: avisos(r.avisos) };
 }
-const TIPOS_DE_CANDIDATO: readonly TipoDeCandidato[] = ['exato', 'soma', 'por_nome'];
+const TIPOS_DE_CANDIDATO: readonly TipoDeCandidato[] = ['exato', 'soma', 'por_nome', 'longe'];
 export function candidatoDaLinha(r: Linha): CandidatoDoBoleto | null {
   const tipo = TIPOS_DE_CANDIDATO.find((t) => t === r.tipo);
   if (!tipo) return null;
-  return { tipo, soma: num(r.soma), lancamentos: linhas(r.lancamentos).map(lancamentoDaLinha) };
+  return { tipo, soma: num(r.soma), lancamentos: linhas(r.lancamentos).map(lancamentoDaLinha), ...(tipo === 'longe' ? { dias: numOuNulo(r.dias) } : {}) };
 }
 export function respostaDeEntrar(v: unknown): RespostaDeEntrar {
   const r = linha(v);

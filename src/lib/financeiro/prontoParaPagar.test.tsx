@@ -42,7 +42,7 @@ describe('FIN-PRONTO-PAGAR-01 — a lib', () => {
     expect(fraseDoPronto('pronto_boleto', 'Boleto')).toBe('Pronto para pagar\nForma: Boleto\nboleto ligado ou anexado');
     expect(fraseDoPronto('falta_forma', null)).toBe('Falta algo para pagar\nForma: em branco\nescolher a forma de pagamento\nClique para ver o que falta e resolver.');
     expect(fraseDoPronto('previsao', 'PIX')).toBe('Previsão — confirmar o valor\nForma: PIX');
-    expect(fraseDoPronto('nada_a_fazer', 'Débito Automático')).toMatch(/Débito Automático: nada a fazer/);
+    expect(fraseDoPronto('nada_a_fazer', 'Débito Automático')).toMatch(/pago na fatura\/débito: nada a fazer aqui/);  /* PAGAR-O-QUE-FALTA-01 D1 */
   });
   it('P2b a sigla da coluna Forma: as 8 formas, as grafias antigas, "Cart" não existe', () => {
     expect(FORMAS_PAGAMENTO_V2.map(siglaDaForma)).toEqual(['Pix', 'Créd', 'Bol', 'DA', 'Déb', 'TED', 'Din', 'Out']);
@@ -54,9 +54,9 @@ describe('FIN-PRONTO-PAGAR-01 — a lib', () => {
   });
   it('P3 a contagem do recorte', () => {
     expect(lerResumoPronto({ prontos: 106, prontos_valor: 97496.99, faltando: 370, faltando_valor: 1649659.83 }))
-      .toEqual({ prontos: 106, prontosValor: 97496.99, faltando: 370, faltandoValor: 1649659.83, previsao: null, previsaoValor: null });
+      .toEqual({ prontos: 106, prontosValor: 97496.99, faltando: 370, faltandoValor: 1649659.83, previsao: null, previsaoValor: null, faltas: null });
     expect(lerResumoPronto({ prontos: 1, prontos_valor: 2, faltando: 3, faltando_valor: 4, previsao: 840, previsao_valor: 2905080.77 }))
-      .toEqual({ prontos: 1, prontosValor: 2, faltando: 3, faltandoValor: 4, previsao: 840, previsaoValor: 2905080.77 });
+      .toEqual({ prontos: 1, prontosValor: 2, faltando: 3, faltandoValor: 4, previsao: 840, previsaoValor: 2905080.77, faltas: null });
     expect(lerResumoPronto({ prontos: 1, prontos_valor: 2, faltando: '3', faltando_valor: 4 })).toBeNull();
     expect(lerResumoPronto(null)).toBeNull();
     expect(lerResumoPronto([1, 2])).toBeNull();
@@ -70,7 +70,7 @@ describe('FIN-PRONTO-PAGAR-01 — a lib', () => {
     expect(filtrosDaPaginaV2({ ...f, prontoPagar: 'faltando' }).pronto_pagar).toBe('faltando');
     const pag = lerPaginaV2({ total_linhas: 0, linhas: [], totais: { entradas: 0, saidas: 0, transferencias: 0, entradas_sem_caixa: 0,
       saidas_sem_caixa: 0 }, sem_caixa: { linhas: 0, total: 0 }, fornecedores: {}, pronto_pagar: { prontos: 2, prontos_valor: 5, faltando: 1, faltando_valor: 3 } });
-    expect(pag?.prontoPagar).toEqual({ prontos: 2, prontosValor: 5, faltando: 1, faltandoValor: 3, previsao: null, previsaoValor: null });
+    expect(pag?.prontoPagar).toEqual({ prontos: 2, prontosValor: 5, faltando: 1, faltandoValor: 3, previsao: null, previsaoValor: null, faltas: null });
     expect(precisaDosTotaisV2(linha({ forma_pagamento: null }), linha({ forma_pagamento: 'PIX' }), {})).toBe(true);
     expect(precisaDosTotaisV2(linha({ pronto_pagar: 'falta_boleto' }), linha({ pronto_pagar: 'pronto_boleto' }), {})).toBe(true);
     expect(precisaDosTotaisV2(linha({ descricao: 'a' }), linha({ descricao: 'b' }), {})).toBe(false);
@@ -85,7 +85,7 @@ describe('FIN-PRONTO-PAGAR-01/02 — o ponto', () => {
     expect(p.dataset.pronto).toBe('nao');
     expect(p.dataset.cor).toBe('ambar');
     expect(p.textContent).toBe('Pix');
-    expect(p.getAttribute('title')).toBe('cadastrar chave Pix');
+    expect(p.getAttribute('title')).toBe('falta chave Pix');  /* PAGAR-O-QUE-FALTA-01 D1 */
     fireEvent.click(p);
     expect(daLinha).not.toHaveBeenCalled();
     expect(abrir).not.toHaveBeenCalled();
@@ -124,8 +124,8 @@ describe('FIN-PRONTO-PAGAR-02 — a lib', () => {
   });
   it('N3 o que falta: o documento primeiro ("falta NF e boleto"); os gestos inteiros; o documento sozinho para o clipe', () => {
     expect(oQueFalta('falta_boleto+falta_nota')).toBe('falta NF e boleto');
-    expect(oQueFalta('falta_chave+falta_nota')).toBe('falta NF · cadastrar chave Pix');
-    expect(oQueFalta('falta_chave')).toBe('cadastrar chave Pix');
+    expect(oQueFalta('falta_chave+falta_nota')).toBe('falta NF e chave Pix');  /* D1 */
+    expect(oQueFalta('falta_chave')).toBe('falta chave Pix');
     expect(oQueFalta('falta_guia')).toBe('falta guia');
     expect(faltaDocumento('falta_chave+falta_holerite')).toBe(true);
     expect(faltaDocumento('falta_chave')).toBe(false);
@@ -161,7 +161,7 @@ describe('FIN-PRONTO-PAGAR-02 — a lib', () => {
     expect(itensDoPronto('falta_nota', null)).toEqual([
       { ok: true, rotulo: 'Pagamento', detalhe: 'em ordem' }, { ok: false, rotulo: 'Documento', detalhe: 'falta NF' }]);
     expect(itensDoPronto('nada_a_fazer', 'compra no comércio')).toEqual([
-      { ok: true, rotulo: 'Pagamento', detalhe: 'nada a fazer (débito/dinheiro)' }, { ok: true, rotulo: 'Documento', detalhe: 'Sem NF · compra no comércio' }]);
+      { ok: true, rotulo: 'Pagamento', detalhe: 'pago na fatura/débito' }, { ok: true, rotulo: 'Documento', detalhe: 'Sem NF · compra no comércio' }]);
     expect(itensDoPronto('previsao', null)).toEqual([]);
   });
   it('N7 o "Sem NF" da linha: só com a data; sem motivo = "sem motivo"', () => {

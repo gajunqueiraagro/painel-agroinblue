@@ -9,10 +9,12 @@
  * O filtro corta as linhas ANTES do recorte (`recortarCpr`): tela, PDF e Excel leem o mesmo resultado. Filtro ativo = chip com ✕.
  */
 import { normalizarParaBusca } from '@/lib/texto/busca';
+import { casaFaltaParaPagar } from '@/lib/financeiro/prontoParaPagar';
 
 export type OrigemCpr = 'recorrente' | 'parcelado' | 'avulso' | 'da_nota';
 export type FormaCpr = 'boleto' | 'pix' | 'debito_aut' | 'cartao' | 'ted' | 'sem_forma' | 'outra';
-export type PagamentoCpr = 'prontos' | 'faltando';
+/* PAGAR-O-QUE-FALTA-01 D2: + o que falta (boleto · NF/recibo/guia · chave Pix · dados bancários · forma), pelo MESMO código */
+export type PagamentoCpr = 'prontos' | 'faltando' | 'falta_boleto' | 'falta_documento' | 'falta_chave' | 'falta_dados' | 'falta_forma';
 export type GrupoDoFiltroCpr = 'origem' | 'forma' | 'pagamento';
 
 export interface FiltrosCpr {
@@ -36,7 +38,9 @@ export const OPCOES_DOS_FILTROS_CPR: {
     { valor: 'cartao', rotulo: 'Cartão' }, { valor: 'ted', rotulo: 'TED' }, { valor: 'sem_forma', rotulo: 'Sem forma' },
     { valor: 'outra', rotulo: 'Outra' },
   ],
-  pagamento: [{ valor: 'prontos', rotulo: 'Prontos' }, { valor: 'faltando', rotulo: 'Faltando' }],
+  pagamento: [{ valor: 'prontos', rotulo: 'Prontos' }, { valor: 'faltando', rotulo: 'Faltando' },
+    { valor: 'falta_boleto', rotulo: 'Falta boleto' }, { valor: 'falta_documento', rotulo: 'Falta NF/recibo/guia' },
+    { valor: 'falta_chave', rotulo: 'Falta chave Pix' }, { valor: 'falta_dados', rotulo: 'Falta dados bancários' }, { valor: 'falta_forma', rotulo: 'Falta a forma' }],
 };
 export const ROTULO_DO_GRUPO_CPR: Readonly<Record<GrupoDoFiltroCpr, string>> = { origem: 'Origem', forma: 'Forma', pagamento: 'Pagamento' };
 /** Os grupos, na ordem do menu e dos chips. */
@@ -102,13 +106,17 @@ export const algumFiltroCpr = (f: FiltrosCpr): boolean => f.origem.length + f.fo
  * A linha passa nos filtros? Grupo vazio = sem filtro. `pronta`: true/false = a regra do banco; null = não se aplica (com o filtro
  * Pagamento ligado, a linha sai); ausente = ainda não lido (não filtra — nunca esconder por falta de leitura).
  */
-export function passaNosFiltrosCpr(l: LinhaDoFiltroCpr, f: FiltrosCpr, ctx: { ehParcela?: boolean; pronta?: boolean | null } = {}): boolean {
+export function passaNosFiltrosCpr(l: LinhaDoFiltroCpr, f: FiltrosCpr, ctx: { ehParcela?: boolean; pronta?: boolean | null; codigo?: string | null } = {}): boolean {
   if (f.origem.length > 0) {
     const o = origensDaLinhaCpr(l, ctx.ehParcela);
     if (!f.origem.some((x) => o.has(x))) return false;
   }
   if (f.forma.length > 0 && !f.forma.includes(formaDaLinhaCpr(l.forma_pagamento))) return false;
-  if (f.pagamento.length > 0 && ctx.pronta !== undefined) {
+  /* PAGAR-O-QUE-FALTA-01: com o CÓDIGO (o do banco), cada opção é a regra única `casaFaltaParaPagar` (a mesma do lote 113900); sem ele, o
+     pronto/faltando de antes. Ausente = ainda não lido (não filtra). */
+  if (f.pagamento.length > 0 && ctx.codigo !== undefined) {
+    if (!f.pagamento.some((v) => casaFaltaParaPagar(ctx.codigo ?? null, v))) return false;
+  } else if (f.pagamento.length > 0 && ctx.pronta !== undefined) {
     if (ctx.pronta === null || !f.pagamento.includes(ctx.pronta ? 'prontos' : 'faltando')) return false;
   }
   return true;

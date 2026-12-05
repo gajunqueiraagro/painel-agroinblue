@@ -12,7 +12,7 @@
  *   · o fornecedor INATIVO fica (ele existe; o seletor o mostra com o selo "inativo").
  */
 import { fimDaCadeia, type CadastroDaCadeia } from '@/lib/fornecedores/donoDoMesclado';
-import { filtroDaLista, listaDoFiltro } from '@/lib/filtros/selecaoMultipla';
+import { filtroDaLista, listaDoFiltro, listaDoValor, valorDaLista } from '@/lib/filtros/selecaoMultipla';
 
 export const TODOS = '__all__';
 
@@ -78,7 +78,9 @@ export function camposForaDasOpcoes(f: FiltrosDeCadastro, o: OpcoesDoCliente): C
       if (fora1) fora.push(campo);
       continue;
     }
-    if (!s[campo].has(v)) fora.push(campo);
+    /* FIN-FILTROS-03 (3): o campo pode ter VÁRIOS escolhidos (`listaDoValor`, U+001F); basta um fora para o campo dizer "inexistente"
+       (as sentinelas — "Sem safra", "Sem cultura" — valem dentro da lista) */
+    if (listaDoValor(v).some((x) => !sentinelas.has(x) && !s[campo].has(x))) fora.push(campo);
   }
   return fora;
 }
@@ -106,7 +108,10 @@ export function conferirFiltrosDaLista(f: FiltrosDeCadastro, o: OpcoesDoCliente)
         continue;
       }
     }
-    trocas[campo] = TODOS;
+    /* FIN-FILTROS-03 (3): com vários, ficam os que existem (o aviso diz que um saiu); nenhum ficou = "Todos" */
+    const sentinelas = new Set([TODOS, '', ...(o.sentinelas ?? [])]);
+    const sobram = campo === 'fornecedorFiltro' ? [] : listaDoValor(f[campo]).filter((x) => sentinelas.has(x) || conjuntos(o)[campo].has(x));
+    trocas[campo] = sobram.length ? valorDaLista(sobram) : TODOS;
     avisos.push(fraseDoRemovido(campo));
   }
   return { trocas, avisos };

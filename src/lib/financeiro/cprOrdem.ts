@@ -7,9 +7,12 @@
  *     dono da série. Conta de trás para a frente a partir dele: a última linha que soma termina exatamente no saldo do dia;
  *   - a NF só com o número ("9.232", nunca "NF 000.009.232").
  */
+import { FORMAS_PAGAMENTO_V2 } from '@/lib/financeiro/formasPagamentoV2';
 
 /** CPR-LAYOUT-04: `venc` segue sendo a ORDEM PADRÃO mesmo sem coluna (a data está na faixa do dia); `banco` = a conta de saída. */
-export type ColunaCpr = 'comp' | 'venc' | 'banco' | 'descricao' | 'fornecedor' | 'subcentro' | 'nf' | 'status' | 'valor' | 'aprovacao' | 'lancado';
+/* FIN-ORDENAR-TODAS-01 (Chat 09:12) — + safra · faz · forma: toda coluna ordena (a Saldo não: é o saldo CORRIDO na ordem da lista) */
+export type ColunaCpr = 'comp' | 'venc' | 'banco' | 'descricao' | 'fornecedor' | 'subcentro' | 'nf' | 'status' | 'valor' | 'aprovacao' | 'lancado'
+  | 'safra' | 'faz' | 'forma';
 export type SentidoCpr = 'asc' | 'desc';
 export interface OrdemCpr { coluna: ColunaCpr; sentido: SentidoCpr }
 
@@ -22,6 +25,7 @@ export const ROTULO_DA_COLUNA_CPR: Readonly<Record<ColunaCpr, string>> = {
   valor: 'Valor',
   /* BPO-FUNCIONAR-01 — só com a aprovação ligada */
   aprovacao: 'Aprovação', lancado: 'Lançado por',
+  safra: 'Safra', faz: 'Fazenda', forma: 'Forma',
 };
 
 /** O sentido com que uma coluna começa: crescente (o Valor começa do maior). */
@@ -39,13 +43,17 @@ export function proximaOrdemCpr(atual: OrdemCpr, coluna: ColunaCpr): OrdemCpr {
 
 /** O que cada coluna compara, por linha. Texto vazio e data ausente vão SEMPRE para o fim, em qualquer sentido. */
 export interface ChavesDaLinhaCpr {
-  comp: string | null; venc: string | null; descricao: string; fornecedor: string; subcentro: string; nf: string; status: string;
+  comp: string | null; venc: string | null; descricao: string; fornecedor: string; subcentro: string; nf: string;
+  /** FIN-ORDENAR-TODAS-01 — o Status pelo CICLO (`posicaoDoStatusNoCiclo`: Previsto 1 → … → Conciliado 5) */
+  status: number;
   /** CPR-LAYOUT-04: o apelido curto da conta de saída (`apelidoCurtoDaContaCpr`); ordena por ele */
   banco: string;
   /** o valor COM SINAL do lado (+ a receber, − a pagar) */
   valor: number;
   /** BPO-FUNCIONAR-01 — o texto do chip e o nome de quem lançou (ausentes sem a aprovação ligada: vazio vai para o fim) */
   aprovacao?: string; lancado?: string;
+  /** FIN-ORDENAR-TODAS-01 — o código da safra e da fazenda (as colunas do Ampliado) e a forma na ordem do catálogo (fora dele, no fim) */
+  safra?: string; faz?: string; forma?: number;
 }
 
 const COLADOR = new Intl.Collator('pt-BR', { sensitivity: 'base', numeric: true });
@@ -127,4 +135,22 @@ export function faixaDosVencidosCpr<T>(o: {
     contas, pagar: o.contam.pagar.valor, receber: o.contam.receber.valor,
     foraDoExtrato: o.anteriores.pagar.contas + o.anteriores.receber.contas, linhas: o.contam.linhas,
   };
+}
+
+/** FIN-ORDENAR-TODAS-01 — a posição do status no CICLO (a mesma régua do banco no lote 115710): Previsto 1 · Programado 2 · Agendado 3 ·
+ *  Realizado 4 · Conciliado 5 · outro 6. PURA. */
+export function posicaoDoStatusNoCiclo(status: string | null | undefined, conciliado = false): number {
+  const s = (status ?? '').toLowerCase();
+  if (s === 'previsto') return 1;
+  if (s === 'programado') return 2;
+  if (s === 'agendado') return 3;
+  if (s === 'conciliado' || (s === 'realizado' && conciliado)) return 5;
+  if (s === 'realizado') return 4;
+  return 6;
+}
+
+/** FIN-ORDENAR-TODAS-01 — a posição da forma no CATÁLOGO (`FORMAS_PAGAMENTO_V2`, a ordem da tela); fora dele ou sem forma = vazio (vai ao fim). */
+export function posicaoDaFormaNoCatalogo(forma: string | null | undefined): number | undefined {
+  const i = FORMAS_PAGAMENTO_V2.findIndex((f) => f.toLowerCase() === (forma ?? '').trim().toLowerCase());
+  return i < 0 ? undefined : i + 1;
 }

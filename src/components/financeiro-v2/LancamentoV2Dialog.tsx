@@ -177,6 +177,7 @@ import { DocumentosDaOperacaoAntesDeSalvar } from '@/components/operacao-comerci
 import { DocumentosPendentes } from '@/components/financeiro-v2/DocumentosPendentes';
 import { ParcelasDaCompra } from '@/components/financeiro-v2/ParcelasDaCompra';
 import { ParcelarEsteLancamento } from './ParcelarEsteLancamento';
+import { centavosDoGravado } from '@/lib/financeiro/parcelarLancamento';
 import { VoltarParaAVista } from './VoltarParaAVista';
 import { GradeDeParcelas, type ModoDasParcelas } from '@/components/financiamentos/GradeDeParcelas';
 import {
@@ -321,6 +322,9 @@ interface Props {
   };
   /** FIN-NFE-XML-01d — chamado quando o LANCAMENTO (ou o parcelamento) nasceu; os documentos vem depois. */
   onLancamentoCriado?: () => void;
+  /** CAIXA-BOLETO-CRIA-01 (o mock aprovado 17:41) — o Novo aberto pelo "Criar lançamento" da Caixa: o botão diz "Salvar e ligar o boleto" (quem liga é a
+   *  Caixa, depois de salvar). Só o rótulo e o `title`; o formulário é o de sempre. */
+  doBoleto?: boolean;
   /**
    * Esconde o bloco de Frequência/Modalidade/Parcelas.
    *
@@ -676,7 +680,7 @@ const REGRA_DA_NF_LIDA: RegraDeAceite = { tipos: ['xml', 'pdf'] };
 
 export function LancamentoV2Dialog({
   open, carregando, onClose, onSave, onDelete, lancamento: lancamentoDaProp, fazendas, contas, contasInativas, classificacoes,
-  fornecedores, safras, defaultFazendaId, onCriarFornecedor, prefill: prefillDaProp, lockedFields: travasDaProp, onLancamentoCriado,
+  fornecedores, safras, defaultFazendaId, onCriarFornecedor, prefill: prefillDaProp, lockedFields: travasDaProp, onLancamentoCriado, doBoleto = false,
   ocultarParcelamento, parceladoDoExtrato, tiposOperacaoPermitidos, origemOC,
   referenciaOperacionalInfo, excelContext, permiteEditarFavorecidoOC, onAbrirOperacaoOC, onAbrirContrato, onTrocarLancamento, onAbrirFuncionario,
   documentosAntesDeSalvar, onLerNotaFiscal, onLerNotaNoNovo, abaInicial,
@@ -1889,7 +1893,8 @@ export function LancamentoV2Dialog({
   const handleStatusChange = (v: string) => {
     statusTouchedRef.current = true;
     setStatusTransacao(v);
-    setDataPagamento(atual => pagamentoAoTrocarStatus(v, atual, pagamentoTravado));
+    /* CARTAO-REGRA-01: entrar em Realizado traz o VENCIMENTO para confirmar (no cartão = o da fatura) */
+    setDataPagamento(atual => pagamentoAoTrocarStatus(v, atual, pagamentoTravado, dataVencimento));
   };
 
   /* ⚠ A MÁSCARA DO VALOR MUDOU DE ARQUIVO — FIN-VALOR-CALC-01a: ela e a conta no campo moram em `CampoValorComConta`.
@@ -2824,6 +2829,7 @@ export function LancamentoV2Dialog({
     if (isEdit) return 'Salvar Alterações';
     if (modoOC) return formaPagamentoParc === 'parcelada' ? `Programar ${numParcelas} parcelas` : modoOC.natureza === 'obrigacao' ? 'Lançar despesa' : 'Programar';
     if (formaPagamentoParc === 'parcelada') return `Criar ${numParcelas} Parcelas`;
+    if (doBoleto) return 'Salvar e ligar o boleto';
     return 'Criar Lançamento';
   };
 
@@ -3248,6 +3254,9 @@ export function LancamentoV2Dialog({
           excelContext ? "h-[92vh] max-h-[92vh]" : "h-[calc(100vh-32px)] max-h-none gap-0",
           // O X nativo sobe para o meio da faixa de 36px (era `top-4`, centrado em 24px).
           "[&>button.absolute]:top-2.5 [&>button.absolute]:right-3",
+          // PARCELAR-PAGO-02 (régua do Chat 04/12 15:08) — o X BRANCO no cabeçalho azul, como os outros modais de cabeçalho navy (o
+          // componente comum fica cinza: há modal de cabeçalho branco, onde o branco sumiria).
+          "[&>button.absolute]:text-white [&>button.absolute]:opacity-90",
           // PR-FIN-MODAL-02D — modal 2-colunas (form + painel de resumo à direita) também no fluxo
           // normal; largura acomoda a coluna de ~300px sem aumentar a altura (h-[92vh] fixo).
           "max-w-5xl",
@@ -4018,11 +4027,11 @@ export function LancamentoV2Dialog({
                     dataCompetencia: lancamento.data_competencia, fazendaId: lancamento.fazenda_id, planoContaId: lancamento.plano_conta_id ?? null,
                     safraId: lancamento.safra_id ?? null, cultura: lancamento.cultura ?? null, fase: lancamento.fase ?? null, favorecidoId: lancamento.favorecido_id,
                     formaPagamento: lancamento.forma_pagamento, contaId: lancamento.conta_bancaria_id, escopo: lancamento.escopo_negocio,
-                    statusDaTela: statusTransacao,
                   }}
-                  /* PARCELAR-PAGO-HOTFIX (Chat 02/12 09:14) — o status e a data de pagamento do FORMULÁRIO (trocar Realizado → Programado na aba
-                     Geral libera o Parcelar na hora; a RPC recebe o mesmo status); a conciliação é a do banco */
-                  situacao={{ status: statusTransacao, dataPagamento: dataPagamento || null, conciliadoEm: lancamento.conciliado_em }}
+                  /* PARCELAR-PAGO-02 (Chat 04/12 08:37) — o lançamento GRAVADO: pago parcela e a 1/N segue paga (no valor pago); o status do
+                     FORMULÁRIO só trava quando difere do gravado ("salve antes de parcelar"); nada de status da tela à RPC */
+                  situacao={{ status: lancamento.status_transacao, dataPagamento: lancamento.data_pagamento, conciliadoEm: lancamento.conciliado_em,
+                    valorCent: centavosDoGravado(lancamento.valor), statusDaTela: statusTransacao }}
                   vencimentoAtual={lancamento.data_vencimento}
                   conta={(() => { const c = contasConhecidas.find((x) => x.id === lancamento.conta_bancaria_id); return c ? { id: c.id, nome: c.nome_exibicao || c.nome_conta, cartao: c.tipo_conta === 'cartao' } : null; })()}
                   onParcelado={() => { void qc.invalidateQueries(); onClose(); }}
@@ -4602,7 +4611,8 @@ export function LancamentoV2Dialog({
               /* NOTA-NOVA-MODAL-REAL — largura mínima onde cabem "Criar Lançamento" e "Criar 10 Parcelas": trocar À vista ↔ Parcelada (ou a nota
                  com N duplicatas ↔ sem) não empurra o rodapé (gate ui-desloca `nota-nova-modal`, 30/10: o botão andava 9px; o de 10 parcelas mede
                  ~100px no print de 1440) */
-              <Button tabIndex={17} onClick={() => handleSubmit()} disabled={saving || gravandoDocs || !canSave} className="h-[22px] min-w-[104px] px-[9px] text-[10px] font-semibold shadow-md shadow-primary/25 ring-1 ring-primary/20">
+              <Button tabIndex={17} onClick={() => handleSubmit()} disabled={saving || gravandoDocs || !canSave}
+                title={doBoleto && !isEdit ? 'grava o lançamento e a Caixa liga o boleto a ele (programado pelo documento: vencimento, valor, forma Boleto e linha digitável)' : undefined} className="h-[22px] min-w-[104px] px-[9px] text-[10px] font-semibold shadow-md shadow-primary/25 ring-1 ring-primary/20">
                 {gravandoDocs ? 'Gravando documentos…' : getSubmitLabel()}
               </Button>
             )}

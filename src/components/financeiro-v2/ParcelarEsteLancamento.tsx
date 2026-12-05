@@ -4,7 +4,8 @@
  * parcelas, 1º vencimento (no cartão, a MESMA sugestão da prévia da nota: o dia mais frequente do cartão, no mês seguinte à competência)
  * e a GradeDeParcelas de sempre ("Igual todo mês" / "Parcelas livres") com a coluna Situação. "Parcelar em N" abre a confirmação antes →
  * depois (AlertDialog, nunca `confirm()`); confirmar grava pela RPC (`parcelarEsteLancamento`).
- * ⚠ PAGO OU CONCILIADO: o botão fica APAGADO com a frase no `title` e embaixo — nunca some.
+ * ⚠ PARCELAR-PAGO-02 (04/12): PAGO OU CONCILIADO PARCELA — a 1ª parcela é o pagamento (fica no valor pago, segue realizada, coluna
+ *   Situação "paga dd/mm/aaaa") e o resto se reparte nas demais. Só trava o status mudado na aba Geral e não salvo (a frase no `title` e embaixo).
  * ⚠ ALTURA: fechado, uma linha; aberto, a grade tem altura fixa (só a lista rola).
  * P143 (Gabriel 29/10 11:35) — a PARCELA SOLTA mostra as irmãs na tabela das parcelas (`ParcelasNoPagamento`, a mesma do parcelamento), diz
  * "soltas, sem parcelamento" e oferece "Juntar num parcelamento": a junção que já existe (`juntarParcelas`, P96a), com a prévia do banco
@@ -26,7 +27,8 @@ import {
 } from '@/lib/financeiro/pagamentoNoCartao';
 import { useDiasDaFatura } from '@/hooks/useDiasDaFatura';
 import {
-  fraseDaConfirmacao, parcelarEsteLancamento, travaDoParcelar, type GravadoresDoParcelar, type LancamentoParaParcelar,
+  fraseDaConfirmacao, gradeComAPrimeiraPaga, motivoDaPrimeiraPaga, pagamentoDoParcelar, parcelarEsteLancamento, planoComAPrimeiraNoVencimento, travaDoParcelar,
+  type GravadoresDoParcelar, type LancamentoParaParcelar, type SituacaoDoParcelar,
 } from '@/lib/financeiro/parcelarLancamento';
 import { cn } from '@/lib/utils';
 import { TOLERANCIA_DA_IRMA_CENT, buscarIrmasDaNota, buscarIrmasSoltas, fraseDaParcelaSolta, numeroDaNota, parcelaSolta, type CandidataIrma } from '@/lib/financeiro/parcelaSolta';
@@ -41,8 +43,8 @@ export function ParcelarEsteLancamento({ clienteId, lancamento, situacao, vencim
   onAbrirParcela, juncao = GRAVADORES_DA_JUNCAO, numeroDocumento = null, buscarIrmasNota = buscarIrmasDaNota, onParcelaSolta }: {
   clienteId: string;
   lancamento: LancamentoParaParcelar;
-  /** o que trava: status, pagamento e conciliação GRAVADOS */
-  situacao: { status: string | null | undefined; dataPagamento: string | null | undefined; conciliadoEm: string | null | undefined };
+  /** o lançamento GRAVADO (status, pagamento, conciliação, valor pago) e o status do formulário (PARCELAR-PAGO-02) */
+  situacao: SituacaoDoParcelar;
   vencimentoAtual: string | null;
   /** a conta do lançamento (o cartão sugere o 1º vencimento) */
   conta: { id: string; nome: string; cartao: boolean } | null;
@@ -125,6 +127,8 @@ export function ParcelarEsteLancamento({ clienteId, lancamento, situacao, vencim
     } finally { setJuntando(false); }
   };
   const trava = travaDoParcelar(situacao);
+  /* PARCELAR-PAGO-02 — o pagamento que a 1/N leva (nulo = em aberto) */
+  const pago = pagamentoDoParcelar(situacao);
   const [aberto, setAberto] = useState(false);
   const [nTexto, setNTexto] = useState('');
   const [primeira, setPrimeira] = useState('');
@@ -146,13 +150,24 @@ export function ParcelarEsteLancamento({ clienteId, lancamento, situacao, vencim
 
   const n = /^\d+$/.test(nTexto.trim()) ? Number(nTexto.trim()) : 0;
   const nValido = n >= MIN_PARCELAS_DO_CARTAO && n <= MAX_PARCELAS_DO_CARTAO;
-  const mensal = useMemo(() => (nValido && primeira
-    ? parcelasDoMensal(parcelasDoCartao(lancamento.valorCent, n, primeira, MAX_PARCELAS_DO_CARTAO, sugeridaAtiva ? dia : null).map((x) => ({ numero: Number(x.numero), dataVencimento: x.vencimento, valor: x.valorCent / 100 })))
-    : []), [nValido, primeira, lancamento.valorCent, n, sugeridaAtiva, dia]);
+  const pagoCent = pago?.valorCent ?? null;
+  const mensal = useMemo(() => {
+    if (!nValido || !primeira) return [];
+    const plano = parcelasDoCartao(lancamento.valorCent, n, primeira, MAX_PARCELAS_DO_CARTAO, sugeridaAtiva ? dia : null).map((x) => ({ vencimento: x.vencimento, valorCent: x.valorCent }));
+    /* PARCELAR-PAGO-02 — pago: a 1ª no vencimento do lançamento (o campo vale para a 2ª) e no valor pago, o resto igual nas demais */
+    const lista = pagoCent != null ? gradeComAPrimeiraPaga(planoComAPrimeiraNoVencimento(plano, vencimentoAtual), lancamento.valorCent, pagoCent) : plano;
+    return parcelasDoMensal(lista.map((x, i) => ({ numero: i + 1, dataVencimento: x.vencimento, valor: x.valorCent / 100 })));
+  }, [nValido, primeira, lancamento.valorCent, n, sugeridaAtiva, dia, pagoCent, vencimentoAtual]);
+  /* PARCELAR-PAGO-02 — no pago o campo é o vencimento da 2ª (a 1ª é o pagamento) */
+  const rotuloDoVenc = pago ? '2º vencimento' : '1º vencimento';
   const grade = modo === 'livres' ? livres : mensal;
   const nGrade = grade.length;
-  const motivo = modo === 'livres' ? (livres.length < MIN_PARCELAS_DO_CARTAO ? 'O parcelado pede ao menos duas parcelas.' : motivoNaoSalva(livres, lancamento.valorCent, 'o lançamento'))
-    : !nValido ? `Informe o nº de parcelas (${MIN_PARCELAS_DO_CARTAO} a ${MAX_PARCELAS_DO_CARTAO}).` : !primeira ? 'Informe o 1º vencimento.' : null;
+  const motivoDaGrade = modo === 'livres' ? (livres.length < MIN_PARCELAS_DO_CARTAO ? 'O parcelado pede ao menos duas parcelas.' : motivoNaoSalva(livres, lancamento.valorCent, 'o lançamento'))
+    : !nValido ? `Informe o nº de parcelas (${MIN_PARCELAS_DO_CARTAO} a ${MAX_PARCELAS_DO_CARTAO}).` : !primeira ? `Informe o ${rotuloDoVenc}.` : null;
+  /* PARCELAR-PAGO-02 — pago: a 1ª é o valor pago e o Valor tem de passar dele (a RPC recusa o contrário com a mesma regra) */
+  const motivo = (pago && (modo === 'livres' ? livres.length >= MIN_PARCELAS_DO_CARTAO : nValido && !!primeira)
+    ? motivoDaPrimeiraPaga(modo === 'livres' ? livres : mensal.length ? mensal : Array.from({ length: n }, () => ({ valorCent: pago.valorCent })), lancamento.valorCent, pago) : null)
+    ?? motivoDaGrade;
   const trocarModo = (m: ModoDasParcelas) => {
     if (m === 'livres') { setLivres(mensal); setBase(mensal); } else { setLivres([]); setBase(null); }
     setModo(m);
@@ -237,9 +252,11 @@ export function ParcelarEsteLancamento({ clienteId, lancamento, situacao, vencim
            ("1º vencimento · sugeric…" no print do Gabriel, a 1750px); lado a lado, o bloco não passa da altura da grade */
         <div className="grid min-w-0 gap-2" style={{ gridTemplateColumns: 'minmax(260px, 36%) minmax(0, 1fr)' }}>
           <div className="flex min-w-0 flex-col gap-1">
-            <div className="campos-uma-linha grid gap-1.5" style={{ gridTemplateColumns: '64px minmax(0, 1fr)' }}>
+            {/* PARCELAR-PAGO-02 (régua do Chat 04/12 15:08) — "Nº de parcelas *" numa linha só: a coluna passa de 64 para 82px (o campo é de
+                2 dígitos); a altura de 26px fica, alinhada com o rótulo do vencimento (que pode ter duas linhas) */}
+            <div className="campos-uma-linha grid gap-1.5" style={{ gridTemplateColumns: '82px minmax(0, 1fr)' }}>
               <div className="min-w-0">
-                <span className={cn('mb-0.5 block h-[26px] overflow-hidden whitespace-normal text-[9.5px] font-normal leading-[13px] text-muted-foreground',
+                <span className={cn('mb-0.5 block h-[26px] overflow-hidden whitespace-nowrap text-[9.5px] font-normal leading-[13px] text-muted-foreground',
                   modo === 'mensal' && !nValido && 'text-destructive')}>Nº de parcelas *</span>
                 <Input value={modo === 'livres' ? String(livres.length) : nTexto} onChange={(e) => setNTexto(e.target.value.replace(/\D/g, '').slice(0, 2))}
                   disabled={modo === 'livres'} inputMode="numeric" placeholder={`${MIN_PARCELAS_DO_CARTAO} a ${MAX_PARCELAS_DO_CARTAO}`} data-testid="parcelar-este-n"
@@ -248,7 +265,7 @@ export function ParcelarEsteLancamento({ clienteId, lancamento, situacao, vencim
               <div className="min-w-0">
                 <span className={cn('mb-0.5 block h-[26px] overflow-hidden whitespace-normal break-words text-[9.5px] font-normal leading-[13px] text-muted-foreground',
                   sugeridaAtiva && 'text-amber-800', modo === 'mensal' && !primeira && 'text-destructive')} data-testid="parcelar-este-rotulo-venc">
-                  {sugeridaAtiva && dia && conta ? rotuloDaSugestao(conta.nome, dia).replace('1ª fatura', '1º vencimento') : '1º vencimento'}</span>
+                  {sugeridaAtiva && dia && conta ? rotuloDaSugestao(conta.nome, dia).replace('1ª fatura', rotuloDoVenc) : rotuloDoVenc}</span>
                 <DatePicker value={modo === 'livres' ? (livres[0]?.vencimento ?? '') : primeira} disabled={modo === 'livres'} data-testid="parcelar-este-venc"
                   onChange={(v) => { setPrimeira(v); setEditada(true); }}
                   className={cn('h-[22px] text-[10.5px]', sugeridaAtiva && 'border-amber-400 bg-amber-50', modo === 'mensal' && !primeira && 'border-destructive')} />
@@ -256,7 +273,7 @@ export function ParcelarEsteLancamento({ clienteId, lancamento, situacao, vencim
             </div>
             <p className="rounded bg-sky-50 px-2 py-1 text-[10px] leading-snug text-sky-900" data-testid="parcelar-este-recado">
               {nGrade >= 2
-                ? <>Este lançamento <b>vira a 1/{nGrade}</b> (mesmo lançamento, mesmos documentos, mesma classificação). Nascem {nGrade === 2 ? 'a 2/2' : `da 2/${nGrade} à ${nGrade}/${nGrade}`} em {nomeDaConta}. Competência {dataBR(lancamento.dataCompetencia)} nas {nGrade}.</>
+                ? <>Este lançamento <b>vira a 1/{nGrade}</b> {pago ? `(segue paga em ${dataBR(pago.em)}: o valor pago não muda)` : '(mesmo lançamento, mesmos documentos, mesma classificação)'}. Nascem {nGrade === 2 ? 'a 2/2' : `da 2/${nGrade} à ${nGrade}/${nGrade}`} em {nomeDaConta}. Competência {dataBR(lancamento.dataCompetencia)} nas {nGrade}.</>
                 : 'Escolha o nº de parcelas e o 1º vencimento.'}
             </p>
             {/* P104 — a frase do que falta tem LINHA PRÓPRIA (duas linhas reservadas), acima dos botões: nunca cortada ao lado deles */}
@@ -271,7 +288,7 @@ export function ParcelarEsteLancamento({ clienteId, lancamento, situacao, vencim
             oQue={{ frase: 'o lançamento', rotulo: 'Valor', passaAValer: 'O lançamento vale' }} base={base} rotuloVoltar="Desfazer edições"
             recado={grade.length && grade.every((x) => x.valorCent === grade[0].valorCent) ? `${grade.length} × ${brCentavos(grade[0].valorCent)} = R$ ${brCentavos(lancamento.valorCent)}` : null}
             /* segue a JANELA (máx. 190): na baixa (750×483), os 32 px da linha "Quem paga" de lugar fixo (conserto 27/11) saem daqui, e só a lista rola */
-            altura="clamp(120px, calc(100vh - 337px), 190px)" compacta extras={[{ titulo: 'Situação', largura: 96, celula: (k) => (k === 1 ? 'este lançamento' : <span className="text-violet-700">nova</span>) }]} />
+            altura="clamp(120px, calc(100vh - 337px), 190px)" compacta saida extras={[{ titulo: 'Situação', largura: 96, celula: (k) => (k === 1 ? (pago ? <span className="text-emerald-700" data-testid="parcelar-este-primeira-paga">paga {dataBR(pago.em)}</span> : 'este lançamento') : <span className="text-violet-700">nova</span>) }]} />
         </div>
       )}
 
@@ -292,7 +309,7 @@ export function ParcelarEsteLancamento({ clienteId, lancamento, situacao, vencim
               {grade.map((x, i) => (
                 <tr key={x.chave} className="border-b" data-testid="parcelar-este-depois">
                   <td className="px-1.5 font-semibold">{i === 0 ? 'Depois' : ''}</td>
-                  <td className="px-1.5 tabular-nums">{i + 1}/{nGrade} {i === 0 ? <span className="text-muted-foreground">(este)</span> : <span className="text-violet-700">nova</span>}</td>
+                  <td className="px-1.5 tabular-nums">{i + 1}/{nGrade} {i === 0 ? <span className="text-muted-foreground">{pago ? '(este, paga)' : '(este)'}</span> : <span className="text-violet-700">nova</span>}</td>
                   <td className="px-1.5 tabular-nums">{dataBR(x.vencimento)}</td>
                   <td className="px-1.5 text-right tabular-nums text-destructive">−{brCentavos(x.valorCent)}</td>
                 </tr>
@@ -302,6 +319,7 @@ export function ParcelarEsteLancamento({ clienteId, lancamento, situacao, vencim
             </tbody>
           </table>
           <p className="text-[10.5px] text-muted-foreground">{fraseDaConfirmacao(nGrade)}</p>
+          {pago && <p className="text-[10.5px] text-emerald-800" data-testid="parcelar-este-pago-fica">A 1/{nGrade} é o pagamento de {dataBR(pago.em)} e segue realizada (data, conta e valor). “Voltar para à vista” devolve tudo como era.</p>}
           <AlertDialogFooter>
             <AlertDialogCancel disabled={gravando}>Cancelar</AlertDialogCancel>
             <AlertDialogAction disabled={gravando} data-testid="parcelar-este-gravar" onClick={(e) => { e.preventDefault(); void gravar(); }}>

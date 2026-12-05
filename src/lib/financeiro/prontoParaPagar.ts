@@ -73,13 +73,15 @@ export const faltaDocumento = (c: CodigoPronto | null): boolean => !!c && (parte
 export const faltaMeio = (c: CodigoPronto | null): boolean =>
   !!c && (partesDoPronto(c) ?? []).some((p) => !ehDoDocumento(p) && p.startsWith('falta'));
 
-/* o que falta, em palavra: as que são "coisa" entram em "falta X e Y"; as que são "gesto" vão inteiras */
+/* o que falta, em palavra: as que são "coisa" entram em "falta X e Y"; as que são "gesto" vão inteiras.
+   PAGAR-O-QUE-FALTA-01 D1 (Gabriel 05/12): a chave Pix e os dados bancários são "coisa" — "falta chave Pix", "falta dados bancários" (eram os
+   gestos "cadastrar …"); o botão de resolver continua "Cadastrar chave Pix" (`ACAO`). */
 const COISA: Partial<Record<ParteDoPronto, string>> = {
   falta_nota: 'NF', falta_recibo: 'recibo', falta_holerite: 'holerite', falta_guia: 'guia', falta_nota_ou_guia: 'NF ou guia', falta_boleto: 'boleto',
-  falta_nota_ou_recibo: 'nota ou recibo',
+  falta_nota_ou_recibo: 'NF ou recibo', falta_chave: 'chave Pix', falta_dados_bancarios: 'dados bancários',
 };
 const GESTO: Partial<Record<ParteDoPronto, string>> = {
-  falta_chave: 'cadastrar chave Pix', falta_dados_bancarios: 'cadastrar dados bancários', falta_forma: 'escolher a forma de pagamento',
+  falta_forma: 'escolher a forma de pagamento',
   falta_outro: 'forma sem regra: escolha boleto, Pix, TED, cartão, débito ou dinheiro',
 };
 const documentoPrimeiro = (partes: readonly ParteDoPronto[]): ParteDoPronto[] =>
@@ -131,7 +133,7 @@ export function dicaDoPronto(c: CodigoPronto, cor: CorPronto | null, vencimento:
 export function fraseDoPronto(c: CodigoPronto, forma: string | null): string {
   const motivo: Partial<Record<ParteDoPronto, string>> = {
     pronto_boleto: 'boleto ligado ou anexado',
-    nada_a_fazer: `${forma ?? 'débito/dinheiro'}: nada a fazer`,
+    nada_a_fazer: 'pago na fatura/débito: nada a fazer aqui',
     pronto_dados_lancamento: 'dados de pagamento no próprio lançamento',
     pronto_chave_cadastro: 'PIX: chave do cadastro do fornecedor',
     pronto_dados_bancarios: 'TED: banco, agência e conta do cadastro',
@@ -149,7 +151,7 @@ export function fraseDoPronto(c: CodigoPronto, forma: string | null): string {
 /** Uma linha do minimodal do ponto: o PAGAMENTO (o meio) e o DOCUMENTO, cada um ✓ ou ✗ com o detalhe. */
 export interface ItemDoPronto { ok: boolean; rotulo: 'Pagamento' | 'Documento'; detalhe: string }
 const MEIO_PRONTO: Partial<Record<ParteDoPronto, string>> = {
-  pronto_boleto: 'boleto ligado ou anexado', nada_a_fazer: 'nada a fazer (débito/dinheiro)', pronto_dados_lancamento: 'dados no próprio lançamento',
+  pronto_boleto: 'boleto ligado ou anexado', nada_a_fazer: 'pago na fatura/débito', pronto_dados_lancamento: 'dados no próprio lançamento',
   pronto_chave_cadastro: 'chave Pix do cadastro', pronto_dados_bancarios: 'banco, agência e conta do cadastro',
   pronto_guia: 'guia anexada',
 };
@@ -160,7 +162,7 @@ export function itensDoPronto(c: CodigoPronto, semNfMotivo: string | null | unde
   const meio = partes.find((p) => !ehDoDocumento(p));
   const doc = partes.find(ehDoDocumento);
   const pagamento: ItemDoPronto = meio && meio.startsWith('falta')
-    ? { ok: false, rotulo: 'Pagamento', detalhe: GESTO[meio] ?? `falta ${COISA[meio] ?? 'o pagamento'}` }
+    ? { ok: false, rotulo: 'Pagamento', detalhe: COISA[meio] ? `falta ${COISA[meio]}` : (GESTO[meio] ?? 'falta o pagamento') }
     : { ok: true, rotulo: 'Pagamento', detalhe: (meio && MEIO_PRONTO[meio]) || 'em ordem' };
   const documento: ItemDoPronto = doc
     ? { ok: false, rotulo: 'Documento', detalhe: `falta ${COISA[doc] ?? 'o documento'}` }
@@ -193,6 +195,9 @@ export interface ResumoPronto {
   prontos: number; prontosValor: number; faltando: number; faltandoValor: number;
   /** FIN-PRONTO-PAGAR-02: os previstos (fora de Prontos e de Faltando); nulo = a resposta não trouxe (nunca zero inventado). */
   previsao: number | null; previsaoValor: number | null;
+  /** PAGAR-O-QUE-FALTA-01 D5 (lote 113900): quantos dos que faltam pedem cada coisa; o DOCUMENTO não vem (D5 ajustado: "NF: ver" liga o
+   *  filtro). Nulo = a resposta não trouxe. */
+  faltas: { boleto: number; chave: number; dados: number; forma: number } | null;
 }
 const num = (v: unknown): number | null => (typeof v === 'number' && Number.isFinite(v) ? v : null);
 /** Lê `pronto_pagar` da resposta da página; ausente ou torto = nulo (a tela mostra "—", nunca zeros inventados). */
@@ -201,11 +206,51 @@ export function lerResumoPronto(v: unknown): ResumoPronto | null {
   const prontos = num(Reflect.get(v, 'prontos')), prontosValor = num(Reflect.get(v, 'prontos_valor'));
   const faltando = num(Reflect.get(v, 'faltando')), faltandoValor = num(Reflect.get(v, 'faltando_valor'));
   if (prontos === null || prontosValor === null || faltando === null || faltandoValor === null) return null;
-  return { prontos, prontosValor, faltando, faltandoValor, previsao: num(Reflect.get(v, 'previsao')), previsaoValor: num(Reflect.get(v, 'previsao_valor')) };
+  const fl = Reflect.get(v, 'faltas');
+  const f = fl !== null && typeof fl === 'object' && !Array.isArray(fl)
+    ? { boleto: num(Reflect.get(fl, 'boleto')), chave: num(Reflect.get(fl, 'chave')), dados: num(Reflect.get(fl, 'dados')), forma: num(Reflect.get(fl, 'forma')) } : null;
+  const faltas = f && f.boleto !== null && f.chave !== null && f.dados !== null && f.forma !== null
+    ? { boleto: f.boleto, chave: f.chave, dados: f.dados, forma: f.forma } : null;
+  return { prontos, prontosValor, faltando, faltandoValor, previsao: num(Reflect.get(v, 'previsao')), previsaoValor: num(Reflect.get(v, 'previsao_valor')), faltas };
 }
 
-export const FILTROS_PRONTO = ['todos', 'prontos', 'faltando'] as const;
+export const FILTROS_PRONTO = ['todos', 'prontos', 'faltando', 'falta_boleto', 'falta_documento', 'falta_chave', 'falta_dados', 'falta_forma'] as const;
 export type FiltroPronto = (typeof FILTROS_PRONTO)[number];
+/** PAGAR-O-QUE-FALTA-01 D2 — "Falta para pagar: …" (o banco filtra: lote 113900; a CPR filtra o MESMO código na tela, `casaFaltaParaPagar`) */
+export const ROTULO_DO_FILTRO_PRONTO: Record<FiltroPronto, string> = {
+  todos: 'Todos', prontos: 'Prontos', faltando: 'Faltando', falta_boleto: 'Falta boleto', falta_documento: 'Falta NF/recibo/guia',
+  falta_chave: 'Falta chave Pix', falta_dados: 'Falta dados bancários', falta_forma: 'Falta a forma',
+};
+const PARTES_DO_FILTRO: Record<Exclude<FiltroPronto, 'todos' | 'prontos' | 'faltando'>, readonly ParteDoPronto[]> = {
+  falta_boleto: ['falta_boleto'], falta_documento: [...CODIGOS_DO_DOCUMENTO], falta_chave: ['falta_chave'],
+  falta_dados: ['falta_dados_bancarios'], falta_forma: ['falta_forma', 'falta_outro'],
+};
+/** O código casa o filtro? — o ESPELHO da regra do lote 113900 (a mesma lista de partes), para a CPR, que filtra na tela. */
+export function casaFaltaParaPagar(c: CodigoPronto | null, f: FiltroPronto): boolean {
+  if (f === 'todos') return true;
+  if (!c) return false;
+  if (f === 'prontos') return ehPronto(c);
+  if (f === 'faltando') return c.startsWith('falta');
+  const partes = partesDoPronto(c) ?? [];
+  return partes.some((p) => PARTES_DO_FILTRO[f].includes(p));
+}
+
+/** PAGAR-O-QUE-FALTA-01 D3/D4 — a linha "Para pagar": ✓/✗ do documento e do pagamento, na MESMA frase da bolinha (o código do banco).
+ *  `documento` = o nome do que comprova, quando quem chama sabe (o popover: "NF"); sem ele, "documento". Previsto = só a frase cinza. */
+export interface ParaPagar { pronto: boolean; previsao: boolean; itens: { ok: boolean; texto: string }[]; acao: AcaoDoPronto | null }
+export function paraPagar(c: CodigoPronto, semNfMotivo: string | null | undefined, documento?: string | null): ParaPagar {
+  if (ehPrevisao(c)) return { pronto: false, previsao: true, itens: [{ ok: false, texto: 'previsão — confirmar o valor' }], acao: null };
+  if (ehPronto(c)) return { pronto: true, previsao: false, itens: [{ ok: true, texto: 'pronto para pagar' }], acao: null };
+  const [pag, doc] = itensDoPronto(c, semNfMotivo);
+  const itens = [
+    doc.ok ? { ok: true, texto: semNfMotivo ? 'Sem NF' : (documento || 'documento') } : { ok: false, texto: doc.detalhe },
+    pag.ok ? { ok: true, texto: 'pagamento' } : { ok: false, texto: pag.detalhe },
+  ];
+  return { pronto: false, previsao: false, itens, acao: acoesDoPronto(c)[0] ?? null };
+}
+/** A linha em texto ("✓ NF · ✗ falta boleto"), para o `title` e a CPR. */
+export const textoParaPagar = (p: ParaPagar): string =>
+  p.previsao || p.pronto ? p.itens[0].texto : p.itens.map((i) => `${i.ok ? '✓' : '✗'} ${i.texto}`).join(' · ');
 
 /**
  * FIN-PRONTO-PAGAR-01 PR B (Gabriel 24/11 09:01) — a SIGLA da coluna Forma: Bol · Pix · DA (débito automático) · TED · Créd (cartão de

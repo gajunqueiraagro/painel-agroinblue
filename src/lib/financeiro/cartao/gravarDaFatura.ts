@@ -21,7 +21,11 @@ export interface ItemLancar {
   plano_conta_id: string; fazenda_id: string;
 }
 export interface ItemMudar {
-  ordem: number; gesto: 'mover' | 'ajustar'; lancamento_id: string; lido_em: string; valor?: number;
+  ordem: number; gesto: 'mover' | 'ajustar' | 'pagar'; lancamento_id: string; lido_em: string; valor?: number;
+  /** CARTAO-FATURA-06 (lote 119510): junto do mover/ajustar = também marcar pago (realizado, pagamento = o venc. da fatura) */
+  pagar?: boolean;
+  /** CARTAO-FATURA-06 (lote 119510): o final do portador na fatura (o gravador liga o lançamento ao portador deste cartão) */
+  final?: string;
   /** CARTAO-FATURA-02 (lote 118840, no ar): a IDENTIDADE da linha — o banco recusa item sem ela e a mesma linha duas vezes */
   chave?: string;
 }
@@ -186,18 +190,24 @@ export function fraseDoDesfazer(r: RespostaDoDesfazer): string {
  *    valor da fatura junto quando ele também difere.
  * Sem a hora da leitura do lançamento a linha não vai (o banco recusaria "mudou desde a leitura").
  */
-export function itensDoLote(lote: { vao: readonly { ordem: number; lancamentoId: string; campo: 'valor' | 'vencimento'; fica: string }[] },
+export function itensDoLote(lote: { vao: readonly { ordem: number; lancamentoId: string; campo: 'valor' | 'vencimento' | 'conta' | 'status' | 'pagamento'; fica: string }[]; soPagar?: readonly number[] },
   linhas: readonly LinhaDoGrupo[]): { itens: ItemMudar[]; semLeitura: number[] } {
   const itens: ItemMudar[] = []; const semLeitura: number[] = [];
   const chaves = chavesDaFatura(linhas.map((x) => x.linha));
-  for (const ordem of [...new Set(lote.vao.map((a) => a.ordem))]) {
+  const pagar = new Set(lote.soPagar ?? []);
+  for (const ordem of [...new Set([...lote.vao.map((a) => a.ordem), ...pagar])]) {
     const x = linhas.find((l) => l.linha.ordem === ordem); const e = x?.existente;
     if (!x || !e) continue;
     if (!e.atualizadoEm) { semLeitura.push(ordem); continue; }
-    const doLote = lote.vao.filter((a) => a.ordem === ordem);
-    const venc = doLote.some((a) => a.campo === 'vencimento');
-    const item: ItemMudar = { ordem, chave: chaves.get(ordem) ?? `ordem-${ordem}`, gesto: venc ? 'mover' : 'ajustar', lancamento_id: e.id, lido_em: e.atualizadoEm };
+    const doLote = lote.vao.filter((a) => a.ordem === ordem && a.campo !== 'status' && a.campo !== 'pagamento');
+    /* trocar a conta/cartão ou o vencimento = `mover` (para este cartão e o venc. desta fatura); só o valor = `ajustar`; só pagar = `pagar`
+       (lote 119510); o pagar junto vai como chave no mesmo item — um clique */
+    const venc = doLote.some((a) => a.campo === 'vencimento' || a.campo === 'conta');
+    const gesto: ItemMudar['gesto'] = venc ? 'mover' : doLote.length ? 'ajustar' : 'pagar';
+    const item: ItemMudar = { ordem, chave: chaves.get(ordem) ?? `ordem-${ordem}`, gesto, lancamento_id: e.id, lido_em: e.atualizadoEm };
     if (doLote.some((a) => a.campo === 'valor')) item.valor = reais(x.linha.valorCent);
+    if (gesto !== 'pagar' && pagar.has(ordem)) item.pagar = true;
+    if (x.linha.finalCartao) item.final = x.linha.finalCartao;
     itens.push(item);
   }
   return { itens, semLeitura };

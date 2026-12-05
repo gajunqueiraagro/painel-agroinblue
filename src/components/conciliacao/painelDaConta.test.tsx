@@ -8,6 +8,7 @@
 import { describe, it, expect, vi, beforeEach } from 'vitest';
 import { cleanup, render, screen, fireEvent, waitFor, within } from '@testing-library/react';
 import { readFileSync } from 'node:fs';
+import { useState } from 'react';
 import { resolve } from 'node:path';
 import {
   candidatosDaDiferenca, fimDoMes, fonteDaConta, passoInicial, passosDoPainel, seloDosPassos, tipoDoPainel, vizinhasPendentes,
@@ -31,6 +32,10 @@ const espias = vi.hoisted(() => ({
   anexar: vi.fn(async () => ({ ok: true, erro: null })),
   obs: vi.fn(async () => null),
   baixar: vi.fn(async () => true),
+  /* CONCILIA-FOCO-RECARREGA-01: quantas vezes o PDF foi lido e quantas vezes o visualizador montou (e com quais bytes) */
+  bytes: vi.fn(async () => new ArrayBuffer(8)),
+  montagens: 0,
+  bytesVistos: new Set<ArrayBuffer>(),
   buscar: vi.fn(async (id: string) => ({ id, descricao: 'Ajuste previsto', valor: 661.69, conta_bancaria_id: null, status_transacao: 'previsto', data_pagamento: null })),
 }));
 vi.mock('@/integrations/supabase/client', () => {
@@ -53,7 +58,7 @@ vi.mock('@/hooks/useExtratoDaConta', async (orig) => {
 vi.mock('@/hooks/useArquivosDoMes', () => ({
   lerLancamentosDeValor: async () => banco.lancamentos,
   lerMovimentosDaImportacao: async () => [{ id: 'm1', data: '2031-09-03', descricao: 'PIX RECEBIDO EXEMPLO', valor: 1500 }, { id: 'm2', data: '2031-09-05', descricao: 'TARIFA', valor: -12.5 }],
-  bytesDoComprovante: async () => new ArrayBuffer(8),
+  bytesDoComprovante: espias.bytes,
   baixarComprovante: espias.baixar,
   gravarObservacaoDoMes: espias.obs,
   lerObservacaoDoMes: async () => null,
@@ -72,7 +77,11 @@ vi.mock('@/components/conciliacao/ExtratoDoSistemaDialog', () => ({ ExtratoDoSis
 vi.mock('@/components/conciliacao/DesfazerArquivoModal', () => ({
   DesfazerArquivoModal: ({ alvo }: { alvo: { nome_arquivo: string | null } }) => <div data-testid="stub-desfazer-arquivo">{alvo.nome_arquivo}</div> }));
 vi.mock('@/components/financeiro-v2/VisualizadorDeDocumento', () => ({
-  VisualizadorDeDocumento: ({ nome, embutido }: { nome: string; embutido?: boolean }) => <div data-testid="stub-visualizador" data-embutido={embutido ? 'sim' : 'nao'}>{nome}</div> }));
+  VisualizadorDeDocumento: ({ nome, embutido, bytes }: { nome: string; embutido?: boolean; bytes: ArrayBuffer }) => {
+    useState(() => { espias.montagens += 1; return 0; });
+    espias.bytesVistos.add(bytes);
+    return <div data-testid="stub-visualizador" data-embutido={embutido ? 'sim' : 'nao'}>{nome}</div>;
+  } }));
 vi.mock('@/components/financeiro-v2/LancamentoV2Dialog', () => ({
   LancamentoV2Dialog: ({ open, lancamento }: { open: boolean; lancamento: Record<string, unknown> | null }) => (open && lancamento
     ? <div data-testid="stub-lancamento">{`${lancamento.id}|${lancamento.conta_bancaria_id}|${lancamento.status_transacao}|${lancamento.data_pagamento}`}</div> : null) }));
@@ -182,6 +191,19 @@ describe('o painel (componente)', () => {
     return props;
   };
 
+  it('CARTAO-FATURA-05: o CARTÃO com a fatura JÁ anexada oferece "Ler a fatura anexada" (sem baixar) — abre o leitor com o arquivo do bucket', async () => {
+    montar({ conta: { id: 'c2', nome: 'Cartão Exemplo', tipoConta: 'cartao' }, linha: LINHA({ tem: false, banco: 0, sistema: 0, extrato: null, dif: null, tipo: 'cartao' }),
+      comprovantes: [{ ...COMPROVANTE, contaId: 'c2', nome: 'Fatura Exemplo 10-2031.pdf', caminho: 'cli/saldos/c2/2031-09/d1.pdf' }] });
+    const ler = await screen.findByTestId('painel-ler-anexada');
+    expect(ler.getAttribute('title')).toContain('Fatura Exemplo 10-2031.pdf');
+    fireEvent.click(ler);
+    expect((await screen.findByTestId('stub-fatura')).textContent).toBe('c2:Fatura Exemplo 10-2031.pdf');
+  });
+  it('CARTAO-FATURA-05: conta corrente e cartão SEM PDF anexado não oferecem (o arrastar de sempre)', async () => {
+    montar({ comprovantes: [] , conta: { id: 'c2', nome: 'Cartão Exemplo', tipoConta: 'cartao' }, linha: LINHA({ tem: false, banco: 0, sistema: 0, extrato: null, dif: null, tipo: 'cartao' }) });
+    await screen.findByTestId('painel-arrastar');
+    expect(screen.queryByTestId('painel-ler-anexada')).toBeNull();
+  });
   it('o bug da FASE 0: conta SEM importação e com o comprovante do mês — o painel MOSTRA o arquivo (era "Nenhum arquivo importado")', async () => {
     montar();
     const arq = await screen.findByTestId('painel-arquivo');
@@ -227,6 +249,31 @@ describe('o painel (componente)', () => {
     fireEvent.click(confirmar);
     await waitFor(() => expect(espias.cancelar).toHaveBeenCalledWith({ documentoId: 'd1', clienteId: 'cli', motivo: 'anexado na conta errada' }));
     await waitFor(() => expect(p.aoMudarArquivos).toHaveBeenCalled());
+  });
+
+  it('CONCILIA-FOCO-RECARREGA-01: voltar o foco à janela (a tela pinta de novo, a conta chega como objeto NOVO) NÃO relê o PDF nem remonta o visualizador', async () => {
+    espias.montagens = 0; espias.bytesVistos.clear();
+    const base: PainelDaContaProps = {
+      aberto: true, aoFechar: vi.fn(), clienteId: 'cli', conta: { id: 'c1', nome: 'Previdência Exemplo', tipoConta: 'inv' },
+      linha: LINHA({ tem: false, banco: 0, sistema: 0, extrato: 241528.08, dif: -661.69, tipo: 'inv', sis: 242189.77 }), anoMes: '2031-09',
+      comprovantes: [COMPROVANTE], aoMudarArquivos: vi.fn(), ordem: [{ id: 'c1', nome: 'Previdência Exemplo', pendente: true }],
+      aoTrocarConta: vi.fn(), aoImportar: vi.fn(), aoCasar: vi.fn(), aoInformarSaldo: vi.fn(),
+    };
+    const { rerender } = render(<PainelDaConta {...base} />);
+    fireEvent.click(await screen.findByTestId('painel-arquivo-ver'));
+    await screen.findByTestId('stub-visualizador');
+    expect(espias.bytes).toHaveBeenCalledTimes(1);
+    /* o que a tela faz ao voltar o foco: relê o dono e pinta de novo — conta, linha e comprovantes chegam como objetos novos, com o MESMO conteúdo */
+    window.dispatchEvent(new Event('focus'));
+    document.dispatchEvent(new Event('visibilitychange'));
+    for (let i = 0; i < 3; i++) {
+      rerender(<PainelDaConta {...base} conta={{ ...base.conta! }} linha={{ ...base.linha! }} comprovantes={[{ ...COMPROVANTE }]} />);
+      await new Promise((r) => setTimeout(r, 0));
+    }
+    expect(screen.getByTestId('stub-visualizador')).toBeTruthy();
+    expect(espias.bytes).toHaveBeenCalledTimes(1);
+    expect(espias.montagens).toBe(1);
+    expect(espias.bytesVistos.size).toBe(1);
   });
 
   it('a importação do mês: Ver = os movimentos que ela trouxe; Baixar apagado (o original não é guardado); Desfazer = o modal de sempre', async () => {
@@ -448,6 +495,15 @@ describe('o painel (componente)', () => {
     rerender(<PainelDaConta {...props} escondido={false} />);
     expect(await screen.findByTestId('painel-trabalho-saldo')).toBeTruthy();
     expect(props.aoFechar).not.toHaveBeenCalled();
+  });
+
+  it('E4 (TREM 2 voltou 02/12 19:30) sem conta → com conta: nenhum hook depois do return (o "Rendered more hooks" do conciliacao-painel-*)', () => {
+    const props: PainelDaContaProps = { aberto: true, aoFechar: vi.fn(), clienteId: 'cli', conta: null, linha: CORRENTE.linha, anoMes: '2031-09',
+      comprovantes: [], aoMudarArquivos: vi.fn(), ordem: [], aoTrocarConta: vi.fn(), aoImportar: vi.fn(), aoCasar: vi.fn(), aoInformarSaldo: vi.fn() };
+    const { rerender } = render(<PainelDaConta {...props} />);
+    expect(screen.queryByTestId('painel-da-conta')).toBeNull();
+    expect(() => rerender(<PainelDaConta {...props} conta={CORRENTE.conta} />)).not.toThrow();
+    expect(screen.getByTestId('painel-da-conta')).toBeTruthy();
   });
 
   it('LARGURA E ALTURAS FIXAS (UI-LARGURA-FIXA-01): 980 = 430 | 550; topo 56 · arquivos 72 · rodapé 44 — iguais com 0 ou N arquivos', () => {

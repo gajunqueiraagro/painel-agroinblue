@@ -91,4 +91,14 @@ describe('CARTAO-FATURA-04 — R1–R4 na forma do caso real', () => {
     expect(l).toMatchObject({ decisao: 'parcela_diferenca', diferencas: ['vencimento 2026-10-20'] });
     expect(l.avisos).toContain('favorecido diferente — confira');
   });
+  it('Q9 FATURA-05 (Sicredi 10/2026): a compra à vista não casa pela data com o lançamento deste cartão JÁ PAGO na fatura anterior — casa com o desta fatura', () => {
+    const l = { ...linha('PROVEDOR INTERNET', '2026-09-12', 33900, 1, 1), parcela: null };
+    const pago = ex({ id: 'pago-antes', vencimento: '2026-09-16', competencia: '2026-09-10', valorCent: 33900, descricao: 'Internet', status: 'realizado' });
+    const desta = ex({ id: 'desta', vencimento: V, competencia: '2026-10-01', valorCent: 33900, descricao: 'Internet', status: 'previsto' });
+    const r = linhasDaFatura(fatura([l]), CARTAO, [pago, desta]).linhas[0];
+    expect([r.decisao, r.existente?.id]).toEqual(['ja_lancado', 'desta']);
+    /* o pago em OUTRO cartão segue valendo pela data (é "mover") */
+    const outro = linhasDaFatura(fatura([l]), CARTAO, [{ ...pago, contaId: OUTRO }]).linhas[0];
+    expect(outro.existente?.id).toBe('pago-antes');
+  });
 });

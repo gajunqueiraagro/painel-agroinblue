@@ -31,7 +31,7 @@ import { buscarSugestoesDoMes, type RespostaDoMotor } from '@/lib/conciliacao/lo
 import { PreviaDaFatura } from '@/components/conciliacao/PreviaDaFatura';
 import { SugestoesDoMovimento } from '@/components/conciliacao/SugestoesDoMovimento';
 import {
-  MAX_CARTOES_NA_FAIXA, arquivosDoMes, formatoDoArquivo, ordenarArquivos, periodoCurto, resumoDosArquivos, sobreposicoesDePeriodo,
+  MAX_CARTOES_NA_FAIXA, arquivosDoMes, faturaAnexada, formatoDoArquivo, ordenarArquivos, periodoCurto, resumoDosArquivos, sobreposicoesDePeriodo,
   type ArquivoDoMes, type ColunaDosArquivos, type ComprovanteDoMes, type FormatoDoArquivo,
 } from '@/lib/conciliacao/arquivosDoMes';
 import { anexarSaldoDocumento, cancelarSaldoDocumento, importacoesDoMes, urlAssinadaSaldoDocumento, useImportacoesDaConta } from '@/hooks/useExtratoDaConta';
@@ -104,8 +104,12 @@ export function PainelDaConta(props: PainelDaContaProps) {
   const [ligadaOF, setLigadaOF] = useState(false);
   const { importacoes, recarregar: releImportacoes } = useImportacoesDaConta(aberto ? clienteId : null, aberto ? conta?.id ?? null : null);
   const doMes = useMemo(() => importacoesDoMes(importacoes, anoMes).ativas, [importacoes, anoMes]);
-  const arquivos = useMemo(() => (conta ? arquivosDoMes({ comprovantes: comprovantes ?? [], importacoesDoMes: doMes, contaId: conta.id, anoMes }) : []),
-    [comprovantes, doMes, conta, anoMes]);
+  /* CONCILIA-FOCO-RECARREGA-01 (Gabriel 05/12 07:20): a tela entrega a `conta` como objeto NOVO a cada pintura (o foco da janela relê o dono →
+     pinta de novo). Tudo aqui depende do ID da conta, nunca da identidade do objeto: senão os arquivos se refazem, o "Ver" baixa o PDF de novo
+     e o leitor do navegador recarrega (perde o zoom e a página). */
+  const contaIdDoPainel = conta?.id ?? null;
+  const arquivos = useMemo(() => (contaIdDoPainel ? arquivosDoMes({ comprovantes: comprovantes ?? [], importacoesDoMes: doMes, contaId: contaIdDoPainel, anoMes }) : []),
+    [comprovantes, doMes, contaIdDoPainel, anoMes]);
   const fonte = fonteDaConta(ligadaOF, null);
   const tipo = tipoDoPainel(conta?.tipoConta);
   const saldos = saldosDaLinha(linha);
@@ -115,6 +119,9 @@ export function PainelDaConta(props: PainelDaContaProps) {
   const [sobrePalco, setSobrePalco] = useState(false);
   const [sobreSistema, setSobreSistema] = useState(false);
   const [alvoDesfazer, setAlvoDesfazer] = useState<{ id: string; nome_arquivo: string | null } | null>(null);
+  /* CARTAO-FATURA-05: o estado da leitura da fatura anexada — ANTES do `if (!conta) return null` (hook nunca é condicional; o trem 2 pegou) */
+  const [lendoAnexada, setLendoAnexada] = useState(false);
+  const [anexadaFalhou, setAnexadaFalhou] = useState(false);
 
   /* voltou da aba Importar: relê as importações (a nova entra na lista); o passo fica onde estava */
   const estavaEscondido = useRef(escondido);
@@ -123,13 +130,13 @@ export function PainelDaConta(props: PainelDaContaProps) {
   useEffect(() => { if (aberto) setDireita({ k: 'passo', id: passoInicial(passos) }); // eslint-disable-line react-hooks/exhaustive-deps
   }, [aberto, conta?.id, anoMes]);
   useEffect(() => {
-    if (!aberto || !conta || !clienteId) return;
+    if (!aberto || !contaIdDoPainel || !clienteId) return;
     let vivo = true;
     // eslint-disable-next-line @typescript-eslint/no-explicit-any -- tabela do Open Finance fora dos tipos gerados
-    void (supabase as any).from('openfinance_contas_permitidas').select('id').eq('cliente_id', clienteId).eq('conta_bancaria_id', conta.id).eq('ativo', true).limit(1)
+    void (supabase as any).from('openfinance_contas_permitidas').select('id').eq('cliente_id', clienteId).eq('conta_bancaria_id', contaIdDoPainel).eq('ativo', true).limit(1)
       .then((r: { data: unknown[] | null }) => { if (vivo) setLigadaOF((r.data ?? []).length > 0); });
     return () => { vivo = false; };
-  }, [aberto, conta, clienteId]);
+  }, [aberto, contaIdDoPainel, clienteId]);
 
   if (!conta) return null;
   const mesTxt = `${anoMes.slice(5)}/${anoMes.slice(0, 4)}`;
@@ -140,6 +147,16 @@ export function PainelDaConta(props: PainelDaContaProps) {
   const passoAberto = direita.k === 'passo' ? direita.id : null;
   const arquivoAberto = direita.k === 'arquivo' || direita.k === 'desfazer' ? arquivos.find((a) => a.chave === direita.chave) ?? null : null;
   const voltarAoPasso = () => setDireita({ k: 'passo', id: passoInicial(passos) });
+  /* CARTAO-FATURA-05: a fatura anexada do mês abre no leitor pelos BYTES do bucket (sem baixar); falhou = diz e o arrastar segue */
+  const anexada = faturaAnexada(arquivos);
+  const lerAnexada = async (a: ArquivoDoMes) => {
+    if (!a.caminho) return;
+    setLendoAnexada(true); setAnexadaFalhou(false);
+    const b = await bytesDoComprovante(a.caminho);
+    setLendoAnexada(false);
+    if (!b) { setAnexadaFalhou(true); return; }
+    setDireita({ k: 'fatura', arquivo: new File([b], a.nome, { type: 'application/pdf' }) });
+  };
   const desfazer = (a: ArquivoDoMes) => (a.origem === 'importacao' ? setAlvoDesfazer({ id: a.id, nome_arquivo: a.nome }) : setDireita({ k: 'desfazer', chave: a.chave }));
   const baixar = (a: ArquivoDoMes) => { if (a.caminho) void baixarComprovante(a.caminho, a.nome); };
   /* a LISTA dos arquivos (CONC-PAINEL-02 ajuste): é o trabalho do passo "Extrato"/"Fatura"; o investimento (sem esse passo) a abre sozinha */
@@ -198,8 +215,20 @@ export function PainelDaConta(props: PainelDaContaProps) {
                   </table>
                 )}
             </div>
-            <AreaDeArquivo regra={REGRA_DO_PAINEL} className="h-[48px] w-[200px] justify-center px-2.5 text-[10px]" testId="painel-arrastar" detalhe=""
-              convite="Arraste aqui OFX, PDF ou foto" onArquivos={([f]) => { if (f) setDireita({ k: 'soltou', arquivo: f }); }} />
+            {/* CARTAO-FATURA-05 — no cartão com a fatura JÁ anexada: ler ela (o mesmo leitor, sem baixar); arrastar outra fica embaixo */}
+            {tipo === 'cartao' && anexada && clienteId ? (
+              <div className="grid w-[200px] gap-1" style={{ gridTemplateRows: '22px 22px' }}>
+                <button type="button" className="h-[22px] truncate rounded border border-[#1f56b8] bg-[#1f56b8] px-2 text-[10px] font-semibold text-white disabled:opacity-60"
+                  title={anexadaFalhou ? 'Não consegui abrir a fatura anexada: tente de novo ou arraste o arquivo' : `Ler a fatura anexada: ${anexada.nome} — já está no sistema, sem baixar`}
+                  disabled={lendoAnexada} onClick={() => void lerAnexada(anexada)} data-testid="painel-ler-anexada" data-falhou={anexadaFalhou ? 'sim' : 'nao'}>
+                  {lendoAnexada ? 'Abrindo a fatura…' : anexadaFalhou ? 'Não abriu — tentar de novo' : 'Ler a fatura anexada'}</button>
+                <AreaDeArquivo regra={REGRA_DO_PAINEL} className="h-[22px] w-[200px] justify-center px-2 text-[10px]" testId="painel-arrastar" detalhe=""
+                  convite="ou arraste outro arquivo" onArquivos={([f]) => { if (f) setDireita({ k: 'soltou', arquivo: f }); }} />
+              </div>
+            ) : (
+              <AreaDeArquivo regra={REGRA_DO_PAINEL} className="h-[48px] w-[200px] justify-center px-2.5 text-[10px]" testId="painel-arrastar" detalhe=""
+                convite="Arraste aqui OFX, PDF ou foto" onArquivos={([f]) => { if (f) setDireita({ k: 'soltou', arquivo: f }); }} />
+            )}
           </div>
 
           {/* ─── corpo: passos (430) | trabalho (550) ─── */}
@@ -699,13 +728,16 @@ function VerArquivo({ a, clienteId, aoVoltar, aoDesfazer }: { a: ArquivoDoMes; c
   const [url, setUrl] = useState<string | null>(null);
   const [movs, setMovs] = useState<MovimentoDoArquivo[] | null>(null);
   const [falhou, setFalhou] = useState(false);
+  /* CONCILIA-FOCO-RECARREGA-01: lê o arquivo UMA vez por arquivo (origem · id · caminho · formato), nunca pela identidade do `a` — a lista se
+     refaz a cada pintura da tela e os bytes novos recarregavam o leitor do PDF (zoom e página voltavam ao início ao trocar de aba e voltar) */
+  const { origem, id, caminho, formato } = a;
   useEffect(() => {
     let vivo = true;
-    if (a.origem === 'importacao') void lerMovimentosDaImportacao(clienteId, a.id).then((m) => { if (vivo) { if (m) setMovs(m); else setFalhou(true); } });
-    else if (a.caminho && a.formato === 'PDF') void bytesDoComprovante(a.caminho).then((b) => { if (vivo) { if (b) setBytes(b); else setFalhou(true); } });
-    else if (a.caminho) void urlAssinadaSaldoDocumento(a.caminho).then((u) => { if (vivo) { if (u) setUrl(u); else setFalhou(true); } });
+    if (origem === 'importacao') void lerMovimentosDaImportacao(clienteId, id).then((m) => { if (vivo) { if (m) setMovs(m); else setFalhou(true); } });
+    else if (caminho && formato === 'PDF') void bytesDoComprovante(caminho).then((b) => { if (vivo) { if (b) setBytes(b); else setFalhou(true); } });
+    else if (caminho) void urlAssinadaSaldoDocumento(caminho).then((u) => { if (vivo) { if (u) setUrl(u); else setFalhou(true); } });
     return () => { vivo = false; };
-  }, [a, clienteId]);
+  }, [origem, id, caminho, formato, clienteId]);
   return (
     <>
       <div className="flex items-center justify-between gap-2 border-b border-[#e3e8ef] px-4">

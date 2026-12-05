@@ -38,7 +38,9 @@ vi.mock('sonner', () => ({ toast: { success: vi.fn(), error: vi.fn(), info: vi.f
    modal no trazerDoBanco.test). OF-TRAZER-DO-BANCO-01: a prévia do BANCO não aparece inline — vai ao modal do "Trazer do banco" (`previa`),
    que grava pelo `aoGravar` (a mesma porta). */
 const recebido = vi.hoisted(() => ({ previa: null as null | { movimentos: unknown[]; novosParaSalvar: number } }));
-vi.mock('./TrazerDoBanco', async () => {
+/* OF-PLUGGY-SAIR-01: a conta ligada é da TecnoSpeed (a Pluggy saiu da tela); o "Trazer do banco" dela recebe a MESMA prévia e grava pela MESMA porta */
+vi.mock('./TrazerDoBanco', () => ({ useContaLigadaAoBanco: () => ({ ligada: true, itemId: null, provedor: 'tecnospeed', permitidaId: 'perm-1' }) }));
+vi.mock('./TrazerDaTecnoSpeed', async () => {
   const { fonteDaBusca, lerBuscaDoBanco, nomeDaBusca, fraseDoCorte } = await import('@/lib/openfinance/extratoDoBanco');
   const tx = (id: string, date: string, amount: number) =>
     ({ id, accountId: 'acc', description: `PIX ${id}`, amount, date, status: 'POSTED', type: amount < 0 ? 'DEBIT' : 'CREDIT', providerId: `p-${id}`, currencyCode: 'BRL' });
@@ -48,8 +50,7 @@ vi.mock('./TrazerDoBanco', async () => {
     transacoes: [tx('a', '2026-11-14T15:00:00Z', -10), tx('b', '2026-11-15T15:00:00Z', 20)], saldoGravado: true,
   });
   return {
-    useContaLigadaAoBanco: () => ({ ligada: true, itemId: 'item-1' }),
-    TrazerDoBanco: ({ aoFonte, aoGravar, previa }: { aoFonte: (f: unknown, n: string, c: string) => Promise<string | null>; aoGravar: () => Promise<boolean>;
+    TrazerDaTecnoSpeed: ({ aoFonte, aoGravar, previa }: { aoFonte: (f: unknown, n: string, c: string) => Promise<string | null>; aoGravar: () => Promise<boolean>;
       previa: { movimentos: unknown[]; novosParaSalvar: number } | null }) => {
       recebido.previa = previa;
       return (

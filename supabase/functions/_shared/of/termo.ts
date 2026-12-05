@@ -6,6 +6,8 @@
  *   · ipParcial — o endereço de rede SEM o último pedaço (evidência sem identificar a máquina inteira)
  *   · linhasDasEvidencias — a página de evidências do PDF
  * ⚠ O CPF/CNPJ do titular vai MASCARADO no texto (a página abre por link); a evidência guarda só o final 4 do CPF digitado.
+ * OF-TERMO-V3 (Chat 05/12 11:48): `{{representacao}}` = a frase do representante SÓ na PJ (vazia na PF); `restosDoModelo` é a TRAVA — o texto
+ * preenchido que ainda tem "[…]", "☐" ou "não se aplica" NÃO SAI (a página do titular e o "Assinar aqui" recusam com a frase).
  */
 
 export interface ContaDoTermo { nome?: string | null; banco?: string | null; agencia?: string | null; conta?: string | null; tipo?: string | null }
@@ -17,14 +19,26 @@ export interface DadosDoTermo {
   representado?: { nome?: string | null; cnpj?: string | null; representante?: string | null; cargo?: string | null } | null;
   assinante_nome: string;
   contas: readonly ContaDoTermo[];
+  /** V3: o CPF do representante legal da PJ, MASCARADO (vem do cadastro do produtor) */
+  representante_cpf_mascarado?: string | null;
+  /** V3: a referência dos bancos (`bancos_referencia`) — o item 6 mostra "código · nome" */
+  bancos?: readonly BancoDoTermo[];
+}
+export interface BancoDoTermo { codigo_banco: string; nome_banco?: string | null; nome_curto?: string | null }
+
+/** o banco da conta como "341 · Itaú Unibanco": o cadastro guarda o nome curto ("Itaú", "BB") ou o código; sem referência, como veio */
+export function rotuloDoBanco(banco: string | null | undefined, bancos: readonly BancoDoTermo[] = []): string {
+  const b = (banco ?? '').trim();
+  const ref = bancos.find(x => x.codigo_banco === b || (x.nome_curto ?? '') === b || (x.nome_banco ?? '') === b);
+  return ref && ref.codigo_banco !== '000' ? `${ref.codigo_banco} · ${ref.nome_banco || ref.nome_curto || b}` : b;
 }
 
 const TIPO_DA_CONTA: Readonly<Record<string, string>> = { cc: 'Conta corrente', poupanca: 'Poupança', inv: 'Investimento', cartao: 'Cartão', caixa: 'Caixa' };
 
 /** a tabela do item 6 (as contas marcadas no termo), em markdown */
-export function contasTabela(contas: readonly ContaDoTermo[], titular: string): string {
+export function contasTabela(contas: readonly ContaDoTermo[], titular: string, bancos: readonly BancoDoTermo[] = []): string {
   const cel = (v: string | null | undefined) => (v ?? '').replace(/\|/g, '/').trim() || '—';
-  const linhas = contas.map(c => `| ${cel(c.banco)} | ${cel(c.agencia)} | ${cel(c.conta)} | ${cel(TIPO_DA_CONTA[c.tipo ?? ''] ?? c.tipo)} | ${cel(titular)} |`);
+  const linhas = contas.map(c => `| ${cel(rotuloDoBanco(c.banco, bancos))} | ${cel(c.agencia)} | ${cel(c.conta)} | ${cel(TIPO_DA_CONTA[c.tipo ?? ''] ?? c.tipo)} | ${cel(titular)} |`);
   return ['| Banco | Agência | Conta / final do cartão | Tipo | Titular (CPF/CNPJ) |', '|---|---|---|---|---|', ...linhas].join('\n');
 }
 
@@ -37,9 +51,15 @@ export function preencherTermo(texto: string, d: DadosDoTermo): string {
     cliente_documento: d.titular_documento_mascarado,
     cliente_endereco: d.titular_endereco || '—',
     representante: pj ? [d.representado?.representante, d.representado?.cargo].filter(Boolean).join(', ') || '—' : 'não se aplica (pessoa física)',
-    contas_tabela: contasTabela(d.contas, titular),
+    /* v3: a cláusula inteira, só na PJ ("…, neste ato representado por Fulano, sócio-administrador"); na PF não sai nada */
+    representacao: pj && d.representado?.representante ? `, neste ato representado por ${[d.representado.representante, d.representado.cargo].filter(Boolean).join(', ')}` : '',
+    contas_tabela: contasTabela(d.contas, titular, d.bancos ?? []),
     assinante_nome: d.assinante_nome,
     assinante_documento: pj ? 'CPF do representante, conferido no aceite' : d.titular_documento_mascarado,
+    /* v3: a linha de assinatura do Cliente inteira — PF "Nome — CPF ***"; PJ "Razão — CNPJ …, representada por Nome (CPF ***)" */
+    assinatura_cliente: pj
+      ? `${d.representado?.nome || d.titular_nome} — CNPJ ${d.representado?.cnpj || d.titular_documento_mascarado}, representada por ${d.representado?.representante || d.assinante_nome}${d.representante_cpf_mascarado ? ` (CPF ${d.representante_cpf_mascarado})` : ''}`
+      : `${d.titular_nome} — ${d.titular_documento_mascarado.includes('/') ? 'CNPJ' : 'CPF'} ${d.titular_documento_mascarado}`,
   };
   /* o valor do cadastro nunca vira marcação: o "*" do CPF mascarado (***.982.247-**) sai escapado ("\\*") e os blocos o devolvem literal */
   const literal = (v: string) => v.replace(/\*/g, '\\*');
@@ -47,6 +67,16 @@ export function preencherTermo(texto: string, d: DadosDoTermo): string {
     if (!Object.prototype.hasOwnProperty.call(valores, k)) return '—';
     return k === 'contas_tabela' ? valores[k].split('\n').map((l, i) => (i < 2 ? l : literal(l))).join('\n') : literal(valores[k]);
   });
+}
+
+/** a frase de quem recusa o termo com resto de modelo (a página do titular e o "Assinar aqui") */
+export const FRASE_RESTOS_DO_MODELO = 'Este termo ainda tem partes do modelo sem preencher: a AGROinBLUE vai corrigir e mandar um link novo. Nada foi assinado.';
+/** a TRAVA (OF-TERMO-V3): o que sobrou de MODELO ou de INSTRUÇÃO no texto já preenchido — "[…]", "☐", "não se aplica", "{{campo}}",
+ *  "conferido no aceite", "preencher". Vazio = pode sair. */
+export function restosDoModelo(texto: string): string[] {
+  const achados = [...(texto.match(/\[[^\]\n]{0,80}\]?|\]/g) ?? []), ...(texto.match(/☐/g) ?? []), ...(texto.match(/n[ãa]o se aplica/gi) ?? []),
+    ...(texto.match(/\{\{|\}\}/g) ?? []), ...(texto.match(/conferid[oa] no aceite/gi) ?? []), ...(texto.match(/preencher/gi) ?? [])];
+  return [...new Set(achados)];
 }
 
 export type Trecho = { texto: string; negrito: boolean };

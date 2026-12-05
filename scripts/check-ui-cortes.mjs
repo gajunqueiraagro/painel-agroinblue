@@ -1603,7 +1603,7 @@ const CENARIOS = [
     const seq = (...f) => async (p) => { for (const x of f) await x(p); };
     const clicar = (sel) => async (p) => { await p.locator(sel).first().click(); await p.waitForTimeout(600); };
     return [
-      { nome: 'produtores', url: URL, tamanhos: T },
+      { nome: 'produtores', url: URL, tamanhos: [...T, [1168, 657]] },
       { nome: 'produtores-fazendas', url: URL, tamanhos: T, antes: aba('Fazendas') },
       { nome: 'produtores-fiscal', url: URL, tamanhos: T, antes: aba('Fiscal') },
       { nome: 'produtores-contas', url: URL, tamanhos: T, antes: aba('Contas') },
@@ -1621,6 +1621,9 @@ const CENARIOS = [
       { nome: 'produtores-terceiro', url: URL, tamanhos: T, antes: seq(titular('Terceiro Exemplo'), aba('Fazendas')) },
       { nome: 'produtores-pj', url: URL, tamanhos: T, antes: titular('Agropecuária Exemplo') },
       { nome: 'produtores-novo', url: URL, tamanhos: T, antes: clicar('[data-testid="produtores-novo"]') },
+      /* CADASTROS-PADRAO-01 — a ficha abre em VER (produtores, produtores-pj); o formulário segue medido em EDITAR (&modo=editar), PF e PJ */
+      { nome: 'produtores-editar', url: `${URL}&modo=editar`, tamanhos: [...T, [1168, 657]] },
+      { nome: 'produtores-pj-editar', url: `${URL}&modo=editar`, tamanhos: T, antes: titular('Agropecuária Exemplo') },
       { nome: 'produtores-composicao', url: URL, tamanhos: T, regiao: '[role="dialog"]',
         antes: seq(aba('Fazendas'), clicar('[data-testid="produtor-fazenda"] button[title="editar a composição desta fazenda"]')) },
       { nome: 'produtores-acordo', url: URL, tamanhos: T, regiao: '[role="dialog"]', antes: seq(aba('Fazendas'), clicar('[data-testid="produtor-acordo-novo"]')) },
@@ -1748,6 +1751,11 @@ const CENARIOS = [
     const R = '[data-testid="caixa-de-boletos"]';
     return [
       { nome: 'caixa-boletos', url: URL, tamanhos: T, regiao: R, antes: pronto },
+      /* CAIXA-BOLETO-CRIA-01 — a busca leva às linhas novas: o achado LONGE ("Ligar e mover para 14/12" · "Criar mesmo assim") e o sem par ("Criar lançamento") */
+      { nome: 'caixa-boletos-criar', url: URL, tamanhos: T, regiao: R, antes: async (p) => { await pronto(p);
+        await p.locator('[data-testid="caixa-busca"]').fill('Fornecedor B'); await p.waitForTimeout(500); } },
+      { nome: 'caixa-boletos-longe', url: URL, tamanhos: T, regiao: R, antes: async (p) => { await pronto(p);
+        await p.locator('[data-testid="caixa-busca"]').fill('Seguradora'); await p.waitForTimeout(500); } },
       { nome: 'caixa-boletos-arrastados', url: URL, tamanhos: T, regiao: R, antes: soltar },
       { nome: 'caixa-boletos-senha-aberta', url: URL, tamanhos: T, regiao: R, antes: async (p) => {
         await pronto(p); await p.locator('[data-testid="sugestao-de-senha"]').first().click(); await p.waitForTimeout(700); } },
@@ -2154,22 +2162,18 @@ const CENARIOS = [
   { nome: 'contas-of-link', url: 'tela=contas&barra=32&n=longo&of=link', tamanhos: TAMANHOS_DO_CONTRATO },
   /* CONTAS-BANCARIAS-LISTA-01: abaixo de ~900 px a coluna Open Finance sai da lista (o Nome nunca abaixo de 160 px) — o "Conectar" da linha
      só existe de 1000 px para cima */
-  { nome: 'contas-of-conectar', url: 'tela=contas&barra=32&of=conectar', tamanhos: TAMANHOS_DO_CONTRATO.filter(([w]) => w >= 1000), regiao: '[data-testid="openfinance-conectar-linha"]',
-    antes: async (p) => { await p.locator('[data-testid="openfinance-termo-aceito"]').waitFor(); await p.waitForTimeout(300); } },
   /* OPENFINANCE-PRONTO-NJ-01 (1)+(7) — "Bancos conectados" como a Pluggy vê: nome, Empresa, os 4 estados e a frase inteira das que não completaram */
   /* OF-TERMO-01 — a página do TITULAR (sem login; celular 390×844 e computador) e o passo "Termo" na aba TecnoSpeed (com e sem o produtor ligado).
      EXCEÇÃO DECLARADA (Chat 04/12 "exceção ok — só a página pública /termo/<token> (celular, produtor)"): a página pública mede pela RÉGUA DO
      TOQUE (MOBILE-01: texto ≤ 16, rótulo ≤ 13, título ≤ 20, alvo ≥ 44px) — é o mock aprovado 13:43, para o produtor no celular, fora do sistema.
-     O passo "Termo" DENTRO do sistema segue a régua normal (as cenas contas-of-tecnospeed-termo, sem exceção). */
+     O passo "Termo" DENTRO do sistema segue a régua normal (as cenas contas-of-ordem-*, sem exceção). */
   { nome: 'termo-of', url: 'tela=termo-of', tamanhos: [[390, 844], [750, 483], [1000, 600], [1168, 700], [1440, 800]], reguaDoToque: true },
   { nome: 'termo-of-assinado', url: 'tela=termo-of&estado=assinado', tamanhos: [[390, 844], [1168, 700]], reguaDoToque: true },
-  { nome: 'contas-of-tecnospeed-termo', url: 'tela=contas&barra=32&of=tecnospeed', tamanhos: TAMANHOS_DO_CONTRATO.filter(([w]) => w >= 1000), regiao: '[data-testid="termo-do-of"]' },
-  /* OF-TERMO-01 (Chat 18:26) — SEM PAGADOR (a Santa Rita): o produtor se escolhe direto; o termo vem antes do pagador */
-  { nome: 'contas-of-tecnospeed-termo-sem-pagador', url: 'tela=contas&barra=32&of=tecnospeed&termo=sem-pagador', tamanhos: TAMANHOS_DO_CONTRATO.filter(([w]) => w >= 1000), regiao: '[data-testid="termo-do-of"]' },
-  { nome: 'contas-of-tecnospeed-termo-sem', url: 'tela=contas&barra=32&of=tecnospeed&termo=sem', tamanhos: TAMANHOS_DO_CONTRATO.filter(([w]) => w >= 1000), regiao: '[data-testid="termo-do-of"]' },
-  { nome: 'contas-of-lista', url: 'tela=contas&barra=32&of=lista', tamanhos: TAMANHOS_DO_CONTRATO, regiao: '[data-testid="openfinance-desconectar-dialogo"]',
-    visivelNaTela: { sels: ['[data-testid="openfinance-conexao-frase"]'], inteirosEm: ['[data-testid="openfinance-conexoes"]'] },
-    antes: async (p) => { await p.locator('[data-testid="openfinance-conexao"]').first().waitFor(); await p.waitForTimeout(300); } },
+  /* OF-TELA-ORDEM-01 + OF-PLUGGY-SAIR-01 — o modal ÚNICO "Bancos conectados · TecnoSpeed" (TAMANHO FIXO) no PIOR CASO: 2 titulares, 10 contas de
+     nomes longos; um estado por passo (1 contas · 2 termo aberto + histórico · 3 PJ sem bairro · 4 chave · 5 contas no banco com os 4 estados) */
+  ...['1', '2', '3pj', '4', '5'].map((passo) => ({ nome: `contas-of-ordem-${passo}`, url: `tela=contas&barra=32&of=ordem&passo=${passo}`,
+    tamanhos: [...TAMANHOS_DO_CONTRATO.filter(([w]) => w >= 1000), [1168, 657], [1366, 768]], regiao: '[data-testid="openfinance-modal"]',
+    antes: async (p) => { await p.locator('[data-testid="of-passo-5"]').waitFor(); await p.waitForTimeout(400); } })),
   { nome: 'contas-inativas', url: 'tela=contas&barra=32&n=longo', tamanhos: TAMANHOS_DO_CONTRATO, antes: clicar('[data-testid="mostrar-inativas"]') },
   ...['dados', 'gerente', 'saldo', 'importacao'].map((aba) => ({ nome: `contas-editar-${aba}`, url: `tela=contas&barra=32&v=editar&aba=${aba}`,
     tamanhos: TAMANHOS_DO_CONTRATO, regiao: '[data-testid="modal-conta-bancaria"]' })),
@@ -2243,6 +2247,9 @@ const CENARIOS = [
       semRolagem: { dentro: '[role="dialog"]' } },
     { nome: `criar-do-${o}-Pagamento-longo`, url: `tela=lancamento&m=novo&v=${o}&ref=longo`, tamanhos: TAMANHOS_DO_CONSORCIO, antes: clicarTexto('Pagamento') }]),
   { nome: 'lancamento-novo-Geral-7', url: 'tela=lancamento&m=novo', tamanhos: TAMANHOS_DO_CONSORCIO },
+  /* CAIXA-BOLETO-CRIA-01 — o Novo aberto pelo "Criar lançamento" da Caixa (Programado, Boleto, competência = vencimento, o fornecedor pelo CNPJ) */
+  ...['Geral', 'Pagamento'].map((aba) => ({ nome: `lancamento-boleto-${aba}`, url: 'tela=lancamento&m=novo&v=boleto', tamanhos: [...TAMANHOS_DO_CONSORCIO, [1168, 657]],
+    antes: clicarTexto(aba) })),
   /* CARTAO-LANCAMENTO-01 — a compra à vista no cartão (o vencimento da fatura com 💳, a frase embaixo da conta, a forma "auto" e o resumo);
      `&dias=sem`: sem dia digitado, a frase mais longa ("sugerido pelas faturas; sem dia de fechamento") */
   ...['', '&dias=sem'].flatMap((d) => ['Geral', 'Pagamento'].map((aba) => ({ nome: `lancamento-cartao${d ? '-sem-dias' : ''}-${aba}`,
@@ -2346,6 +2353,14 @@ const CENARIOS = [
   { nome: 'lancamento-parcela-solta', url: 'tela=lancamento&m=editar&v=salsolta', tamanhos: TAMANHOS_DO_P104, semRolarNoLugar: '[data-testid="parcela-solta"]',
     antes: async (p) => { await clicarTexto('Pagamento')(p); await p.locator('[data-testid="parcela-solta-frase"]').waitFor(); await p.waitForTimeout(600); } },
   { nome: 'lancamento-parcelar-pago', url: 'tela=lancamento&m=editar&v=salpago', tamanhos: TAMANHOS_DO_CONTRATO, antes: clicarTexto('Pagamento') },
+  /* PARCELAR-PAGO-02 — o PAGO parcela (o botão não apaga mais): o Valor com o total da compra (4 × 3.284,88), aberto em 4 (a 1ª = o pagamento,
+     "paga dd/mm/aaaa" na Situação) e a confirmação ("este, paga" + a linha do pagamento que fica) */
+  { nome: 'lancamento-parcelar-pago-aberto', url: 'tela=lancamento&m=editar&v=salpago', tamanhos: TAMANHOS_DO_P104, semRolarNoLugar: '[data-testid="parcelar-este"]',
+    antes: async (p) => { await p.locator('input[tabindex="10"]').first().fill('13.139,52'); await p.waitForTimeout(300); await parcelarEm4(p);
+      await p.locator('[data-testid="parcelar-este-primeira-paga"]').waitFor(); await p.waitForTimeout(300); } },
+  { nome: 'lancamento-parcelar-pago-confirmar', url: 'tela=lancamento&m=editar&v=salpago', tamanhos: TAMANHOS_DO_CONTRATO, regiao: '[role="alertdialog"]',
+    antes: async (p) => { await p.locator('input[tabindex="10"]').first().fill('13.139,52'); await p.waitForTimeout(300); await parcelarEm4(p);
+      await p.locator('[data-testid="parcelar-este-confirmar"]:not([disabled])').click(); await p.locator('[data-testid="parcelar-este-pago-fica"]').waitFor(); await p.waitForTimeout(400); } },
   /* P74b — a parcela no Editar: o bloco "Parcelamento" com "Voltar para à vista" (pronto e apagado com a frase) e a confirmação antes → depois */
   /* P163-2 (NOTA-ABAS-PREVIA-01) — a nota JÁ LANÇADA em abas, cada aba nos sete tamanhos (a "No sistema hoje" é a que abre: `nota-pdf-<v>` acima);
      abaixo de 1000px também a aba "Arquivo" (ver a nota). Só rolam por dentro as tabelas (a do sistema, a da prévia, a dos itens). */
@@ -2913,22 +2928,13 @@ const CENARIOS = [
       }
       await p.waitForTimeout(300);
     } })),
-  /* OF-CONFERIR-CASAMENTO-01 (Gabriel 17/11 09:04) — o "Conferir com o banco": até 90vh, uma rolagem só (o corpo), cabeçalhos presos, as
-     duas datas da "outra data" em colunas próprias, nada cortado */
-  { nome: 'importar-banco-conferir', url: 'tela=importar-banco&v=conferir', tamanhos: [[1000, 600], [1280, 720], [1440, 800], [1920, 1080]],
-    regiao: '[data-testid="openfinance-conferencia"]',
-    visivelNaTela: { sels: ['[data-testid="openfinance-conferencia-frase"]', '[data-testid="openfinance-outra-data"]'], inteirosEm: ['[data-testid="openfinance-conferencia"]'] },
-    /* OF-TRAZER-DO-BANCO-01: o "Conferir um período com o banco" mora no ⋯ */
-    antes: async (p) => {
-      await p.locator('[data-testid="openfinance-trazer-do-banco"]').waitFor();
-      await p.locator('[data-testid="menu-importar-banco"]').click(); await p.locator('[data-testid="menu-conferir-periodo"]').click();
-      await p.locator('[data-testid="openfinance-outra-data"]').waitFor(); await p.waitForTimeout(400);
-    } },
+  /* OF-PLUGGY-SAIR-01 (05/12): a cena importar-banco-conferir saiu — o "Conferir um período com o banco" era só da Pluggy e saiu da tela */
   /* OF-IMPORTAR-BANCO-QUEBROU-01 (Gabriel 17/11 08:51) — a linha do Importar banco com a conta LIGADA ao Open Finance (Buscar/Conferir
      do banco): numa linha de 28px, as pílulas na horizontal, nenhum botão fora da faixa; a recusa da borda numa linha própria, inteira, na
      janela. A bancada não tinha a linha (o "Buscar do banco" estourou e o gate não viu). */
-  ...[['importar-banco', 'tela=importar-banco', null], ['importar-banco-sem', 'tela=importar-banco&v=sem', null],
-      ['importar-banco-erro', 'tela=importar-banco', 'erro']].map(([nome, url, estado]) => ({ nome, url,
+  /* OF-PLUGGY-SAIR-01 (05/12): a conta ligada é da TecnoSpeed (o "Trazer do banco" dela na linha); a importar-banco-erro saiu (a recusa vinha do
+     "Conferir um período" da Pluggy, que saiu da tela; a frase da linha segue para a gravação que falha) */
+  ...[['importar-banco', 'tela=importar-banco', null], ['importar-banco-sem', 'tela=importar-banco&v=sem', null]].map(([nome, url, estado]) => ({ nome, url,
     tamanhos: [[1000, 600], [1280, 720], [1440, 800], [1920, 1080]], regiao: '[data-testid="importar-banco-cena"]',
     botoesDentro: '[data-testid="linha-importar-banco"]',
     /* CONC-PAINEL-ARQUIVOS-01 (D3) — o "Atualizar do Lucro Rural" saiu da linha; a porta é o ⋯ (que também tem de caber na faixa) */
@@ -2937,7 +2943,7 @@ const CENARIOS = [
     antes: async (p) => {
       await p.locator('[data-testid="linha-importar-banco"]').waitFor();
       /* OF-TRAZER-DO-BANCO-01: a linha do Open Finance + "Trazer do banco"; a recusa da borda (o "Conferir um período", pelo ⋯) na linha 2 */
-      if (url.endsWith('importar-banco')) { await p.locator('[data-testid="openfinance-trazer-do-banco"]').waitFor(); await p.locator('[data-testid="openfinance-banco-atualizado"]', { hasText: 'banco atualizado' }).waitFor(); }
+      if (url.endsWith('importar-banco')) await p.locator('[data-testid="trazer-tecnospeed"]').waitFor();
       if (estado) {
         await p.locator('[data-testid="menu-importar-banco"]').click(); await p.locator('[data-testid="menu-conferir-periodo"]').click();
         await p.locator('[data-testid="resultado-busca-erro"]').waitFor();
@@ -3008,7 +3014,8 @@ const CENARIOS = [
   /* CARTAO-FATURA-IMPORT-01 (mock 23/11 13:38, vista 1) — o PDF da fatura solto no painel do CARTÃO → "Ler a fatura" → a prévia (grupos +
      "o que o sistema vai fazer"); `&v=fatura`: linhas sintéticas com nomes compridos (pior caso) e um lançamento em cada grupo */
   /* CARTAO-FATURA-03 (mock aprovado 30/11) — a TABELA ÚNICA: Todas (padrão), o chip "+ lançar", o "⇄ mover", "encargos" e a busca digitada */
-  ...[['', null], ['-lancar', 'lancar'], ['-mover', 'mover'], ['-encargos', 'encargos'], ['-busca', 'busca']].map(([n, grupo]) => ({
+  /* gate 03/12: o v4 (mock aprovado 02/12 09:31) trocou os grupos pelos chips da AÇÃO — mover/encargos não existem mais */
+  ...[['', null], ['-lancar', 'lancar'], ['-conta', 'conta'], ['-pago', 'pago'], ['-busca', 'busca']].map(([n, grupo]) => ({
     nome: `conciliacao-painel-cartao-fatura${n}`, url: 'tela=conciliacao&admin=1&v=fatura', tamanhos: [[1000, 600], [1280, 720], [1440, 800], [1920, 1080]],
     /* CARTAO-FATURA-04: a fatura é um MODAL por cima do painel — mede-se o modal */ regiao: '[data-testid="fatura-previa"]',
     antes: async (p) => { const lapis = p.locator('[data-testid="linha-saldo-conta"][data-conta="car"] [data-testid="botao-lapis"]');

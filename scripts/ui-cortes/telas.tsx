@@ -56,6 +56,7 @@ import { PalcoDoMes } from '@/components/conciliacao/PalcoDoMes';
 import { ImportarBancoInline } from '@/components/conciliacao/ImportarBancoInline';
 import { TrazerDoBanco } from '@/components/conciliacao/TrazerDoBanco';
 import { TrazerDaTecnoSpeed } from '@/components/conciliacao/TrazerDaTecnoSpeed';
+import { preencherTermo } from '../../supabase/functions/_shared/of/termo';
 import { TermoOpenFinancePage } from '@/pages/TermoOpenFinancePage';
 import { EscolherContasDoBanco } from '@/components/financeiro-v2/EscolherContasDoBanco';
 import { ExtratoDoSistemaDialog } from '@/components/conciliacao/ExtratoDoSistemaDialog';
@@ -374,11 +375,13 @@ function paginaDaBancada(base0: any[], a: any) {
 }
 
 /* OF-TERMO-01 — o texto do termo na bancada: a versão 2 (o doc rev 10, com os {{campos}}) e o mesmo preenchido com dados SINTÉTICOS */
+/* OF-TERMO-V3 (Chat 05/12 11:48) — o texto da VERSÃO 3 byte a byte (md5 f5656343…, o mesmo do ensaio do lote 119980), preenchido pela regra
+   REAL (`preencherTermo`, a mesma da borda e do PDF) com o titular SINTÉTICO: PF por padrão; `&pj=1` a empresa com o representante */
 const TEXTO_DO_TERMO_BANCADA = `# Termo de Autorização — Open Finance (AGROinBLUE)
 
 ## 1. Partes
 
-**Cliente (titular das contas):** {{cliente_nome}}, CPF/CNPJ {{cliente_documento}}, com endereço em {{cliente_endereco}}, neste ato representado por {{representante}}.
+**Cliente (titular das contas):** {{cliente_nome}}, CPF/CNPJ {{cliente_documento}}, com endereço em {{cliente_endereco}}{{representacao}}.
 
 **AGROinBLUE:** AGROINBLUE GESTÃO DE CUSTOS E PLANEJAMENTO PECUÁRIO (G. F. DE REZENDE JUNQUEIRA), CNPJ 34.053.649/0001-92, com sede na Avenida da Saudade, 535, sala 54, Cidade Universitária, Presidente Prudente/SP, CEP 19050-310, prestadora dos serviços de consultoria e gestão financeira rural ao Cliente.
 
@@ -386,13 +389,31 @@ const TEXTO_DO_TERMO_BANCADA = `# Termo de Autorização — Open Finance (AGROi
 
 O Cliente autoriza a AGROinBLUE a receber, pelo Open Finance, o extrato e o saldo das contas listadas no item 6. O acesso passa pela TecnoSpeed, provedora contratada pela AGROinBLUE, e pela tela de consentimento da instituição regulada parceira dela.
 
+As informações entram no sistema AGROinBLUE apenas para os serviços prestados ao Cliente.
+
 ## 3. Finalidade e limites
 
 O acesso é **somente de leitura**. A AGROinBLUE não movimenta dinheiro, não faz pagamentos e não recebe as senhas bancárias do Cliente.
 
+Os dados servem para:
+
 - conciliação bancária e lançamentos do financeiro;
 - fluxo de caixa, relatórios gerenciais e Livro Caixa/LCDPR;
 - acompanhamento da consultoria contratada.
+
+Os dados não são vendidos, cedidos ou usados para outro fim.
+
+## 4. Consentimento no banco, validade e revogação
+
+Para cada conta, o próprio titular confirma o consentimento na tela do banco (aplicativo ou internet banking), com as suas credenciais. O link de autorização do banco só é liberado depois que o Cliente aceita este Termo no sistema AGROinBLUE (item 7).
+
+A autorização vale enquanto durar o contrato de prestação de serviços ou até ser revogada. O Cliente pode revogá-la a qualquer momento, no aplicativo do banco ou por aviso escrito à AGROinBLUE. Nesse caso, a AGROinBLUE encerra o acesso em até 5 (cinco) dias úteis.
+
+## 5. Proteção de dados e fim do contrato
+
+A AGROinBLUE trata os dados conforme a Lei Geral de Proteção de Dados (Lei 13.709/2018). Ela mantém sigilo, controla quem acessa e guarda as credenciais de integração cifradas, fora do alcance de terceiros.
+
+No fim do contrato ou na revogação, a AGROinBLUE encerra as conexões Open Finance do Cliente. Os lançamentos já registrados ficam com o histórico do Cliente pelo prazo exigido em lei e podem ser entregues a ele ou ao seu contador.
 
 ## 6. Contas autorizadas e assinaturas
 
@@ -402,16 +423,28 @@ O acesso é **somente de leitura**. A AGROinBLUE não movimenta dinheiro, não f
 
 O Cliente aceita este Termo por meio eletrônico, no sistema AGROinBLUE: confere o documento, informa nome e CPF/CNPJ e clica em "Concordo". As partes reconhecem essa forma de assinatura como válida e suficiente para comprovar a autoria e a integridade deste documento, nos termos do art. 10, §2º, da Medida Provisória 2.200-2/2001, sem necessidade de certificado ICP-Brasil.
 
-**Cliente:** {{assinante_nome}} — CPF/CNPJ {{assinante_documento}}
+O sistema registra, numa página de evidências anexa a este Termo: protocolo, nome e CPF/CNPJ informados, e-mail para onde o link foi enviado (quando houver), data e hora do envio, da abertura e do aceite, endereço de rede parcial, aparelho/navegador e a impressão digital (hash SHA-256) do documento. Qualquer alteração posterior no documento muda essa impressão digital.
 
-*Modelo de referência: não substitui a revisão de um advogado.*`;
-const TEXTO_DO_TERMO_PREENCHIDO_BANCADA = TEXTO_DO_TERMO_BANCADA
-  .replace('{{cliente_nome}}', 'Rita de Cássia Sintética de Oliveira Campos').replace('{{cliente_documento}}', '\\*\\*\\*.982.247-\\*\\*')
-  .replace('{{cliente_endereco}}', 'Fazenda Santa Rita Sintética, s/n, Zona Rural · Cidade Exemplo/MS').replace('{{representante}}', 'não se aplica (pessoa física)')
-  .replace('{{contas_tabela}}', '| Banco | Agência | Conta / final do cartão | Tipo | Titular (CPF/CNPJ) |\n|---|---|---|---|---|\n'
-    + '| 341 | 0471 | 12345-6 | Conta corrente | Rita de Cássia Sintética (\\*\\*\\*.982.247-\\*\\*) |\n| 001 | 2301 | 7788-9 | Conta corrente | Rita de Cássia Sintética (\\*\\*\\*.982.247-\\*\\*) |\n'
-    + '| 748 | 0812 | 99887-0 | Conta corrente | Rita de Cássia Sintética (\\*\\*\\*.982.247-\\*\\*) |')
-  .replace('{{assinante_nome}}', 'Rita de Cássia Sintética de Oliveira Campos').replace('{{assinante_documento}}', '\\*\\*\\*.982.247-\\*\\*');
+Após o aceite, o Cliente recebe uma cópia do Termo assinado (por e-mail, quando houver e-mail cadastrado, ou pelo mesmo canal do link), que também fica guardada nos documentos do Cliente no sistema.
+
+Assinado eletronicamente pelo sistema AGROinBLUE, na data e hora registradas na página de evidências.
+
+**Cliente:** {{assinatura_cliente}}
+
+**AGROinBLUE:** Gabriel F. de Rezende Junqueira — CNPJ 34.053.649/0001-92`;
+const TERMO_PJ = new URLSearchParams(location.search).get('pj') === '1';
+const TEXTO_DO_TERMO_PREENCHIDO_BANCADA = preencherTermo(TEXTO_DO_TERMO_BANCADA, {
+  titular_nome: TERMO_PJ ? 'Agropecuária Santa Rita Sintética do Pardo Ltda' : 'Rita de Cássia Sintética de Oliveira Campos',
+  titular_documento_mascarado: TERMO_PJ ? '12.345.678/0001-95' : '***.982.247-**',
+  titular_endereco: 'Fazenda Santa Rita Sintética, s/n, Zona Rural · Cidade Exemplo/MS',
+  representado: TERMO_PJ ? { nome: 'Agropecuária Santa Rita Sintética do Pardo Ltda', cnpj: '12.345.678/0001-95', representante: 'Rita de Cássia Sintética de Oliveira Campos', cargo: 'sócia-administradora' } : null,
+  assinante_nome: 'Rita de Cássia Sintética de Oliveira Campos',
+  /* como o banco grava: o NOME CURTO do cadastro ("Itaú", "BB"); o item 6 mostra "código · nome" pelo bancos_referencia */
+  contas: [{ banco: 'Itaú', agencia: '0471', conta: '12345-6', tipo: 'cc' }, { banco: 'BB', agencia: '2301', conta: '7788-9', tipo: 'cc' }, { banco: 'Sicredi', agencia: '0812', conta: '99887-0', tipo: 'cc' }],
+  representante_cpf_mascarado: TERMO_PJ ? '***.982.247-**' : null,
+  bancos: [{ codigo_banco: '001', nome_banco: 'Banco do Brasil', nome_curto: 'BB' }, { codigo_banco: '341', nome_banco: 'Itaú Unibanco', nome_curto: 'Itaú' },
+    { codigo_banco: '748', nome_banco: 'Sicredi', nome_curto: 'Sicredi' }],
+});
 
 const q = new URLSearchParams(location.search);
 const tela = q.get('tela') ?? 'mesclar';
@@ -1320,13 +1353,13 @@ if (tela === 'mesclar') {
          aguardando aberto 2×, substituído) */
       : t === 'fiscal_titulares' ? [{ id: 'tit-s', nome: 'Fazenda Santa Rita Sintética Agropecuária Produtora com Nome Comprido', documento: '12345674321', endereco: 'Fazenda Santa Rita Sintética',
           numero: 's/n', bairro: 'Zona Rural', municipio: 'Cidade Exemplo', uf: 'MS', rep_nome: null, rep_cargo: null, ativo: true }]
-      : t === 'openfinance_termo_tecnospeed_versoes' ? [{ versao: 2, texto: TEXTO_DO_TERMO_BANCADA }]
+      : t === 'openfinance_termo_tecnospeed_versoes' ? [{ versao: 3, texto: TEXTO_DO_TERMO_BANCADA }]
       : t === 'openfinance_termo_assinaturas' ? (q.get('termo') === 'sem' || q.get('termo') === 'sem-pagador' ? [] : [
           { id: 'ta-1', canal: 'link', criado_em: '2026-12-04T19:10:00Z', expira_em: '2026-12-11T19:10:00Z', aberto_em: '2026-12-04T19:20:00Z', aberturas: 2, assinado_em: '2026-12-04T19:31:00Z',
             nome_confere: false, substituido_em: null, pdf_path: 'p', representado: null, contas: [
               { banco: '341', agencia: '0471', conta: '12345-6', tipo: 'cc', nome: 'Itaú Santa Rita Conta Movimento Sintética' },
               { banco: '001', agencia: '2301', conta: '7788-9', tipo: 'cc', nome: 'BB Custeio Sintético' }] },
-          { id: 'ta-2', canal: 'link', criado_em: '2026-12-04T18:00:00Z', expira_em: '2099-12-11T18:00:00Z', aberto_em: '2026-12-04T18:30:00Z', aberturas: 2, assinado_em: null,
+          { id: 'ta-2', canal: 'link', criado_em: '2026-12-04T18:00:00Z', expira_em: '2026-12-11T18:00:00Z', aberto_em: '2026-12-04T18:30:00Z', aberturas: 2, assinado_em: null,
             nome_confere: null, substituido_em: null, contas: [{}], pdf_path: null },
           { id: 'ta-3', canal: 'presencial', criado_em: '2026-12-04T17:00:00Z', expira_em: '2026-12-11T17:00:00Z', aberto_em: null, aberturas: 0, assinado_em: null,
             nome_confere: null, substituido_em: '2026-12-04T18:00:00Z', contas: [{}], pdf_path: null }])
@@ -1384,8 +1417,47 @@ if (tela === 'mesclar') {
         ? { data: { ok: false, frase: 'A TecnoSpeed recusou a conta (HTTP 422: Conta já cadastrada). Nada foi gravado aqui.' }, error: null }
       : { data: null, error: { message: 'sem função na bancada' } }),
   };
+  /* OF-TELA-ORDEM-01 — `&of=ordem&passo=1|2|3pj|4|5`: o modal ÚNICO da TecnoSpeed no PIOR CASO (SINTÉTICO): 2 titulares (PF de nome longo e PJ
+     com representante e SEM bairro), 10 contas correntes da PF com nomes e fazendas longos + 2 da PJ; cada `passo` é um estado do fluxo */
+  if (q.get('of') === 'ordem') {
+    const passo = q.get('passo') ?? '1';
+    const PF = { id: 'tit-pf', nome: 'Rita de Cássia Albuquerque Sintética de Oliveira Junqueira', documento: '52998224725', endereco: 'Rodovia MS-040, km 128, Retiro São Sebastião',
+      numero: 's/n', bairro: 'Zona Rural', municipio: 'Santa Rita do Pardo', uf: 'MS', cep: '79690000', cod_municipio_ibge: '5007554', ativo: true };
+    const PJ = { id: 'tit-pj', nome: 'Agropecuária Santa Rita do Pardo Comércio e Participações Ltda', documento: '12345678000195', endereco: 'Rodovia MS-040, km 130', numero: '10',
+      bairro: null, municipio: 'Santa Rita do Pardo', uf: 'MS', cep: '79690000', cod_municipio_ibge: '5007554', rep_nome: 'Rita de Cássia Albuquerque S. de O. Junqueira',
+      rep_cpf: '52998224725', rep_cargo: 'sócia-administradora', ativo: true };
+    const NOMES: Array<[string, string, string, string, string]> = [
+      ['Itaú Personnalité · Movimento Custeio Safra 2026/27', 'Itaú', '0471', '12345', '6'], ['Banco do Brasil · Crédito Rural Pronamp Investimento', 'BB', '2301-7', '77889', '0'],
+      ['Bradesco Agronegócio · Folha de Pagamento dos Retiros', 'Bradesco', '3390-2', '0098765', '4'], ['BTG Pactual Empresas · Conta Corrente Operacional', 'BTG', '0001', '1234567', '8'],
+      ['Itaú Unibanco · Conta Corrente Máquinas e Implementos', 'Itaú', '0471', '67890', '1'], ['Banco do Brasil · Conta Corrente Arrendamento de Pastos', 'BB', '2301-7', '55443', '2'],
+      ['Bradesco Agro · Recebimento de Venda de Gado Gordo', 'Bradesco', '4471', '13000456', '7'], ['Itaú Personnalité · Conta Rural Corrente Geral', 'Itaú', '0574', '00012345', '0'],
+      ['BTG Pactual · Insumos Defensivos e Fertilizantes', 'BTG', '0001', '9876543', '3'], ['Banco do Brasil · Conta Corrente Seguro Rural e Proagro', 'BB', '2301-7', '99887', '6'],
+    ];
+    const contasOF = [...NOMES.map(([nome, banco, agencia, numero, dig], i) => ({ id: `o${i + 1}`, nome_conta: nome, nome_exibicao: null, tipo_conta: 'cc', banco, agencia, numero_conta: numero,
+      conta_digito: dig, titular_documento: '52998224725', fazenda_id: `f${(i % 3) + 1}`, ativa: true, codigo_conta: `${101 + i}` })),
+      { id: 'o11', nome_conta: 'Itaú Empresas · Conta Movimento da Agropecuária', nome_exibicao: null, tipo_conta: 'cc', banco: 'Itaú', agencia: '0471', numero_conta: '44556', conta_digito: '1', titular_documento: '12345678000195', fazenda_id: 'f1', ativa: true, codigo_conta: '111' },
+      { id: 'o12', nome_conta: 'Banco do Brasil · Conta Empresa Agropecuária', nome_exibicao: null, tipo_conta: 'cc', banco: 'BB', agencia: '2301-7', numero_conta: '33221', conta_digito: '9', titular_documento: '12345678000195', fazenda_id: 'f2', ativa: true, codigo_conta: '112' }];
+    g.__fazendaBancada = { fazendas: [{ id: 'f1', nome: 'Fazenda Santa Rita do Pardo – Retiro São Sebastião', cliente_id: 'cli' }, { id: 'f2', nome: 'Fazenda Santa Rita – Sede', cliente_id: 'cli' },
+      { id: 'f3', nome: 'Fazenda Boa Esperança do Rio Pardo', cliente_id: 'cli' }], fazendaAtual: null, isGlobal: true, fazendaId: '__global__' };
+    const deTodas = contasOF.slice(0, 10).map(c => ({ conta_bancaria_id: c.id }));
+    const assinado = (titular: string, contas: Array<{ conta_bancaria_id: string }>) => ({ id: `ta-${titular}`, titular_id: titular, canal: 'link', criado_em: '2026-12-05T09:52:00Z', expira_em: '2026-12-12T09:52:00Z',
+      aberto_em: '2026-12-05T09:58:00Z', aberturas: 1, assinado_em: '2026-12-05T10:05:00Z', nome_confere: true, substituido_em: null, contas, pdf_path: 'p' });
+    const termos = passo === '1' ? [] : passo === '2' ? [
+      { id: 'ta-a', titular_id: 'tit-pf', canal: 'link', criado_em: '2026-12-05T09:52:00Z', expira_em: '2026-12-12T09:52:00Z', aberto_em: '2026-12-05T09:58:00Z', aberturas: 1, assinado_em: null, nome_confere: null, substituido_em: null, contas: deTodas, pdf_path: null },
+      { id: 'ta-b', titular_id: 'tit-pf', canal: 'presencial', criado_em: '2026-12-04T22:10:00Z', expira_em: '2026-12-11T22:10:00Z', aberto_em: null, aberturas: 0, assinado_em: null, nome_confere: null, substituido_em: '2026-12-05T09:52:00Z', contas: deTodas.slice(0, 8), pdf_path: null },
+      { id: 'ta-c', titular_id: 'tit-pf', canal: 'link', criado_em: '2026-11-20T21:40:00Z', expira_em: '2026-11-27T21:40:00Z', aberto_em: null, aberturas: 0, assinado_em: null, nome_confere: null, substituido_em: null, contas: deTodas.slice(0, 5), pdf_path: null }]
+      : passo === '3pj' ? [assinado('tit-pj', [{ conta_bancaria_id: 'o11' }, { conta_bancaria_id: 'o12' }])] : [assinado('tit-pf', deTodas)];
+    const pagadoresOF = passo === '4' || passo === '5' ? [{ id: 'pag-o', titular_id: 'tit-pf', ambiente: 'homologacao', nome: PF.nome, documento_tipo: 'cpf', documento_final4: '4725',
+      payer_cadastrado_em: '2026-12-05T10:20:00Z', operational_cadastrada_em: passo === '5' ? '2026-12-05T10:31:00Z' : null }] : [];
+    const ESTADOS = ['ATIVO', 'PENDENTE_ATIVACAO', 'PENDENTE_ATIVACAO', 'ATIVO', null, 'ATIVO', 'PENDENTE_ATIVACAO', 'ATIVO', null, 'REJEITADO'];
+    const permitidasOF = passo === '5' ? contasOF.slice(0, 10).flatMap((c, i) => (ESTADOS[i] ? [{ id: `pm-${c.id}`, conta_bancaria_id: c.id, status_of: ESTADOS[i], status_em: '2026-12-05T10:58:00Z', tipo: 'BANK', provedor: 'tecnospeed', ativo: true }] : [])) : [];
+    const OD: Record<string, unknown[]> = { fiscal_titulares: passo === '3pj' ? [PJ, PF] : [PF, PJ], financeiro_contas_bancarias: contasOF, openfinance_termo_assinaturas: termos,
+      openfinance_pagadores: pagadoresOF, openfinance_contas_permitidas: permitidasOF };
+    const base = g.__bancoBancada;
+    g.__bancoBancada = { ...base, from: (t: string, e: any) => (t in OD ? (t === 'financeiro_contas_bancarias' && e?.in?.id ? contasOF.filter(c => e.in.id.includes(c.id)) : OD[t]) : base.from(t, e)) };
+  }
   montar(<div className="h-full"><FinV2ContasTab /></div>);
-  if (q.get('of') === 'lista' || q.get('of') === 'tecnospeed') setTimeout(() => { const b = document.querySelector('[data-testid="openfinance-selo"]'); if (b instanceof HTMLElement) b.click(); }, 600);
+  if (q.get('of') === 'lista' || q.get('of') === 'tecnospeed' || q.get('of') === 'ordem') setTimeout(() => { const b = document.querySelector('[data-testid="openfinance-selo"]'); if (b instanceof HTMLElement) b.click(); }, 600);
   if (q.get('of') === 'tecnospeed') setTimeout(() => {
     const b = document.querySelector('[data-testid="openfinance-provedor-tecnospeed"]');   /* F5b: a aba da casa (o rótulo vem 2x: a cópia em negrito) */
     if (b instanceof HTMLElement) b.click();
@@ -1528,7 +1600,7 @@ if (tela === 'mesclar') {
     if (op?.body?.acao === 'assinar') return { data: { ok: true, frase: 'Termo assinado.', nome_confere: true, pdf: true }, error: null };
     const estado = q.get('estado') ?? 'aberto';
     return { data: { ok: true, situacao: estado === 'vencido' ? 'vencido' : 'aberto', texto: TEXTO_DO_TERMO_PREENCHIDO_BANCADA, assinante_nome: 'Rita de Cássia Sintética de Oliveira Campos',
-      pj: false, empresa: null, contas: 3 }, error: null };
+      pj: TERMO_PJ, empresa: TERMO_PJ ? 'Agropecuária Santa Rita Sintética do Pardo Ltda' : null, contas: 3 }, error: null };
   } };
   /* tela inteira, SEM a casca do V2 (o titular não está no sistema) — como a entrada */
   raiz.render(<TermoOpenFinancePage token={'d'.repeat(48)} />);
@@ -2522,7 +2594,8 @@ if (tela === 'mesclar') {
   /* OF-TRAZER-DO-BANCO-01: a linha mostra a situação (o 'situacao' da borda: atualizado agora) e o "Trazer do banco"; o "Conferir um
      período" e os "Bancos conectados" moram no ⋯ (o gate abre o menu e clica) */
   g.__bancoBancada = {
-    from: (t: string) => t === 'openfinance_contas_permitidas' ? (v === 'sem' ? [] : [{ id: 'perm-1', item_id: 'item-sintetico' }])
+    /* OF-PLUGGY-SAIR-01: a conta ligada é da TecnoSpeed (só ela conta como ligada) */
+    from: (t: string) => t === 'openfinance_contas_permitidas' ? (v === 'sem' ? [] : [{ id: 'perm-1', item_id: 'chave-sintetica', provedor: 'tecnospeed', tipo: 'BANK', conta_bancaria_id: 'itau', ativo: true }])
       : t === 'extrato_bancario_v2' ? (v === 'conferir' ? SISTEMA : [{ data_movimento: '2031-10-13' }]) : [],
     funcao: (nome: string, op: any) => nome !== 'openfinance-extrato' ? { data: null, error: { message: 'sem função na bancada' } }
       : op?.body?.acao === 'situacao'
@@ -3253,7 +3326,17 @@ if (tela === 'mesclar') {
       };
     }
     const { contabilEmMemoria, CONTABIL_DA_BANCADA } = await import('@/lib/contabil/contabilFicticio');
-    montar(<ProdutoresApiProvider api={API_PRODUTORES}><ProdutoresTela contabil={contabilEmMemoria(CONTABIL_DA_BANCADA)} /></ProdutoresApiProvider>);
+    /* CADASTROS-PADRAO-01 — a tabela do IBGE SINTÉTICA (o pior caso: o nome mais longo do Brasil na lista de MS, para medir o gatilho) */
+    const MUNICIPIOS_SINT = [
+      { cod_ibge: '5002704', nome: 'Campo Grande', uf: 'MS' }, { cod_ibge: '5003207', nome: 'Corumbá', uf: 'MS' },
+      { cod_ibge: '5099999', nome: 'Município Sintético de Nome Bem Comprido do Mato Grosso do Sul', uf: 'MS' },
+      { cod_ibge: '5103403', nome: 'Cuiabá', uf: 'MT' }, { cod_ibge: '3541406', nome: 'Presidente Prudente', uf: 'SP' },
+    ];
+    const bancoAntes = g.__bancoBancada;
+    g.__bancoBancada = { ...(bancoAntes ?? { rpc: () => null }),
+      from: (t: string, e: any) => (t === 'municipios_ibge' ? MUNICIPIOS_SINT.filter((m) => m.uf === e?.eq?.uf) : bancoAntes?.from ? bancoAntes.from(t, e) : []) };
+    montar(<ProdutoresApiProvider api={API_PRODUTORES}><ProdutoresTela contabil={contabilEmMemoria(CONTABIL_DA_BANCADA)}
+      modoInicial={q.get('modo') === 'editar' ? 'editar' : 'ver'} /></ProdutoresApiProvider>);
   };
   void montarProdutores();
 } else if (tela === 'lcdpr-conferencia') {
@@ -4628,6 +4711,11 @@ if (v === 'cartaoavista' && m === 'novo') props.prefill = { tipo_operacao: '2-Sa
 if (v === 'fase' && m === 'novo') props.prefill = { tipo_operacao: '2-Saídas', escopo_negocio: 'pecuaria', subcentro: 'Nutrição Engorda', plano_conta_id: 'pl-nut',
   macro_custo: 'Custeio Produtivo', grupo_custo: 'Nutrição', centro_custo: 'Suplementação', fase: '', fazenda_id: 'f-pur', data_competencia: '2026-05-10',
   valor: 1345.5, descricao: 'Casca de soja', favorecido_id: 'agro' };
+/* CAIXA-BOLETO-CRIA-01 — `v=boleto`: o Novo aberto pelo "Criar lançamento" da Caixa (o que o `prefillDoBoleto` devolve; SINTÉTICO): Programado,
+   Boleto, valor, vencimento e competência = o vencimento, o fornecedor achado pelo CNPJ */
+if (v === 'boleto' && m === 'novo') props.prefill = { tipo_operacao: '2-Saídas', status_transacao: 'programado', forma_pagamento: 'Boleto', valor: 1248.3,
+  data_vencimento: '2026-12-20', data_competencia: '2026-12-20', descricao: 'Agropecuaria Exemplo · boleto 20/12/2026', favorecido_id: 'agro' };
+if (v === 'boleto' && m === 'novo') props.doBoleto = true;
 if (v === 'rateio' && m === 'novo') props.prefill = { tipo_operacao: '2-Saídas', escopo_negocio: 'agricultura', subcentro: 'Insumos Lavoura Milho', plano_conta_id: 'pl-ins',
   macro_custo: 'Custeio Produtivo', grupo_custo: 'Custeio Lavoura', centro_custo: 'Insumos', cultura: '', fazenda_id: 'f-pur', data_competencia: '2026-05-10', valor: 5000 };
 /* P121 — `&resumo=longo`: o caso "Nomes bem longos" do mock (SINTÉTICO) sobre o `v=sal` — favorecido, fazenda, conta, centro e subcentro
