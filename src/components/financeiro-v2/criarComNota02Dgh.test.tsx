@@ -4,7 +4,7 @@
  * D-h — o "Casar com o banco": Extrato × Sistema numa tabela e a faixa "Pago N dias ANTES do vencimento (venc. · banco)".
  */
 import { describe, it, expect, vi } from 'vitest';
-import { render, screen } from '@testing-library/react';
+import { render, screen, within } from '@testing-library/react';
 
 vi.mock('sonner', () => ({ toast: { error: vi.fn(), success: vi.fn() } }));
 vi.mock('@/integrations/supabase/client', () => ({
@@ -53,14 +53,12 @@ describe('D-h — a faixa do pagamento contra o vencimento', () => {
       iniciais={[{ lancamento_id: 'l1', descricao: 'Jogo de chaves · 14 itens', fornecedor: 'Azulão Parafusos e Ferramentas', valor_assinado: -2903,
         data_vencimento: '2026-11-10', status_transacao: 'programado', numero_documento: '000077066' }]}
       onConciliado={() => {}} />);
-    const ext = [...screen.getByTestId('levados-extrato').querySelectorAll('td')].map((td) => td.textContent);
-    /* CONC-SUGESTOES-V2 C: o extrato é a 1ª linha DA MESMA grade — "Banco" · Pgto. · nome sem caixa alta (o cru no title) · Valor sob Valor */
-    expect(ext).toHaveLength(13);
-    expect([ext[0], ext[1], ext[3], ext[10]]).toEqual(['Banco', '13/10/2026', 'Azulao Parafusos e Ferram', '-2.903,00']);
-    /* o title leva o que a célula mostra E o texto cru do banco (gate 26/11) */
-    expect(screen.getByTestId('levados-extrato-historico').getAttribute('title')).toBe('Azulao Parafusos e Ferram\nPIX AGENDAMENTO 10/10 · AZULAO PARAFUSOS E FERRAM');
-    const linha = screen.getByTestId('levado-linha');
-    expect(linha.querySelectorAll('td')[0].textContent).toBe('10/11/2026');
+    /* CASAR-MODAL-REGUA-01 v3: o bloco EXTRATO — Data · Histórico do banco INTEIRO (como veio) · Valor, na grade do 1º andar */
+    const ext = screen.getByTestId('levados-extrato');
+    expect(within(ext).getByText('13/10/2026')).toBeTruthy();
+    expect(screen.getByTestId('levados-extrato-historico').textContent).toBe('PIX AGENDAMENTO 10/10 · AZULAO PARAFUSOS E FERRAM');
+    expect(screen.getByTestId('levados-extrato-valor').textContent).toBe('-2.903,00');
+    expect(screen.getByTestId('levado-linha-venc').textContent).toBe('10/11/2026');
     expect(screen.getByTestId('levado-linha-nf').textContent).toBe('000.077.066');
     /* CONC-SUGESTOES-V2 C (mock): a frase é uma linha pequena com ⓘ */
     expect(screen.getByTestId('casar-faixa-pagamento-texto').textContent).toBe('Pago 28 dias ANTES do vencimento (venc. 10/11 · banco 13/10)');

@@ -85,9 +85,11 @@ import { Badge } from '@/components/ui/badge';
 import { Card, CardContent } from '@/components/ui/card';
 import { Checkbox } from '@/components/ui/checkbox';
 import { DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuTrigger } from '@/components/ui/dropdown-menu';
+import { ConciliarDoLancamento } from '@/components/conciliacao/ConciliarDoLancamento';
+import { alvoDoLancamento, motivoSemConciliar, pendentesDaContaMes, vizinhoPendente } from '@/lib/conciliacao/idaEVolta';
 import { Popover, PopoverContent, PopoverTrigger } from '@/components/ui/popover';
 import { AlertDialog, AlertDialogAction, AlertDialogCancel, AlertDialogContent, AlertDialogDescription, AlertDialogFooter, AlertDialogHeader, AlertDialogTitle } from '@/components/ui/alert-dialog';
-import { Plus, Pencil, Copy, MoreHorizontal, ChevronLeft, ChevronRight, Zap, List, ChevronsUpDown, FilterX, Download, ArrowUp, ArrowDown, ArrowUpDown, Trash2, X, SlidersHorizontal, Maximize2, Minimize2, ExternalLink, Beef, CheckCircle2, FilePlus2, ListChecks, ChevronDown } from 'lucide-react';
+import { Plus, Pencil, Copy, MoreHorizontal, ChevronLeft, ChevronRight, Zap, List, ChevronsUpDown, FilterX, Download, ArrowUp, ArrowDown, ArrowUpDown, Trash2, X, SlidersHorizontal, Maximize2, Minimize2, ExternalLink, Beef, CheckCircle2, FilePlus2, ListChecks, ChevronDown, ArrowLeftRight } from 'lucide-react';
 import { Tooltip, TooltipContent, TooltipTrigger } from '@/components/ui/tooltip';
 import { Collapsible, CollapsibleContent, CollapsibleTrigger } from '@/components/ui/collapsible';
 import { useIsMobile } from '@/hooks/use-mobile';
@@ -1676,6 +1678,21 @@ export function FinanceiroV2Tab({ onBack, filtroAnoInicial, filtroMesInicial, on
   const [juntandoDaLista, setJuntandoDaLista] = useState<{ linha: LancamentoV2; par: ParDuplicata } | null>(null);
   /** VENCIDOS-RESOLVER-01 — a lista de resolver (o botão "Vencidos ▸" do cabeçalho) */
   const [resolverVencidosAberto, setResolverVencidosAberto] = useState(false);
+  /* CONC-IDA-VOLTA-01 · A — o "Conciliar…" da linha: a Conferência da conta/mês POR CIMA da lista (nada desmonta; fechar = voltar aqui) */
+  const [conciliarDe, setConciliarDe] = useState<string | null>(null);
+  const conciliarAberto = useMemo(() => {
+    const l = conciliarDe ? linhasDaGrade.find((x) => x.id === conciliarDe) : undefined;
+    const alvo = l ? alvoDoLancamento(l) : null;
+    if (!l || !alvo) return null;
+    const pendentes = pendentesDaContaMes(linhasDaGrade, alvo, conciliados);
+    const ordem = linhasDaGrade.map((x) => x.id);
+    const i = pendentes.indexOf(l.id);
+    const conta = hook.contasBancarias.find((c) => c.id === alvo.contaId);
+    const entra = (l.tipo_operacao ?? '').startsWith('1-');
+    return { l, alvo, pendentes, posicao: i >= 0 ? i + 1 : null, nomeConta: conta ? (conta.nome_exibicao || conta.nome_conta) : '—',
+      valor: entra ? Math.abs(Number(l.valor ?? 0)) : -Math.abs(Number(l.valor ?? 0)),
+      anterior: vizinhoPendente(pendentes, l.id, -1, ordem), proximo: vizinhoPendente(pendentes, l.id, 1, ordem) };
+  }, [conciliarDe, linhasDaGrade, conciliados, hook.contasBancarias]);
 
   // Busca o conjunto inteiro SO no clique de exportar. Nunca na renderizacao.
   const carregarConjuntoExportacao = useCallback(async (): Promise<LancamentoV2[]> => {
@@ -3552,6 +3569,12 @@ export function FinanceiroV2Tab({ onBack, filtroAnoInicial, filtroMesInicial, on
                                   onClick={() => handleDuplicate(l)}>
                                   <Copy className="mr-1.5 h-3 w-3" /> Duplicar
                                 </DropdownMenuItem>
+                                {/* CONC-IDA-VOLTA-01 · A — a Conferência da conta/mês do lançamento, por cima, no dia dele */}
+                                <DropdownMenuItem data-testid="menu-conciliar" disabled={!!motivoSemConciliar(l)}
+                                  title={motivoSemConciliar(l) ?? 'Abrir o extrato desta conta e mês por cima da lista'}
+                                  onClick={() => setConciliarDe(l.id)}>
+                                  <ArrowLeftRight className="mr-1.5 h-3 w-3" /> Conciliar…
+                                </DropdownMenuItem>
                                 {/* FIN-V2-HOMOLOG-FIX-01: "Abrir OC" quando a linha tiver OC (a coluna OC saiu) — mesma porta do icone. */}
                                 {podeAbrirOC && lancamentosComOC.get(l.id) && (
                                   <DropdownMenuItem data-testid="menu-abrir-oc"
@@ -3870,6 +3893,15 @@ export function FinanceiroV2Tab({ onBack, filtroAnoInicial, filtroMesInicial, on
         />
       )}
 
+      {conciliarAberto && clienteAtual?.id && (
+        <ConciliarDoLancamento aberto aoFechar={() => setConciliarDe(null)} clienteId={clienteAtual.id}
+          contaId={conciliarAberto.alvo.contaId} nomeConta={conciliarAberto.nomeConta}
+          ano={conciliarAberto.alvo.ano} mes={conciliarAberto.alvo.mes} dia={conciliarAberto.alvo.dia}
+          descricao={conciliarAberto.l.descricao ?? '—'} valor={conciliarAberto.valor}
+          posicao={conciliarAberto.posicao} totalPendentes={conciliarAberto.pendentes.length}
+          aoAnterior={conciliarAberto.anterior ? () => setConciliarDe(conciliarAberto.anterior) : null}
+          aoProximo={conciliarAberto.proximo ? () => setConciliarDe(conciliarAberto.proximo) : null} />
+      )}
       {conferirRateioDe?.conta_destino_id && clienteAtual?.id && (
         <ConferirRateioDialog
           clienteId={clienteAtual.id}

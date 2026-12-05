@@ -16,8 +16,8 @@ describe('CONC-EXATA-NAO-SUGERE · o chip das exatas', () => {
   it('sem movimento sem par, "—" e nada a buscar', () => {
     expect(textoDoChipExatas({ buscou: false, buscando: false, feitos: 0, total: 0, exatas: 0 })).toEqual({ texto: '—', podeBuscar: false });
   });
-  it('buscando: o que já achou + o progresso; pronto: o número (inclusive 0, que agora é verdade)', () => {
-    expect(textoDoChipExatas({ buscou: true, buscando: true, feitos: 80, total: 201, exatas: 12 })).toEqual({ texto: '12… 80/201', podeBuscar: false });
+  it('buscando: só o progresso (CONC-EXATA-PROGRESSO-01: "Exatas · 80/201", o achado vai ao modal); pronto: o número (inclusive 0)', () => {
+    expect(textoDoChipExatas({ buscou: true, buscando: true, feitos: 80, total: 201, exatas: 12 })).toEqual({ texto: '· 80/201', podeBuscar: false });
     expect(textoDoChipExatas({ buscou: true, buscando: false, feitos: 201, total: 201, exatas: 77 })).toEqual({ texto: '77', podeBuscar: false });
     expect(textoDoChipExatas({ buscou: true, buscando: false, feitos: 5, total: 5, exatas: 0 })).toEqual({ texto: '0', podeBuscar: false });
   });

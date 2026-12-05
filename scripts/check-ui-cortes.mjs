@@ -2154,22 +2154,18 @@ const CENARIOS = [
   { nome: 'contas-of-link', url: 'tela=contas&barra=32&n=longo&of=link', tamanhos: TAMANHOS_DO_CONTRATO },
   /* CONTAS-BANCARIAS-LISTA-01: abaixo de ~900 px a coluna Open Finance sai da lista (o Nome nunca abaixo de 160 px) — o "Conectar" da linha
      só existe de 1000 px para cima */
-  { nome: 'contas-of-conectar', url: 'tela=contas&barra=32&of=conectar', tamanhos: TAMANHOS_DO_CONTRATO.filter(([w]) => w >= 1000), regiao: '[data-testid="openfinance-conectar-linha"]',
-    antes: async (p) => { await p.locator('[data-testid="openfinance-termo-aceito"]').waitFor(); await p.waitForTimeout(300); } },
   /* OPENFINANCE-PRONTO-NJ-01 (1)+(7) — "Bancos conectados" como a Pluggy vê: nome, Empresa, os 4 estados e a frase inteira das que não completaram */
   /* OF-TERMO-01 — a página do TITULAR (sem login; celular 390×844 e computador) e o passo "Termo" na aba TecnoSpeed (com e sem o produtor ligado).
      EXCEÇÃO DECLARADA (Chat 04/12 "exceção ok — só a página pública /termo/<token> (celular, produtor)"): a página pública mede pela RÉGUA DO
      TOQUE (MOBILE-01: texto ≤ 16, rótulo ≤ 13, título ≤ 20, alvo ≥ 44px) — é o mock aprovado 13:43, para o produtor no celular, fora do sistema.
-     O passo "Termo" DENTRO do sistema segue a régua normal (as cenas contas-of-tecnospeed-termo, sem exceção). */
+     O passo "Termo" DENTRO do sistema segue a régua normal (as cenas contas-of-ordem-*, sem exceção). */
   { nome: 'termo-of', url: 'tela=termo-of', tamanhos: [[390, 844], [750, 483], [1000, 600], [1168, 700], [1440, 800]], reguaDoToque: true },
   { nome: 'termo-of-assinado', url: 'tela=termo-of&estado=assinado', tamanhos: [[390, 844], [1168, 700]], reguaDoToque: true },
-  { nome: 'contas-of-tecnospeed-termo', url: 'tela=contas&barra=32&of=tecnospeed', tamanhos: TAMANHOS_DO_CONTRATO.filter(([w]) => w >= 1000), regiao: '[data-testid="termo-do-of"]' },
-  /* OF-TERMO-01 (Chat 18:26) — SEM PAGADOR (a Santa Rita): o produtor se escolhe direto; o termo vem antes do pagador */
-  { nome: 'contas-of-tecnospeed-termo-sem-pagador', url: 'tela=contas&barra=32&of=tecnospeed&termo=sem-pagador', tamanhos: TAMANHOS_DO_CONTRATO.filter(([w]) => w >= 1000), regiao: '[data-testid="termo-do-of"]' },
-  { nome: 'contas-of-tecnospeed-termo-sem', url: 'tela=contas&barra=32&of=tecnospeed&termo=sem', tamanhos: TAMANHOS_DO_CONTRATO.filter(([w]) => w >= 1000), regiao: '[data-testid="termo-do-of"]' },
-  { nome: 'contas-of-lista', url: 'tela=contas&barra=32&of=lista', tamanhos: TAMANHOS_DO_CONTRATO, regiao: '[data-testid="openfinance-desconectar-dialogo"]',
-    visivelNaTela: { sels: ['[data-testid="openfinance-conexao-frase"]'], inteirosEm: ['[data-testid="openfinance-conexoes"]'] },
-    antes: async (p) => { await p.locator('[data-testid="openfinance-conexao"]').first().waitFor(); await p.waitForTimeout(300); } },
+  /* OF-TELA-ORDEM-01 + OF-PLUGGY-SAIR-01 — o modal ÚNICO "Bancos conectados · TecnoSpeed" (TAMANHO FIXO) no PIOR CASO: 2 titulares, 10 contas de
+     nomes longos; um estado por passo (1 contas · 2 termo aberto + histórico · 3 PJ sem bairro · 4 chave · 5 contas no banco com os 4 estados) */
+  ...['1', '2', '3pj', '4', '5'].map((passo) => ({ nome: `contas-of-ordem-${passo}`, url: `tela=contas&barra=32&of=ordem&passo=${passo}`,
+    tamanhos: [...TAMANHOS_DO_CONTRATO.filter(([w]) => w >= 1000), [1168, 657], [1366, 768]], regiao: '[data-testid="openfinance-modal"]',
+    antes: async (p) => { await p.locator('[data-testid="of-passo-5"]').waitFor(); await p.waitForTimeout(400); } })),
   { nome: 'contas-inativas', url: 'tela=contas&barra=32&n=longo', tamanhos: TAMANHOS_DO_CONTRATO, antes: clicar('[data-testid="mostrar-inativas"]') },
   ...['dados', 'gerente', 'saldo', 'importacao'].map((aba) => ({ nome: `contas-editar-${aba}`, url: `tela=contas&barra=32&v=editar&aba=${aba}`,
     tamanhos: TAMANHOS_DO_CONTRATO, regiao: '[data-testid="modal-conta-bancaria"]' })),
@@ -2646,6 +2642,8 @@ const CENARIOS = [
   ...['', 'vazio', 'falha'].map((x) => ({ nome: `resolver-vencidos${x ? `-${x}` : ''}`, url: `tela=resolver-vencidos&v=${x}`, tamanhos: TAMANHOS_DO_CONSORCIO })),
   /* LANC-DUPLICATA-01 — o Juntar (fica UM): a prévia, com vínculos do extrato e a recusa do banco; o diálogo tem altura fixa e só o par rola */
   ...['', 'vinculos', 'recusa'].map((x) => ({ nome: `juntar-lancamentos${x ? `-${x}` : ''}`, url: `tela=juntar-lancamentos&v=${x}`, tamanhos: TAMANHOS_DO_CONSORCIO })),
+  /* RECORRENCIA-MODAL-02 — o modal Nova/Editar recorrência (mock v1 aprovado): nada corta, o corpo e o Resumo não rolam a 1168 */
+  ...['', 'editar'].map((x) => ({ nome: `recorrencia-modal${x ? `-${x}` : ''}`, url: `tela=recorrencia-modal&v=${x}`, tamanhos: [[1126, 579], [1168, 760], [1366, 768], [1440, 800]], regiao: '[role="dialog"]' })),
   /* AUDITORIA-ABA-01 — a tabela única de auditoria (a aba do lançamento): sublinhas por campo, o agrupado do minuto, textos longos e o vazio */
   ...['', 'vazio'].map((x) => ({ nome: `tabela-auditoria${x ? `-${x}` : ''}`, url: `tela=tabela-auditoria&v=${x}`, tamanhos: TAMANHOS_DO_CONSORCIO })),
   /* AUDITORIA-CENTRAL-01 — a Central de Auditoria: 40 eventos longos (o agrupado do minuto, o cancelar com motivo comprido), o vazio e o detalhe aberto */
@@ -2911,22 +2909,13 @@ const CENARIOS = [
       }
       await p.waitForTimeout(300);
     } })),
-  /* OF-CONFERIR-CASAMENTO-01 (Gabriel 17/11 09:04) — o "Conferir com o banco": até 90vh, uma rolagem só (o corpo), cabeçalhos presos, as
-     duas datas da "outra data" em colunas próprias, nada cortado */
-  { nome: 'importar-banco-conferir', url: 'tela=importar-banco&v=conferir', tamanhos: [[1000, 600], [1280, 720], [1440, 800], [1920, 1080]],
-    regiao: '[data-testid="openfinance-conferencia"]',
-    visivelNaTela: { sels: ['[data-testid="openfinance-conferencia-frase"]', '[data-testid="openfinance-outra-data"]'], inteirosEm: ['[data-testid="openfinance-conferencia"]'] },
-    /* OF-TRAZER-DO-BANCO-01: o "Conferir um período com o banco" mora no ⋯ */
-    antes: async (p) => {
-      await p.locator('[data-testid="openfinance-trazer-do-banco"]').waitFor();
-      await p.locator('[data-testid="menu-importar-banco"]').click(); await p.locator('[data-testid="menu-conferir-periodo"]').click();
-      await p.locator('[data-testid="openfinance-outra-data"]').waitFor(); await p.waitForTimeout(400);
-    } },
+  /* OF-PLUGGY-SAIR-01 (05/12): a cena importar-banco-conferir saiu — o "Conferir um período com o banco" era só da Pluggy e saiu da tela */
   /* OF-IMPORTAR-BANCO-QUEBROU-01 (Gabriel 17/11 08:51) — a linha do Importar banco com a conta LIGADA ao Open Finance (Buscar/Conferir
      do banco): numa linha de 28px, as pílulas na horizontal, nenhum botão fora da faixa; a recusa da borda numa linha própria, inteira, na
      janela. A bancada não tinha a linha (o "Buscar do banco" estourou e o gate não viu). */
-  ...[['importar-banco', 'tela=importar-banco', null], ['importar-banco-sem', 'tela=importar-banco&v=sem', null],
-      ['importar-banco-erro', 'tela=importar-banco', 'erro']].map(([nome, url, estado]) => ({ nome, url,
+  /* OF-PLUGGY-SAIR-01 (05/12): a conta ligada é da TecnoSpeed (o "Trazer do banco" dela na linha); a importar-banco-erro saiu (a recusa vinha do
+     "Conferir um período" da Pluggy, que saiu da tela; a frase da linha segue para a gravação que falha) */
+  ...[['importar-banco', 'tela=importar-banco', null], ['importar-banco-sem', 'tela=importar-banco&v=sem', null]].map(([nome, url, estado]) => ({ nome, url,
     tamanhos: [[1000, 600], [1280, 720], [1440, 800], [1920, 1080]], regiao: '[data-testid="importar-banco-cena"]',
     botoesDentro: '[data-testid="linha-importar-banco"]',
     /* CONC-PAINEL-ARQUIVOS-01 (D3) — o "Atualizar do Lucro Rural" saiu da linha; a porta é o ⋯ (que também tem de caber na faixa) */
@@ -2935,7 +2924,7 @@ const CENARIOS = [
     antes: async (p) => {
       await p.locator('[data-testid="linha-importar-banco"]').waitFor();
       /* OF-TRAZER-DO-BANCO-01: a linha do Open Finance + "Trazer do banco"; a recusa da borda (o "Conferir um período", pelo ⋯) na linha 2 */
-      if (url.endsWith('importar-banco')) { await p.locator('[data-testid="openfinance-trazer-do-banco"]').waitFor(); await p.locator('[data-testid="openfinance-banco-atualizado"]', { hasText: 'banco atualizado' }).waitFor(); }
+      if (url.endsWith('importar-banco')) await p.locator('[data-testid="trazer-tecnospeed"]').waitFor();
       if (estado) {
         await p.locator('[data-testid="menu-importar-banco"]').click(); await p.locator('[data-testid="menu-conferir-periodo"]').click();
         await p.locator('[data-testid="resultado-busca-erro"]').waitFor();
