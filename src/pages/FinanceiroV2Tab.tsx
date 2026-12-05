@@ -131,6 +131,9 @@ import { ATIVIDADES } from '@/lib/financeiro/ultimaAtividade';
 import { filtrosAplicadosDaLista } from '@/lib/financeiro/listaPaginadaV2';
 import { lerListaInteira, abrirDivididasParaExportar, type PedirPaginaDaLista } from '@/lib/financeiro/exportacaoPelaLista';
 import { TrocarFornecedorDialog } from '@/components/financeiro-v2/TrocarFornecedorDialog';
+import { MenuAcoesEmMassa } from '@/components/financeiro-v2/MenuAcoesEmMassa';
+import { PreviaDoLoteDialog } from '@/components/financeiro-v2/PreviaDoLoteDialog';
+import { lerRespostaDoCancelar, lerRespostaDoRealizar, type RespostaDoLote } from '@/lib/financeiro/acoesEmMassa';
 import { textoDaConta } from '@/lib/financeiro/contaDoLancamento';
 import { hojeLocal } from '@/lib/datas/hojeLocal';
 import { useListaPaginaV2 } from '@/hooks/useListaPaginaV2';
@@ -869,6 +872,9 @@ export function FinanceiroV2Tab({ onBack, filtroAnoInicial, filtroMesInicial, on
   const [bulkDeleting, setBulkDeleting] = useState(false);
   // PR-FIN-V2-AÇÕES-LOTE-01 — "Marcar realizado" em lote.
   const [confirmRealizarOpen, setConfirmRealizarOpen] = useState(false);
+  /* LANC-ACOES-MASSA-01 fatia 1 — a prévia do banco antes de gravar (Marcar realizado: os itens com a data escolhida; Excluir: os marcados) */
+  const [previaRealizar, setPreviaRealizar] = useState<{ id: string; data_pagamento: string }[] | null>(null);
+  const [previaExcluir, setPreviaExcluir] = useState(false);
   const [bulkRealizando, setBulkRealizando] = useState(false);
   const [dataPagamentoModo, setDataPagamentoModo] = useState<'vencimento' | 'unica'>('vencimento');
   const [dataPagamentoUnica, setDataPagamentoUnica] = useState('');
@@ -1856,32 +1862,40 @@ export function FinanceiroV2Tab({ onBack, filtroAnoInicial, filtroMesInicial, on
     }
   };
 
-  const handleBulkRealizar = async () => {
-    setBulkRealizando(true);
-    try {
-      const hoje = format(new Date(), 'yyyy-MM-dd');
-      const itens = realizarInfo.elegiveis
-        .map(l => ({
-          id: l.id,
-          data_pagamento: dataPagamentoModo === 'unica'
-            ? dataPagamentoUnica
-            : (l.data_vencimento || hoje),
-        }))
-        .filter(it => !!it.data_pagamento);
-      if (itens.length === 0) {
-        toast.error('Nenhuma data de pagamento válida para os itens selecionados.');
-        return;
-      }
-      const result = await hook.marcarRealizadoEmLote(itens);
-      if (result.atualizados > 0) {
-        toast.success(`${result.atualizados} lançamento${result.atualizados !== 1 ? 's' : ''} marcado${result.atualizados !== 1 ? 's' : ''} como realizado`);
-      }
-      setSelectedIds(new Set());
-      await listaV2.recarregar();
-    } finally {
-      setBulkRealizando(false);
-      setConfirmRealizarOpen(false);
-    }
+  /* LANC-ACOES-MASSA-01 fatia 1 (lote 113880) — "Marcar realizado" em massa: a data escolhida vira a PRÉVIA do banco
+     (`fn_lancamentos_realizar_lote`, simular) e o "Aplicar" grava NUM gesto (uma transação). Era o UPDATE direto em blocos de 100. */
+  const handleBulkRealizar = () => {
+    const hoje = format(new Date(), 'yyyy-MM-dd');
+    const itens = realizarInfo.elegiveis
+      .map(l => ({ id: l.id, data_pagamento: dataPagamentoModo === 'unica' ? dataPagamentoUnica : (l.data_vencimento || hoje) }))
+      .filter(it => !!it.data_pagamento);
+    if (itens.length === 0) { toast.error('Nenhuma data de pagamento válida para os itens selecionados.'); return; }
+    setConfirmRealizarOpen(false);
+    setPreviaRealizar(itens);
+  };
+  const realizarNoBanco = async (itens: { id: string; data_pagamento: string }[], simular: boolean): Promise<RespostaDoLote> => {
+    const { data, error } = await (supabase as any).rpc('fn_lancamentos_realizar_lote', { p_cliente: clienteAtual?.id, p_itens: itens, p_simular: simular });
+    if (error) throw error;
+    return lerRespostaDoRealizar(data);
+  };
+  /* LANC-ACOES-MASSA-01 fatia 1 — "Excluir" em massa pela PORTA DECIDIDA `fn_lancamentos_cancelar` (119790, Code 5, D3' = A; Chat 16:50: a
+     `fn_lancamentos_cancelar_lote` antiga NÃO — duas portas = duas verdades): a prévia do banco, motivo obrigatório, pago/conciliado só com
+     "Entendi". A porta é tudo ou nada: o Aplicar manda SÓ os que a prévia deu como "mudam" (os recusados ficam de fora, com a frase). */
+  const previaDoCancelar = useRef<RespostaDoLote | null>(null);
+  const cancelarNoBanco = async (ids: string[], motivo: string, simular: boolean, entendi: boolean): Promise<RespostaDoLote> => {
+    const alvo = simular ? ids : (previaDoCancelar.current?.mudam ?? []);
+    const { data, error } = await (supabase as any).rpc('fn_lancamentos_cancelar', { p_ids: alvo, p_motivo: motivo, p_entendi: entendi, p_simular: simular });
+    if (error) throw error;
+    const r = lerRespostaDoCancelar(data);
+    if (simular) { previaDoCancelar.current = r; return r; }
+    const p = previaDoCancelar.current;
+    return { ...r, mudam: p?.mudam ?? r.mudam, recusas: p?.recusas ?? [] };
+  };
+  const aposOLote = (n: number, um: string, varios: string) => {
+    if (n > 0) toast.success(`${n} lançamento${n !== 1 ? 's' : ''} ${n !== 1 ? varios : um}`);
+    setSelectedIds(new Set());
+    if (clienteAtual?.id) notificarLancamentosMudaram(clienteAtual.id);
+    void listaV2.recarregar();
   };
 
 
@@ -3683,20 +3697,14 @@ export function FinanceiroV2Tab({ onBack, filtroAnoInicial, filtroMesInicial, on
               </Button>
               <Button size="sm" variant="destructive" className="h-6 text-[10px] gap-1 px-2" disabled={todosDoFiltro}
                 title={todosDoFiltro ? 'Com "todos do filtro" marcado, só o Trocar fornecedor vale (as outras ações são da página).' : undefined}
-                onClick={() => { setMotivoLote(''); setConfirmDeleteOpen(true); }}>
+                onClick={() => setPreviaExcluir(true)} data-testid="lote-excluir">
                 <Trash2 className="h-3 w-3" /> Excluir selecionados
               </Button>
-              {/* FORN-TROCAR-LOTE-01 — o "…" da barra: Trocar fornecedor (as marcadas, ou todos do filtro) */}
-              <DropdownMenu>
-                <DropdownMenuTrigger asChild>
-                  <Button size="sm" variant="outline" className="h-6 w-7 px-0" aria-label="Mais ações" title="Mais ações" data-testid="lote-mais">
-                    <MoreHorizontal className="h-3.5 w-3.5" />
-                  </Button>
-                </DropdownMenuTrigger>
-                <DropdownMenuContent align="start">
-                  <DropdownMenuItem onSelect={() => setTrocarAberto(true)} data-testid="lote-trocar-fornecedor">Trocar fornecedor…</DropdownMenuItem>
-                </DropdownMenuContent>
-              </DropdownMenu>
+              {/* LANC-ACOES-MASSA-01 fatia 1 — o "…" virou o menu "Ações ▾" do mock v2 (grupos; o que não está nesta fatia, desligado com o porquê).
+                  FORN-TROCAR-LOTE-01: Trocar fornecedor segue valendo com "todos do filtro"; as outras são da página. */}
+              <MenuAcoesEmMassa
+                desligarTodas={(k) => (todosDoFiltro && k !== 'fornecedor' ? 'Com "todos do filtro" marcado, só o Trocar fornecedor vale (as outras ações são da página).' : null)}
+                onAcao={(k) => { if (k === 'fornecedor') setTrocarAberto(true); else if (k === 'excluir') setPreviaExcluir(true); }} />
               <Button size="sm" variant="ghost" className="h-6 text-[10px] gap-1 px-2" onClick={() => setSelectedIds(new Set())}>
                 <X className="h-3 w-3" /> Cancelar seleção
               </Button>
@@ -3710,6 +3718,18 @@ export function FinanceiroV2Tab({ onBack, filtroAnoInicial, filtroMesInicial, on
         </>
       )}
 
+      {previaRealizar && clienteAtual?.id && (
+        <PreviaDoLoteDialog titulo="Marcar realizado · prévia" rotuloDoBotao="Marcar realizado" testId="previa-realizar"
+          selecionados={selectedLancamentos} executar={(simular) => realizarNoBanco(previaRealizar, simular)}
+          onFeito={(r) => { setPreviaRealizar(null); aposOLote(r.mudam.length, 'marcado como realizado', 'marcados como realizado'); }}
+          onClose={() => setPreviaRealizar(null)} />
+      )}
+      {previaExcluir && clienteAtual?.id && (
+        <PreviaDoLoteDialog titulo="Excluir · prévia" rotuloDoBotao="Excluir" destrutivo pedeMotivo testId="previa-excluir"
+          selecionados={selectedLancamentos} executar={(simular, motivo, entendi) => cancelarNoBanco(selectedLancamentos.map((l) => l.id), motivo, simular, entendi)}
+          onFeito={(r) => { setPreviaExcluir(false); aposOLote(r.mudam.length, 'excluído', 'excluídos'); }}
+          onClose={() => setPreviaExcluir(false)} />
+      )}
       {trocarAberto && clienteAtual?.id && (
         <TrocarFornecedorDialog clienteId={clienteAtual.id} ids={idsMarcados} onClose={() => setTrocarAberto(false)}
           onTrocado={() => { setSelectedIds(new Set()); setTodosDoFiltro(false); void listaV2.recarregar(); }} />

@@ -82,8 +82,9 @@ describe('TrocarFornecedorDialog', () => {
 
 describe('a barra da selecao na lista (pela fonte)', () => {
   const tela = readFileSync(resolve(__dirname, '../../pages/FinanceiroV2Tab.tsx'), 'utf8');
-  it('"…" -> "Trocar fornecedor…"; "Marcar todos os N do filtro" pela MESMA RPC da grade, ate\' 20.000', () => {
-    expect(tela).toContain('data-testid="lote-trocar-fornecedor">Trocar fornecedor…</DropdownMenuItem>');
+  it('"Ações ▾" -> "Trocar fornecedor…" (LANC-ACOES-MASSA-01: o "…" virou o menu do mock v2); "Marcar todos os N do filtro" pela MESMA RPC da grade, ate\' 20.000', () => {
+    expect(tela).toContain("onAcao={(k) => { if (k === 'fornecedor') setTrocarAberto(true);");
+    expect(readFileSync(resolve(__dirname, '../../lib/financeiro/acoesEmMassa.ts'), 'utf8')).toContain("{ chave: 'fornecedor', rotulo: 'Trocar fornecedor…' }");
     expect(tela).toContain("p_cliente: cli, p_filtros: filtrosV2, p_ordem: { ...ordemV2, so_linhas: true }, p_pagina: pagina, p_por_pagina: por });");
     expect(tela).toContain('const todas = await lerListaInteira(pedir, { teto: 20000 });');
     expect(tela).toContain('`Marcar todos os ${totalLancamentosFiltrados.toLocaleString(\'pt-BR\')} do filtro`');
