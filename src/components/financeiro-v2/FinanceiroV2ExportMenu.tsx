@@ -17,6 +17,7 @@ import { contasExibidasDoLancamento, type ContasExibidas } from '@/lib/financeir
 import { ErroConjuntoIncompleto } from '@/lib/financeiro/listaPaginadaV2';
 import { normalizarErro } from '@/lib/erroOperacional';
 import { livroParaExportar } from '@/lib/financeiro/livroCaixa';
+import { importarDoApp } from '@/lib/app/falhaDeVersao';
 
 interface FornecedorMap {
   id: string;
@@ -278,11 +279,15 @@ function contarStatus(lancamentos: LancamentoV2[]): { label: string; valor: stri
    ⚠ DÍVIDA: quando o FINANC-PRO-02 subir, trocar por aquele import e apagar esta cópia */
 async function logoDoPdfFinanceiro(): Promise<LogoDoPdf> {
   try {
-    const { carregarLogoParaPdf, medidaDoLogoPdf } = await import('@/lib/marca/marca');
+    /* APP-VERSAO-NOVA-01: todo import() dinâmico passa pelo dono (o pedaço que não chegou avisa o shell e sobe com a frase, nunca cru) */
+    const { carregarLogoParaPdf, medidaDoLogoPdf } = await importarDoApp(() => import('@/lib/marca/marca'));
     const data = await carregarLogoParaPdf('compacto');
     const um = medidaDoLogoPdf(1, 'compacto');
     return { data, h: 9, w: 9 / um.h };
-  } catch { return null; }
+  } catch (e) {
+    if (e instanceof Error && e.name === 'FalhaDeVersao') throw e;   // versão nova: a frase do dono vai ao toast do Exportar (não some num PDF sem logo)
+    return null;                               // o logo que não carregou por outro motivo: o PDF sai sem ele
+  }
 }
 
 async function exportPDF(lancamentos: LancamentoV2[], dimensao: DimensaoDataFinanceiro, ctx: ContextoDoPdf) {

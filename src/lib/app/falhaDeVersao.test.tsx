@@ -185,8 +185,9 @@ describe('fonte: todo import() dinâmico passa pelo dono', () => {
        + 3 no REBANHO-ORGAO-01 F3 v3: o xlsx, o jsPDF e o jspdf-autotable do relatório de sugestão (`relatorioDaDeclaracao`)
        + 5 no IMPORTAR-ABATE-LOTES-01: o tesseract.js e os 4 arquivos locais do OCR da NPR em foto (motor, núcleo, núcleo SIMD, idioma; `nprOcr`; movidos para `ocrLocal` no OCR-BOLETO-IMAGEM-01)
        + 1 no OCR-BOLETO-IMAGEM-01: o pdfjs de `paginasDoPdfComoImagem` (a página do boleto escaneado desenhada para o OCR, `boletoDaImagem`)
-       + 1 no OCR-BOLETO-IMAGEM-01 na Caixa (Code 1): o `boletoDaImagem` sob demanda (`useCaixaDeBoletos`, só quando aparece um PDF-imagem) */
-    expect(tratados).toBe(39);
+       + 1 no OCR-BOLETO-IMAGEM-01 na Caixa (Code 1): o `boletoDaImagem` sob demanda (`useCaixaDeBoletos`, só quando aparece um PDF-imagem)
+       + 1 no FIN-EXPORT-PDF-03 (Code 3): o logo compacto do PDF de Lançamentos (`@/lib/marca/marca`, `logoDoPdfFinanceiro` do FinanceiroV2ExportMenu) */
+    expect(tratados).toBe(40);
   });
   it('quem usa o dono o importa ESTATICAMENTE', () => {
     for (const p of arquivos(resolve(process.cwd(), 'src'))) {
