@@ -95,6 +95,25 @@ export function resumoPorFinalidade(pendencias: readonly string[]): string {
   const partes = ORDEM_FINALIDADE.filter(f => grupos.has(f)).map(f => `${f}: ${(grupos.get(f) ?? []).join(', ')}`);
   return partes.length ? `falta para ${partes.join(' · ')}` : '';
 }
+/** CADASTROS-PADRAO-01 (Chat 05/12, régua da ficha do Produtor) — o que o TERMO do Open Finance da PF usa e o VER acusa no campo: e-mail pessoal e
+ *  celular. A regra do banco ainda não acusa o celular; a tela soma estas às pendências do banco (sem repetir) para a linha do topo. Na PJ, o termo
+ *  vai ao representante (a pendência do banco já cobre). */
+export function faltasDoTermoNaFicha(f: { email_pessoal: string; celular: string }, pj: boolean): string[] {
+  if (pj) return [];
+  return [...(!f.email_pessoal.trim() ? [`${PREFIXO_OF}e-mail pessoal`] : []), ...(!f.celular.trim() ? [`${PREFIXO_OF}celular`] : [])];
+}
+/** a LINHA laranja do topo da ficha: "falta para o Open Finance: e-mail pessoal · celular · para a nota: bairro" — cada item com " · ", cada
+ *  finalidade com o seu "para" (a ordem: Open Finance, nota, LCDPR, IBS/CBS, outros); o mesmo texto não entra duas vezes */
+export function linhaDoQueFaltaDoProdutor(pendencias: readonly string[]): string {
+  const grupos = new Map<Finalidade, string[]>();
+  for (const p of new Set(pendencias)) {
+    const fin = finalidadeDe(p); const item = itemCurto(p);
+    const g = grupos.get(fin) ?? [];
+    if (!g.includes(item)) grupos.set(fin, [...g, item]);
+  }
+  const partes = ORDEM_FINALIDADE.filter(fin => grupos.has(fin)).map(fin => `para ${fin}: ${(grupos.get(fin) ?? []).join(' · ')}`);
+  return partes.length ? `falta ${partes.join(' · ')}` : '';
+}
 export function resumoDasPendencias(pendencias: readonly string[], maximo = 3): string {
   const curtos = pendencias.map(p => (Object.prototype.hasOwnProperty.call(CURTO, p) ? CURTO[p] : p));
   return curtos.length <= maximo ? curtos.join(' · ') : `${curtos.slice(0, maximo).join(' · ')} +${curtos.length - maximo}`;

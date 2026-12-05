@@ -133,7 +133,7 @@ export function CertificadoDoProdutor({ titularId }: { titularId: string }) {
         <BlocoFormulario titulo={cert?.situacao === 'ativo' ? 'Trocar o certificado' : 'Subir o certificado'}>
           <p className="text-[10px] text-muted-foreground" data-testid="certificado-a3-explicacao">{FRASE_A3_NAO_SERVE}</p>
           {/* a área do arquivo numa linha inteira (ao lado da senha ela cortava o texto a 1126–1366); senha e botão embaixo */}
-          <AreaDeArquivo className="[&_span]:text-[10px] [&_p]:text-[10px]" regra={REGRA_DO_CERTIFICADO} onArquivos={(a) => { setArquivo(a[0] ?? null); setRecado(null); }}
+          <AreaDeArquivo className="[&_span]:text-[10px] [&_p]:text-[10px] [&_button]:text-[10px]" regra={REGRA_DO_CERTIFICADO} onArquivos={(a) => { setArquivo(a[0] ?? null); setRecado(null); }}
             convite="Arraste o arquivo ou clique" detalhe=".pfx ou .p12 · até 64 KB" fixo={arquivo?.name} onRemover={arquivo ? () => setArquivo(null) : undefined} testId="certificado-arquivo" />
           <div className={cn(GRADE_FORMULARIO, 'grid-cols-[200px_auto_1fr] items-end')}>
             <div><Rotulo texto="Senha do certificado" />
@@ -166,7 +166,7 @@ export function CertificadoDoProdutor({ titularId }: { titularId: string }) {
           ? <p className="text-[10px] text-muted-foreground">Nenhum envio ainda.</p>
           : <ul className="text-[10px]" data-testid="certificado-trilha">
             {(leitura.data?.trilha ?? []).map((p) => (
-              <li key={p.id} className="flex gap-2"><span className="w-[72px] shrink-0 tabular-nums text-muted-foreground">{dataBR(p.em.slice(0, 10))}</span><span>{fraseDoPasso(p)}</span></li>
+              <li key={p.id} className="flex gap-2"><span className="w-[72px] shrink-0 text-[9px] tabular-nums text-muted-foreground">{dataBR(p.em.slice(0, 10))}</span><span>{fraseDoPasso(p)}</span></li>
             ))}
           </ul>}
       </BlocoFormulario>

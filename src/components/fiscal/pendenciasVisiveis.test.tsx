@@ -49,7 +49,7 @@ function api(titulares: Titular[]): ProdutoresApi {
 function montar(titulares: Titular[] = [PENDENTE, COMPLETO], largura = 1440) {
   Object.defineProperty(window, 'innerWidth', { configurable: true, writable: true, value: largura });
   const qc = new QueryClient({ defaultOptions: { queries: { retry: false } } });
-  return render(<QueryClientProvider client={qc}><ProdutoresApiProvider api={api(titulares)}><ProdutoresTela /></ProdutoresApiProvider></QueryClientProvider>);
+  return render(<QueryClientProvider client={qc}><ProdutoresApiProvider api={api(titulares)}><ProdutoresTela modoInicial="editar" /></ProdutoresApiProvider></QueryClientProvider>);
 }
 
 describe('PROD-PENDENCIAS-VISIVEIS-01', () => {

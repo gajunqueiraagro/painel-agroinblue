@@ -27,7 +27,9 @@ import { documentoNaTabela } from '@/lib/fiscal/documentoNaTabela';
 import { baixarFichas, fichaDoProdutor, pendentesDoCliente } from '@/lib/fiscal/fichaDeCadastro';
 import { carregarLogoBase64 } from '@/lib/pdf/pdfChassi';
 import { hojeLocal } from '@/lib/datas/hojeLocal';
-import { finalidadeDe, frasesPorCampo, itemCurto, pendenciasDaFicha, pendenciasPorAba, resumoDasPendencias, type AbaDaFicha, type CampoPendente } from '@/lib/fiscal/pendenciasDoProdutor';
+import { finalidadeDe, frasesPorCampo, itemCurto, pendenciasDaFicha, pendenciasPorAba, resumoDasPendencias, faltasDoTermoNaFicha, linhaDoQueFaltaDoProdutor, type AbaDaFicha, type CampoPendente } from '@/lib/fiscal/pendenciasDoProdutor';
+import { LinhaDoQueFalta } from '@/components/cadastro/FichaVer';
+import { FichaDoProdutorVer } from './FichaDoProdutorVer';
 import { useAcordos, useCondicoesFuturas, useContasDoCliente, useImoveis, useProdutoresApi, useTitulares } from '@/hooks/useProdutores';
 import { useGestoComPrevia } from './PreviaDoBanco';
 import { AbaCertificado, AbaContas, AbaFiscal, AbaGrupo, AbaIdentificacao } from './AbasDoProdutor';
@@ -50,7 +52,11 @@ const ROTULO_ABA: Record<Aba, string> = {
 };
 
 
-export function ProdutoresTela({ onIrParaContabilidade, contabil }: { onIrParaContabilidade?: () => void; contabil?: ContabilApi } = {}) {
+export function ProdutoresTela({ onIrParaContabilidade, contabil, modoInicial = 'ver' }: {
+  onIrParaContabilidade?: () => void; contabil?: ContabilApi;
+  /** CADASTROS-PADRAO-01: o produtor que existe abre em VER; quem abre direto no formulário diz 'editar' (o novo é sempre EDITAR) */
+  modoInicial?: 'ver' | 'editar';
+} = {}) {
   const { clienteAtual } = useCliente();
   const clienteId = clienteAtual?.id ?? null;
   const { data: titulares = [], isLoading, error } = useTitulares(clienteId);
@@ -99,12 +105,15 @@ export function ProdutoresTela({ onIrParaContabilidade, contabil }: { onIrParaCo
                         <button type="button" onClick={() => setSelecionado(t.id)} data-testid="produtores-item"
                           className={cn('flex w-full flex-col gap-0.5 border-l-[3px] px-2.5 py-1 text-left hover:bg-muted/50',
                             t.id === selecionado ? 'border-l-primary bg-primary/5' : 'border-l-transparent', !t.ativo && 'opacity-60')}>
-                          <span className="text-[10px] font-semibold leading-[13px]">{t.nome}</span>
-                          <span className="flex min-w-0 flex-wrap items-center gap-1 text-[9.5px] leading-[14px] text-muted-foreground">
-                            <span className="whitespace-nowrap tabular-nums">{doc}</span>
-                            <span className={cn('whitespace-nowrap rounded px-1 text-[9px] font-semibold', TOM[selo.tom])}>{selo.texto}</span>
-                            <span className={cn('rounded px-1 text-[9px] font-semibold', TAG_TIPO[t.tipo])}>{t.tipo}</span>
-                            {t.pendencias.length ? <span className="whitespace-nowrap rounded bg-amber-50 px-1 text-[9px] font-semibold text-amber-700">incompleto</span> : null}
+                          {/* CADASTROS-PADRAO-01 (regra de lista, Chat 13:21): ALTURA ÚNICA — o nome numa linha com "…" (o inteiro no title do item);
+                              a 2ª linha sem quebrar: o documento (diz CPF/CNPJ, por isso sai o selo PF/PJ) + a condição + "incompleto" */}
+                          <span className="truncate text-[10px] font-semibold leading-[13px]" data-reticencias-com-title="" title={inteiro}>{t.nome}</span>
+                          <span className="flex min-w-0 flex-nowrap items-center gap-1 whitespace-nowrap text-[9.5px] leading-[14px] text-muted-foreground">
+                            <span className="shrink-0 tabular-nums">{doc}</span>
+                            <span className={cn('shrink-0 rounded px-1 text-[9px] font-semibold', TOM[selo.tom])}>{selo.texto}</span>
+                            {/* o "incompleto" vira uma bolinha âmbar (o texto no title): rótulo nunca corta seco quando a condição é longa */}
+                            {t.pendencias.length ? <span className="h-[6px] w-[6px] shrink-0 rounded-full bg-amber-500" title={`cadastro incompleto: ${t.pendencias.join(", ")}`}
+                              aria-label="cadastro incompleto" data-testid="produtores-item-incompleto" /> : null}
                           </span>
                         </button>
                     </li>
@@ -128,7 +137,7 @@ export function ProdutoresTela({ onIrParaContabilidade, contabil }: { onIrParaCo
         {/* A FICHA */}
         {clienteId && (selecionado === 'novo' || titular) ? (
           <FichaDoProdutor key={selecionado === 'novo' ? 'novo' : titular?.id} titular={titular} titulares={titulares} futura={titular ? futuras.get(titular.id) ?? null : null} clienteId={clienteId} cliente={clienteAtual?.nome ?? ''} onIrParaContabilidade={onIrParaContabilidade} contabil={contabil}
-            aoCriar={id => setSelecionado(id)} />
+            aoCriar={id => setSelecionado(id)} modoInicial={modoInicial} />
         ) : (
           <section className="flex min-h-0 items-center justify-center rounded-lg border bg-card text-[10px] text-muted-foreground">
             <span className="inline-flex items-center gap-1"><UserRound className="h-3.5 w-3.5" />{clienteId ? 'Escolha um produtor ou cadastre um novo.' : 'Escolha um cliente primeiro.'}</span>
@@ -139,7 +148,7 @@ export function ProdutoresTela({ onIrParaContabilidade, contabil }: { onIrParaCo
   );
 }
 
-function FichaDoProdutor({ titular, titulares, futura, clienteId, cliente, aoCriar, onIrParaContabilidade, contabil }: { titular: Titular | null; titulares: readonly Titular[]; futura: CondicaoFutura | null; clienteId: string; cliente: string; aoCriar: (id: string) => void; onIrParaContabilidade?: () => void; contabil?: ContabilApi }) {
+function FichaDoProdutor({ titular, titulares, futura, clienteId, cliente, aoCriar, onIrParaContabilidade, contabil, modoInicial }: { titular: Titular | null; titulares: readonly Titular[]; futura: CondicaoFutura | null; clienteId: string; cliente: string; aoCriar: (id: string) => void; onIrParaContabilidade?: () => void; contabil?: ContabilApi; modoInicial: 'ver' | 'editar' }) {
   const api = useProdutoresApi();
   const { fazendas: todasFazendas } = useFazenda();
   const fazendas = useMemo(() => todasFazendas.filter(f => f.id !== '__global__').map(f => ({ id: f.id, nome: f.nome })), [todasFazendas]);
@@ -153,6 +162,10 @@ function FichaDoProdutor({ titular, titulares, futura, clienteId, cliente, aoCri
   const base = useMemo(() => formDoTitular(titular), [titular]);
   const [form, setForm] = useState<FormTitular>(base);
   const [aba, setAba] = useState<Aba>('identificacao');
+  /* CADASTROS-PADRAO-01 (mock aprovado 15:42; Chat 15:48): o produtor que existe abre em VER (ficha de banco); o novo, em EDITAR. As abas são as
+     MESMAS nos dois modos; só a Identificação (a que tem o formulário) muda de cara. Trocar de produtor volta ao VER. */
+  const [modo, setModo] = useState<'ver' | 'editar'>(titular ? modoInicial : 'editar');   // a ficha remonta a cada produtor (key): nasce no modo certo
+  const ver = modo === 'ver' && !!titular;
   /* PROD-PENDENCIAS-VISIVEIS-01: as pendências são as do BANCO (titular.pendencias); aqui só o lugar de cada uma */
   const pendencias = useMemo(() => pendenciasDaFicha(titular?.pendencias ?? []), [titular]);
   const porAba = useMemo(() => pendenciasPorAba(titular?.pendencias ?? []), [titular]);
@@ -172,6 +185,7 @@ function FichaDoProdutor({ titular, titulares, futura, clienteId, cliente, aoCri
   const irPara = (destino: Aba | null, campo: CampoPendente | null) => {
     setListaAberta(false);
     if (!destino) return;
+    setModo('editar');   // a pendência leva ao CAMPO: só o modo EDITAR tem campo
     setAba(destino);
     /* depois que a aba desenha: o campo aparece e recebe o foco (o miolo rola até ele) */
     requestAnimationFrame(() => requestAnimationFrame(() => {
@@ -208,6 +222,7 @@ function FichaDoProdutor({ titular, titulares, futura, clienteId, cliente, aoCri
     const e = await gesto.previa(titular ? `${titular.nome} · salvar a ficha` : 'Novo produtor', s => api.gravarTitular(clienteId, titular?.id ?? null, dados, s),
       r => {
         if (antes) setAnterior(antes);
+        setModo('ver');   // gravou: volta à ficha de leitura (o Desfazer segue no rodapé)
         const id = r && typeof r === 'object' && 'titular_id' in r && typeof r.titular_id === 'string' ? r.titular_id : null;
         if (!titular && id) aoCriar(id);
       });
@@ -249,7 +264,8 @@ function FichaDoProdutor({ titular, titulares, futura, clienteId, cliente, aoCri
     <section className="flex min-h-0 flex-col overflow-clip rounded-lg border bg-card" data-testid="produtor-ficha">
       <div className="flex h-[30px] shrink-0 items-center gap-2 border-b px-3">
         {/* fora de tabela nada de "…": o nome rola no lugar dele (UI-SEM-CORTE-01) */}
-        <span className="uma-linha-que-rola min-w-0 text-[12px] font-semibold" title={titular?.nome}>{titular?.nome ?? 'Novo produtor'}</span>
+        {/* CADASTROS-PADRAO-01: o nome é o TÍTULO da ficha (h2: régua do título, até 14) */}
+        <h2 className="min-w-0 truncate text-[12px] font-semibold" title={titular?.nome} data-reticencias-com-title="" data-testid="produtor-titulo">{titular?.nome ?? 'Novo produtor'}</h2>
         {tipo && <span className={cn('rounded px-1 text-[9.5px] font-semibold leading-[14px]', TAG_TIPO[tipo])}>{tipo}</span>}
         {selo && <span className={cn('whitespace-nowrap rounded px-1 text-[9.5px] font-semibold leading-[14px]', TOM[selo.tom])}>{selo.texto}</span>}
         {titular && pendencias.length > 0 && (
@@ -279,6 +295,9 @@ function FichaDoProdutor({ titular, titulares, futura, clienteId, cliente, aoCri
           </Popover>
         )}
         <span className="min-w-0 flex-1" />
+        {ver && (
+          <Button size="sm" className="h-[22px] flex-none px-3 text-[10px]" onClick={() => setModo('editar')} data-testid="produtor-editar">Editar</Button>
+        )}
         <Popover open={fichaAberta} onOpenChange={setFichaAberta}>
           <PopoverTrigger asChild>
             <Button variant="outline" size="sm" className="h-[22px] flex-none gap-1 px-2 text-[10px]" data-testid="produtor-ficha-cadastro"
@@ -302,6 +321,9 @@ function FichaDoProdutor({ titular, titulares, futura, clienteId, cliente, aoCri
       </div>
       {/* PRODUTORES-TELA-02 (3): as Abas da casa (ABAS-PADRAO-01), o nome POR EXTENSO (o longo no title, com as pendências da aba); o contador
           é o número da aba (fazendas, contas, grupo); as pendências estão no cabeçalho ("cadastro incompleto: bairro · CEP") e no title */}
+      {/* CADASTROS-PADRAO-01: no VER, o que falta numa linha só, laranja, dizendo PARA QUE ("falta para o Open Finance: e-mail pessoal · a nota: bairro") */}
+      {ver && <LinhaDoQueFalta faltas={[]} testId="produtor-ver-falta"
+        texto={linhaDoQueFaltaDoProdutor([...(titular?.pendencias ?? []), ...faltasDoTermoNaFicha(base, tipoDoDocumento(base.documento) === 'PJ')])} />}
       <div className="shrink-0 px-2 pt-1">
         <Abas valor={aba} onEscolher={setAba} testId="produtor-guia" rotuloDaLista="Abas do produtor" opcoes={abas.map(a => ({
           valor: a.valor, rotulo: a.curto ?? a.rotulo, desabilitada: a.desabilitada, contador: a.desabilitada ? null : a.n ?? null,
@@ -311,7 +333,9 @@ function FichaDoProdutor({ titular, titulares, futura, clienteId, cliente, aoCri
       {/* o miolo de cada aba troca de propósito (outros blocos): título, abas e rodapé ficam medidos. Ele ROLA no lugar dele: a 918×516 a
           Identificação não cabe, e sem isso ela passava por baixo do rodapé e fazia a página rolar (a ficha andava 7 px ao trocar de aba) */}
       <div className={cn('flex min-h-0 flex-1 flex-col overflow-y-auto p-2 [scrollbar-gutter:stable]', CAMPOS_DA_FICHA)} data-testid={`produtor-aba-${aba}-miolo`} data-desloca-livre="" data-campos-da-ficha="">
-        {aba === 'identificacao' && <AbaIdentificacao form={form} set={set} erros={erros} fazendas={fazendas} frases={frases} />}
+        {aba === 'identificacao' && (ver
+          ? <div data-testid="produtor-ver"><FichaDoProdutorVer form={form} frases={frases} /></div>
+          : <AbaIdentificacao form={form} set={set} erros={erros} fazendas={fazendas} frases={frases} />)}
         {aba === 'fazendas' && titular && (
           <AbaFazendas titular={titular} titulares={titulares} fazendas={fazendas} imoveis={imoveis} composicao={composicao} acordos={acordos} clienteId={clienteId} previa={gesto.previa} />
         )}
@@ -330,15 +354,22 @@ function FichaDoProdutor({ titular, titulares, futura, clienteId, cliente, aoCri
           {rodape ?? (mudou ? 'há mudanças não gravadas: Salvar mostra a prévia'
             : aba === 'certificado' ? 'o certificado grava ao subir; Salvar e Desfazer valem só para a ficha' : '')}
         </p>
-        {titular && (
+        {/* CADASTROS-PADRAO-01: no VER o rodapé só informa (mudar = Editar, no cabeçalho); no EDITAR, Cancelar volta ao VER e descarta */}
+        {!ver && titular && (
+          <Button variant="outline" size="sm" className={cn(BOTAO_DA_FICHA, 'w-[74px]')} disabled={gesto.indo} data-testid="produtor-cancelar"
+            title="volta à ficha de leitura sem gravar o que foi digitado"
+            onClick={() => { setForm(base); setErros({}); setRodape(null); setModo('ver'); }}>Cancelar</Button>
+        )}
+        {!ver && titular && (
           <Button variant="outline" size="sm" className={cn(BOTAO_DA_FICHA, 'w-[74px]')} onClick={() => void trocarAtivo()} disabled={gesto.indo}
             title={titular.ativo ? 'nada se apaga: o titular fica inativo (o banco recusa se houver participação, acordo ou conta)' : 'volta a valer'}
             data-testid="produtor-ativo">{titular.ativo ? 'Inativar' : 'Reativar'}</Button>
         )}
+        {/* o Desfazer fica no lugar nos dois modos (nada se desloca): desabilitado quando não há gravação desta sessão */}
         <Button variant="outline" size="sm" className={cn(BOTAO_DA_FICHA, 'w-[74px]')} onClick={() => void desfazer()} disabled={!anterior || gesto.indo}
           title={anterior ? 'volta a ficha ao que era antes da última gravação (com prévia)' : 'nada gravado nesta sessão'} data-testid="produtor-desfazer">Desfazer</Button>
-        <Button size="sm" className={cn(BOTAO_DA_FICHA, 'w-[72px]')} disabled={gesto.indo || (!!titular && !mudou)} onClick={() => void salvar()}
-          title={titular && !mudou ? 'nada mudou' : 'mostra a prévia antes de gravar'} data-testid="produtor-salvar">Salvar</Button>
+        {!ver && <Button size="sm" className={cn(BOTAO_DA_FICHA, 'w-[72px]')} disabled={gesto.indo || (!!titular && !mudou)} onClick={() => void salvar()}
+          title={titular && !mudou ? 'nada mudou' : 'mostra a prévia antes de gravar'} data-testid="produtor-salvar">Salvar</Button>}
       </div>
       {gesto.dialogo}
     </section>

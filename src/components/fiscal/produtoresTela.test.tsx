@@ -57,7 +57,7 @@ function api(titulares: Titular[], historico: Record<string, CondicaoDoHistorico
 }
 function montar(titulares: Titular[] = [{ ...VERA }, { ...HIGINO }], historico: Record<string, CondicaoDoHistorico[]> = {}) {
   const qc = new QueryClient({ defaultOptions: { queries: { retry: false } } });
-  return render(<QueryClientProvider client={qc}><ProdutoresApiProvider api={api(titulares, historico)}><ProdutoresTela /></ProdutoresApiProvider></QueryClientProvider>);
+  return render(<QueryClientProvider client={qc}><ProdutoresApiProvider api={api(titulares, historico)}><ProdutoresTela modoInicial="editar" /></ProdutoresApiProvider></QueryClientProvider>);
 }
 const previa = () => screen.getByTestId('produtores-previa');
 
@@ -124,8 +124,8 @@ describe('Cadastros › Produtores', () => {
     fireEvent.click(within(previa()).getByTestId('produtores-previa-gravar'));
     await waitFor(() => expect(gravarTitular).toHaveBeenLastCalledWith('cli', 't-vera', { email_fiscal: 'novo@teste.com.br' }, false));
     expect(nome).toBeTruthy();
-    /* a lista relida já traz o e-mail novo; o Desfazer manda o de antes, também com prévia */
-    await waitFor(() => expect(screen.getByDisplayValue('novo@teste.com.br')).toBeTruthy());
+    /* a lista relida já traz o e-mail novo — e a ficha VOLTOU ao VER (CADASTROS-PADRAO-01); o Desfazer segue no rodapé e manda o de antes, com prévia */
+    await waitFor(() => expect(screen.getByTestId('ver-produtor-email-fiscal').textContent).toContain('novo@teste.com.br'));
     await waitFor(() => expect(screen.getByTestId('produtor-desfazer')).toHaveProperty('disabled', false));
     fireEvent.click(screen.getByTestId('produtor-desfazer'));
     await waitFor(() => expect(gravarTitular).toHaveBeenLastCalledWith('cli', 't-vera', { email_fiscal: 'fiscal@teste.com.br' }, true));
@@ -250,5 +250,59 @@ describe('Cadastros › Produtores', () => {
     expect(screen.getByTestId('produtor-rodape').textContent).toBe('');
     fireEvent.click(screen.getByTestId('produtor-guia-certificado'));
     await waitFor(() => expect(screen.getByTestId('produtor-rodape').textContent).toBe('o certificado grava ao subir; Salvar e Desfazer valem só para a ficha'));
+  });
+});
+
+/* CADASTROS-PADRAO-01 (mock aprovado 15:42; Chat 15:48) — a ficha do Produtor em DOIS MODOS: abre em VER (ficha de banco, sem caixa de input, o
+   que falta numa linha laranja dizendo PARA QUE), Editar = o formulário de sempre nas MESMAS abas, Cancelar volta ao VER sem gravar, a pendência
+   do ⓘ leva ao campo (EDITAR) e gravar volta ao VER. */
+function montarVer(titulares: Titular[]) {
+  const qc = new QueryClient({ defaultOptions: { queries: { retry: false } } });
+  return render(<QueryClientProvider client={qc}><ProdutoresApiProvider api={api(titulares)}><ProdutoresTela /></ProdutoresApiProvider></QueryClientProvider>);
+}
+describe('Cadastros › Produtores — VER/EDITAR', () => {
+  beforeEach(() => { gravarTitular = vi.fn(); gravarComposicao = vi.fn(); pediuHistorico = vi.fn(); respostaTitular = () => ({ ok: true, dados: { titular_id: 't-vera' } }); });
+  it('P1 o produtor abre em VER: sem caixa de digitar, os dados escritos, botão Editar, sem Salvar', async () => {
+    montarVer([{ ...VERA }, { ...HIGINO }]);
+    const ver = await screen.findByTestId('produtor-ver');
+    expect(within(ver).queryAllByRole('textbox')).toHaveLength(0);
+    expect(screen.getByTestId('ver-produtor-nome').textContent).toContain('Produtora Sintética');
+    expect(screen.getByTestId('ver-produtor-email-fiscal').textContent).toContain('fiscal@teste.com.br');
+    expect(screen.getByTestId('ver-produtor-contatos')).toBeTruthy();   // Contatos pessoais no VER, mesmo vazio
+    expect(screen.getByTestId('produtor-titulo').getAttribute('title')).toBe('Produtora Sintética');
+    expect(screen.getByTestId('produtor-editar')).toBeTruthy();
+    expect(screen.queryByTestId('produtor-salvar')).toBeNull();
+    /* a VERA sintética não tem e-mail pessoal nem celular: a linha do topo junta o que o termo do OF usa (a régua do Chat 05/12) */
+    expect(screen.getByTestId('produtor-ver-falta').textContent).toBe('falta para o Open Finance: e-mail pessoal · celular');
+  });
+  it('P2 o que falta: uma linha laranja dizendo PARA QUE, e "falta" no lugar do campo', async () => {
+    montarVer([{ ...VERA, bairro: null, pendencias: ['Falta para o Open Finance: e-mail pessoal', 'Endereço sem bairro'] }]);
+    const linha = await screen.findByTestId('produtor-ver-falta');
+    /* junta o do banco com o do termo (celular), sem repetir o e-mail pessoal */
+    expect(linha.textContent).toBe('falta para o Open Finance: e-mail pessoal · celular · para a nota: bairro');
+    expect(screen.getByTestId('ver-produtor-bairro').textContent).toContain('falta');
+    expect(screen.getByTestId('ver-produtor-email-pessoal').querySelector('[data-falta]')).not.toBeNull();
+  });
+  it('P3 Editar mostra o formulário nas MESMAS abas; Cancelar volta ao VER, descarta e não grava', async () => {
+    montarVer([{ ...VERA }]);
+    await screen.findByTestId('produtor-ver');
+    const abas = screen.getAllByRole('tab').map(t => t.textContent);
+    fireEvent.click(screen.getByTestId('produtor-editar'));
+    expect(screen.getAllByRole('tab').map(t => t.textContent)).toEqual(abas);
+    /* Contatos pessoais também no EDITAR: o e-mail pessoal e o celular (o que o termo do OF usa) */
+    expect(screen.getByTestId('produtor-email-pessoal')).toBeTruthy();
+    expect(screen.getByTestId('produtor-celular')).toBeTruthy();
+    fireEvent.change(screen.getByDisplayValue('fiscal@teste.com.br'), { target: { value: 'outro@teste.com.br' } });
+    fireEvent.click(screen.getByTestId('produtor-cancelar'));
+    expect(await screen.findByTestId('produtor-ver')).toBeTruthy();
+    expect(screen.getByTestId('ver-produtor-email-fiscal').textContent).toContain('fiscal@teste.com.br');
+    expect(gravarTitular).not.toHaveBeenCalled();
+  });
+  it('P4 a pendência do ⓘ leva ao CAMPO: a ficha passa a EDITAR', async () => {
+    montarVer([{ ...VERA, email_fiscal: null, pendencias: ['Sem e-mail fiscal'] }]);
+    fireEvent.click(await screen.findByTestId('produtor-pendencias-botao'));
+    fireEvent.click(within(await screen.findByTestId('produtor-pendencias-lista')).getByTestId('produtor-pendencia'));
+    await waitFor(() => expect(screen.queryByTestId('produtor-ver')).toBeNull());
+    expect(screen.getByTestId('produtor-email')).toBeTruthy();
   });
 });
