@@ -49,6 +49,11 @@ vi.mock('@/lib/fornecedores/cadastroDaCasaBanco', () => ({
   fonteDoCadastroNoBanco: { lerPorNome: async () => [], lerAtivos: async () => [], reativar: async () => {} },
 }));
 
+/* RECORRENCIA-MODAL-02 — Início e Fim são o campo de MÊS (MesDaVigencia); aqui, um input que recebe o ISO */
+vi.mock('./MesDaVigencia', () => ({
+  MesDaVigencia: ({ value, onChange, rotulo }: { value: string; onChange: (v: string) => void; rotulo: string }) =>
+    <input aria-label={`mes-${rotulo}`} value={value} onChange={e => onChange(e.target.value)} />,
+}));
 import { RecorrenciaDialog } from './RecorrenciaDialog';
 import { DiaVencimentoGrade } from './DiaVencimentoGrade';
 import { ClassificacaoLancamento, type ClassificacaoValor } from '@/components/shared/ClassificacaoLancamento';
@@ -152,7 +157,7 @@ describe('RecorrenciaDialog — a classificação do lançamento', () => {
 
   it('na edição: a atividade sai do subcentro; a safra escolhida não é trocada pela sugestão; grava só subcentro e safra', async () => {
     render(<RecorrenciaDialog recorrencia={ED} clienteId="nj" aoFechar={() => {}} aoSalvar={() => {}} />);
-    await waitFor(() => expect(screen.getByRole('button', { name: 'Pecuária' }).getAttribute('aria-pressed')).toBe('true'));
+    await waitFor(() => expect(screen.getByRole('button', { name: 'Pecuária' }).className).toContain('bg-primary') /* RECORRENCIA-MODAL-02: a Classificação em linha (o Segmentado da casa) */);
     expect(screen.queryByText('Fase')).toBeNull();
     /* a safra gravada (25/26) fica: a sugestão pela data seria a 26/27 */
     expect(screen.getAllByRole('combobox').some((c) => c.textContent?.includes('Safra 25/26 Pecuária'))).toBe(true);
@@ -174,9 +179,7 @@ describe('RecorrenciaDialog — a classificação do lançamento', () => {
   /* RESUMO-LANC-02 (D1): o campo MOSTRA a da competência com o selo "sugerida"; o estado segue vazio (o banco grava — P138) */
   it('nova: escolher Pecuária mostra a safra da competência "sugerida" no campo (P138: o estado fica vazio)', async () => {
     render(<RecorrenciaDialog clienteId="nj" aoFechar={() => {}} aoSalvar={() => {}} />);
-    const inicio = screen.getAllByPlaceholderText('dd/mm/aaaa')[0];
-    fireEvent.change(inicio, { target: { value: '01/10/2026' } });
-    fireEvent.blur(inicio);
+    fireEvent.change(screen.getByLabelText('mes-Início'), { target: { value: '2026-10-01' } });
     fireEvent.click(screen.getByRole('button', { name: 'Pecuária' }));
     await waitFor(() => expect(screen.getByTestId('safra-da-competencia').textContent).toBe('pela competência · troque se quiser'));
     const campo = screen.getAllByRole('combobox').find((c) => c.textContent?.includes('Safra 26/27 Pecuária'));

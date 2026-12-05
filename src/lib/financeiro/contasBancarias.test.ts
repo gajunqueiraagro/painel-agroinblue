@@ -249,12 +249,13 @@ describe('CONTAS-BANCARIAS-LISTA-01 — a lista', () => {
     expect(rodapeDosTipos(todas.slice(0, 2), todas)).toBe('mostrando 2 de 4 · 2 conta corrente · 0 investimento · 0 cartão');
   });
   it('L5 estreitando, some a Fazenda e depois a Agência (com e sem a coluna Open Finance)', () => {
-    expect([...colunasDaListaEscondidas(960, true)]).toEqual([]);
-    expect([...colunasDaListaEscondidas(850, true)]).toEqual(['fazenda']);
-    expect([...colunasDaListaEscondidas(700, true)].sort()).toEqual(['agencia', 'fazenda']);
-    expect([...colunasDaListaEscondidas(850, false)]).toEqual([]);
-    expect([...colunasDaListaEscondidas(574, true)].sort()).toEqual(['agencia', 'fazenda', 'openFinance']);
-    expect([...colunasDaListaEscondidas(574, false)].sort()).toEqual(['agencia', 'fazenda']);
+    /* CONTAS-TITULAR-COLUNA-01: a coluna Titular (130, nunca some) entrou nas fixas — os pontos de corte subiram 130 px (o Open Finance segue de 1000 px para cima) */
+    expect([...colunasDaListaEscondidas(1040, true)]).toEqual([]);
+    expect([...colunasDaListaEscondidas(960, true)]).toEqual(['fazenda']);
+    expect([...colunasDaListaEscondidas(880, true)].sort()).toEqual(['agencia', 'fazenda']);
+    expect([...colunasDaListaEscondidas(960, false)]).toEqual([]);
+    expect([...colunasDaListaEscondidas(800, true)].sort()).toEqual(['agencia', 'fazenda', 'openFinance']);
+    expect([...colunasDaListaEscondidas(760, false)].sort()).toEqual(['agencia', 'fazenda']);
   });
   it('L6 a busca acha a agência e o número da conta', () => {
     const f = { segmento: 'todas' as const, fazendaId: null, mostrarInativas: false };
@@ -264,6 +265,6 @@ describe('CONTAS-BANCARIAS-LISTA-01 — a lista', () => {
   });
   it('L7 a exportação sai com o mesmo texto da lista ("—" sem dado)', () => {
     expect(linhasDaExportacao([k({ agencia: null })], B, () => 'Administrativo')).toEqual([
-      ['01', 'BB', 'Conta corrente', '001 Banco do Brasil', '—', '25367-7', 'Administrativo', 'Ativa']]);
+      ['01', 'BB', 'falta', 'Conta corrente', '001 Banco do Brasil', '—', '25367-7', 'Administrativo', 'Ativa']]);
   });
 });

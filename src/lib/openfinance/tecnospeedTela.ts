@@ -10,7 +10,7 @@ export interface PagadorTecnoSpeed {
   id: string; ambiente: AmbienteTela; nome: string; documento: string; cadastradoEm: string | null;
   operational_cadastrada_em: string | null; operationalPor: string | null;
 }
-export interface ContaTecnoSpeed { id: string; rotulo: string; tipo: 'BANK' | 'CREDIT'; estado: string | null; desde: string | null }
+export interface ContaTecnoSpeed { id: string; rotulo: string; tipo: 'BANK' | 'CREDIT'; estado: string | null; desde: string | null; consultadoEm?: string | null }
 
 const texto = (o: object, k: string): string | null => { const v = Reflect.get(o, k); return typeof v === 'string' && v ? v : null; };
 
@@ -33,7 +33,7 @@ export function contasDaTecnoSpeed(dados: unknown): ContaTecnoSpeed[] {
     if (!l || typeof l !== 'object') return [];
     const id = texto(l, 'id'); const rotulo = texto(l, 'rotulo'); const tipo = texto(l, 'tipo');
     if (!id || !rotulo || (tipo !== 'BANK' && tipo !== 'CREDIT')) return [];
-    return [{ id, rotulo, tipo, estado: texto(l, 'status_of'), desde: texto(l, 'criado_em') }];
+    return [{ id, rotulo, tipo, estado: texto(l, 'status_of'), desde: texto(l, 'criado_em'), consultadoEm: texto(l, 'status_em') }];
   });
 }
 
