@@ -16,7 +16,7 @@ import type { ErroDeFormato } from '@/lib/financeiro/formatoDoLancamento';
 import { useState, useEffect, useCallback, useMemo, useRef } from 'react';
 import { formatMoeda } from '@/lib/calculos/formatters';
 import { idDoLancamento, valorDividido } from '@/lib/financeiro/divisaoDaClassificacao';
-import { ClassificacaoComSelo, ValorDaParte } from '@/components/financeiro-v2/CelulasDaDivisao';
+import { ClassificacaoComSelo, textoDoSeloDaDivisao, ValorDaParte } from '@/components/financeiro-v2/CelulasDaDivisao';
 // PR-FIN-STATUS-UX-03A-1 — domínio financeiro (dono único); statusOperacional (compartilhado) não é mais usado aqui.
 import {
   STATUS_FINANCEIRO_OPCOES_FILTRO,
@@ -62,7 +62,7 @@ import { cn } from '@/lib/utils';
 import { SearchableSelect, limparBuscasLembradas } from '@/components/ui/searchable-select';
 import { FavorecidoSelect } from '@/components/shared/FavorecidoSelect';
 import { SelectMultiplo } from '@/components/ui/select-multiplo';
-import { conjuntoDosFornecedores, filtroDaLista, linhaSobOsEscolhidos, listaDoFiltro, tituloDoCampoMultiplo } from '@/lib/filtros/selecaoMultipla';
+import { casaComOValor, conjuntoDosFornecedores, ehLista, filtroDaLista, linhaSobOsEscolhidos, listaDoFiltro, listaDoValor, tituloDoCampoMultiplo, unicoOuTodos, valorDaLista } from '@/lib/filtros/selecaoMultipla';
 import { apenasAtivos, guardarFiltros, lerFiltros, esquecerFiltros, chaveDoCliente } from '@/lib/financeiro/filtrosPersistidos';
 import { CHAVE_RETORNO_OC, chaveRetornoOC, chipsVindosDaOC, extrasDoRetornoOC, type ExtrasRetornoOC } from '@/lib/financeiro/retornoOC';
 import { camposForaDasOpcoes, type CampoDeCadastro, type Conferencia, type FiltrosDeCadastro, type OpcoesDoCliente } from '@/lib/financeiro/conferirFiltrosDaLista';
@@ -85,9 +85,11 @@ import { Badge } from '@/components/ui/badge';
 import { Card, CardContent } from '@/components/ui/card';
 import { Checkbox } from '@/components/ui/checkbox';
 import { DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuTrigger } from '@/components/ui/dropdown-menu';
+import { ConciliarDoLancamento } from '@/components/conciliacao/ConciliarDoLancamento';
+import { alvoDoLancamento, motivoSemConciliar, pendentesDaContaMes, vizinhoPendente } from '@/lib/conciliacao/idaEVolta';
 import { Popover, PopoverContent, PopoverTrigger } from '@/components/ui/popover';
 import { AlertDialog, AlertDialogAction, AlertDialogCancel, AlertDialogContent, AlertDialogDescription, AlertDialogFooter, AlertDialogHeader, AlertDialogTitle } from '@/components/ui/alert-dialog';
-import { Plus, Pencil, Copy, MoreHorizontal, ChevronLeft, ChevronRight, Zap, List, ChevronsUpDown, FilterX, Download, ArrowUp, ArrowDown, ArrowUpDown, Trash2, X, SlidersHorizontal, Maximize2, Minimize2, ExternalLink, Beef, CheckCircle2, FilePlus2, ListChecks, ChevronDown } from 'lucide-react';
+import { Plus, Pencil, Copy, MoreHorizontal, ChevronLeft, ChevronRight, Zap, List, ChevronsUpDown, FilterX, Download, ArrowUp, ArrowDown, ArrowUpDown, Trash2, X, SlidersHorizontal, Maximize2, Minimize2, ExternalLink, Beef, CheckCircle2, FilePlus2, ListChecks, ChevronDown, ArrowLeftRight } from 'lucide-react';
 import { Tooltip, TooltipContent, TooltipTrigger } from '@/components/ui/tooltip';
 import { Collapsible, CollapsibleContent, CollapsibleTrigger } from '@/components/ui/collapsible';
 import { useIsMobile } from '@/hooks/use-mobile';
@@ -107,6 +109,7 @@ import { Camada, useCamadas } from '@/components/ui/camadas';
 import { buscarNaReceitaPelaChave } from '@/lib/fiscal/danfeDasNotasGuardadas';
 import { chaveDoNomeDoXml, pedemAcao, type AbaDaReceita } from '@/lib/fiscal/notasDaReceita';
 import { CaixaDeBoletosDialog } from '@/components/financeiro-v2/CaixaDeBoletosDialog';
+import { prefillDoBoleto } from '@/lib/financeiro/boleto/caixaPorEmail';
 import { contarBoletosQuePedemAcao } from '@/lib/financeiro/boleto/caixaApi';
 import { NotaFiscalDialog, type NotaParaLancar } from '@/components/financeiro-v2/NotaFiscalDialog';
 import { prefillDaNota, type DoXml } from '@/lib/financeiro/nfePrefill';
@@ -128,12 +131,13 @@ import { ATIVIDADES } from '@/lib/financeiro/ultimaAtividade';
 import { filtrosAplicadosDaLista } from '@/lib/financeiro/listaPaginadaV2';
 import { lerListaInteira, abrirDivididasParaExportar, type PedirPaginaDaLista } from '@/lib/financeiro/exportacaoPelaLista';
 import { TrocarFornecedorDialog } from '@/components/financeiro-v2/TrocarFornecedorDialog';
+import { textoDaConta } from '@/lib/financeiro/contaDoLancamento';
 import { hojeLocal } from '@/lib/datas/hojeLocal';
 import { useListaPaginaV2 } from '@/hooks/useListaPaginaV2';
 import { useAlturaAteOFim } from '@/hooks/useAlturaAteOFim';
 import { leitorDeFornecedores } from '@/hooks/useFornecedoresDoCliente';
 import {
-  filtrosDaPaginaV2, ordemDaPaginaV2, intervaloDaPaginaV2, paginasDaListaV2, reservasDaPaginaV2,
+  filtrosDaPaginaV2, ordemDaPaginaV2, contasNaOrdemDoApelido, type CampoDeOrdemV2, intervaloDaPaginaV2, paginasDaListaV2, reservasDaPaginaV2,
   lerPorPaginaV2, guardarPorPaginaV2, POR_PAGINA_V2, TOTAIS_VAZIOS, porPaginaV2DoTexto, textoDoPorPaginaV2, type PorPaginaV2, type PorPaginaV2Texto,
   fornecedoresDoFiltroV2, ordemDoFiltroDeFornecedor,
 } from '@/lib/financeiro/listaPaginaV2';
@@ -141,9 +145,12 @@ import { codigoProntoDaLinha, corProntoDaLinha, faltaDoDocumentoDaLinha, formaEf
 import { temProdutorRural, type FiltroDoLivro } from '@/lib/financeiro/livroCaixa';
 import { CelulaDoLivro } from '@/components/financeiro-v2/MarcaDoLivroCaixa';
 import { PontoProntoPagar } from '@/components/financeiro-v2/PontoProntoPagar';
+import { FaltaParaPagarSelect, valorDoSegmentado } from '@/components/financeiro-v2/FaltaParaPagarSelect';
 import { FormaPeloExtratoDialog } from '@/components/financeiro-v2/FormaPeloExtratoDialog';
 import { RODAPE_REGUA, TextoReservado, reservaDeNumero } from '@/components/ui/regua-tabela';
 import { apelidoDaConta } from '@/lib/financeiro/apelidoDaConta';
+import type { ContextoDoPdf } from '@/lib/financeiro/linhasDoPdfLancamentos';
+import { FORMAS_PAGAMENTO_V2 } from '@/lib/financeiro/formasPagamentoV2';
 /* a volta do financiamento (ano, meses, contas) — P94: guardada POR CLIENTE (`chaveDoCliente`) */
 const CHAVE_ESTADO_FIN = 'financeiro_v2_state';
 
@@ -809,6 +816,12 @@ export function FinanceiroV2Tab({ onBack, filtroAnoInicial, filtroMesInicial, on
   const voltarParaCaixa = useRef(false);
   /* CAIXA-VINCULAR-01 (Gabriel 09:04): o lançamento aberto pelo "No sistema" da Caixa — ao fechar, a Caixa volta */
   const caixaDepoisDoLancamento = useRef(false);
+  /* CAIXA-BOLETO-CRIA-01 D1 — o "Criar lançamento" da Caixa: a linha do boleto (a chave) enquanto o Novo está aberto, o id criado ao salvar e,
+     ao fechar o Novo, a Caixa reabre e LIGA o boleto ao criado (`ligarAoAbrir`) */
+  const boletoDoNovo = useRef<string | null>(null);
+  const criadoDoBoleto = useRef<string | null>(null);
+  const [ligarBoletoAoAbrir, setLigarBoletoAoAbrir] = useState<{ chave: string; lancamentoId: string } | null>(null);
+  const [novoPeloBoleto, setNovoPeloBoleto] = useState(false);
   const notasPedemAcao = receita.data ? pedemAcao(receita.data.lista) : null;
   /* NOTAS-RECEITA-CARD-SEMPRE-01 — o card da Receita nunca some: o estado (certificado, busca, pausa) pela regra única */
   const estadoReceita = useEstadoDaReceita(clienteAtual?.id ?? null, receita.isError ? 0 : notasPedemAcao);
@@ -862,7 +875,8 @@ export function FinanceiroV2Tab({ onBack, filtroAnoInicial, filtroMesInicial, on
 
   // Sorting state
    // PR-FIN-GRADE-DATAS-03 — 'data' = competência; 'venc' e 'pgto' são colunas independentes (nunca fundidas).
-   type SortField = 'default' | 'data' | 'venc' | 'pgto' | 'valor' | 'produto' | 'fornecedor' | 'centro' | 'status' | 'doc' | 'safra';
+   /* FIN-ORDENAR-TODAS-01 — todas as colunas ordenam (no banco, lote 115710) */
+   type SortField = CampoDeOrdemV2;
   type SortDir = 'asc' | 'desc';
    const [sortField, setSortField] = useState<SortField>('default');
    const [sortDir, setSortDir] = useState<SortDir>('asc');
@@ -889,8 +903,9 @@ export function FinanceiroV2Tab({ onBack, filtroAnoInicial, filtroMesInicial, on
 
   // === Cascading classification filters: Tipo → Macro → Grupo → Centro → Subcentro ===
   const filteredByTipo = useMemo(() => {
+    /* FIN-FILTROS-03 (3): cada filtro pode ter VÁRIOS escolhidos — a cascata filtra pela lista (`casaComOValor`) */
     if (tipoOperacao === '__all__') return hook.classificacoes;
-    return hook.classificacoes.filter(c => c.tipo_operacao === tipoOperacao);
+    return hook.classificacoes.filter(c => casaComOValor(tipoOperacao, c.tipo_operacao));
   }, [hook.classificacoes, tipoOperacao]);
 
   const macrosUnicos = useMemo(() => {
@@ -900,7 +915,7 @@ export function FinanceiroV2Tab({ onBack, filtroAnoInicial, filtroMesInicial, on
 
   const filteredByMacro = useMemo(() => {
     if (macroFiltro === '__all__') return filteredByTipo;
-    return filteredByTipo.filter(c => c.macro_custo === macroFiltro);
+    return filteredByTipo.filter(c => casaComOValor(macroFiltro, c.macro_custo));
   }, [filteredByTipo, macroFiltro]);
 
   const gruposUnicos = useMemo(() => {
@@ -910,7 +925,7 @@ export function FinanceiroV2Tab({ onBack, filtroAnoInicial, filtroMesInicial, on
 
   const filteredByGrupo = useMemo(() => {
     if (grupoFiltro === '__all__') return filteredByMacro;
-    return filteredByMacro.filter(c => c.grupo_custo === grupoFiltro);
+    return filteredByMacro.filter(c => casaComOValor(grupoFiltro, c.grupo_custo));
   }, [filteredByMacro, grupoFiltro]);
 
   const centrosUnicos = useMemo(() => {
@@ -920,7 +935,7 @@ export function FinanceiroV2Tab({ onBack, filtroAnoInicial, filtroMesInicial, on
 
   const filteredByCentro = useMemo(() => {
     if (centroFiltro === '__all__') return filteredByGrupo;
-    return filteredByGrupo.filter(c => c.centro_custo === centroFiltro);
+    return filteredByGrupo.filter(c => casaComOValor(centroFiltro, c.centro_custo));
   }, [filteredByGrupo, centroFiltro]);
 
   const subcentrosUnicos = useMemo(() => {
@@ -931,29 +946,37 @@ export function FinanceiroV2Tab({ onBack, filtroAnoInicial, filtroMesInicial, on
   // Auto-clear invalid downstream filters when upstream changes
   useEffect(() => {
     if (!cadastrosProntos) return;   /* P94 — nunca contra o plano ainda carregando */
-    if (macroFiltro !== '__all__' && !macrosUnicos.includes(macroFiltro)) {
-      setMacroFiltro('__all__'); setMacroLocked(false);
+    /* FIN-FILTROS-03 (3): com vários, ficam os escolhidos que ainda existem nas opções */
+    const ficam = listaDoValor(macroFiltro).filter(v => macrosUnicos.includes(v));
+    if (macroFiltro !== '__all__' && valorDaLista(ficam) !== macroFiltro) {
+      setMacroFiltro(valorDaLista(ficam)); setMacroLocked(false);
     }
   }, [macrosUnicos, macroFiltro, cadastrosProntos]);
 
   useEffect(() => {
     if (!cadastrosProntos) return;   /* P94 — nunca contra o plano ainda carregando */
-    if (grupoFiltro !== '__all__' && !gruposUnicos.includes(grupoFiltro)) {
-      setGrupoFiltro('__all__');
+    /* FIN-FILTROS-03 (3): com vários, ficam os escolhidos que ainda existem nas opções */
+    const ficam = listaDoValor(grupoFiltro).filter(v => gruposUnicos.includes(v));
+    if (grupoFiltro !== '__all__' && valorDaLista(ficam) !== grupoFiltro) {
+      setGrupoFiltro(valorDaLista(ficam));
     }
   }, [gruposUnicos, grupoFiltro, cadastrosProntos]);
 
   useEffect(() => {
     if (!cadastrosProntos) return;   /* P94 — nunca contra o plano ainda carregando */
-    if (centroFiltro !== '__all__' && !centrosUnicos.includes(centroFiltro)) {
-      setCentroFiltro('__all__');
+    /* FIN-FILTROS-03 (3): com vários, ficam os escolhidos que ainda existem nas opções */
+    const ficam = listaDoValor(centroFiltro).filter(v => centrosUnicos.includes(v));
+    if (centroFiltro !== '__all__' && valorDaLista(ficam) !== centroFiltro) {
+      setCentroFiltro(valorDaLista(ficam));
     }
   }, [centrosUnicos, centroFiltro, cadastrosProntos]);
 
   useEffect(() => {
     if (!cadastrosProntos) return;   /* P94 — nunca contra o plano ainda carregando */
-    if (subcentroFiltro !== '__all__' && !subcentrosUnicos.includes(subcentroFiltro)) {
-      setSubcentroFiltro('__all__');
+    /* FIN-FILTROS-03 (3): com vários, ficam os escolhidos que ainda existem nas opções */
+    const ficam = listaDoValor(subcentroFiltro).filter(v => subcentrosUnicos.includes(v));
+    if (subcentroFiltro !== '__all__' && valorDaLista(ficam) !== subcentroFiltro) {
+      setSubcentroFiltro(valorDaLista(ficam));
     }
   }, [subcentrosUnicos, subcentroFiltro, cadastrosProntos]);
 
@@ -979,14 +1002,17 @@ export function FinanceiroV2Tab({ onBack, filtroAnoInicial, filtroMesInicial, on
   const handleSubcentroChange = (val: string) => {
     setSubcentroFiltro(val);
     if (val !== '__all__') {
-      const match = hook.classificacoes.find(c => c.subcentro === val);
-      if (match) {
+      /* FIN-FILTROS-03 (3): com VÁRIOS subcentros, os pais viram a LISTA dos pais deles (sem repetir) */
+      const escolhidos = listaDoValor(val);
+      const matches = hook.classificacoes.filter(c => escolhidos.includes(c.subcentro));
+      if (matches.length > 0) {
         if (!restaurarPlanoRef.current) {
           restaurarPlanoRef.current = { macro: macroFiltro, grupo: grupoFiltro, centro: centroFiltro };
         }
-        setMacroFiltro(match.macro_custo || '__all__');
-        setGrupoFiltro(match.grupo_custo || '__all__');
-        setCentroFiltro(match.centro_custo || '__all__');
+        const pais = (campo: (c: (typeof matches)[number]) => string | null | undefined) => valorDaLista(matches.map(campo).filter((x): x is string => !!x));
+        setMacroFiltro(pais(c => c.macro_custo));
+        setGrupoFiltro(pais(c => c.grupo_custo));
+        setCentroFiltro(pais(c => c.centro_custo));
         setMacroLocked(true);
       }
     } else {
@@ -1063,8 +1089,11 @@ export function FinanceiroV2Tab({ onBack, filtroAnoInicial, filtroMesInicial, on
     [statusSelecionados],
   );
   
+  /* FIN-FILTROS-03 (3): este plano é o da seção SEM CAIXA (o caminho antigo): com VÁRIOS escolhidos o campo não vai ao WHERE e a lista é
+     conferida em memória (`filtrarEmMemoria`); a grade e a exportação usam a RPC, que recebe as listas */
+  const soUm = (v: string): string | undefined => (v !== '__all__' && !ehLista(v) ? v : undefined);
   const filtros: FiltrosV2 = useMemo(() => ({
-    fazenda_id: fazendaId !== '__all__' ? fazendaId : undefined,
+    fazenda_id: soUm(fazendaId),
     ano,
     /* `anos` tem precedência no plano; `ano` segue indo para quem ainda o lê. */
     /* LANC-FILTROS-02a — com o período, só ele recorta (anos/meses não vão) */
@@ -1072,18 +1101,18 @@ export function FinanceiroV2Tab({ onBack, filtroAnoInicial, filtroMesInicial, on
     anos: !periodo && anosSelecionados.length > 0 ? anosSelecionados : undefined,
     mes: !periodo && mesesSelecionados.length === 0 ? 'todos' : undefined,
     meses: !periodo && mesesSelecionados.length > 0 ? mesesSelecionados : undefined,
-    conta_bancaria_id: contaOrigem !== '__all__' ? contaOrigem : undefined,
-    conta_destino_id: contaDestino !== '__all__' ? contaDestino : undefined,
-    tipo_operacao: tipoOperacao !== '__all__' ? tipoOperacao : undefined,
+    conta_bancaria_id: soUm(contaOrigem),
+    conta_destino_id: soUm(contaDestino),
+    tipo_operacao: soUm(tipoOperacao),
     /* ⚠ `conciliado_real` NÃO EXISTE NO BANCO — LANC-STATUS-LISTA-UNICA-01.
        Ele é derivado do vínculo, então a consulta pede 'realizado' e o
        recorte acontece depois, sobre o mapa. Mandá-lo cru devolveria zero
        linhas: o filtro pareceria funcionar e a lista viria vazia. */
     status_transacoes: statusParaBanco.length > 0 ? statusParaBanco : undefined,
-    macro_custo: macroFiltro !== '__all__' ? macroFiltro : undefined,
-    grupo_custo: grupoFiltro !== '__all__' ? grupoFiltro : undefined,
-    centro_custo: centroFiltro !== '__all__' ? centroFiltro : undefined,
-    subcentro: subcentroFiltro !== '__all__' ? subcentroFiltro : undefined,
+    macro_custo: soUm(macroFiltro),
+    grupo_custo: soUm(grupoFiltro),
+    centro_custo: soUm(centroFiltro),
+    subcentro: soUm(subcentroFiltro),
     /* ⚠ TRÊS FILTROS QUE ERAM SÓ DE MEMÓRIA PASSAM A IR AO `WHERE` — FIN-LISTA-PERF-01. Sem
        isto, "Wilson + Todos os anos" lia as 30 mil linhas para mostrar trinta: o filtro
        parecia rápido porque a lista era curta, e o custo estava todo na ida.
@@ -1095,10 +1124,10 @@ export function FinanceiroV2Tab({ onBack, filtroAnoInicial, filtroMesInicial, on
        simetria do `casaTipoOperacao`: o servidor recorta, a tela confere. */
     lista_fornecedor_id: fornecedorUnico !== '__all__' ? fornecedorUnico : undefined,
     lista_produto: produtoFiltro.trim() || undefined,
-    safra_id: (safraFiltro !== '__all__' && safraFiltro !== SEM_SAFRA) ? safraFiltro : undefined,
+    safra_id: (soUm(safraFiltro) && safraFiltro !== SEM_SAFRA) ? safraFiltro : undefined,
     /* ⚠ MESMA REGRA DA SAFRA: só o valor vai ao servidor; "Sem cultura" (`IS NULL`) é a base
        inteira hoje e fica peneirado em memória. */
-    cultura: (culturaFiltro !== '__all__' && culturaFiltro !== SEM_CULTURA) ? culturaFiltro : undefined,
+    cultura: (soUm(culturaFiltro) && culturaFiltro !== SEM_CULTURA) ? culturaFiltro : undefined,
     dimensao: dataPor,   // PR-FIN-GRADE-DATAS-03 — dimensão temporal soberana (default 'financeira')
   }), [fazendaId, ano, anosSelecionados, mesesSelecionados, periodo, contaOrigem, contaDestino, tipoOperacao, statusParaBanco, macroFiltro, grupoFiltro, centroFiltro, subcentroFiltro, fornecedorUnico, produtoFiltro, safraFiltro, culturaFiltro, dataPor]);
 
@@ -1308,7 +1337,7 @@ export function FinanceiroV2Tab({ onBack, filtroAnoInicial, filtroMesInicial, on
   const safrasDoFiltro = useMemo(() => {
     const todas = hook.safras ?? [];
     if (atividadeFiltro === '__all__') return todas;
-    return todas.filter(sf => (sf.escopo_negocio || '') === atividadeFiltro);
+    return todas.filter(sf => casaComOValor(atividadeFiltro, sf.escopo_negocio || ''));
   }, [hook.safras, atividadeFiltro]);
 
   /**
@@ -1320,8 +1349,10 @@ export function FinanceiroV2Tab({ onBack, filtroAnoInicial, filtroMesInicial, on
    */
   useEffect(() => {
     if (!cadastrosProntos) return;   /* P94 — nunca contra as safras ainda carregando */
-    if (safraFiltro === '__all__' || safraFiltro === SEM_SAFRA) return;
-    if (!safrasDoFiltro.some(sf => sf.id === safraFiltro)) setSafraFiltro('__all__');
+    if (safraFiltro === '__all__') return;
+    /* FIN-FILTROS-03 (3): ficam as escolhidas que ainda pertencem (o "Sem safra" sempre fica) */
+    const ficam = listaDoValor(safraFiltro).filter(v => v === SEM_SAFRA || safrasDoFiltro.some(sf => sf.id === v));
+    if (valorDaLista(ficam) !== safraFiltro) setSafraFiltro(valorDaLista(ficam));
   }, [safrasDoFiltro, safraFiltro, cadastrosProntos]);
 
   /**
@@ -1330,7 +1361,7 @@ export function FinanceiroV2Tab({ onBack, filtroAnoInicial, filtroMesInicial, on
    * nem estaria visível para o operador desfazer. Mesma regra do subcentro de outro escopo no
    * modal — limpar é a única saída que não deixa estado fantasma.
    */
-  const mostraCultura = atividadeFiltro === '__all__' || atividadeFiltro === 'agricultura';
+  const mostraCultura = atividadeFiltro === '__all__' || listaDoValor(atividadeFiltro).includes('agricultura');
   useEffect(() => {
     if (!mostraCultura && culturaFiltro !== '__all__') setCulturaFiltro('__all__');
   }, [mostraCultura, culturaFiltro]);
@@ -1379,11 +1410,26 @@ export function FinanceiroV2Tab({ onBack, filtroAnoInicial, filtroMesInicial, on
     const hasContaOrigem = contaOrigem && contaOrigem !== '__all__';
     const hasContaDestino = contaDestino && contaDestino !== '__all__';
 
-    if (hasContaOrigem && !hasContaDestino) {
-      items = items.filter(l => l.sinal < 0 || isTransferenciaTipo(l.tipo_operacao));
-    } else if (hasContaDestino && !hasContaOrigem) {
+    /* LANC-CONTA-COLUNA-01 (D2): o filtro "Conta" é a conta DO LANÇAMENTO (a entrada pelo destino) — não restringe mais a saídas */
+    if (hasContaDestino && !hasContaOrigem) {
       items = items.filter(l => l.sinal > 0 || isTransferenciaTipo(l.tipo_operacao));
     }
+
+    /* FIN-FILTROS-03 (3): os filtros com VÁRIOS escolhidos (não foram ao WHERE do caminho antigo) se conferem aqui, um a um */
+    const porLista = (filtro: string, campo: (l: LancamentoV2) => string | null | undefined) => {
+      if (ehLista(filtro)) items = items.filter(l => casaComOValor(filtro, campo(l) ?? ''));
+    };
+    porLista(fazendaId, l => l.fazenda_id);
+    porLista(tipoOperacao, l => l.tipo_operacao);
+    porLista(contaOrigem, l => l.conta_bancaria_id);
+    porLista(contaDestino, l => l.conta_destino_id);
+    porLista(macroFiltro, l => l.macro_custo);
+    porLista(grupoFiltro, l => l.grupo_custo);
+    porLista(centroFiltro, l => l.centro_custo);
+    porLista(subcentroFiltro, l => l.subcentro);
+    porLista(safraFiltro, l => l.safra_id || SEM_SAFRA);
+    porLista(culturaFiltro, l => Reflect.get(l, 'cultura') || SEM_CULTURA);
+    porLista(atividadeFiltro, l => normalizarAtividade(l.escopo_negocio));
 
     if (produtoFiltro.trim()) {
       /* P134: sem acento, cedilha e maiúscula nos dois lados (`casaNaBusca`, a regra única; no banco, `_fn_normalizar_texto`) */
@@ -1408,10 +1454,11 @@ export function FinanceiroV2Tab({ onBack, filtroAnoInicial, filtroMesInicial, on
        recarregar por notificação) consegue trazer de volta o que o filtro excluiu.
        ⚠ E A REGRA É A MESMA DO SERVIDOR, `casaTipoOperacao`, não uma segunda comparação: duas
        definições de "isto é transferência?" divergiriam na grafia legada. */
-    if (tipoOperacao !== '__all__') {
+    /* FIN-FILTROS-03 (3): com VÁRIOS escolhidos, quem confere é o `porLista` acima — estas comparações de um valor só saem da frente */
+    if (tipoOperacao !== '__all__' && !ehLista(tipoOperacao)) {
       items = items.filter(l => casaTipoOperacao(tipoOperacao, l.tipo_operacao));
     }
-    if (atividadeFiltro !== '__all__') {
+    if (atividadeFiltro !== '__all__' && !ehLista(atividadeFiltro)) {
       items = items.filter(l => getAtividade(l) === atividadeFiltro);
     }
     /* ⚠ "Sem safra" NÃO É "todas": é a pergunta oposta, e é a que acha o que está torto.
@@ -1419,18 +1466,18 @@ export function FinanceiroV2Tab({ onBack, filtroAnoInicial, filtroMesInicial, on
        FIN-FINANCIAMENTO-SAFRA-01); quem aparecer AQUI com safra é candidato a correção. */
     if (safraFiltro === SEM_SAFRA) {
       items = items.filter(l => !l.safra_id);
-    } else if (safraFiltro !== '__all__') {
+    } else if (safraFiltro !== '__all__' && !ehLista(safraFiltro)) {
       items = items.filter(l => l.safra_id === safraFiltro);
     }
     /* ⚠ O SERVIDOR RECORTA, A TELA CONFERE — a mesma simetria da safra e do `casaTipoOperacao`.
        "Sem cultura" é peneirado SÓ aqui, porque `cultura IS NULL` não vai ao `WHERE`. */
     if (culturaFiltro === SEM_CULTURA) {
       items = items.filter(l => !l.cultura);
-    } else if (culturaFiltro !== '__all__') {
+    } else if (culturaFiltro !== '__all__' && !ehLista(culturaFiltro)) {
       items = items.filter(l => l.cultura === culturaFiltro);
     }
     // grupo_custo now is a DB column — filter directly
-    if (grupoFiltro !== '__all__') {
+    if (grupoFiltro !== '__all__' && !ehLista(grupoFiltro)) {
       items = items.filter(l => (l as any).grupo_custo === grupoFiltro);
     }
 
@@ -1457,7 +1504,8 @@ export function FinanceiroV2Tab({ onBack, filtroAnoInicial, filtroMesInicial, on
     }
 
     return items;
-  }, [contaOrigem, contaDestino, produtoFiltro, documentoFiltro, documentosPorLancamento, fornecedorFiltro, conjuntoDoFornecedor, tipoOperacao, atividadeFiltro, safraFiltro, culturaFiltro, grupoFiltro, centroToGrupo, statusSelecionados]);
+  }, [contaOrigem, contaDestino, produtoFiltro, documentoFiltro, documentosPorLancamento, fornecedorFiltro, conjuntoDoFornecedor, tipoOperacao, atividadeFiltro, safraFiltro, culturaFiltro, grupoFiltro, centroToGrupo, statusSelecionados,
+    fazendaId, macroFiltro, centroFiltro, subcentroFiltro]);
 
 
   // Sorted lancamentos
@@ -1512,7 +1560,10 @@ export function FinanceiroV2Tab({ onBack, filtroAnoInicial, filtroMesInicial, on
     livro: comLivro ? livroFiltro : 'todos',
   }), [fazendaId, anosSelecionados, mesesSelecionados, periodo, dataPor, tipoOperacao, statusSelecionados, contaOrigem, contaDestino, macroFiltro,
        grupoFiltro, centroFiltro, subcentroFiltro, safraFiltro, culturaFiltro, atividadeFiltro, produtoFiltro, documentoFiltro, fornecedorUnico, conjuntoDoFornecedor, modoSemCaixa, prontoPagarFiltro, comLivro, livroFiltro]);
-  const ordemV2 = useMemo(() => ordemDaPaginaV2(sortField, sortDir, nivelClassif), [sortField, sortDir, nivelClassif]);
+  /* FIN-ORDENAR-TODAS-01 — a Conta e a Forma ordenam pela ordem que a TELA mostra (o apelido; o catálogo) */
+  const contasEmOrdem = useMemo(() => contasNaOrdemDoApelido(contaDaColuna), [contaDaColuna]);
+  const ordemV2 = useMemo(() => ordemDaPaginaV2(sortField, sortDir, nivelClassif, { contasEmOrdem, formasEmOrdem: FORMAS_PAGAMENTO_V2 }),
+    [sortField, sortDir, nivelClassif, contasEmOrdem]);
   const chaveDoRecorte = JSON.stringify([filtrosV2, ordemV2, porPagina]);
   useEffect(() => { setPaginaV2(0); }, [chaveDoRecorte]);
   /* FIN-V2-DESEMPENHO-01c — com o cadastro carregado, a página não busca os nomes de novo */
@@ -1623,7 +1674,7 @@ export function FinanceiroV2Tab({ onBack, filtroAnoInicial, filtroMesInicial, on
   const filtrosAplicados = useMemo(() => filtrosAplicadosDaLista(filtros, {
     contaOrigem, contaDestino,
     produto: produtoFiltro, documento: documentoFiltro,
-    fornecedor: fornecedorUnico, fornecedores: conjuntoDoFornecedor, atividade: atividadeFiltro, grupo: grupoFiltro,
+    fornecedor: fornecedorUnico, fornecedores: conjuntoDoFornecedor, atividade: unicoOuTodos(atividadeFiltro), grupo: unicoOuTodos(grupoFiltro),
   }), [filtros, contaOrigem, contaDestino, produtoFiltro, documentoFiltro, fornecedorUnico, conjuntoDoFornecedor, atividadeFiltro, grupoFiltro]);
   const incluirSemVencimentoAplicado = false;
 
@@ -1635,6 +1686,21 @@ export function FinanceiroV2Tab({ onBack, filtroAnoInicial, filtroMesInicial, on
   const [juntandoDaLista, setJuntandoDaLista] = useState<{ linha: LancamentoV2; par: ParDuplicata } | null>(null);
   /** VENCIDOS-RESOLVER-01 — a lista de resolver (o botão "Vencidos ▸" do cabeçalho) */
   const [resolverVencidosAberto, setResolverVencidosAberto] = useState(false);
+  /* CONC-IDA-VOLTA-01 · A — o "Conciliar…" da linha: a Conferência da conta/mês POR CIMA da lista (nada desmonta; fechar = voltar aqui) */
+  const [conciliarDe, setConciliarDe] = useState<string | null>(null);
+  const conciliarAberto = useMemo(() => {
+    const l = conciliarDe ? linhasDaGrade.find((x) => x.id === conciliarDe) : undefined;
+    const alvo = l ? alvoDoLancamento(l) : null;
+    if (!l || !alvo) return null;
+    const pendentes = pendentesDaContaMes(linhasDaGrade, alvo, conciliados);
+    const ordem = linhasDaGrade.map((x) => x.id);
+    const i = pendentes.indexOf(l.id);
+    const conta = hook.contasBancarias.find((c) => c.id === alvo.contaId);
+    const entra = (l.tipo_operacao ?? '').startsWith('1-');
+    return { l, alvo, pendentes, posicao: i >= 0 ? i + 1 : null, nomeConta: conta ? (conta.nome_exibicao || conta.nome_conta) : '—',
+      valor: entra ? Math.abs(Number(l.valor ?? 0)) : -Math.abs(Number(l.valor ?? 0)),
+      anterior: vizinhoPendente(pendentes, l.id, -1, ordem), proximo: vizinhoPendente(pendentes, l.id, 1, ordem) };
+  }, [conciliarDe, linhasDaGrade, conciliados, hook.contasBancarias]);
 
   // Busca o conjunto inteiro SO no clique de exportar. Nunca na renderizacao.
   const carregarConjuntoExportacao = useCallback(async (): Promise<LancamentoV2[]> => {
@@ -1843,7 +1909,8 @@ export function FinanceiroV2Tab({ onBack, filtroAnoInicial, filtroMesInicial, on
    * Bradesco", os resgates de LCA/CDB ENTRAM naquela conta e têm de aparecer positivos; a
    * coluna `sinal` do lançamento só conhece o lado da origem.
    */
-  const foco = contaEmFoco(contaOrigem, contaDestino);
+  /* FIN-FILTROS-03 (3): o ponto de vista existe só com UMA conta de UM lado (a mesma regra do banco no lote 115700) */
+  const foco = contaEmFoco(unicoOuTodos(contaOrigem), unicoOuTodos(contaDestino));
 
   /**
    * ⚠ TRÊS BALDES, NÃO DOIS — e é o que conserta o "Entradas 961.008,30 · Saídas 0" com os
@@ -2035,6 +2102,7 @@ export function FinanceiroV2Tab({ onBack, filtroAnoInicial, filtroMesInicial, on
           contas={contasParaExportar}
           safras={hook.safras}
           livroCaixa={comLivro}
+          paraOPdf={() => contextoDoPdf()}
         />
       </div>
       <div className="flex items-center gap-1">
@@ -2095,22 +2163,36 @@ export function FinanceiroV2Tab({ onBack, filtroAnoInicial, filtroMesInicial, on
     ativo: !periodo && anosSelecionados.length === 0 && mesesSelecionados.length === 0,
     aoEscolher: () => { setAnosSelecionados([]); setMesesSelecionados([]); },
   };
+  /* FIN-FILTROS-03 (3) — as OPÇÕES de cada filtro múltiplo (o campo e o chip usam as mesmas) */
+  const OP_TIPO = [{ value: '1-Entradas', label: 'Entradas' }, { value: '2-Saídas', label: 'Saídas' }, { value: '3-Transferências', label: 'Transferências' }];
+  const opFazenda = fazOperacionais.map(f => ({ value: f.id, label: f.nome }));
+  const opAtividade = ATIVIDADES.map(a => ({ value: a.valor, label: a.rotulo }));
+  const opSafra = [{ value: SEM_SAFRA, label: 'Sem safra' }, ...safrasDoFiltro.map(sf => ({ value: sf.id, label: sf.codigo || sf.nome || '—',
+    titulo: [sf.codigo || sf.nome, sf.escopo_negocio ? ATIVIDADES.find(a => a.valor === sf.escopo_negocio)?.rotulo ?? sf.escopo_negocio : null].filter(Boolean).join(' · ') }))];
+  const opCultura = [{ value: SEM_CULTURA, label: 'Sem cultura (rateia)' }, ...CULTURAS_LANCAMENTO.map(c => ({ value: c.valor, label: c.label }))];
+  const opConta = sortedContas.map(c => ({ value: c.id, label: c.nome_exibicao || c.nome_conta }));
+  const opTexto = (xs: readonly string[]) => xs.map(x => ({ value: x, label: x }));
+  /** o chip de um filtro múltiplo: um = o nome; vários = "N" com os nomes no title */
+  const chipMultiplo = (v: string, opcoes: readonly { value: string; label: string }[]) => {
+    const l = listaDoValor(v);
+    return l.length > 1 ? { texto: String(l.length), titulo: tituloDoCampoMultiplo(l, opcoes) } : { texto: opcoes.find(o => o.value === l[0])?.label ?? (l[0] ?? '—') };
+  };
   const filtrosDaCaixa: FiltroDaCaixa[] = [
     { campo: 'periodo', rotulo: 'Período', texto: valorDoPeriodo ? rotuloDoIntervalo(valorDoPeriodo) : textoDosAnosEMeses(anosSelecionados, mesesSelecionados), ativo: periodoAtivo },
     { campo: 'dataPor', rotulo: 'Data por', texto: ROTULO_DATA_POR[dataPor] ?? dataPor, ativo: dataPor !== 'financeira' },
-    { campo: 'tipo', rotulo: 'Tipo', texto: ROTULO_TIPO[tipoOperacao] ?? tipoOperacao, ativo: tipoOperacao !== '__all__' },
+    { campo: 'tipo', rotulo: 'Tipo', ...chipMultiplo(tipoOperacao, OP_TIPO), ativo: tipoOperacao !== '__all__' },
     { campo: 'status', rotulo: 'Status', texto: statusLabel, ativo: statusSelecionados.length > 0 },
-    { campo: 'fazenda', rotulo: 'Fazenda', texto: fazOperacionais.find(f => f.id === fazendaId)?.nome ?? '—', ativo: fazendaId !== '__all__' },
-    { campo: 'atividade', rotulo: 'Atividade', texto: ATIVIDADES.find(a => a.valor === atividadeFiltro)?.rotulo ?? atividadeFiltro, ativo: atividadeFiltro !== '__all__' },
-    { campo: 'safra', rotulo: 'Safra', texto: safraFiltro === SEM_SAFRA ? 'Sem safra' : (safrasDoFiltro.find(sf => sf.id === safraFiltro)?.codigo ?? '—'), ativo: safraFiltro !== '__all__' },
-    { campo: 'cultura', rotulo: 'Cultura', texto: culturaFiltro === SEM_CULTURA ? 'Sem cultura' : (CULTURAS_LANCAMENTO.find(c => c.valor === culturaFiltro)?.label ?? culturaFiltro), ativo: culturaFiltro !== '__all__' },
-    { campo: 'contaOrigem', rotulo: 'Conta origem', texto: contaNomeMap.get(contaOrigem) ?? '—', ativo: contaOrigem !== '__all__' },
-    { campo: 'contaDestino', rotulo: 'Conta destino', texto: contaNomeMap.get(contaDestino) ?? '—', ativo: contaDestino !== '__all__' },
+    { campo: 'fazenda', rotulo: 'Fazenda', ...chipMultiplo(fazendaId, opFazenda), ativo: fazendaId !== '__all__' },
+    { campo: 'atividade', rotulo: 'Atividade', ...chipMultiplo(atividadeFiltro, opAtividade), ativo: atividadeFiltro !== '__all__' },
+    { campo: 'safra', rotulo: 'Safra', ...chipMultiplo(safraFiltro, opSafra), ativo: safraFiltro !== '__all__' },
+    { campo: 'cultura', rotulo: 'Cultura', ...chipMultiplo(culturaFiltro, opCultura), ativo: culturaFiltro !== '__all__' },
+    { campo: 'contaOrigem', rotulo: 'Conta', ...chipMultiplo(contaOrigem, opConta), ativo: contaOrigem !== '__all__' }, /* LANC-CONTA-COLUNA-01 (D2) */
+    { campo: 'contaDestino', rotulo: 'Conta destino', ...chipMultiplo(contaDestino, opConta), ativo: contaDestino !== '__all__' },
     { campo: 'documento', rotulo: 'Documento', texto: documentoFiltro.trim(), ativo: documentoFiltro.trim() !== '' },
-    { campo: 'macro', rotulo: 'Macro', texto: macroFiltro, ativo: macroFiltro !== '__all__' },
-    { campo: 'grupo', rotulo: 'Grupo', texto: grupoFiltro, ativo: grupoFiltro !== '__all__' },
-    { campo: 'centro', rotulo: 'Centro', texto: centroFiltro, ativo: centroFiltro !== '__all__' },
-    { campo: 'subcentro', rotulo: 'Subcentro', texto: subcentroFiltro, ativo: subcentroFiltro !== '__all__' },
+    { campo: 'macro', rotulo: 'Macro', ...chipMultiplo(macroFiltro, opTexto(macrosUnicos)), ativo: macroFiltro !== '__all__' },
+    { campo: 'grupo', rotulo: 'Grupo', ...chipMultiplo(grupoFiltro, opTexto(gruposUnicos)), ativo: grupoFiltro !== '__all__' },
+    { campo: 'centro', rotulo: 'Centro', ...chipMultiplo(centroFiltro, opTexto(centrosUnicos)), ativo: centroFiltro !== '__all__' },
+    { campo: 'subcentro', rotulo: 'Subcentro', ...chipMultiplo(subcentroFiltro, opTexto(subcentrosUnicos)), ativo: subcentroFiltro !== '__all__' },
     { campo: 'produto', rotulo: 'Produto', texto: produtoFiltro.trim(), ativo: produtoFiltro.trim() !== '' },
     /* FIN-FILTROS-02: vários = "Fornecedor: 3", os nomes no title do chip */
     { campo: 'fornecedor', rotulo: 'Fornecedor', ativo: fornecedoresEscolhidos.length > 0,
@@ -2118,6 +2200,22 @@ export function FinanceiroV2Tab({ onBack, filtroAnoInicial, filtroMesInicial, on
       titulo: fornecedoresEscolhidos.length > 1 ? tituloDoCampoMultiplo(fornecedoresEscolhidos, fornecedoresEscolhidos.map(id => ({ value: id, label: fornecedoresMap.get(id) ?? '—' }))) : undefined },
   ];
   const chipsDaCaixa = chipsDosFiltros(filtrosDaCaixa);
+  /* FIN-EXPORT-PDF-03 — o PDF do Exportar: o cabeçalho pelos MESMOS chips (o período sempre; os ativos, menos o período, o "Data por" e as
+     contas, que têm campo próprio) e as traduções pelos MESMOS mapas das colunas. Lido só no clique (o menu é montado antes destes chips). */
+  const contextoDoPdf = (): ContextoDoPdf => {
+    const ativos = filtrosDaCaixa.filter(f => f.ativo && f.campo !== 'periodo' && f.campo !== 'dataPor' && f.campo !== 'contaOrigem' && f.campo !== 'contaDestino');
+    const contas = filtrosDaCaixa.filter(f => f.ativo && (f.campo === 'contaOrigem' || f.campo === 'contaDestino')).map(f => `${f.rotulo}: ${f.titulo ?? f.texto}`);
+    return {
+      fornecedor: (id) => fornecedoresMap.get(id || '') ?? '',
+      conta: (id) => (id ? contaDaColuna.get(id) ?? null : null),
+      codigoDaFazenda: (id) => (id ? fazendaCodigoMap.get(id) ?? '' : ''),
+      cliente: clienteAtual?.nome ?? '',
+      filtros: ativos.map(f => `${f.rotulo}: ${f.titulo ?? f.texto}`).join(' · '),
+      periodo: filtrosDaCaixa.find(f => f.campo === 'periodo')?.texto ?? '',
+      contas: contas.length ? contas.join(' · ') : 'todas',
+      quem: '',
+    };
+  };
   /* o ✕ do chip volta AQUELE filtro ao padrão (o mesmo valor do Limpar) */
   const limparFiltroDaCaixa = (campo: string) => {
     switch (campo) {
@@ -2290,7 +2388,8 @@ export function FinanceiroV2Tab({ onBack, filtroAnoInicial, filtroMesInicial, on
               {/* MOBILE: Row 2 — Conta Origem | Conta Destino | Macro */}
               <div className="grid grid-cols-3 gap-1 items-end">
                 <div>
-                  <label className={lblCls}>Conta Origem</label>
+                  {/* LANC-CONTA-COLUNA-01 (D2) — a conta DO LANÇAMENTO (a entrada pelo destino; a transferência pelas duas pontas) */}
+                  <label className={lblCls}>Conta</label>
                   {/* PR-H2 — ContaBancariaSelect compartilhado. */}
                   <ContaBancariaSelect
                     value={contaOrigem}
@@ -2298,10 +2397,9 @@ export function FinanceiroV2Tab({ onBack, filtroAnoInicial, filtroMesInicial, on
                     onValueChange={setContaOrigem}
                     contas={sortedContas}
                     placeholder="Todas"
-                    disabled={isEntrada}
                     showBankDetails="agencia"
                     prependItems={[{ value: '__all__', label: 'Todas' }]}
-                    className={`${selCls} bg-white border-[#C9D4E2] ${isEntrada ? 'opacity-40' : ''}`}
+                    className={`${selCls} bg-white border-[#C9D4E2]`}
                   />
                 </div>
                 <div>
@@ -2567,13 +2665,15 @@ export function FinanceiroV2Tab({ onBack, filtroAnoInicial, filtroMesInicial, on
                           { valor: 'so_dre', rotulo: 'Só c/ DRE', title: 'Só os lançamentos sem caixa que compõem o DRE' },
                         ]} />
                         <span className="text-muted-foreground">Pagamento</span>
-                        <Segmentado altura={20} valor={prontoPagarFiltro} onEscolher={setProntoPagarFiltro} opcoes={[
+                        <Segmentado altura={20} valor={valorDoSegmentado(prontoPagarFiltro)} onEscolher={setProntoPagarFiltro} opcoes={[
                           { valor: 'todos', rotulo: 'Todos', title: 'Todos os lançamentos' },
                           { valor: 'prontos', rotulo: <>Prontos <TextoReservado reserva={RESERVA_CONTAGEM_PRONTO} alinhar="direita" texto={paginaDaLista?.prontoPagar ? paginaDaLista.prontoPagar.prontos.toLocaleString('pt-BR') : '—'} /></>,
                             title: 'Saídas a pagar com o que a forma de pagamento precisa (boleto ligado, chave PIX, dados bancários) ou que não precisam de nada' },
                           { valor: 'faltando', rotulo: <>Faltando <TextoReservado reserva={RESERVA_CONTAGEM_PRONTO} alinhar="direita" texto={paginaDaLista?.prontoPagar ? paginaDaLista.prontoPagar.faltando.toLocaleString('pt-BR') : '—'} /></>,
                             title: 'Saídas a pagar em que falta algo: a forma, o boleto, a chave PIX ou os dados bancários' },
                         ]} />
+                        {/* PAGAR-O-QUE-FALTA-01 D2/D5: "Falta para pagar" (o filtro é do banco, lote 113900; as contagens do resumo, a NF = "ver") */}
+                        <FaltaParaPagarSelect valor={prontoPagarFiltro} onEscolher={setProntoPagarFiltro} resumo={paginaDaLista?.prontoPagar ?? null} />
                         {/* LIVRO CAIXA F1 sobre o LANC-FILTROS-02a (D6): no desktop o seletor "Livro caixa" mora aqui, junto do Pagamento (no mobile segue
                             na faixa de totais) — o MESMO estado, filtro do BANCO; só com produtor rural no cliente */}
                         {comLivro && (<>
@@ -2608,6 +2708,7 @@ export function FinanceiroV2Tab({ onBack, filtroAnoInicial, filtroMesInicial, on
                     contas={contasParaExportar}
                     safras={hook.safras}
                     livroCaixa={comLivro}
+                    paraOPdf={() => contextoDoPdf()}
                   />
                   <Button size="sm" variant={modoIntensivo ? 'default' : 'outline'} onClick={() => toggleIntensivo()}
                     className={cn('h-6 w-[76px] gap-0.5 px-1.5 text-[10px] font-normal', modoIntensivo && 'bg-primary text-primary-foreground')}
@@ -2625,7 +2726,7 @@ export function FinanceiroV2Tab({ onBack, filtroAnoInicial, filtroMesInicial, on
                 </span>
               }>
 
-              {/* a grade (FIN-FILTROS-LAYOUT-01, Gabriel 01/12 09:44): L1 Período (1) · Atividade · Data por · Tipo · Status · Fazenda | L2 Safra ·
+              {/* a grade (FIN-FILTROS-LAYOUT-01, Gabriel 01/12 09:44): L1 Período (1) · Data por · Atividade · Tipo · Status · Fazenda (FIN-FILTROS-04, Gabriel 05/12 08:04) | L2 Safra ·
                   Cultura · Conta origem · Conta destino · Documento · Produto | L3 Macro · Grupo · Centro · Subcentro · Fornecedor (2, com a linha
                   CNPJ · cidade/UF SEMPRE reservada). Só a POSIÇÃO mudou: os blocos são os mesmos (filtros salvos/URL iguais).
                   `min-w-0` em cada célula: a faixa manda, o texto não empurra o vizinho (FIN-LISTA-LAYOUT-01). */}
@@ -2638,19 +2739,8 @@ export function FinanceiroV2Tab({ onBack, filtroAnoInicial, filtroMesInicial, on
                     anoMaisAntigo={anoMaisAntigoDaLista} todos={todosOsAnos}
                     className={cn('w-full', periodoAtivo ? 'border-[#9fb3d6] bg-[#eef3fb]' : 'border-[#1a2742] bg-white', 'text-[10px] text-[#1a2742]')} />
                 </div>
-                <div className="min-w-0">
-                  <label className={LBL}>Atividade</label>
-                  <Select value={atividadeFiltro} onValueChange={setAtividadeFiltro}>
-                    <SelectTrigger className={cn(campoCls(atividadeFiltro !== '__all__'), inexistente('atividadeFiltro') && CLASSE_DO_INEXISTENTE)}><SelectValue>{inexistente('atividadeFiltro') ? <ValorInexistente onLimpar={() => setAtividadeFiltro('__all__')} /> : undefined}</SelectValue></SelectTrigger>
-                    <SelectContent>
-                      <SelectItem value="__all__">Todas</SelectItem>
-                      {ATIVIDADES.map((a) => (
-                        <SelectItem key={a.valor} value={a.valor}>{a.rotulo}</SelectItem>
-                      ))}
-                    </SelectContent>
-                  </Select>
-                </div>
-                <div className="min-w-0">
+                <div className="min-w-0" data-testid="filtro-data-por">
+                  {/* FIN-FILTROS-04 (Gabriel 08:04): o "Data por" é do PERÍODO — fica ao lado dele; escolha ÚNICA (o único filtro não múltiplo) */}
                   <label className={LBL}>Data por</label>
                   <Select value={dataPor} onValueChange={handleDataPorChange}>
                     <SelectTrigger className={campoCls(dataPor !== 'financeira')}><SelectValue /></SelectTrigger>
@@ -2663,16 +2753,18 @@ export function FinanceiroV2Tab({ onBack, filtroAnoInicial, filtroMesInicial, on
                   </Select>
                 </div>
                 <div className="min-w-0">
+                  <label className={LBL}>Atividade</label>
+                  {/* FIN-FILTROS-03 (3, lote 115700) — ESCOLHA MÚLTIPLA em todo filtro: o SelectMultiplo de Status e Fornecedor */}
+                  <SelectMultiplo testid="filtro-atividade" valores={listaDoValor(atividadeFiltro)} plural="atividades"
+                    onValoresChange={(v) => setAtividadeFiltro(valorDaLista(v))} opcoes={opAtividade} semBusca
+                    valorInexistente={inexistente('atividadeFiltro')}
+                    triggerClassName={cn(campoCls(atividadeFiltro !== '__all__'), 'hover:bg-[#e6eaf1]')} />
+                </div>
+                <div className="min-w-0">
                   <label className={LBL}>Tipo</label>
-                  <Select value={tipoOperacao} onValueChange={v => { setTipoOperacao(v); setContaOrigem('__all__'); setContaDestino('__all__'); setMacroLocked(false); }}>
-                    <SelectTrigger className={campoCls(tipoOperacao !== '__all__')}><SelectValue /></SelectTrigger>
-                    <SelectContent>
-                      <SelectItem value="__all__">Todos</SelectItem>
-                      <SelectItem value="1-Entradas">Entradas</SelectItem>
-                      <SelectItem value="2-Saídas">Saídas</SelectItem>
-                      <SelectItem value="3-Transferências">Transferências</SelectItem>
-                    </SelectContent>
-                  </Select>
+                  <SelectMultiplo testid="filtro-tipo" valores={listaDoValor(tipoOperacao)} plural="tipos"
+                    onValoresChange={(v) => { setTipoOperacao(valorDaLista(v)); setContaOrigem('__all__'); setContaDestino('__all__'); setMacroLocked(false); }} opcoes={OP_TIPO} semBusca
+                    triggerClassName={cn(campoCls(tipoOperacao !== '__all__'), 'hover:bg-[#e6eaf1]')} />
                 </div>
                 <div className="min-w-0">
                   <label className={LBL}>Status</label>
@@ -2684,61 +2776,47 @@ export function FinanceiroV2Tab({ onBack, filtroAnoInicial, filtroMesInicial, on
                 </div>
                 <div className="min-w-0">
                   <label className={LBL}>Fazenda</label>
-                  <SearchableSelect value={fazendaId} valorInexistente={inexistente('fazendaId')} onValueChange={setFazendaId} options={fazOperacionais.map(f => ({ value: f.id, label: f.nome }))}
-                    allValue="__all__" allLabel="Todas" placeholder="Buscar fazenda..." triggerClassName={campoCls(fazendaId !== '__all__')} />
+                  <SelectMultiplo testid="filtro-fazenda" valores={listaDoValor(fazendaId)} plural="fazendas"
+                    onValoresChange={(v) => setFazendaId(valorDaLista(v))} opcoes={opFazenda} placeholder="Buscar fazenda…"
+                    valorInexistente={inexistente('fazendaId')}
+                    triggerClassName={cn(campoCls(fazendaId !== '__all__'), 'hover:bg-[#e6eaf1]')} />
                 </div>
 
                 <div className="min-w-0">
                   <label className={LBL}>Safra</label>
-                  <Select value={safraFiltro} onValueChange={setSafraFiltro}>
-                    <SelectTrigger className={cn(campoCls(safraFiltro !== '__all__'), inexistente('safraFiltro') && CLASSE_DO_INEXISTENTE)}><SelectValue>{inexistente('safraFiltro') ? <ValorInexistente onLimpar={() => setSafraFiltro('__all__')} /> : undefined}</SelectValue></SelectTrigger>
-                    <SelectContent>
-                      <SelectItem value="__all__">Todas</SelectItem>
-                      {/* ⚠ "Sem safra" NÃO é "Todas": é a pergunta oposta, e é a que acha o torto. */}
-                      <SelectItem value={SEM_SAFRA}>Sem safra</SelectItem>
-                      {safrasDoFiltro.map(sf => (
-                        <SelectItem key={sf.id} value={sf.id}>
-                          {sf.codigo || sf.nome}
-                          {sf.escopo_negocio && (
-                            <span className="text-muted-foreground">
-                              {' · '}{ATIVIDADES.find(a => a.valor === sf.escopo_negocio)?.rotulo ?? sf.escopo_negocio}
-                            </span>
-                          )}
-                        </SelectItem>
-                      ))}
-                    </SelectContent>
-                  </Select>
+                  {/* ⚠ "Sem safra" NÃO é "Todas": é a pergunta oposta, e é a que acha o torto (entra na lista como opção) */}
+                  <SelectMultiplo testid="filtro-safra" valores={listaDoValor(safraFiltro)} plural="safras"
+                    onValoresChange={(v) => setSafraFiltro(valorDaLista(v))} opcoes={opSafra} placeholder="Buscar safra…"
+                    valorInexistente={inexistente('safraFiltro')}
+                    triggerClassName={cn(campoCls(safraFiltro !== '__all__'), 'hover:bg-[#e6eaf1]')} />
                 </div>
                 {/* Cultura: com outra atividade a célula FICA (desabilitada, "—"): a grade não pula ao trocar a atividade */}
                 <div className="min-w-0" data-testid="filtro-cultura">
                   <label className={LBL}>Cultura</label>
                   {mostraCultura ? (
-                    <Select value={culturaFiltro} onValueChange={setCulturaFiltro}>
-                      <SelectTrigger className={cn(campoCls(culturaFiltro !== '__all__'), inexistente('culturaFiltro') && CLASSE_DO_INEXISTENTE)}><SelectValue>{inexistente('culturaFiltro') ? <ValorInexistente onLimpar={() => setCulturaFiltro('__all__')} /> : undefined}</SelectValue></SelectTrigger>
-                      <SelectContent>
-                        <SelectItem value="__all__">Todas</SelectItem>
-                        {/* ⚠ "Sem cultura" É A PERGUNTA DA AUDITORIA: são os compartilhados, os que vão ratear. */}
-                        <SelectItem value={SEM_CULTURA}>Sem cultura (rateia)</SelectItem>
-                        {CULTURAS_LANCAMENTO.map(c => (
-                          <SelectItem key={c.valor} value={c.valor}>{c.label}</SelectItem>
-                        ))}
-                      </SelectContent>
-                    </Select>
+                    <SelectMultiplo testid="filtro-cultura" valores={listaDoValor(culturaFiltro)} plural="culturas"
+                    onValoresChange={(v) => setCulturaFiltro(valorDaLista(v))} opcoes={opCultura} semBusca
+                    valorInexistente={inexistente('culturaFiltro')}
+                    triggerClassName={cn(campoCls(culturaFiltro !== '__all__'), 'hover:bg-[#e6eaf1]')} />
                   ) : (
                     <div className={cn(campoCls(false), 'flex items-center text-muted-foreground opacity-60')} title="A cultura é da Agricultura: escolha a atividade Agricultura (ou Todas)">—</div>
                   )}
                 </div>
-                <div className="min-w-0">
-                  <label className={LBL}>Conta origem</label>
-                  <ContaBancariaSelect value={contaOrigem} valorInexistente={inexistente('contaOrigem')} onValueChange={setContaOrigem} contas={sortedContas}
-                    placeholder="Todas" disabled={isEntrada} showBankDetails="agencia" prependItems={[{ value: '__all__', label: 'Todas' }]}
-                    className={cn(campoCls(contaOrigem !== '__all__'), isEntrada && 'opacity-40')} />
+                <div className="min-w-0" title="A conta do lançamento: saída = a de saída, entrada = a de entrada, transferência = qualquer das duas pontas">
+                  {/* LANC-CONTA-COLUNA-01 (D2) — "Conta" = a conta DO LANÇAMENTO (saída = a de saída · entrada = a de entrada · transferência pelas
+                      DUAS pontas), a mesma regra da coluna; vale também com o tipo Entradas */}
+                  <label className={LBL}>Conta</label>
+                  <SelectMultiplo testid="filtro-conta-origem" valores={listaDoValor(contaOrigem)} plural="contas"
+                    onValoresChange={(v) => setContaOrigem(valorDaLista(v))} opcoes={opConta} todos="Todas" placeholder="Buscar conta…"
+                    valorInexistente={inexistente('contaOrigem')}
+                    triggerClassName={cn(campoCls(contaOrigem !== '__all__'), 'hover:bg-[#e6eaf1]')} />
                 </div>
                 <div className="min-w-0">
                   <label className={LBL}>Conta destino</label>
-                  <ContaBancariaSelect value={contaDestino} valorInexistente={inexistente('contaDestino')} onValueChange={setContaDestino} contas={sortedContas}
-                    placeholder="Todas" disabled={isSaida} showBankDetails="agencia" prependItems={[{ value: '__all__', label: 'Todas' }]}
-                    className={cn(campoCls(contaDestino !== '__all__'), isSaida && 'opacity-40')} />
+                  <SelectMultiplo testid="filtro-conta-destino" valores={listaDoValor(contaDestino)} plural="contas"
+                    onValoresChange={(v) => setContaDestino(valorDaLista(v))} opcoes={opConta} todos="Todas" placeholder="Buscar conta…" disabled={isSaida}
+                    valorInexistente={inexistente('contaDestino')}
+                    triggerClassName={cn(campoCls(contaDestino !== '__all__'), 'hover:bg-[#e6eaf1]')} />
                 </div>
                 <div className="min-w-0">
                   <label className={LBL}>Documento</label>
@@ -2755,27 +2833,31 @@ export function FinanceiroV2Tab({ onBack, filtroAnoInicial, filtroMesInicial, on
                 </div>
                 <div className="min-w-0">
                   <label className={LBL}>Macro</label>
-                  <SearchableSelect value={macroFiltro} valorInexistente={inexistente('macroFiltro')} persistKey={CHAVE_BUSCA_MACRO}
-                    onValueChange={v => { setMacroFiltro(v); setGrupoFiltro('__all__'); setCentroFiltro('__all__'); setSubcentroFiltro('__all__'); setMacroLocked(false); }}
-                    options={macrosUnicos.map(m => ({ value: m, label: m }))} disabled={macroLocked} placeholder="Buscar macro..." triggerClassName={campoCls(macroFiltro !== '__all__')} />
+                  <SelectMultiplo testid="filtro-macro" valores={listaDoValor(macroFiltro)} plural="macros"
+                    onValoresChange={(v) => { setMacroFiltro(valorDaLista(v)); setGrupoFiltro('__all__'); setCentroFiltro('__all__'); setSubcentroFiltro('__all__'); setMacroLocked(false); }} opcoes={opTexto(macrosUnicos)} disabled={macroLocked} placeholder="Buscar macro…"
+                    valorInexistente={inexistente('macroFiltro')}
+                    triggerClassName={cn(campoCls(macroFiltro !== '__all__'), 'hover:bg-[#e6eaf1]')} />
                 </div>
                 <div className="min-w-0">
                   <label className={LBL}>Grupo</label>
-                  <SearchableSelect value={grupoFiltro} valorInexistente={inexistente('grupoFiltro')} persistKey={CHAVE_BUSCA_GRUPO}
-                    onValueChange={v => { setGrupoFiltro(v); setCentroFiltro('__all__'); setSubcentroFiltro('__all__'); setMacroLocked(false); }}
-                    options={gruposUnicos.map(g => ({ value: g, label: g }))} disabled={macroLocked} placeholder="Buscar grupo..." triggerClassName={campoCls(grupoFiltro !== '__all__')} />
+                  <SelectMultiplo testid="filtro-grupo" valores={listaDoValor(grupoFiltro)} plural="grupos"
+                    onValoresChange={(v) => { setGrupoFiltro(valorDaLista(v)); setCentroFiltro('__all__'); setSubcentroFiltro('__all__'); setMacroLocked(false); }} opcoes={opTexto(gruposUnicos)} disabled={macroLocked} placeholder="Buscar grupo…"
+                    valorInexistente={inexistente('grupoFiltro')}
+                    triggerClassName={cn(campoCls(grupoFiltro !== '__all__'), 'hover:bg-[#e6eaf1]')} />
                 </div>
                 <div className="min-w-0">
                   <label className={LBL}>Centro</label>
-                  <SearchableSelect value={centroFiltro} valorInexistente={inexistente('centroFiltro')} persistKey={CHAVE_BUSCA_CENTRO}
-                    onValueChange={v => { setCentroFiltro(v); setSubcentroFiltro('__all__'); setMacroLocked(false); }}
-                    options={centrosUnicos.map(c => ({ value: c, label: c }))} disabled={macroLocked} placeholder="Buscar centro..." triggerClassName={campoCls(centroFiltro !== '__all__')} />
+                  <SelectMultiplo testid="filtro-centro" valores={listaDoValor(centroFiltro)} plural="centros"
+                    onValoresChange={(v) => { setCentroFiltro(valorDaLista(v)); setSubcentroFiltro('__all__'); setMacroLocked(false); }} opcoes={opTexto(centrosUnicos)} disabled={macroLocked} placeholder="Buscar centro…"
+                    valorInexistente={inexistente('centroFiltro')}
+                    triggerClassName={cn(campoCls(centroFiltro !== '__all__'), 'hover:bg-[#e6eaf1]')} />
                 </div>
                 <div className="min-w-0">
                   <label className={LBL}>Subcentro</label>
-                  <SearchableSelect value={subcentroFiltro} valorInexistente={inexistente('subcentroFiltro')} persistKey={CHAVE_BUSCA_SUBCENTRO}
-                    onValueChange={handleSubcentroChange} options={subcentrosUnicos.map(s => ({ value: s, label: s }))} placeholder="Buscar subcentro..."
-                    triggerClassName={campoCls(subcentroFiltro !== '__all__')} />
+                  <SelectMultiplo testid="filtro-subcentro" valores={listaDoValor(subcentroFiltro)} plural="subcentros"
+                    onValoresChange={(v) => handleSubcentroChange(valorDaLista(v))} opcoes={opTexto(subcentrosUnicos)} placeholder="Buscar subcentro…"
+                    valorInexistente={inexistente('subcentroFiltro')}
+                    triggerClassName={cn(campoCls(subcentroFiltro !== '__all__'), 'hover:bg-[#e6eaf1]')} />
                 </div>
                 {/* FORN-CAMPO-01 — embaixo do Fornecedor, "CNPJ · Cidade/UF", linha SEMPRE presente (vazia com "Todos"): a grade não pula ao
                     escolher ou limpar o fornecedor. Nome longo: "…" e o inteiro no `title`. */}
@@ -2918,13 +3000,15 @@ export function FinanceiroV2Tab({ onBack, filtroAnoInicial, filtroMesInicial, on
             {/* FIN-PRONTO-PAGAR-01 — o seletor "Pagamento"; a contagem é a do recorte sem ele (não encolhe ao escolher) */}
             <span className="inline-flex shrink-0 items-center gap-1.5">
             <span className="text-muted-foreground">Pagamento</span>
-            <Segmentado altura={20} valor={prontoPagarFiltro} onEscolher={setProntoPagarFiltro} opcoes={[
+            <Segmentado altura={20} valor={valorDoSegmentado(prontoPagarFiltro)} onEscolher={setProntoPagarFiltro} opcoes={[
               { valor: 'todos', rotulo: 'Todos', title: 'Todos os lançamentos' },
               { valor: 'prontos', rotulo: <>Prontos <TextoReservado reserva={RESERVA_CONTAGEM_PRONTO} alinhar="direita" texto={paginaDaLista?.prontoPagar ? paginaDaLista.prontoPagar.prontos.toLocaleString('pt-BR') : '—'} /></>,
                 title: 'Saídas a pagar com o que a forma de pagamento precisa (boleto ligado, chave PIX, dados bancários) ou que não precisam de nada' },
               { valor: 'faltando', rotulo: <>Faltando <TextoReservado reserva={RESERVA_CONTAGEM_PRONTO} alinhar="direita" texto={paginaDaLista?.prontoPagar ? paginaDaLista.prontoPagar.faltando.toLocaleString('pt-BR') : '—'} /></>,
                 title: 'Saídas a pagar em que falta algo: a forma, o boleto, a chave PIX ou os dados bancários' },
             ]} />
+            {/* PAGAR-O-QUE-FALTA-01 D2/D5: "Falta para pagar" (o filtro é do banco, lote 113900; as contagens do resumo, a NF = "ver") */}
+            <FaltaParaPagarSelect valor={prontoPagarFiltro} onEscolher={setProntoPagarFiltro} resumo={paginaDaLista?.prontoPagar ?? null} />
             </span>
             {/* LIVRO CAIXA F1 — o seletor "Livro caixa" é do BANCO (`livro` da `fn_fin_v2_lista_pagina`): contagem, totais e páginas seguem
                 o recorte; troca de cliente volta a "Todos" (P94). Só com produtor rural no cliente. */}
@@ -3068,16 +3152,17 @@ export function FinanceiroV2Tab({ onBack, filtroAnoInicial, filtroMesInicial, on
                 /* LIVRO CAIXA F1 (mock v2): com a coluna LC (22px), Produto −8, Fornecedor −7 e Classificação −7 — a soma não muda */
                 /* FIN-LISTA-CONTA-01 (opção A, Gabriel 02/12 10:06): com a coluna Conta (56), Produto −19, Fornecedor −19, Classificação −18 —
                     a soma não muda; valor, datas, Doc., Forma e Status não perdem 1 px */
-                (modoIntensivo ? (contasAmpliado ? 108 : 170) : 103) - (comLivro ? 8 : 0) - (comConta ? 19 : 0),
+                /* LANC-CONTA-COLUNA-01 (D1): a Conta 56→100 ("BRAD → BBIF" inteiro na transferência); −15 aqui, −15 no Fornecedor, −14 na Classificação */
+                (modoIntensivo ? (contasAmpliado ? 108 : 170) : 103) - (comLivro ? 8 : 0) - (comConta ? 34 : 0),
                 /* Fornecedor 140→120 — FIN-LISTA-VISUAL-06; 120→100 no fix1. Trunca com o nome inteiro no `title`. */
                 /* ⚠ 100 → 124 — PARC-LIVRES-01 fechamento C (pedido do Gabriel: Fornecedor mais largo). Os 24px saem de Macro (49→33,
                     que já cortava em 5.250 de 5.251 linhas do NJ) e de Centro (49→41). Medido no NJ a 1.126. */
                 /* FIN-PRONTO-PAGAR-02 (Gabriel 08:27): +6 da Forma (52→40), aqui e no Ampliado. */
-                (modoIntensivo ? (contasAmpliado ? 86 : 147) : 99) - (comLivro ? 7 : 0) - (comConta ? 19 : 0),
+                (modoIntensivo ? (contasAmpliado ? 86 : 147) : 99) - (comLivro ? 7 : 0) - (comConta ? 34 : 0),
                 /* Macro e Centro 66→56, a 8,5px (`.celula-classe`, exceção ao piso só nesta lista): cortam com o texto inteiro no
                     `title`, como já cortavam — medido no NJ: 3 das 11 macros cabiam em 66 a 9px, e as mesmas 3 cabem em 56 a 8,5. */
                 /* FIN-V2-COLUNAS-02: Macro e Centro viram UMA coluna, a Classificação no nível escolhido. */
-                (modoIntensivo ? (contasAmpliado ? 92 : 153) : 96) - (comLivro ? 7 : 0) - (comConta ? 18 : 0),
+                (modoIntensivo ? (contasAmpliado ? 92 : 153) : 96) - (comLivro ? 7 : 0) - (comConta ? 32 : 0),
                 /* FIN-V2-HOMOLOG-FIX-01: a coluna OC (58px, do FIN-V2-SEM-CAIXA-01) SAIU — empurrava a tabela para a rolagem
                     horizontal e escondia o "…" (onde mora "Criar OC a partir deste lançamento"). A OC continua a um clique: o
                     icone ao lado do produto abre a operacao na aba Financeiro, e o "…" ganhou "Abrir OC". */
@@ -3137,7 +3222,7 @@ export function FinanceiroV2Tab({ onBack, filtroAnoInicial, filtroMesInicial, on
                 /* FIN-V2-COLUNAS-02: Doc. 90→78. */
                 78,
                 /* FIN-LISTA-CONTA-01 — a coluna Conta (o apelido ≤ 8, "SIC 3114" pede ~44px a 9px/600 + o padding), entre Doc. e Forma */
-                ...(comConta ? [56] : []),
+                ...(comConta ? [100] : []),
                 /* FIN-PRONTO-PAGAR-01 PR B (Gabriel 24/11 09:01) — a coluna FORMA (ponto + sigla: Bol · Pix · DA · TED · Créd · Déb · Din · Out · —),
                     52px. A soma NÃO cresce: Produto −18, Fornecedor −17 e a Classificação −17 (as três cortam com o texto inteiro no `title`). */
                 /* FIN-PRONTO-PAGAR-02 (Gabriel 08:27: "Forma um pouco menor, o que sobrar para Produto e Fornecedor"): 52→40. O aviso foi para a
@@ -3175,28 +3260,28 @@ export function FinanceiroV2Tab({ onBack, filtroAnoInicial, filtroMesInicial, on
                       números em oito lugares (th + td). */}
                   <ThDaLista recuo="px-0.5" ordenar={() => toggleSort('venc')} fixa="sticky left-[74px] z-30 bg-primary">Venc.<SortIndicator field="venc" /></ThDaLista>
                   <ThDaLista recuo="px-0.5" ordenar={() => toggleSort('pgto')} fixa="sticky left-[120px] z-30 bg-primary">Pgto.<SortIndicator field="pgto" /></ThDaLista>
-                  <ThDaLista recuo="px-0" title="Vínculos: O operação comercial · F financiamento · R recorrência · P parcelamento">Vínc.</ThDaLista>
+                  <ThDaLista recuo="px-0" ordenar={() => toggleSort('vinc')} title="Vínculos: O operação comercial · F financiamento · R recorrência · P parcelamento">Vínc.<SortIndicator field="vinc" /></ThDaLista>
                   <ThDaLista recuo="px-1" ordenar={() => toggleSort('produto')}>Produto<SortIndicator field="produto" /></ThDaLista>
                   <ThDaLista recuo="px-1" ordenar={() => toggleSort('fornecedor')}>Fornecedor<SortIndicator field="fornecedor" /></ThDaLista>
                   <ThDaLista recuo="px-1" ordenar={() => toggleSort('centro')} data-testid="th-classificacao">{ROTULO_NIVEL[nivelClassif]}<SortIndicator field="centro" /></ThDaLista>
-                  <ThDaLista recuo="px-1" title="Fazenda">Faz.</ThDaLista>
+                  <ThDaLista recuo="px-1" ordenar={() => toggleSort('faz')} title="Fazenda">Faz.<SortIndicator field="faz" /></ThDaLista>
                   <ThDaLista recuo="px-1" ordenar={() => toggleSort('safra')}>Safra<SortIndicator field="safra" /></ThDaLista>
                   {modoIntensivo && contasAmpliado && (
-                    <ThDaLista recuo="px-1">C. Origem</ThDaLista>
+                    <ThDaLista recuo="px-1" ordenar={() => toggleSort('corig')}>C. Origem<SortIndicator field="corig" /></ThDaLista>
                   )}
                   {modoIntensivo && contasAmpliado && (
-                    <ThDaLista recuo="px-1">C. Destino</ThDaLista>
+                    <ThDaLista recuo="px-1" ordenar={() => toggleSort('cdest')}>C. Destino<SortIndicator field="cdest" /></ThDaLista>
                   )}
                   <ThDaLista recuo="px-1" ordenar={() => toggleSort('valor')}>Valor<SortIndicator field="valor" /></ThDaLista>
                   {comLivro && (
-                    <ThDaLista recuo="px-0" title="Livro caixa: ✓ entra · ○ fora · ? confirmar com o contador · ± partes em lados diferentes · ◆ tem exceção" data-testid="th-livro-caixa">LC</ThDaLista>
+                    <ThDaLista recuo="px-0" title="Livro caixa: ✓ entra · ○ fora · ? confirmar com o contador · ± partes em lados diferentes · ◆ tem exceção" data-testid="th-livro-caixa" ordenar={() => toggleSort('lc')}>LC<SortIndicator field="lc" /></ThDaLista>
                   )}
                   {/* PARC-FECHA-02 item 6 — o clipe entre Valor e Doc.; DOC-ANEXO-E-IMPORT-01 F2 (mock D1): a coluna "Anexo", com o separador
                       de grupo antes dela e antes do Status */}
-                  <ThDaLista recuo="px-0.5" separador title="Documentos anexados: clique no clipe para abrir">Anexo</ThDaLista>
+                  <ThDaLista recuo="px-0.5" separador ordenar={() => toggleSort('anexo')} title="Documentos anexados: clique no clipe para abrir">Anexo<SortIndicator field="anexo" /></ThDaLista>
                   <ThDaLista recuo="px-1" ordenar={() => toggleSort('doc')}>Doc.<SortIndicator field="doc" /></ThDaLista>
-                  {comConta && <ThDaLista recuo="px-1" title="Conta do lançamento (o apelido do cadastro; o nome inteiro no mouse)" data-testid="th-conta">Conta</ThDaLista>}
-                  <ThDaLista recuo="px-1" title="Forma de pagamento · ponto verde = pronto para pagar, laranja = falta algo (passe o mouse na linha: diz o quê)">Forma</ThDaLista>
+                  {comConta && <ThDaLista recuo="px-1" title="Conta do lançamento: saída = a de saída · entrada = a de entrada · transferência = origem → destino (o nome inteiro no mouse)" data-testid="th-conta" ordenar={() => toggleSort('conta')}>Conta<SortIndicator field="conta" /></ThDaLista>}
+                  <ThDaLista recuo="px-1" title="Forma de pagamento · ponto verde = pronto para pagar, laranja = falta algo (passe o mouse na linha: diz o quê)" ordenar={() => toggleSort('forma')}>Forma<SortIndicator field="forma" /></ThDaLista>
                   <ThDaLista recuo="px-1" separador ordenar={() => toggleSort('status')}>Status<SortIndicator field="status" /></ThDaLista>
                   {/* ⚠ O "…" NÃO É FIXO — decisão soberana do Gabriel, 30/09 (PR-FIN-V2-STATUS-PGTO-01-fix1),
                       e revoga a do FIN-V2-HOMOLOG-FIX-01 ("fixo à direita, nunca some na rolagem"). Fixo, ele
@@ -3341,8 +3426,10 @@ export function FinanceiroV2Tab({ onBack, filtroAnoInicial, filtroMesInicial, on
                         {/* FIN-V2-COLUNAS-02 — a Classificação no nível escolhido; o caminho inteiro no `title`. */}
                         {/* FIN-CLASSIF-DIVIDIDA-01c — o lancamento dividido: o selo "1 de 2 contas" (o filtro pega parte) ou "dividido" (sem filtro
                             de conta), sempre a' vista; quem corta e' o texto da classificacao */}
-                        <td className="celula-classe truncate px-1 py-1 align-middle text-[11px] leading-tight text-muted-foreground" data-testid="celula-classificacao"
-                          title={caminhoDaClassificacao(l)}>{dividida
+                        {/* LANC-CONTA-COLUNA-01: na linha dividida quem corta é SÓ o texto (o `truncate` de dentro do `ClassificacaoComSelo`); o selo fica
+                            inteiro — a célula não corta (o gate lia "Suplementação1 de 2 contas" como um texto só) */}
+                        <td className={cn('celula-classe px-1 py-1 align-middle text-[11px] leading-tight text-muted-foreground', dividida ? 'overflow-hidden whitespace-nowrap' : 'truncate')} data-testid="celula-classificacao"
+                          title={dividida ? `${caminhoDaClassificacao(l)} · ${textoDoSeloDaDivisao(dividida)}` : caminhoDaClassificacao(l)}>{dividida
                             ? <ClassificacaoComSelo texto={textoDaClassificacao(l, nivelClassif)} dividida={dividida} />
                             : textoDaClassificacao(l, nivelClassif)}</td>
                         <CelulaFaz codigo={fazendaCodigoMap.get(l.fazenda_id)} nome={fazendaNameMap.get(l.fazenda_id)} />
@@ -3406,7 +3493,9 @@ export function FinanceiroV2Tab({ onBack, filtroAnoInicial, filtroMesInicial, on
                           {/* FIN-PRONTO-PAGAR-02: o clipe fica âmbar quando falta o DOCUMENTO (o código do banco); sem documento, "Anexar" abre a aba */}
                           <ClipeDaLinha clienteId={clienteAtual?.id ?? null} lancamentoId={l.id}
                             qtd={doc.clipe ? Math.max(1, quantasLinhasDoClipe(documentosPorLancamento?.get(l.id))) : 0} resumo={doc.resumo}
-                            falta={faltaDoDocumentoDaLinha(l)} onAnexar={() => { setAbaDoLancamento('documentos'); openEdit(l); }} />
+                            falta={faltaDoDocumentoDaLinha(l)} onAnexar={() => { setAbaDoLancamento('documentos'); openEdit(l); }}
+                            /* PAGAR-O-QUE-FALTA-01 D3: a linha "Para pagar" do popover, pelo MESMO código da bolinha */
+                            codigoPronto={codigoProntoDaLinha(l)} semNfMotivo={semNfDaLinha(l)} onResolver={(aba) => { setAbaDoLancamento(aba); openEdit(l); }} />
                           {duplicatasDaPagina.get(l.id) && (() => {
                             const par = duplicatasDaPagina.get(l.id);
                             return par ? (
@@ -3420,10 +3509,12 @@ export function FinanceiroV2Tab({ onBack, filtroAnoInicial, filtroMesInicial, on
                         <CelulaDoc rotulo={doc.rotulo} titulo={doc.titulo} />
                         {/* FIN-LISTA-CONTA-01 — a conta pelo APELIDO (≤ 8; sem cadastro, a sigla automática), o nome inteiro no `title` */}
                         {comConta && (() => {
-                          const c = l.conta_bancaria_id ? contaDaColuna.get(l.conta_bancaria_id) : undefined;
+                          /* LANC-CONTA-COLUNA-01 (D1) — a conta DO LANÇAMENTO (`textoDaConta`): saída = a de saída · entrada = a de ENTRADA (lia só
+                             a de saída: a entrada saía "—") · transferência = "origem → destino" (azul); os nomes inteiros no title */
+                          const c = textoDaConta(l, contaDaColuna);
                           return (
-                            <td className="truncate whitespace-nowrap px-1 py-1 align-middle text-[9px] font-semibold tabular-nums text-foreground/80"
-                              title={c?.nome ?? 'sem conta'} data-testid="celula-conta">{c?.apelido ?? '—'}</td>
+                            <td className={cn('whitespace-nowrap px-1 py-1 align-middle text-[9px] font-semibold tabular-nums',
+                              c.transferencia ? 'text-sky-700' : 'text-foreground/80')} title={c.titulo} data-testid="celula-conta">{c.texto}</td>
                           );
                         })()}
                         {/* FIN-PRONTO-PAGAR-01 PR B — a coluna Forma: o ponto do pronto para pagar + a sigla; o clique abre na aba Pagamento */}
@@ -3498,6 +3589,12 @@ export function FinanceiroV2Tab({ onBack, filtroAnoInicial, filtroMesInicial, on
                                   title={isParcelaFinanciamento ? 'Parcela de financiamento — não duplicável' : undefined}
                                   onClick={() => handleDuplicate(l)}>
                                   <Copy className="mr-1.5 h-3 w-3" /> Duplicar
+                                </DropdownMenuItem>
+                                {/* CONC-IDA-VOLTA-01 · A — a Conferência da conta/mês do lançamento, por cima, no dia dele */}
+                                <DropdownMenuItem data-testid="menu-conciliar" disabled={!!motivoSemConciliar(l)}
+                                  title={motivoSemConciliar(l) ?? 'Abrir o extrato desta conta e mês por cima da lista'}
+                                  onClick={() => setConciliarDe(l.id)}>
+                                  <ArrowLeftRight className="mr-1.5 h-3 w-3" /> Conciliar…
                                 </DropdownMenuItem>
                                 {/* FIN-V2-HOMOLOG-FIX-01: "Abrir OC" quando a linha tiver OC (a coluna OC saiu) — mesma porta do icone. */}
                                 {podeAbrirOC && lancamentosComOC.get(l.id) && (
@@ -3650,6 +3747,12 @@ export function FinanceiroV2Tab({ onBack, filtroAnoInicial, filtroMesInicial, on
           const idAberto = editingLanc?.id ?? null;
           setDialogOpen(false); setEditingLanc(null); setPrefillDuplicar(null); setPrefillXml(null); setLinhaXmlAberta(null); setAbaDoLancamento(undefined); onCloseDialog?.();
           if (caixaDepoisDoLancamento.current) { caixaDepoisDoLancamento.current = false; setCaixaAberta(true); }
+          if (boletoDoNovo.current) {
+            const chave = boletoDoNovo.current; const criado = criadoDoBoleto.current;
+            boletoDoNovo.current = null; criadoDoBoleto.current = null; setNovoPeloBoleto(false);
+            if (criado) setLigarBoletoAoAbrir({ chave, lancamentoId: criado });
+            setCaixaAberta(true);
+          }
           const salvou = salvouPorCimaDaRegra.current;
           if (camadas.aberta('lanc')) { camadas.fechar('lanc', salvou ? 'salvou' : 'fechou', idAberto); salvouPorCimaDaRegra.current = false; }
           if (lancSobreANota.current) {
@@ -3663,9 +3766,12 @@ export function FinanceiroV2Tab({ onBack, filtroAnoInicial, filtroMesInicial, on
         onSave={async (form, id, onErroDeCampo) => {
           const r = await handleSave(form, id, onErroDeCampo);
           if (r !== false && camadas.aberta('lanc')) salvouPorCimaDaRegra.current = true;
+          /* CAIXA-BOLETO-CRIA-01 D1 — o Novo aberto pelo boleto devolveu o id (documentosAntesDeSalvar): a Caixa liga ao fechar */
+          if (boletoDoNovo.current && !id && typeof r === 'string') criadoDoBoleto.current = r;
           return r;
         }}
         onLancamentoCriado={() => { if (linhaXmlAberta) setLinhasXmlLancadas(antes => new Set([...antes, linhaXmlAberta])); }}
+        doBoleto={novoPeloBoleto}
         documentosAntesDeSalvar
         onDelete={handleDelete}
         /* PARC-CADEIA-01 — "Abrir o contrato" do aviso de parcela: só para quem acessa Financiamentos; os filtros ativos
@@ -3703,7 +3809,11 @@ export function FinanceiroV2Tab({ onBack, filtroAnoInicial, filtroMesInicial, on
           /* BOLETO D3d (D3) — "Lançar nota": a MESMA prévia do "+ Da nota", com o arquivo que chegou por e-mail */
           aoLancarNota={(arquivo) => { setCaixaAberta(false); voltarParaCaixa.current = true; setXmlDaReceita([arquivo]); setXmlAberto(true); }}
           /* CAIXA-VINCULAR-01 (Gabriel 09:04): o "No sistema" abre o lançamento; ao fechar ele, a Caixa volta */
-          aoAbrirLancamento={async (id) => { const obj = await hook.buscarLancamentoPorId(id); if (obj) { setCaixaAberta(false); caixaDepoisDoLancamento.current = true; openEdit(obj); } }} />
+          aoAbrirLancamento={async (id) => { const obj = await hook.buscarLancamentoPorId(id); if (obj) { setCaixaAberta(false); caixaDepoisDoLancamento.current = true; openEdit(obj); } }}
+          /* CAIXA-BOLETO-CRIA-01 D1 — "Criar lançamento": o Novo de verdade pré-preenchido pelo boleto (a porta da nota); ao salvar, a Caixa liga o boleto */
+          aoCriarLancamento={(l) => { setCaixaAberta(false); boletoDoNovo.current = l.chave; criadoDoBoleto.current = null; setNovoPeloBoleto(true);
+            setEditingLanc(null); setPrefillDuplicar(null); setPrefillXml(prefillDoBoleto(l, hook.fornecedores)); setDialogOpen(true); }}
+          ligarAoAbrir={ligarBoletoAoAbrir} aoLigado={() => setLigarBoletoAoAbrir(null)} />
       )}
       {/* NOTA-ABRIR-RAPIDO-01 — enquanto "Abrindo a nota…" está na tela, o "Da nota fiscal" lê por baixo, INVISÍVEL (a camada coberta da casa) */}
       <Camada coberta={abrindoNota}>
@@ -3817,6 +3927,15 @@ export function FinanceiroV2Tab({ onBack, filtroAnoInicial, filtroMesInicial, on
         />
       )}
 
+      {conciliarAberto && clienteAtual?.id && (
+        <ConciliarDoLancamento aberto aoFechar={() => setConciliarDe(null)} clienteId={clienteAtual.id}
+          contaId={conciliarAberto.alvo.contaId} nomeConta={conciliarAberto.nomeConta}
+          ano={conciliarAberto.alvo.ano} mes={conciliarAberto.alvo.mes} dia={conciliarAberto.alvo.dia}
+          descricao={conciliarAberto.l.descricao ?? '—'} valor={conciliarAberto.valor}
+          posicao={conciliarAberto.posicao} totalPendentes={conciliarAberto.pendentes.length}
+          aoAnterior={conciliarAberto.anterior ? () => setConciliarDe(conciliarAberto.anterior) : null}
+          aoProximo={conciliarAberto.proximo ? () => setConciliarDe(conciliarAberto.proximo) : null} />
+      )}
       {conferirRateioDe?.conta_destino_id && clienteAtual?.id && (
         <ConferirRateioDialog
           clienteId={clienteAtual.id}

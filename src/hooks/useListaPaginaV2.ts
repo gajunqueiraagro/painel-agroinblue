@@ -11,7 +11,7 @@ import { normalizarErro } from '@/lib/erroOperacional';
 
 export interface PedidoDaPaginaV2 {
   filtros: Record<string, unknown>;
-  ordem: Record<string, string>;
+  ordem: Record<string, string | string[]>;   // FIN-ORDENAR-TODAS-01: + contas_em_ordem / formas_em_ordem
   pagina: number;
   porPagina: number;
 }

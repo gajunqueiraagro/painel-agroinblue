@@ -8,13 +8,17 @@ import type { ReactNode } from 'react';
 import { formatMoeda } from '@/lib/calculos/formatters';
 import type { ValorDividido } from '@/lib/financeiro/divisaoDaClassificacao';
 
+/** O texto do selo ("1 de 2 contas" · "dividido") — o MESMO no selo e no `title` da célula (LANC-CONTA-COLUNA-01: com a Classificação
+ *  mais estreita a célula corta, e o texto inteiro precisa estar no `title`). */
+export const textoDoSeloDaDivisao = (d: ValorDividido): string => (d.parte != null ? `${d.casadas} de ${d.partes} contas` : 'dividido');
+
 export function ClassificacaoComSelo({ texto, dividida }: { texto: ReactNode; dividida: ValorDividido }) {
   return (
     <span className="flex min-w-0 items-center gap-1">
       <span className="min-w-0 truncate">{texto}</span>
       <span className="selo-divisao shrink-0 rounded-full bg-sky-100 px-1 text-sky-800" data-testid="selo-divisao"
         title={dividida.parte != null ? `Esta linha mostra ${dividida.casadas} das ${dividida.partes} contas do lançamento` : `Classificação dividida em ${dividida.partes} contas`}>
-        {dividida.parte != null ? `${dividida.casadas} de ${dividida.partes} contas` : 'dividido'}
+        {textoDoSeloDaDivisao(dividida)}
       </span>
     </span>
   );

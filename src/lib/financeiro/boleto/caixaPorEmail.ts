@@ -74,7 +74,8 @@ export type ConsultaDaNota = NotaNoSistema | null | 'erro' | undefined;
 /** A prévia da caixa para UM boleto (a `fn_boleto_entrar` com `p_simular`): `undefined` = perguntando. */
 export type ConsultaDoBoleto = RespostaDeEntrar | { ok: 'erro'; frase: string } | undefined;
 
-export type Acao = 'lancar_nota' | 'vincular_nota' | 'vincular_boleto' | 'guardar' | 'desfazer' | 'ignorar' | 'senha' | 'abrir_folha' | 'abrir_resumo' | 'anexar_rateio';
+/** CAIXA-BOLETO-CRIA-01 — `criar_boleto`: abre o Novo lançamento de verdade pré-preenchido pelo boleto (só quem lança: `podeLancar`) */
+export type Acao = 'lancar_nota' | 'vincular_nota' | 'vincular_boleto' | 'guardar' | 'desfazer' | 'ignorar' | 'senha' | 'abrir_folha' | 'abrir_resumo' | 'anexar_rateio' | 'criar_boleto';
 
 /** CAIXA-GUARDAR-01: o motivo do boleto tirado da caixa pelo "Desfazer" do guardado (a trilha do boleto o guarda). */
 export const MOTIVO_DO_DESFEITO = 'guardado por engano — desfeito';
@@ -211,7 +212,7 @@ export function linhaDaNota(chave: string, fontes: string[], tiposDosArquivos: (
 
 /** A linha de UM boleto (lido de um arquivo, ou guardado na caixa). */
 export function linhaDoBoleto(chave: string, fontes: string[], arquivo: string, arquivoTitulo: string, b: BoletoLido, consulta: ConsultaDoBoleto,
-  hoje: string, guardadoId: string | null): LinhaDaCaixa {
+  hoje: string, guardadoId: string | null, podeLancar = false): LinhaDaCaixa {
   const antigo = ehAntigo(b.vencimento, hoje);
   let noSistema: LinhaDaCaixa['noSistema'];
   let acoes: Acao[];
@@ -239,14 +240,21 @@ export function linhaDoBoleto(chave: string, fontes: string[], arquivo: string, 
     } else if (consulta.candidatos.length) {
       const t = textoDoAchado(consulta.candidatos);
       noSistema = { selo: seloDoAchado(consulta.candidatos), texto: t, titulo: t };
-      acoes = ['vincular_boleto', 'ignorar'];
+      /* CAIXA-BOLETO-CRIA-01 D2 — achado LONGE (o caso Allianz): "Ligar e mover" primeiro; "Criar mesmo assim" por último */
+      acoes = consulta.candidatos[0].tipo === 'longe' && podeLancar ? ['vincular_boleto', 'criar_boleto', 'ignorar'] : ['vincular_boleto', 'ignorar'];
     } else {
-      const t = 'nenhum lançamento parecido · "Guardar" põe na caixa e ele liga quando o lançamento existir';
+      /* CAIXA-BOLETO-CRIA-01 D1 — nada parecido: "Criar lançamento" (o Novo pré-preenchido; liga o boleto ao salvar) */
+      const t = podeLancar
+        ? 'nenhum lançamento parecido · "Criar lançamento" abre o Novo com os dados do boleto · "Guardar" põe na caixa e ele liga quando o lançamento existir'
+        : 'nenhum lançamento parecido · "Guardar" põe na caixa e ele liga quando o lançamento existir';
       noSistema = { selo: SELO.sem_lancamento, texto: 'nenhum lançamento parecido', titulo: t };
-      acoes = guardadoId || consulta.jaExiste ? ['ignorar'] : ['guardar', 'ignorar'];
+      const criar: Acao[] = podeLancar ? ['criar_boleto'] : [];
+      acoes = guardadoId || consulta.jaExiste ? [...criar, 'ignorar'] : [...criar, 'guardar', 'ignorar'];
     }
   }
   if (antigo && b.vencimento) {
+    /* CAIXA-BOLETO-CRIA-01 — boleto VENCIDO (antigo) não cria lançamento: o caminho dele é ligar ao que já existe (ou ignorar) */
+    acoes = acoes.filter((a) => a !== 'criar_boleto');
     const t = fraseDoVencido(b.vencimento, hoje);
     noSistema = { selo: SELO.antigo, texto: t, titulo: `${t} (${dataBR(b.vencimento)}) · ${noSistema.titulo}` };
     acoes = ['ignorar', ...acoes.filter((a) => a !== 'ignorar')];
@@ -415,7 +423,7 @@ export function linhasDasFontes(fontes: readonly FonteParaMontar[], notas: Recor
       l.boletos.forEach((b, i) => {
         const chave = `${f.chave}#${b.codigoBarras}`;
         const arquivo = l.boletos.length > 1 ? `${f.nome} · ${i + 1} de ${l.boletos.length}` : f.nome;
-        const linha = linhaDoBoleto(chave, [f.chave], arquivo, f.nome, b, boletos[chave], hoje, null);
+        const linha = linhaDoBoleto(chave, [f.chave], arquivo, f.nome, b, boletos[chave], hoje, null, podeLancar);
         linhas.push(feitos.has(chave) ? comoFeito(linha) : linha);
       });
     } else if (l.k === 'folha') {
@@ -514,7 +522,7 @@ export function fontesAntigas(linhas: readonly LinhaDaCaixa[]): string[] {
 
 /** O grupo dos boletos já GUARDADOS na caixa sem lançamento (novo / sem par). */
 export function grupoDosGuardados(itens: readonly ItemDaCaixa[], boletos: Record<string, ConsultaDoBoleto>, hoje: string,
-  feitos: ReadonlySet<string>): GrupoDaCaixa | null {
+  feitos: ReadonlySet<string>, podeLancar = false): GrupoDaCaixa | null {
   const sem = itens.filter((i) => (i.boleto.situacao === 'novo' || i.boleto.situacao === 'sem_par') && i.boleto.id);
   if (!sem.length) return null;
   const linhas = sem.map((i) => {
@@ -523,7 +531,7 @@ export function grupoDosGuardados(itens: readonly ItemDaCaixa[], boletos: Record
     const b: BoletoLido = { codigoBarras: i.boleto.codigoBarras, linha: i.boleto.linhaDigitavel, vencimento: i.boleto.vencimento, valor: i.boleto.valor,
       beneficiario: i.boleto.beneficiarioNome };
     const nome = i.boleto.arquivoNome ?? 'boleto na caixa';
-    const l = linhaDoBoleto(chave, [chave], nome, nome, b, boletos[chave], hoje, id);
+    const l = linhaDoBoleto(chave, [chave], nome, nome, b, boletos[chave], hoje, id, podeLancar);
     if (feitos.has(chave)) return comoFeito(l);
     /* CAIXA-GUARDAR-01: o guardado se desfaz — antes do "Ignorar" do fim; no ANTIGO o "Ignorar" segue sugerido (1º) e o Desfazer vai ao fim */
     const acoes: Acao[] = l.antigo ? [...l.acoes, 'desfazer'] : [...l.acoes.filter((a) => a !== 'ignorar'), 'desfazer', 'ignorar'];
@@ -562,8 +570,47 @@ export const contarAResolver = (grupos: readonly GrupoDaCaixa[]): number =>
 /* ═══ os botões ═══ */
 export const ROTULO_DA_ACAO: Record<Acao, string> = {
   lancar_nota: 'Lançar nota', vincular_nota: 'Vincular', vincular_boleto: 'Vincular', guardar: 'Guardar', desfazer: 'Desfazer', ignorar: 'Ignorar',
-  senha: 'Senha', abrir_folha: 'Abrir', abrir_resumo: 'Abrir', anexar_rateio: 'Anexar ao rateio',
+  senha: 'Senha', abrir_folha: 'Abrir', abrir_resumo: 'Abrir', anexar_rateio: 'Anexar ao rateio', criar_boleto: 'Criar lançamento',
 };
+/** CAIXA-BOLETO-CRIA-01 D2 — a prévia achou o lançamento LONGE do vencimento (o mesmo CNPJ e valor): o 1º candidato e quantos dias. PURO. */
+export function achadoLonge(l: LinhaDaCaixa): { vencimento: string | null; dias: number | null } | null {
+  const p = l.previa;
+  if (!p || p.ok !== true || !('candidatos' in p)) return null;
+  const c = p.candidatos[0];
+  if (!c || c.tipo !== 'longe') return null;
+  return { vencimento: c.lancamentos[0]?.vencimento ?? null, dias: c.dias ?? null };
+}
+/** O rótulo do botão NA LINHA: o achado longe vira "Ligar e mover para dd/mm" e "Criar mesmo assim"; o resto, o de sempre. PURO. */
+export function rotuloDaAcaoNaLinha(a: Acao, l: LinhaDaCaixa): string | null {
+  const longe = achadoLonge(l);
+  if (!longe) return null;
+  if (a === 'vincular_boleto' && l.vencimento) return `Ligar e mover para ${dataBR(l.vencimento).slice(0, 5)}`;
+  if (a === 'criar_boleto') return 'Criar mesmo assim';
+  return null;
+}
+
+/** CAIXA-BOLETO-CRIA-01 D1 — o PREFILL do Novo lançamento pelo boleto (o mesmo `prefill` do "Novo a partir da nota"): saída, valor, vencimento,
+ *  competência = o vencimento (editável: a regra da casa, competência antes do vencimento), Programado, forma Boleto, o fornecedor pelo CNPJ do
+ *  beneficiário (achado na lista do cliente: ativo e com o mesmo documento) e a descrição. A linha digitável entra pela `fn_boleto_programar` ao
+ *  ligar (a mesma de hoje). PURO. */
+export interface PrefillDoBoleto {
+  tipo_operacao: string; valor?: number; data_vencimento?: string; data_competencia?: string; status_transacao: string; forma_pagamento: string;
+  descricao: string; favorecido_id?: string;
+}
+export function prefillDoBoleto(l: LinhaDaCaixa, fornecedores: readonly { id: string; cpf_cnpj?: string | null; ativo?: boolean | null }[]): PrefillDoBoleto {
+  const p = l.previa;
+  const doc = (p && p.ok === true && 'boleto' in p ? p.boleto.beneficiarioDocumento ?? '' : '').replace(/\D/g, '');
+  const forn = doc ? fornecedores.find((f) => f.ativo !== false && (f.cpf_cnpj ?? '').replace(/\D/g, '') === doc) : undefined;
+  const nome = l.emitente ?? l.boleto?.beneficiario ?? 'boleto';
+  return {
+    tipo_operacao: '2-Saídas', status_transacao: 'programado', forma_pagamento: 'Boleto',
+    ...(l.valor != null ? { valor: l.valor } : {}),
+    ...(l.vencimento ? { data_vencimento: l.vencimento, data_competencia: l.vencimento } : {}),
+    descricao: l.vencimento ? `${nome} · boleto ${dataBR(l.vencimento)}` : `${nome} · boleto`,
+    ...(forn ? { favorecido_id: forn.id } : {}),
+  };
+}
+
 /** A prévia diz que o boleto já existe E já está ligado a lançamento (o "Vincular" só resolve a linha). */
 export function boletoJaLigado(p: LinhaDaCaixa['previa']): boolean {
   return !!p && 'jaExiste' in p && p.jaExiste && p.situacao.lancamentos.length > 0;
@@ -571,6 +618,9 @@ export function boletoJaLigado(p: LinhaDaCaixa['previa']): boolean {
 export function tituloDaAcao(a: Acao, l: LinhaDaCaixa): string {
   switch (a) {
     case 'lancar_nota': return 'abre a prévia do "+ Da nota" com este arquivo: nada é gravado antes de você confirmar';
+    case 'criar_boleto': return achadoLonge(l)
+      ? `já existe ${l.noSistema.texto}: confira antes — "Criar mesmo assim" abre o Novo com os dados do boleto`
+      : 'abre o Novo lançamento com os dados do boleto (fornecedor, valor, vencimento, Programado, Boleto): nada é gravado antes de você salvar; ao salvar, o boleto fica ligado';
     case 'vincular_nota': return 'a nota já está no lançamento: marca como resolvido';
     case 'vincular_boleto': return boletoJaLigado(l.previa)
       ? 'o boleto já está ligado: marca como resolvido' : `liga o boleto a: ${l.noSistema.texto}`;

@@ -307,6 +307,8 @@ briefing atual: nao editar, nao stagear, nao limpar, nao stash.
   dia mais frequente do cartão em 12 meses (`fn_cartao_dias_de_vencimento`); "Parcelar este lançamento" pela RPC (divisão às N) + docs às N.
 - P74b: voltar para à vista SÓ por `fn_parcelamento_voltar_a_vista` (sem parcela paga; a 1/N volta pelo `avista_original`, N−1 canceladas
   "voltou para à vista"); `fn_parcelamento_excluir` cancela a compra inteira, inclusive a 1/N — não é a volta.
+- PARCELAR-PAGO-02 (119690): PAGO PARCELA e NUNCA perde o pagamento — a 1/N paga segue paga (status, data, conta, valor; a 1ª no valor pago,
+  o resto nas demais); `status_da_tela` não rebaixa mais; `avista_original` guarda o pagamento e o Voltar o devolve (outra parcela paga recusa).
 - CARTAO-VENC-FATURA-01: o vencimento no cartão é a FATURA em TODA porta (Novo, + Da nota, prévia da nota, Parcelar este, Excel sem vencimento) por
   UMA lib (`pagamentoNoCartao.ts`: `faturaDaCompra`/`vencimentoPelaFatura`) e UMA leitura (`useDiasDaFatura`); só a data DIGITADA fica; compra no dia do fechamento = fatura seguinte; parcela k na fatura k.
 - CARTAO-FATURA-IMPORT-01: a fatura se lê no PAINEL do cartão (PDF solto → "Ler a fatura", `usePreviaDaFatura`, Ourocard BB) — prévia que SÓ LÊ (`linhasDaFatura` de

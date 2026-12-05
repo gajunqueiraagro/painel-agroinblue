@@ -111,7 +111,7 @@ export type PedidoDoModal =
   | { k: 'novo'; prefill: {
       conta_bancaria_id: string; valor: number; data_competencia: string; data_vencimento?: string; descricao: string; tipo_operacao: string;
       status_transacao: string; forma_pagamento: string; plano_conta_id?: string; fazenda_id?: string } }
-  | { k: 'editar'; id: string; mudar: { conta_bancaria_id: string; data_vencimento?: string; valor?: number } };
+  | { k: 'editar'; id: string; mudar: { conta_bancaria_id: string; data_vencimento?: string; valor?: number; status_transacao?: string; data_pagamento?: string } };
 
 export function pedidoDoModal(x: LinhaDoGrupo, contaDoCartao: string, vencimento: string | null): PedidoDoModal | null {
   const s = situacaoDaLinha(x);
@@ -146,7 +146,7 @@ export function rodapeDaTabela(linhas: readonly LinhaDoGrupo[]): string {
  * "já paga em outra fatura" e o favorecido diferente vão como CONFIRA (o operador decide no detalhe, com os dois lados à vista).
  */
 export const LIMITE_DO_LOTE = 0.1;
-export interface AjusteDoLote { ordem: number; lancamentoId: string; campo: 'valor' | 'vencimento'; hoje: string; fica: string; porque: string }
+export interface AjusteDoLote { ordem: number; lancamentoId: string; campo: 'valor' | 'vencimento' | 'conta' | 'status' | 'pagamento'; hoje: string; fica: string; porque: string }
 export interface LoteDeAjustes { vao: AjusteDoLote[]; confira: { ordem: number; porque: string }[] }
 
 export function loteDeAjustes(linhas: readonly LinhaDoGrupo[], contaDoCartao: string, vencimento: string | null,
@@ -229,4 +229,114 @@ export function outrosCandidatos(x: LinhaDoGrupo, existentes: readonly Lancament
     .sort((a, b) => Number(b.contaId === contaDoCartao) - Number(a.contaId === contaDoCartao)
       || Number(b.vencimento === vencimento) - Number(a.vencimento === vencimento) || Number(b.valorCent === v) - Number(a.valorCent === v))
     .slice(0, limite);
+}
+
+/* ═══ CARTAO-FATURA-06 · mock v4 aprovado (Gabriel 02/12 09:31): a linha diz TUDO e a AÇÃO em frase (o quê · de → para) ═══ */
+export type AcaoDaLinha = 'conta' | 'cartao' | 'venc' | 'valor' | 'pago' | 'lancar' | 'nada';
+export const ORDEM_DAS_ACOES: readonly AcaoDaLinha[] = ['conta', 'cartao', 'venc', 'valor', 'pago', 'lancar', 'nada'];
+export const ROTULO_DA_ACAO: Record<AcaoDaLinha, string> = {
+  conta: 'Trocar conta', cartao: 'Trocar cartão', venc: 'Mudar vencimento', valor: 'Mudar valor', pago: 'Marcar pago', lancar: 'Lançar', nada: 'Nada a fazer',
+};
+export interface FraseDaAcao { acao: AcaoDaLinha; curta: string; inteira: string }
+const pagoOuConciliado = (s: string) => s === 'realizado' || s === 'conciliado';
+const ehCartao = (nome: string) => /cart[aã]o/i.test(nome);
+
+/** a ação da linha: a 1ª coisa a fazer dá o chip; a frase inteira diz tudo (conta, vencimento, valor, pagamento) */
+export function acaoDaLinha(x: LinhaDoGrupo, contaDoCartao: string, vencimento: string | null, nomeDaConta: (id: string) => string): FraseDaAcao {
+  const s = situacaoDaLinha(x); const e = x.existente;
+  const venc = ddmmaaaa(vencimento); const vencCurto = vencimento ? `${vencimento.slice(8, 10)}/${vencimento.slice(5, 7)}` : '—';
+  if (s === 'pagamento') return { acao: 'nada', curta: 'Nada: pagamento da fatura anterior', inteira: `Pagamento da fatura anterior (${ddmmaaaa(x.linha.dataCompra)}) = transferência: casa com o débito no banco` };
+  if (s === 'anulam') return { acao: 'nada', curta: 'Nada: anuidade e desconto se anulam', inteira: 'A anuidade e o desconto dela se anulam: nada a lançar' };
+  if (!e) return { acao: 'lancar', curta: 'Lançar neste cartão', inteira: `Lançar neste cartão: não existe no sistema (venc. ${venc})` };
+  const partes: string[] = []; let acao: AcaoDaLinha | null = null; let curta = '';
+  if (e.contaId !== contaDoCartao) {
+    const de = nomeDaConta(e.contaId); acao = ehCartao(de) ? 'cartao' : 'conta';
+    partes.push(`${acao === 'cartao' ? 'Trocar cartão' : 'Trocar conta'}: ${de} → ${nomeDaConta(contaDoCartao)}`);
+    curta = `${acao === 'cartao' ? 'Trocar cartão' : 'Trocar conta'} → este cartão`;
+  }
+  if (vencimento && e.vencimento !== vencimento) {
+    partes.push(`vencimento ${ddmmaaaa(e.vencimento)} → ${venc}`);
+    if (!acao) { acao = 'venc'; curta = `Mudar venc. → ${vencCurto}`; }
+  }
+  const fatura = Math.abs(x.linha.valorCent);
+  if (e.valorCent !== fatura) {
+    partes.push(`valor ${reais(e.valorCent)} → ${reais(fatura)}`);
+    if (!acao) { acao = 'valor'; curta = `Mudar valor → ${reais(fatura)}`; }
+  }
+  if (!pagoOuConciliado(e.status)) {
+    partes.push(`marcar pago em ${venc}`);
+    if (!acao) { acao = 'pago'; curta = `Marcar pago ${vencCurto}`; } else curta += ` · pagar ${vencCurto}`;
+  }
+  if (!acao) return { acao: 'nada', curta: 'Nada: já está certo', inteira: `Já está certo neste cartão, venc. ${venc}${pagoOuConciliado(e.status) ? ', pago' : ''}` };
+  return { acao, curta, inteira: partes.join(' · ') };
+}
+export function contagemDasAcoes(linhas: readonly FraseDaAcao[]): Record<AcaoDaLinha | 'todas', number> {
+  const c = { todas: linhas.length, conta: 0, cartao: 0, venc: 0, valor: 0, pago: 0, lancar: 0, nada: 0 };
+  for (const l of linhas) c[l.acao] += 1;
+  return c;
+}
+/** a faixa × SISTEMA (a conta da Conciliação, SSOT): o total da fatura × o PAGO neste cartão neste vencimento (saídas realizadas/conciliadas) */
+export function pagoNoVencimento(existentes: readonly LancamentoNoCartao[], contaDoCartao: string, vencimento: string | null): number {
+  return existentes.filter((e) => e.contaId === contaDoCartao && vencimento != null && e.vencimento === vencimento && pagoOuConciliado(e.status))
+    .reduce((t, e) => t + e.valorCent, 0);
+}
+/** o subtotal do PORTADOR (o "Total cartão (final X)" do PDF): a soma das linhas da fatura com aquele final (fora o pagamento) */
+export function totalDoPortador(linhas: readonly LinhaDoGrupo[], final: string): number {
+  return linhas.filter((x) => x.linha.finalCartao === final && x.linha.tipo !== 'pagamento').reduce((t, x) => t + x.linha.valorCent, 0);
+}
+
+/**
+ * CARTAO-FATURA-06 (mock v4): o lote do "Aplicar" pela AÇÃO da linha — trocar conta/cartão e mudar vencimento (o `mover` do gravador de
+ * hoje, para este cartão e o vencimento desta fatura; o valor junto se também difere) e mudar valor (o `ajustar`); a diferença de valor
+ * acima de 10% vai como CONFIRA. "Marcar pago" fica FORA até o lote do gesto PAGAR (abre o modal padrão com Realizado e a data já
+ * preenchidos). Cada campo com ANTES × DEPOIS.
+ */
+export function loteDaFatura(linhas: readonly LinhaDoGrupo[], contaDoCartao: string, vencimento: string | null,
+  nomeDaConta: (id: string) => string): LoteDeAjustes & { soPagar: number[] } {
+  const vao: AjusteDoLote[] = []; const confira: { ordem: number; porque: string }[] = []; const soPagar: number[] = [];
+  for (const x of linhas) {
+    const e = x.existente; if (!e) continue;
+    const a = acaoDaLinha(x, contaDoCartao, vencimento, nomeDaConta);
+    if (a.acao === 'nada' || a.acao === 'lancar') continue;
+    if (a.acao === 'pago') { soPagar.push(x.linha.ordem); continue; }
+    const o = x.linha.ordem; const fatura = Math.abs(x.linha.valorCent); const delta = fatura - e.valorCent;
+    if (delta !== 0 && Math.abs(delta) > LIMITE_DO_LOTE * fatura) {
+      confira.push({ ordem: o, porque: `diferença de valor grande (${reais(e.valorCent)} no sistema × ${reais(fatura)} na fatura) — confira no detalhe` });
+      continue;
+    }
+    if (e.contaId !== contaDoCartao) vao.push({ ordem: o, lancamentoId: e.id, campo: 'conta', hoje: nomeDaConta(e.contaId), fica: nomeDaConta(contaDoCartao), porque: 'a compra está nesta fatura' });
+    if (vencimento && e.vencimento !== vencimento) vao.push({ ordem: o, lancamentoId: e.id, campo: 'vencimento', hoje: ddmmaaaa(e.vencimento), fica: ddmmaaaa(vencimento), porque: 'o vencimento desta fatura' });
+    if (delta !== 0) vao.push({ ordem: o, lancamentoId: e.id, campo: 'valor', hoje: reais(e.valorCent), fica: reais(fatura), porque: 'o valor da fatura' });
+    if (!pagoOuConciliado(e.status)) soPagar.push(o);
+  }
+  return { vao, confira, soPagar };
+}
+
+/**
+ * LANC-DUPLICATA-01 no FATURA-06 (Chat 02/12 09:40; caso real NJ: Cardan/Maçaneta/Cruzeta/Chicote na C/C Sicredi E relançados no cartão,
+ * Imporcate 190,00 no Ourocard E no Sicredi) — o "PROVAVELMENTE O MESMO" do lançamento casado, em OUTRA conta: mesmo valor ao centavo
+ * e (a mesma NF, ou o mesmo estabelecimento, ou a competência a até 3 dias), ainda não usado por outra linha da fatura, não conciliado.
+ * A REGRA é esta (uma só; o @Code 4 usa a mesma). O "Juntar" é a função do @Code 4.
+ */
+export function duplicataProvavel(x: LinhaDoGrupo, existentes: readonly LancamentoNoCartao[], usados: ReadonlySet<string>): LancamentoNoCartao | null {
+  const e = x.existente; if (!e) return null;
+  const dias = (a: string | null, b: string | null) => (a && b ? Math.abs(Date.parse(`${a}T00:00:00Z`) - Date.parse(`${b}T00:00:00Z`)) / 86400000 : 99);
+  const nf = (s: string | null | undefined) => (s ?? '').replace(/\D/g, '').replace(/^0+/, '');
+  const palavras = (s: string) => s.toLowerCase().normalize('NFD').replace(/[̀-ͯ]/g, '').split(/[^a-z0-9]+/).filter((p) => p.length >= 4);
+  const ws = new Set([...palavras(e.descricao), ...palavras(e.fornecedor ?? '')]);
+  return existentes.find((o) => o.id !== e.id && !usados.has(o.id) && o.contaId !== e.contaId && o.valorCent === e.valorCent && o.status !== 'conciliado'
+    && ((nf(o.nf) !== '' && nf(o.nf) === nf(e.nf)) || [...palavras(o.descricao), ...palavras(o.fornecedor ?? '')].some((p) => ws.has(p))
+      || dias(o.competencia, e.competencia) <= 3)) ?? null;
+}
+
+/** CARTAO-FATURA-06: o pedido ao MODAL PADRÃO pela AÇÃO da linha — "Marcar pago" abre o lançamento com Realizado e a data de pagamento
+ *  = o vencimento desta fatura (a regra fixa do cartão); trocar conta/cartão, venc. e valor abrem com este cartão, o venc. e o valor da
+ *  fatura (e pago, se ainda não estava); "Lançar" = o Novo preenchido pela linha (o de sempre). */
+export function pedidoDaAcao(x: LinhaDoGrupo, contaDoCartao: string, vencimento: string | null, acao: AcaoDaLinha): PedidoDoModal | null {
+  const e = x.existente;
+  if (acao === 'lancar') return pedidoDoModal({ ...x, gesto: 'lancar' }, contaDoCartao, vencimento);
+  if (!e || acao === 'nada') return null;
+  const pagar = !pagoOuConciliado(e.status) && vencimento ? { status_transacao: 'realizado', data_pagamento: vencimento } : {};
+  return { k: 'editar', id: e.id, mudar: { conta_bancaria_id: contaDoCartao, ...(vencimento ? { data_vencimento: vencimento } : {}),
+    ...(e.valorCent !== Math.abs(x.linha.valorCent) ? { valor: Math.abs(x.linha.valorCent) / 100 } : {}), ...pagar } };
 }

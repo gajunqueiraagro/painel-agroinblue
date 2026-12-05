@@ -13,8 +13,8 @@ import { prontoDaResposta } from '@/hooks/useProntoDoLancamento';
 describe('FIN-PRONTO-PAGAR-03', () => {
   it('P1 G3: falta nota ou recibo', () => {
     expect(partesDoPronto('falta_chave+falta_nota_ou_recibo')).toEqual(['falta_chave', 'falta_nota_ou_recibo']);
-    expect(oQueFalta('falta_nota_ou_recibo')).toBe('falta nota ou recibo');
-    expect(oQueFalta('falta_chave+falta_nota_ou_recibo')).toBe('falta nota ou recibo · cadastrar chave Pix');
+    expect(oQueFalta('falta_nota_ou_recibo')).toBe('falta NF ou recibo');  /* PAGAR-O-QUE-FALTA-01 D1: "NF" (era "nota") */
+    expect(oQueFalta('falta_chave+falta_nota_ou_recibo')).toBe('falta NF ou recibo e chave Pix');  /* D1: a chave Pix é "coisa" */
     expect(faltaDocumento('falta_nota_ou_recibo')).toBe(true);
     expect(acoesDoPronto('falta_nota_ou_recibo').map(a => a.rotulo)).toEqual(['Anexar NF ou recibo', 'Sem NF…']);
   });
@@ -26,14 +26,14 @@ describe('FIN-PRONTO-PAGAR-03', () => {
     expect(itensDoPronto('pronto_guia', null)[0]).toEqual({ ok: true, rotulo: 'Pagamento', detalhe: 'guia anexada' });
   });
   it('P3 a V3 conhece os dois', () => {
-    expect(textoDoPronto('falta_nota_ou_recibo')).toBe('falta nota ou recibo');
-    expect(textoDoPronto('falta_boleto+falta_nota_ou_recibo')).toBe('falta nota ou recibo · falta boleto');
+    expect(textoDoPronto('falta_nota_ou_recibo')).toBe('falta NF ou recibo');
+    expect(textoDoPronto('falta_boleto+falta_nota_ou_recibo')).toBe('falta NF ou recibo · falta boleto');
     expect(textoDoPronto('pronto_guia')).toBe('pronto ✓');
   });
   it('P4 o ponto do Resumo pela resposta do banco', () => {
     expect(prontoDaResposta({ pronto_pagar: 'pronto_guia', pronto_cor: 'verde' }, '2026-12-18', '2026-12-01')).toEqual({ cor: 'verde', dica: 'pronto para pagar' });
     expect(prontoDaResposta({ pronto_pagar: 'falta_nota_ou_recibo', pronto_cor: 'vermelho' }, '2026-12-02', '2026-12-01'))
-      .toEqual({ cor: 'vermelho', dica: 'vence amanhã · falta nota ou recibo' });
+      .toEqual({ cor: 'vermelho', dica: 'vence amanhã · falta NF ou recibo' });
     expect(prontoDaResposta({ pronto_pagar: 'codigo_novo', pronto_cor: 'verde' }, null, '2026-12-01')).toBeNull();
     expect(prontoDaResposta({ pronto_pagar: 'pronto_boleto', pronto_cor: null }, null, '2026-12-01')).toBeNull();
     expect(prontoDaResposta(null, null, '2026-12-01')).toBeNull();

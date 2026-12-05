@@ -9,7 +9,7 @@ import {
 
 interface L { id: string; venc: string | null; comp: string | null; valor: number; desc: string; forn: string; nf: string }
 const chaves = (l: L): ChavesDaLinhaCpr => ({
-  comp: l.comp, venc: l.venc, banco: '', descricao: l.desc, fornecedor: l.forn, subcentro: '', nf: l.nf, status: '', valor: l.valor,
+  comp: l.comp, venc: l.venc, banco: '', descricao: l.desc, fornecedor: l.forn, subcentro: '', nf: l.nf, status: 6, valor: l.valor,
 });
 const l = (id: string, venc: string | null, valor: number, o: Partial<L> = {}): L => ({ id, venc, comp: venc, valor, desc: id, forn: '', nf: '', ...o });
 const ids = (ls: L[]) => ls.map((x) => x.id);
