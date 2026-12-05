@@ -331,7 +331,7 @@ const CENARIOS = [
   { nome: 'produtores', url: 'tela=produtores&barra=32', estados: [
     ['aba Fazendas', botao(/^Fazendas/)], ['aba Fiscal', botao(/^Fiscal( e Reforma)?$/)], ['aba Contas', botao(/^Contas/)],
     ['aba Contabilidade', botao(/^Contab(ilidade|\.)$/)],   // CONTADOR-CONTATOS-01: a 7ª aba
-    ['aba Certificado', botao(/^Certif(icado digital|\.)$/)], ['aba Grupo', botao(/^Grupo/)], ['aba Identificação', botao(/^Ident(ificação|\.)$/)],
+    ['aba Certificado', botao(/^Certif(icado( digital)?|\.)$/)], ['aba Grupo', botao(/^Grupo/)], ['aba Identificação', botao(/^Ident(ificação|\.)$/)],
     ['o terceiro', botao(/Terceiro Exemplo/)], ['a PJ', botao(/Agropecuária Exemplo/)], ['o inativo', botao(/Produtor Antigo Exemplo/)],
     ['de volta à produtora', botao(/Produtora Sintética/)],
   ] },

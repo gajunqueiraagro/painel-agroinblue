@@ -3293,7 +3293,17 @@ if (tela === 'mesclar') {
       };
     }
     const { contabilEmMemoria, CONTABIL_DA_BANCADA } = await import('@/lib/contabil/contabilFicticio');
-    montar(<ProdutoresApiProvider api={API_PRODUTORES}><ProdutoresTela contabil={contabilEmMemoria(CONTABIL_DA_BANCADA)} /></ProdutoresApiProvider>);
+    /* CADASTROS-PADRAO-01 — a tabela do IBGE SINTÉTICA (o pior caso: o nome mais longo do Brasil na lista de MS, para medir o gatilho) */
+    const MUNICIPIOS_SINT = [
+      { cod_ibge: '5002704', nome: 'Campo Grande', uf: 'MS' }, { cod_ibge: '5003207', nome: 'Corumbá', uf: 'MS' },
+      { cod_ibge: '5099999', nome: 'Município Sintético de Nome Bem Comprido do Mato Grosso do Sul', uf: 'MS' },
+      { cod_ibge: '5103403', nome: 'Cuiabá', uf: 'MT' }, { cod_ibge: '3541406', nome: 'Presidente Prudente', uf: 'SP' },
+    ];
+    const bancoAntes = g.__bancoBancada;
+    g.__bancoBancada = { ...(bancoAntes ?? { rpc: () => null }),
+      from: (t: string, e: any) => (t === 'municipios_ibge' ? MUNICIPIOS_SINT.filter((m) => m.uf === e?.eq?.uf) : bancoAntes?.from ? bancoAntes.from(t, e) : []) };
+    montar(<ProdutoresApiProvider api={API_PRODUTORES}><ProdutoresTela contabil={contabilEmMemoria(CONTABIL_DA_BANCADA)}
+      modoInicial={q.get('modo') === 'editar' ? 'editar' : 'ver'} /></ProdutoresApiProvider>);
   };
   void montarProdutores();
 } else if (tela === 'lcdpr-conferencia') {

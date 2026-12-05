@@ -1603,7 +1603,7 @@ const CENARIOS = [
     const seq = (...f) => async (p) => { for (const x of f) await x(p); };
     const clicar = (sel) => async (p) => { await p.locator(sel).first().click(); await p.waitForTimeout(600); };
     return [
-      { nome: 'produtores', url: URL, tamanhos: T },
+      { nome: 'produtores', url: URL, tamanhos: [...T, [1168, 657]] },
       { nome: 'produtores-fazendas', url: URL, tamanhos: T, antes: aba('Fazendas') },
       { nome: 'produtores-fiscal', url: URL, tamanhos: T, antes: aba('Fiscal') },
       { nome: 'produtores-contas', url: URL, tamanhos: T, antes: aba('Contas') },
@@ -1621,6 +1621,9 @@ const CENARIOS = [
       { nome: 'produtores-terceiro', url: URL, tamanhos: T, antes: seq(titular('Terceiro Exemplo'), aba('Fazendas')) },
       { nome: 'produtores-pj', url: URL, tamanhos: T, antes: titular('Agropecuária Exemplo') },
       { nome: 'produtores-novo', url: URL, tamanhos: T, antes: clicar('[data-testid="produtores-novo"]') },
+      /* CADASTROS-PADRAO-01 — a ficha abre em VER (produtores, produtores-pj); o formulário segue medido em EDITAR (&modo=editar), PF e PJ */
+      { nome: 'produtores-editar', url: `${URL}&modo=editar`, tamanhos: [...T, [1168, 657]] },
+      { nome: 'produtores-pj-editar', url: `${URL}&modo=editar`, tamanhos: T, antes: titular('Agropecuária Exemplo') },
       { nome: 'produtores-composicao', url: URL, tamanhos: T, regiao: '[role="dialog"]',
         antes: seq(aba('Fazendas'), clicar('[data-testid="produtor-fazenda"] button[title="editar a composição desta fazenda"]')) },
       { nome: 'produtores-acordo', url: URL, tamanhos: T, regiao: '[role="dialog"]', antes: seq(aba('Fazendas'), clicar('[data-testid="produtor-acordo-novo"]')) },

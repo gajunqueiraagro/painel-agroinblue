@@ -3,6 +3,8 @@
  * composição e de acordo de rateio). Movida VERBATIM do ProdutoresTela (o comentário e as classes byte a byte).
  */
 import { cn } from '@/lib/utils';
+import { REGUA_CAMPO } from '@/components/ui/bloco-formulario';
+import { CLASSE_REGUA } from '@/lib/ui/regua';
 
 /* PROD-CAMPOS-01 (mock aprovado pelo Gabriel 16/11 09:09): três camadas que não se confundem, SÓ nesta ficha (o padrão global fica como está;
    se aprovado em uso, vira o padrão dos formulários): fundo cinza · bloco (e quadro de tabela) branco com borda e sombra leve · campo
@@ -15,3 +17,8 @@ export const CAMPOS_DA_FICHA = cn(
   '[&_.border-input]:bg-white [&_.border-input:not([class*=amber]):not([class*=destructive])]:border-[#aab6c4]',
   '[&_.border-input:focus-visible]:border-[#1F3A5F] [&_.border-input:focus-visible]:ring-2 [&_.border-input:focus-visible]:ring-[#1F3A5F]/15 [&_.border-input:focus-visible]:ring-offset-0',
 );
+
+/** PRODUTORES-TELA-02 (4): o CAMPO da ficha na RÉGUA ÚNICA (24 / 10) — o token por cima do REGUA_CAMPO compartilhado (28 / 11), só nesta tela */
+export const CAMPO_DA_FICHA = cn(REGUA_CAMPO, CLASSE_REGUA.controle);
+/** o botão da ficha/diálogos na régua (24 / 10) */
+export const BOTAO_DA_FICHA = CLASSE_REGUA.controle;
