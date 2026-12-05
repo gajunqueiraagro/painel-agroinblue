@@ -100,7 +100,7 @@ describe('a tela: a ligação (lida da fonte)', () => {
   it('a grade de 6 colunas na ordem de hoje (FIN-FILTROS-LAYOUT-01, mock aprovado 01/12 10:21)', () => {
     const grade = tela.slice(tela.indexOf('data-testid="grade-dos-filtros"'));
     const rotulos = [...grade.matchAll(/<label className=\{LBL\}>([^<]+)<\/label>/g)].map((m) => m[1]).slice(0, 17);
-    expect(rotulos).toEqual(['Período', 'Atividade', 'Data por', 'Tipo', 'Status', 'Fazenda', 'Safra', 'Cultura', 'Conta origem', 'Conta destino',
+    expect(rotulos).toEqual(['Período', 'Atividade', 'Data por', 'Tipo', 'Status', 'Fazenda', 'Safra', 'Cultura', 'Conta', 'Conta destino', /* LANC-CONTA-COLUNA-01 (D2): "Conta origem" → "Conta" */
       'Documento', 'Produto', 'Macro', 'Grupo', 'Centro', 'Subcentro', 'Fornecedor']);
     /* FIN-FILTROS-02 (1): a grade mais baixa — 3px entre as linhas (era 4) */
     expect(tela).toContain('<div className="mt-1 grid grid-cols-6 items-start gap-x-2 gap-y-1" data-testid="grade-dos-filtros">');

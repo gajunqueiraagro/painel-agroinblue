@@ -60,7 +60,9 @@ describe('FIN-LISTA-CONTA-01 — o apelido no cadastro e na lista', () => {
     expect(iConta).toBeGreaterThan(iDoc);
     expect(iForma).toBeGreaterThan(iConta);
     expect(tela).toContain('const comConta = !(modoIntensivo && contasAmpliado);');
-    expect(tela).toContain('title={c?.nome ?? \'sem conta\'} data-testid="celula-conta">{c?.apelido ?? \'—\'}</td>');
+    /* LANC-CONTA-COLUNA-01: a célula lê a conta DO LANÇAMENTO (entrada = destino; transferência = origem → destino) — o apelido continua vindo do mapa */
+    expect(tela).toContain('const c = textoDaConta(l, contaDaColuna);');
+    expect(tela).toContain('title={c.titulo} data-testid="celula-conta">{c.texto}</td>');
     expect(tela).toContain('apelido: apelidoDaConta({ nome, tipo: c.tipo_conta, banco: c.banco, numero: c.numero_conta, apelido: c.apelido ?? null })');
   });
 });
