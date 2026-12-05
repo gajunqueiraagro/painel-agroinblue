@@ -8,9 +8,11 @@
  * Régua do CPR: texto 10 · cabeçalho 9,5 · data 9 · linha 24 · botões 22. ALTURA FIXA por bloco (nada se desloca). A tela não grava nada
  * direto: quem grava é a borda `openfinance-tecnospeed`.
  */
-import { useCallback, useEffect, useState } from 'react';
+import { useCallback, useEffect, useMemo, useState } from 'react';
+import { useEstadoTecnoSpeedAoAbrir } from '@/hooks/useEstadoTecnoSpeedAoAbrir';
 import { supabase } from '@/integrations/supabase/client';
 import { Loader2 } from 'lucide-react';
+import { TermoDoOpenFinance } from '@/components/openfinance/TermoDoOpenFinance';
 import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
 import { SearchableSelect } from '@/components/ui/searchable-select';
@@ -70,6 +72,10 @@ export function TecnoSpeedDoCliente({ clienteId }: { clienteId: string }) {
       .map((x: { id: string; nome_conta: string; nome_exibicao: string | null }) => ({ id: x.id, nome: x.nome_exibicao || x.nome_conta })));
   }, [clienteId]);
   useEffect(() => { void ler(); }, [ler]);
+  /* OF 13:23 (2): o estado se ATUALIZA SOZINHO ao abrir (as pendentes com consulta velha vão à TecnoSpeed; depois relê) — nunca depender do "Ver estado" */
+  const permitidasTs = useMemo(() => contas.map((c) => ({ id: c.id, item_id: '', conta_bancaria_id: null, final4: null, ativo: true, provedor: 'tecnospeed',
+    status_of: c.estado, status_em: c.consultadoEm ?? null, tipo: c.tipo })), [contas]);
+  useEstadoTecnoSpeedAoAbrir(contas.length ? permitidasTs : null, ler);
   /* o par nunca sobrevive ao formulário: saiu da chave por qualquer caminho (outro botão, Cancelar, gravou) = os campos se limpam */
   useEffect(() => { if (form !== 'chave') setChave({ id: '', segredo: '' }); }, [form]);
 
@@ -172,10 +178,13 @@ export function TecnoSpeedDoCliente({ clienteId }: { clienteId: string }) {
         </div>
       </section>
 
-      {/* 3 · as contas */}
-      <section className="flex h-[150px] flex-none flex-col gap-1 rounded-md border px-2 py-1" data-testid="tecnospeed-contas">
+      {/* 3 · OF-TERMO-01: o termo de autorização (sem ele assinado, a borda recusa o "Criar e gerar link") */}
+      <TermoDoOpenFinance clienteId={clienteId} pagadorId={pagador?.id ?? null} onMudou={() => void ler()} />
+
+      {/* 4 · as contas */}
+      <section className="flex h-[130px] flex-none flex-col gap-1 rounded-md border px-2 py-1" data-testid="tecnospeed-contas">
         <div className="flex h-[22px] items-center gap-2">
-          <span className="flex-1 text-[9.5px] font-semibold text-primary">3 · Contas na TecnoSpeed</span>
+          <span className="flex-1 text-[9.5px] font-semibold text-primary">4 · Contas na TecnoSpeed</span>
           <Button size="sm" variant="outline" className={BTN} disabled={ocupado || !pagador?.operational_cadastrada_em} title={motivoConta && !pagador?.operational_cadastrada_em ? motivoConta : undefined}
             onClick={() => { setForm('conta'); setLink(null); setAviso(null); }} data-testid="tecnospeed-nova-conta">+ Nova conta</Button>
         </div>
@@ -190,7 +199,8 @@ export function TecnoSpeedDoCliente({ clienteId }: { clienteId: string }) {
                 : contas.map((c) => (
                   <tr key={c.id} className="h-[24px] border-b" data-testid="tecnospeed-conta">
                     <td className="truncate px-1" title={c.rotulo}>{c.rotulo}</td>
-                    <td className={`whitespace-nowrap px-1 ${rotuloDoEstado(c.estado).cor}`}>● {rotuloDoEstado(c.estado).rotulo}</td>
+                    <td className={`whitespace-nowrap px-1 ${rotuloDoEstado(c.estado).cor}`} data-testid="tecnospeed-estado-celula"
+                      title={c.consultadoEm ? `consultado na TecnoSpeed ${new Date(c.consultadoEm).toLocaleString('pt-BR', { timeZone: 'America/Sao_Paulo', day: '2-digit', month: '2-digit', hour: '2-digit', minute: '2-digit' }).replace(',', '')}` : undefined}>● {rotuloDoEstado(c.estado).rotulo}</td>
                     <td className="px-1 text-[9px] tabular-nums text-muted-foreground">{dataCurta(c.desde)}</td>
                     <td className="whitespace-nowrap px-1 text-right">{c.tipo === 'BANK' && <>
                       {linkDaConta[c.id] ? <Button size="sm" variant="ghost" className={BTN_LINHA} title="O link desta conta (vale uma vez): copie e envie ao titular"
@@ -205,8 +215,8 @@ export function TecnoSpeedDoCliente({ clienteId }: { clienteId: string }) {
         </div>
       </section>
 
-      {/* o lugar FIXO do formulário aberto, do link e do aviso (70px; nada abaixo se desloca) */}
-      <section className="flex h-[70px] flex-none flex-col justify-center gap-1 rounded-md border border-dashed px-2" data-testid="tecnospeed-acao">
+      {/* o lugar FIXO do formulário aberto, do link e do aviso (60px; nada abaixo se desloca) — OF-TERMO-01: era 70, o termo levou os 10 */}
+      <section className="flex h-[60px] flex-none flex-col justify-center gap-1 rounded-md border border-dashed px-2" data-testid="tecnospeed-acao">
         {link ? (
           <div className="flex items-center gap-2" data-testid="tecnospeed-link">
             <span className="min-w-0 flex-1"><span className="block">Link para o titular autorizar — vale <b>uma vez</b>; o banco leva de 6 a 24 h para ativar depois.</span>

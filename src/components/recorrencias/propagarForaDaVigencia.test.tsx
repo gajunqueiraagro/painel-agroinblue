@@ -43,6 +43,11 @@ vi.mock('@/components/ui/date-picker', () => ({
   DatePicker: ({ value, onChange }: { value: string; onChange: (v: string) => void }) =>
     <input aria-label="data-de-mentira" value={value} onChange={e => onChange(e.target.value)} />,
 }));
+/* RECORRENCIA-MODAL-02 — Início e Fim viraram o campo de MÊS (MesDaVigencia, o seletor com busca): o mesmo substituto de sempre */
+vi.mock('./MesDaVigencia', () => ({
+  MesDaVigencia: ({ value, onChange }: { value: string; onChange: (v: string) => void }) =>
+    <input aria-label="data-de-mentira" value={value} onChange={e => onChange(e.target.value)} />,
+}));
 
 import { RecorrenciaDialog } from './RecorrenciaDialog';
 import { PropagarRecorrenciaDialog } from './PropagarRecorrenciaDialog';
@@ -62,7 +67,7 @@ const ED: Recorrencia = {
   subcentro: 'Salários e Encargos Pecuária', safraId: null, formaPagamento: null, observacao: null,
   valorBase: -5740.23, tipoOperacao: '2-Saídas', diaVencimento: 2, dataInicio: '2026-07-01', primeiroVencimento: '2026-08-02',
   dataFim: '2027-06-30', ativo: true, ultimoLancamentoGerado: '2027-06-01', fazendaId: 'f-sr',
-  valorAConfirmar: false, folha: true, proximaCompetencia: null, situacao: 'ativa', gerados: 12,
+  valorAConfirmar: false, folha: true, tipoDocumento: null, semFim: false, proximaCompetencia: null, situacao: 'ativa', gerados: 12,
 };
 
 beforeEach(() => {
