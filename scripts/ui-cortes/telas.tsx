@@ -1298,7 +1298,9 @@ if (tela === 'mesclar') {
      saldo|importacao`, aberto pela 1ª linha) e a nova conta (`&v=nova`). SINTÉTICO (`dados/contas.ts`). */
   const listaBase = q.get('n') === 'longo' ? CONTAS_BANC.CONTAS_LONGAS : CONTAS_BANC.CONTAS;
   /* CARTAO-LANCAMENTO-01 — `&cartao=1`: o cartão SINTÉTICO (k9) com os dias digitados (fecha 3, vence 10) — o modal abre nele */
-  const lista = q.get('cartao') === '1' ? listaBase.map((c: any) => (c.id === 'k9' ? { ...c, dia_fechamento: 3, dia_vencimento: 10 } : c)) : listaBase;
+  /* CONTAS-CADASTRO-02 — o pior caso do cartão: o final, o limite máximo, a conta que paga de nome mais longo (k7), como paga e o fim de semana */
+  const lista = q.get('cartao') === '1' ? listaBase.map((c: any) => (c.id === 'k9' ? { ...c, dia_fechamento: 3, dia_vencimento: 10, cartao_final: '3146',
+    limite_total: 999999999.99, paga_pela_conta_id: 'k7', forma_pagamento_fatura: 'transferencia', fim_de_semana: 'proximo_dia_util' } : c)) : listaBase;
   /* CONTAS-OF-LINHA-01 — a coluna "Open Finance" com os 5 estados (SINTÉTICO): k1 Itaú conectado (lido hoje 07:40), k2 Bradesco ligado mas o
      último aviso do item pede o titular (⚠ Reconectar), k3 BTG e k5 Bradesco Pessoal "Conectar", k4 Dinheiro "—"; `&of=link` = um link do
      titular vivo (as não ligadas viram "Link enviado"); `&of=conectar` abre o modal do "Conectar" da 1ª linha que o tem */
@@ -1395,6 +1397,8 @@ if (tela === 'mesclar') {
     const doCartao = q.get('cartao') === '1' ? [...document.querySelectorAll('[data-testid="linha-conta"]')].find((tr) => (tr.textContent ?? '').includes('Cartão Corporativo Exemplo')) : null;
     const alvo = abre === 'nova' ? document.querySelector('[data-testid="nova-conta"]') : doCartao ?? document.querySelector('[data-testid="linha-conta"]');
     (alvo as HTMLElement | null)?.click();
+    /* CADASTROS-PADRAO-01 — a conta existente abre em VER; `v=editar` passa ao formulário pelo botão Editar (as abas são as mesmas) */
+    if (abre === 'editar') setTimeout(() => (document.querySelector('[data-testid="editar-conta"]') as HTMLElement | null)?.click(), 100);
     const aba = q.get('aba');
     if (aba) setTimeout(() => (document.querySelector(`[data-testid="aba-conta-${aba}"]`) as HTMLElement | null)?.click(), 200);
   }, 400);

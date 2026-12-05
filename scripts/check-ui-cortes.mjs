@@ -2186,6 +2186,11 @@ const CENARIOS = [
       await p.locator('[data-testid="campo-inativa-desde-frase"]', { hasText: v === 'ok' ? 'Confere' : 'mova-os' }).waitFor({ state: 'attached' });
       await p.waitForTimeout(300);
     } })),
+  /* CADASTROS-PADRAO-01 — o modo VER (ficha de banco) nas mesmas abas; o cartão com o final '•••• 3146' e a conta que paga */
+  ...['dados', 'gerente', 'saldo', 'importacao'].map((aba) => ({ nome: `contas-ver-${aba}`, url: `tela=contas&barra=32&v=ver&aba=${aba}`,
+    tamanhos: TAMANHOS_DO_CONTRATO, regiao: '[data-testid="modal-conta-bancaria"]' })),
+  { nome: 'contas-ver-cartao', url: 'tela=contas&barra=32&n=longo&v=ver&aba=dados&cartao=1', tamanhos: [...TAMANHOS_DO_CONTRATO, [1366, 768]],
+    regiao: '[data-testid="modal-conta-bancaria"]' },
   ...['dados', 'saldo', 'importacao'].map((aba) => ({ nome: `contas-nova-${aba}`, url: `tela=contas&barra=32&v=nova&aba=${aba}`,
     tamanhos: TAMANHOS_DO_CONTRATO, regiao: '[data-testid="modal-conta-bancaria"]' })),
   /* UI-SIDEBAR-ESTREITA-01 — a barra lateral de verdade (V2Sidebar, `LARGURA_DA_LATERAL`) com o grupo Financeiro aberto. Com nomes que
