@@ -1296,7 +1296,8 @@ if (tela === 'mesclar') {
 } else if (tela === 'contas') {
   /* CAD-CONTAS-BANCARIAS-01 — Financeiro › Contas bancárias: a lista (`&n=longo` = o pior caso), o modal da conta (`&v=editar&aba=dados|gerente|
      saldo|importacao`, aberto pela 1ª linha) e a nova conta (`&v=nova`). SINTÉTICO (`dados/contas.ts`). */
-  const listaBase = q.get('n') === 'longo' ? CONTAS_BANC.CONTAS_LONGAS : CONTAS_BANC.CONTAS;
+  /* CONTAS-TITULAR-COLUNA-01 — `&n=sr`: as 23 contas no desenho da Santa Rita (SINTÉTICAS; 2 titulares + vazios) */
+  const listaBase = q.get('n') === 'sr' ? CONTAS_BANC.CONTAS_SR : q.get('n') === 'longo' ? CONTAS_BANC.CONTAS_LONGAS : CONTAS_BANC.CONTAS;
   /* CARTAO-LANCAMENTO-01 — `&cartao=1`: o cartão SINTÉTICO (k9) com os dias digitados (fecha 3, vence 10) — o modal abre nele */
   /* CONTAS-CADASTRO-02 — o pior caso do cartão: o final, o limite máximo, a conta que paga de nome mais longo (k7), como paga e o fim de semana */
   const lista = q.get('cartao') === '1' ? listaBase.map((c: any) => (c.id === 'k9' ? { ...c, dia_fechamento: 3, dia_vencimento: 10, cartao_final: '3146',

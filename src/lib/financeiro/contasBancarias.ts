@@ -178,7 +178,56 @@ export function celulaSaldo(c: ContaBancariaCadastro): Celula {
 /* P134: a regra única de busca (`normalizarParaBusca`), no lugar da cópia local */
 const semAcento = normalizarParaBusca;
 
-export interface FiltrosDaLista { busca: string; segmento: SegmentoDaLista; fazendaId: string | null; mostrarInativas: boolean }
+export interface FiltrosDaLista {
+  busca: string; segmento: SegmentoDaLista; fazendaId: string | null; mostrarInativas: boolean;
+  /** CONTAS-TITULAR-COLUNA-01 — as chaves de `titularNaLista` escolhidas (vazio = todos) */
+  titulares?: readonly string[];
+}
+
+/* ── CONTAS-TITULAR-COLUNA-01 (Gabriel 05/12 06:46; Chat 06:50): o TITULAR na lista (o Open Finance é por titular) ───────────────────
+   Fonte ÚNICA = o titular gravado na conta (titular_nome / titular_documento, que só a fn_fiscal_conta_titular_gravar escreve); nenhuma
+   segunda fonte. Vazio = "falta" (nunca em branco); caixa físico não tem titular ("—"). O documento aparece sempre MASCARADO. */
+export const TITULAR_VAZIO = '__sem_titular__';
+
+/** CPF ***.214.004-** · CNPJ **.345.678/0001-** (o miolo aparece, as pontas não); outro tamanho = vazio (não se mostra documento cru) */
+export function documentoMascarado(doc: string | null | undefined): string {
+  const d = (doc ?? '').replace(/\D/g, '');
+  if (d.length === 11) return `***.${d.slice(3, 6)}.${d.slice(6, 9)}-**`;
+  if (d.length === 14) return `**.${d.slice(2, 5)}.${d.slice(5, 8)}/${d.slice(8, 12)}-**`;
+  return '';
+}
+
+/** FNV-1a 32 bits em hexadecimal — só para a chave do filtro (o mesmo documento = a mesma chave; o número não aparece) */
+function resumoDoDocumento(d: string): string {
+  let h = 0x811c9dc5;
+  for (let i = 0; i < d.length; i++) { h ^= d.charCodeAt(i); h = Math.imul(h, 0x01000193) >>> 0; }
+  return h.toString(16).padStart(8, '0');
+}
+
+export interface TitularNaLista { chave: string; nome: string; title: string; falta: boolean; naoSeAplica: boolean }
+export function titularNaLista(c: Pick<ContaBancariaCadastro, 'tipo_conta' | 'banco' | 'titular_nome' | 'titular_documento'>): TitularNaLista {
+  if (ehCaixa(c)) return { chave: TITULAR_VAZIO, nome: '—', title: 'caixa físico não tem titular', falta: false, naoSeAplica: true };
+  const nome = limpo(c.titular_nome);
+  const doc = documentoMascarado(c.titular_documento);
+  if (!nome && !doc) return { chave: TITULAR_VAZIO, nome: 'falta', title: 'falta o titular da conta (o Open Finance é por titular)', falta: true, naoSeAplica: false };
+  const digitos = (c.titular_documento ?? '').replace(/\D/g, '');
+  /* a chave do filtro nunca carrega o documento (ela vai ao valor da opção, no DOM): um resumo do documento; sem ele, o nome */
+  return { chave: digitos ? `doc:${resumoDoDocumento(digitos)}` : `nome:${semAcento(nome)}`, nome: nome || doc, title: [nome, doc].filter(Boolean).join(' · '), falta: false, naoSeAplica: false };
+}
+
+/** as opções do filtro "Titular": um por titular das contas (pelo documento; sem ele, pelo nome) + "sem titular" quando há */
+export function opcoesDeTitular(contas: readonly ContaBancariaCadastro[]): Array<{ value: string; label: string; titulo?: string }> {
+  const porChave = new Map<string, { value: string; label: string; titulo?: string }>();
+  let temVazio = false;
+  for (const c of contas) {
+    const t = titularNaLista(c);
+    if (t.naoSeAplica) continue;
+    if (t.falta) { temVazio = true; continue; }
+    if (!porChave.has(t.chave)) porChave.set(t.chave, { value: t.chave, label: t.nome, titulo: t.title });
+  }
+  const lista = [...porChave.values()].sort((a, b) => a.label.localeCompare(b.label, 'pt-BR'));
+  return temVazio ? [...lista, { value: TITULAR_VAZIO, label: 'Sem titular (falta)' }] : lista;
+}
 
 /** A busca casa o nome da conta, o banco (nome curto, nome e codigo) e o gerente — sem acento e sem caixa. */
 export function filtrarContas(contas: readonly ContaBancariaCadastro[], f: FiltrosDaLista,
@@ -188,6 +237,7 @@ export function filtrarContas(contas: readonly ContaBancariaCadastro[], f: Filtr
     if (!f.mostrarInativas && !c.ativa) return false;
     if (f.segmento !== 'todas' && faixaDaConta(c) !== f.segmento) return false;
     if (f.fazendaId && c.fazenda_id !== f.fazendaId) return false;
+    if (f.titulares && f.titulares.length > 0 && !f.titulares.includes(titularNaLista(c).chave)) return false;
     if (!q) return true;
     const ref = bancos.find(b => b.nome_curto === limpo(c.banco));
     /* CONTAS-BANCARIAS-LISTA-01: a busca acha também a agência e o número da conta ("Buscar conta, banco, agência ou conta") */
@@ -581,16 +631,18 @@ export function rodapeDosTipos(mostradas: readonly ContaBancariaCadastro[], toda
 }
 
 /** As larguras FIXAS da lista (px) — o Nome fica com a sobra (corta com "…" e o nome inteiro no title). */
-export const LARGURAS_DA_LISTA = { codigo: 42, banco: 130, agencia: 70, conta: 92, fazenda: 120, openFinance: 120, situacao: 120, editar: 30, nomeMinimo: 160 } as const;
+export const LARGURAS_DA_LISTA = { codigo: 42, titular: 130, banco: 130, agencia: 70, conta: 92, fazenda: 120, openFinance: 120, situacao: 120, editar: 30, nomeMinimo: 160 } as const;
 
-/** Estreitando, some primeiro a Fazenda, depois a Agência e, no celular (~750), o Open Finance — o Nome nunca fica abaixo de 160 px.
+/** CONTAS-TITULAR-COLUNA-01: o Titular NUNCA some (é o que o Open Finance pede). Estreitando, some primeiro a Fazenda, depois a Agência e, no celular (~750), o Open Finance — o Nome nunca fica abaixo de 160 px.
  *  Medido na LARGURA DA LISTA. */
-export function colunasDaListaEscondidas(larguraDaLista: number, comOpenFinance: boolean): Set<'fazenda' | 'agencia' | 'openFinance'> {
+export function colunasDaListaEscondidas(larguraDaLista: number, comOpenFinance: boolean): Set<'fazenda' | 'agencia' | 'openFinance' | 'banco'> {
   const L = LARGURAS_DA_LISTA;
-  const fixas = L.codigo + L.banco + L.agencia + L.conta + L.fazenda + L.situacao + L.editar + (comOpenFinance ? L.openFinance : 0);
-  const s = new Set<'fazenda' | 'agencia' | 'openFinance'>();
+  const fixas = L.codigo + L.titular + L.banco + L.agencia + L.conta + L.fazenda + L.situacao + L.editar + (comOpenFinance ? L.openFinance : 0);
+  const s = new Set<'fazenda' | 'agencia' | 'openFinance' | 'banco'>();
   if (larguraDaLista < fixas + L.nomeMinimo) s.add('fazenda');
   if (larguraDaLista < fixas - L.fazenda + L.nomeMinimo) s.add('agencia');
   if (comOpenFinance && larguraDaLista < fixas - L.fazenda - L.agencia + L.nomeMinimo) s.add('openFinance');
+  /* CONTAS-TITULAR-COLUNA-01: no celular, com as três fora e ainda sem lugar para o Nome, sai o Banco (o Titular fica) */
+  if (larguraDaLista < fixas - L.fazenda - L.agencia - (comOpenFinance ? L.openFinance : 0) + L.nomeMinimo) s.add('banco');
   return s;
 }
