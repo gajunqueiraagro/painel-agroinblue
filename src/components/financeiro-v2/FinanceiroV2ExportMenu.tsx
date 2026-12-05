@@ -3,9 +3,9 @@ import { Download, FileSpreadsheet, FileText, Loader2 } from 'lucide-react';
 import { Button } from '@/components/ui/button';
 import { Popover, PopoverContent, PopoverTrigger } from '@/components/ui/popover';
 import { toast } from 'sonner';
-import {
-  carregarLogoBase64, criarDocRetratoA4, addHeader, addTituloSecao, addCardsKPI, addTabelaExecutiva, addFooterComPaginacao,
-} from '@/lib/pdf/pdfChassi';
+import { pdfDosLancamentos } from '@/lib/financeiro/pdfLancamentos';
+import { cabecalhoDoPdf, DIMENSAO_DO_PDF, linhaDoPdf, nomeDoArquivoPdf, type ContextoDoPdf } from '@/lib/financeiro/linhasDoPdfLancamentos';
+import type { LogoDoPdf } from '@/lib/pdf/pdfPaisagemFinanceiro';
 import { STATUS_FILTRO_LABEL } from '@/lib/financeiro/statusFinanceiro';
 import { format, parseISO } from 'date-fns';
 import type { LancamentoV2, DimensaoDataFinanceiro } from '@/hooks/useFinanceiroV2';
@@ -17,6 +17,7 @@ import { contasExibidasDoLancamento, type ContasExibidas } from '@/lib/financeir
 import { ErroConjuntoIncompleto } from '@/lib/financeiro/listaPaginadaV2';
 import { normalizarErro } from '@/lib/erroOperacional';
 import { livroParaExportar } from '@/lib/financeiro/livroCaixa';
+import { importarDoApp } from '@/lib/app/falhaDeVersao';
 
 interface FornecedorMap {
   id: string;
@@ -118,6 +119,9 @@ interface Props {
   dimensao: DimensaoDataFinanceiro;   // PR-FIN-GRADE-DATAS-03 — dimensão usada; identificada no arquivo
   /** LIVRO CAIXA F1 — a coluna "Livro caixa" depois do Valor (só com produtor rural no cliente, como na lista). Obrigatória: o menu é montado 2×. */
   livroCaixa: boolean;
+  /** FIN-EXPORT-PDF-03 — o que o PDF traduz (fornecedor, conta, fazenda) e o cabeçalho (cliente, período, filtros, contas). OBRIGATÓRIA pelo
+   *  mesmo motivo dos cadastros acima: o menu é montado 2×. É uma FUNÇÃO lida no clique: a tela monta o menu antes dos chips de filtro. */
+  paraOPdf: () => ContextoDoPdf;
 }
 
 function fmtDate(d: string | null) {
@@ -269,55 +273,30 @@ function contarStatus(lancamentos: LancamentoV2[]): { label: string; valor: stri
   return cards;
 }
 
-// PR-FIN-V2-EXPORT-LAYOUT-01 — PDF migrado para o chassi AGROinBLUE "Versão PDF v2" (pdfChassi).
-//   Async por causa do logo (carregarLogoBase64). Sem novo dado de banco; só o que o export já recebe.
-async function exportPDF(lancamentos: LancamentoV2[], fornecedores: FornecedorMap[], ano: string, dimensao: DimensaoDataFinanceiro, fazendaNome?: string) {
-  const rows = buildRows(lancamentos, fornecedores);
-  const totalEnt = rows.filter(r => r.sinal > 0).reduce((s, r) => s + Math.abs(r.valor), 0);
-  const totalSai = rows.filter(r => r.sinal < 0).reduce((s, r) => s + Math.abs(r.valor), 0);
-  const resultado = totalEnt - totalSai;
-
-  let logoData: string | undefined;
-  try { logoData = await carregarLogoBase64(); } catch { logoData = undefined; }
-
-  const doc = criarDocRetratoA4();
-  let y = addHeader(doc, {
-    titulo: 'Financeiro',
-    subtitulo: `${fazendaNome ? fazendaNome + ' · ' : ''}Ano ${ano} · Data por: ${DIMENSAO_LABEL[dimensao]}`,
-    infoLinha: `Gerado em ${format(new Date(), 'dd/MM/yyyy HH:mm')} · ${lancamentos.length} lançamento${lancamentos.length !== 1 ? 's' : ''}`,
-    logoData,
-  });
-
-  // Resumo Executivo — cards financeiros + resumo por status (tudo client-side).
-  y = addTituloSecao(doc, 'Resumo Executivo', y);
-  y = addCardsKPI(doc, [
-    { label: 'Entradas', valor: formatMoeda(totalEnt) },
-    { label: 'Saídas', valor: formatMoeda(totalSai) },
-    { label: 'Resultado do período', valor: formatMoeda(resultado) },
-    { label: 'Lançamentos', valor: String(lancamentos.length) },
-  ], y, { colunas: 4 });
-  const statusCards = contarStatus(lancamentos);
-  if (statusCards.length > 0) y = addCardsKPI(doc, statusCards, y, { colunas: 4 });
-
-  // Tabela padrão v2 (header azul, zebra, linha TOTAL).
-  const head = [['Comp.', 'Venc.', 'Pgto.', 'Produto', 'Fornecedor', 'Valor', 'Documento', 'Status']];
-  const body = rows.map(r => [
-    r.comp, r.venc, r.pgto, r.produto, r.fornecedor,
-    formatMoeda(r.sinal >= 0 ? Math.abs(r.valor) : -Math.abs(r.valor)),
-    r.documento, r.status,
-  ]);
-  const foot = [['', '', '', '', 'TOTAL', formatMoeda(resultado), '', '']];
-  addTabelaExecutiva(doc, {
-    head, body, startY: y,
-    opts: { foot, totalVerde: resultado >= 0, columnStyles: { 5: { halign: 'right' } } },
-  });
-
-  addFooterComPaginacao(doc);
-  const faz = fazendaNome ? `_${fazendaNome.replace(/\s+/g, '_')}` : '';
-  doc.save(`financeiro_v2_${ano}${faz}.pdf`);
+/* FIN-EXPORT-PDF-03 (Gabriel 13:35, v3 APROVADO) — o PDF é o `pdfDosLancamentos` (A4 paisagem, chassi `pdfPaisagemFinanceiro`): as linhas pelas
+   regras das colunas da grade (`linhaDoPdf`), o cabeçalho pelos chips da tela, a data pelo "Data por" da tela. O retrato antigo saiu. */
+/* o logo compacto do PDF, 9 mm de altura — o MESMO corpo do `logoDoPdfFinanceiro` do @Code 2 (pdfFinanciamentos, ainda fora da origin);
+   ⚠ DÍVIDA: quando o FINANC-PRO-02 subir, trocar por aquele import e apagar esta cópia */
+async function logoDoPdfFinanceiro(): Promise<LogoDoPdf> {
+  try {
+    /* APP-VERSAO-NOVA-01: todo import() dinâmico passa pelo dono (o pedaço que não chegou avisa o shell e sobe com a frase, nunca cru) */
+    const { carregarLogoParaPdf, medidaDoLogoPdf } = await importarDoApp(() => import('@/lib/marca/marca'));
+    const data = await carregarLogoParaPdf('compacto');
+    const um = medidaDoLogoPdf(1, 'compacto');
+    return { data, h: 9, w: 9 / um.h };
+  } catch (e) {
+    if (e instanceof Error && e.name === 'FalhaDeVersao') throw e;   // versão nova: a frase do dono vai ao toast do Exportar (não some num PDF sem logo)
+    return null;                               // o logo que não carregou por outro motivo: o PDF sai sem ele
+  }
 }
 
-export function FinanceiroV2ExportMenu({ carregarConjunto, fornecedores, ano, fazendaNome, totalCount, dimensao, fazendas, contas, safras, livroCaixa }: Props) {
+async function exportPDF(lancamentos: LancamentoV2[], dimensao: DimensaoDataFinanceiro, ctx: ContextoDoPdf) {
+  const linhas = lancamentos.map((l) => linhaDoPdf(l, ctx));
+  const doc = pdfDosLancamentos(linhas, cabecalhoDoPdf(ctx, dimensao, new Date()), { dimensao: DIMENSAO_DO_PDF[dimensao] }, await logoDoPdfFinanceiro());
+  doc.save(nomeDoArquivoPdf(ctx.cliente, ctx.periodo));
+}
+
+export function FinanceiroV2ExportMenu({ carregarConjunto, fornecedores, ano, fazendaNome, totalCount, dimensao, fazendas, contas, safras, livroCaixa, paraOPdf }: Props) {
   const [open, setOpen] = useState(false);
   const [exporting, setExporting] = useState(false);
 
@@ -346,7 +325,7 @@ export function FinanceiroV2ExportMenu({ carregarConjunto, fornecedores, ano, fa
         exportExcel(lancamentos, fornecedores, ano, dimensao, fazendaNome, { fazendas, contas, safras }, livroCaixa);
         toast.success(`Excel exportado! (${lancamentos.length} lançamentos)`);
       } else {
-        await exportPDF(lancamentos, fornecedores, ano, dimensao, fazendaNome);
+        await exportPDF(lancamentos, dimensao, paraOPdf());
         toast.success(`PDF exportado! (${lancamentos.length} lançamentos)`);
       }
     } catch (e) {

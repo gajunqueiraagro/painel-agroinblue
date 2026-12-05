@@ -73,7 +73,7 @@ describe('Exportar: a coluna "Livro caixa"', () => {
 
 describe('a tela: a coluna LC logo depois do Valor, só com produtor rural', () => {
   it('o cabeçalho LC vem logo depois do Valor, e a célula logo depois da do Valor', () => {
-    expect(tela).toMatch(/>Valor<SortIndicator field="valor" \/><\/ThDaLista>\n {18}\{comLivro && \(\n {20}<ThDaLista recuo="px-0"[^\n]*data-testid="th-livro-caixa">LC<\/ThDaLista>/);
+    expect(tela).toMatch(/>Valor<SortIndicator field="valor" \/><\/ThDaLista>\n {18}\{comLivro && \(\n {20}<ThDaLista recuo="px-0"[^\n]*data-testid="th-livro-caixa" ordenar=\{\(\) => toggleSort\('lc'\)\}>LC<SortIndicator field="lc" \/><\/ThDaLista>/);
     expect(tela).toMatch(/<\/CelulaValor>\n[^\n]*LIVRO CAIXA F1[^\n]*\n {24}\{comLivro && <CelulaDoLivro livro=\{Reflect\.get\(l, 'livro'\)\} \/>\}/);
   });
   it('22px depois do Valor; Produto −8, Fornecedor −7, Classificação −7 (a soma não muda); as contagens de coluna +1', () => {

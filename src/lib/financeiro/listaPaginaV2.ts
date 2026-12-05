@@ -10,6 +10,7 @@ import type { ModoSemCaixa, NivelClassificacao } from '@/lib/financeiro/colunasD
 import { reservaDeNumero } from '@/components/ui/regua-tabela';
 import { lerResumoPronto, type FiltroPronto, type ResumoPronto } from '@/lib/financeiro/prontoParaPagar';
 import type { FiltroDoLivro } from '@/lib/financeiro/livroCaixa';
+import { ehLista, listaDoValor } from '@/lib/filtros/selecaoMultipla';
 
 /** O estado dos filtros da tela, como ela o guarda (sentinela `__all__` = Todos). */
 export interface FiltrosDaTelaV2 {
@@ -40,7 +41,16 @@ export function filtrosDaPaginaV2(f: FiltrosDaTelaV2): Record<string, unknown> {
     ['fornecedor_id', valor(f.fornecedor)],
     ['produto', f.produto.trim() ? f.produto : undefined], ['documento', f.documento.trim() ? f.documento : undefined],
   ];
-  for (const [k, v] of por) if (v !== undefined) out[k] = v;
+  /* FIN-FILTROS-03 (3, lote 115700) — 2+ escolhidos vão como LISTA (`fazenda_ids`, `macros`…, que mandam no banco); um = o campo de sempre */
+  const LISTA: Readonly<Record<string, string>> = { fazenda_id: 'fazenda_ids', tipo_operacao: 'tipos', conta_origem: 'conta_origem_ids',
+    conta_destino: 'conta_destino_ids', macro: 'macros', grupo: 'grupos', centro: 'centros', subcentro: 'subcentros', safra: 'safras',
+    cultura: 'culturas', atividade: 'atividades' };
+  for (const [k, v] of por) {
+    if (v === undefined) continue;
+    const chaveLista = LISTA[k];
+    if (chaveLista && ehLista(v)) out[chaveLista] = listaDoValor(v);
+    else out[k] = v;
+  }
   const anos = inteiros(f.anos); const meses = inteiros(f.meses);
   if (f.periodo) { out.de = f.periodo.de; out.ate = f.periodo.ate; }
   else {
@@ -54,10 +64,22 @@ export function filtrosDaPaginaV2(f: FiltrosDaTelaV2): Record<string, unknown> {
   return out;
 }
 
-export type CampoDeOrdemV2 = 'default' | 'data' | 'venc' | 'pgto' | 'valor' | 'produto' | 'fornecedor' | 'centro' | 'status' | 'doc' | 'safra';
-/** A ordem no formato de `p_ordem`; os campos têm os MESMOS nomes do `SortField` da tela. */
-export function ordemDaPaginaV2(campo: CampoDeOrdemV2, dir: 'asc' | 'desc', nivel: NivelClassificacao): Record<string, string> {
-  return { campo, dir, nivel };
+/* FIN-ORDENAR-TODAS-01 (lote 115710) — TODA coluna ordena no banco: + faz · conta · corig · cdest · forma · anexo · lc · vinc; status pelo ciclo */
+export type CampoDeOrdemV2 = 'default' | 'data' | 'venc' | 'pgto' | 'valor' | 'produto' | 'fornecedor' | 'centro' | 'status' | 'doc' | 'safra'
+  | 'faz' | 'conta' | 'corig' | 'cdest' | 'forma' | 'anexo' | 'lc' | 'vinc';
+/** As ordens que só a TELA sabe (o apelido da conta é a sigla dela; o catálogo das formas é dela) — o banco ordena pela posição nesta lista. */
+export interface OrdensDaTelaV2 { contasEmOrdem?: readonly string[]; formasEmOrdem?: readonly string[] }
+/** A ordem no formato de `p_ordem`; os campos têm os MESMOS nomes do `SortField` da tela. A lista das contas/formas só vai quando o campo é
+ *  dela (as outras ordens seguem com o mesmo `p_ordem` de antes — a mesma chave de recorte). */
+export function ordemDaPaginaV2(campo: CampoDeOrdemV2, dir: 'asc' | 'desc', nivel: NivelClassificacao, telas: OrdensDaTelaV2 = {}): Record<string, string | string[]> {
+  const out: Record<string, string | string[]> = { campo, dir, nivel };
+  if ((campo === 'conta' || campo === 'corig' || campo === 'cdest') && telas.contasEmOrdem?.length) out.contas_em_ordem = [...telas.contasEmOrdem];
+  if (campo === 'forma' && telas.formasEmOrdem?.length) out.formas_em_ordem = [...telas.formasEmOrdem];
+  return out;
+}
+/** As contas na ordem em que a coluna Conta as MOSTRA (o apelido, pt-BR; empate pelo nome inteiro). PURA. */
+export function contasNaOrdemDoApelido(contas: ReadonlyMap<string, { nome: string; apelido: string }>): string[] {
+  return [...contas.entries()].sort(([, a], [, b]) => a.apelido.localeCompare(b.apelido, 'pt-BR') || a.nome.localeCompare(b.nome, 'pt-BR')).map(([id]) => id);
 }
 
 export interface PaginaDaListaV2 {

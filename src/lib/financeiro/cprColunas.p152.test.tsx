@@ -73,7 +73,8 @@ describe('P152 — a tela (lida da fonte)', () => {
     expect(reguaDaCpr(false, 0)).toEqual({ comp: 52, venc: 0, banco: 60, safra: 0, faz: 0, nf: 58, forma: 40, status: 66, valor: 118, saldo: 118 });
     expect(reguaDaCpr(true, 0)).toEqual({ ...reguaDaCpr(false, 0), safra: 56, faz: 26 });
     const cab = tela.slice(tela.indexOf('data-testid="cpr-cabecalho"'), tela.indexOf('{/* CAIXA INICIAL'));
-    const ordem = ["'comp'", "'venc'", "'descricao'", "'fornecedor'", "'subcentro'", 'Safra', 'Faz.', "'banco'", "'nf'", '>Forma<', "'status'", "'valor'", '>Saldo<'];
+    /* FIN-ORDENAR-TODAS-01: Safra, Faz. e Forma também ordenam (cabecalhoOrdenavel) */
+    const ordem = ["'comp'", "'venc'", "'descricao'", "'fornecedor'", "'subcentro'", "'safra'", "'faz'", "'banco'", "'nf'", "'forma'", "'status'", "'valor'", '>Saldo<'];
     /* a coluna Venc. só desenha com largura na régua (no cabeçalho e na linha) */
     expect(cab).toContain("{regua.venc > 0 && cabecalhoOrdenavel('venc', larg(regua.venc))}");
     expect(tela).toContain('{regua.venc > 0 && (\n              <span style={larg(regua.venc)}');

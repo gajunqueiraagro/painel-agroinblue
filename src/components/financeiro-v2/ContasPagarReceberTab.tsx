@@ -83,7 +83,7 @@ import { formatMoeda } from '@/lib/calculos/formatters';
 import { PontoProntoPagar } from '@/components/financeiro-v2/PontoProntoPagar';
 import { codigoProntoDaLinha, corProntoDaLinha, formaEfetivaDaLinha, semNfDaLinha } from '@/lib/financeiro/prontoParaPagar';
 import { larguraMinimaCpr, maiorValorCpr, reguaDaCpr, RECUO_DA_DATA_CPR, FORNECEDOR_MAXIMO_CPR, SUBCENTRO_MAXIMO_CPR, type Regua } from '@/lib/financeiro/cprLargura';
-import { ORDEM_PADRAO_CPR, ROTULO_DA_COLUNA_CPR, faixaDosVencidosCpr, numeroCurtoDoDocCpr, ordenarLinhasCpr, proximaOrdemCpr, saldoPorLinhaCpr, saldoAntesDoGrupoCpr, type ChavesDaLinhaCpr, type ColunaCpr, type OrdemCpr } from '@/lib/financeiro/cprOrdem';
+import { ORDEM_PADRAO_CPR, ROTULO_DA_COLUNA_CPR, faixaDosVencidosCpr, numeroCurtoDoDocCpr, ordenarLinhasCpr, posicaoDaFormaNoCatalogo, posicaoDoStatusNoCiclo, proximaOrdemCpr, saldoPorLinhaCpr, saldoAntesDoGrupoCpr, type ChavesDaLinhaCpr, type ColunaCpr, type OrdemCpr } from '@/lib/financeiro/cprOrdem';
 import { CprVencidosDialog } from '@/components/financeiro-v2/CprVencidosDialog';
 import { ResolverVencidosDialog } from '@/components/financeiro-v2/ResolverVencidosDialog';
 import { MOTIVO_NAO_VAI_ACONTECER_CPR, MOTIVO_NAO_VAI_DESLIGADO, formDoNovoVencimentoCpr } from '@/lib/financeiro/cprConfirmarVencido';
@@ -212,7 +212,7 @@ const MOTIVO_SALDO_DOIS_LADOS = 'saldo considera a pagar e a receber';
    12px negrito. O status a 10px (abaixo da linha, como as datas). */
 /* CPR-REGUA-01 (UI-FONTES-REGUA-01): o texto da linha a 10,5 (era 11) */
 /* HOTFIX CPR-REGUA (02/12; regra do Gabriel: cabeçalho NUNCA em 2 linhas — abrevia, o inteiro no title "Ordenar por …"): as colunas de 56px */
-const CABECALHO_CURTO_CPR: Partial<Record<ColunaCpr, string>> = { aprovacao: 'Aprov.', lancado: 'Lanç. por' };
+const CABECALHO_CURTO_CPR: Partial<Record<ColunaCpr, string>> = { aprovacao: 'Aprov.', lancado: 'Lanç. por', faz: 'Faz.' };
 /* CPR-REGUA-03 (Gabriel 02/12 17:55, homologação NJ/Agnaldo): (3) TODAS as fontes da tabela descem PROPORCIONALMENTE — a linha 10,5 → 10, o
    cabeçalho 10,5 → 9,5, as faixas 12 → 11 negrito; (2) a DATA menor que o texto (9, cinza); (6) Subcentro, Banco e NF a 9 (secundários) */
 const FONTE_LINHA = 'text-[10px]';
@@ -826,7 +826,10 @@ export function ContasPagarReceberTab({ onIntensiveToggle, onAbrirFinanciamento,
     return {
       comp: l.data_competencia, venc: l.data_vencimento, banco: bancoDaLinha(l).curto.replace('—', ''), descricao: l.descricao ?? '',
       fornecedor: (l.favorecido_id && nomesFornecedores.get(l.favorecido_id)) || '', subcentro: l.subcentro ?? '',
-      nf: numeroCurtoDoDocCpr(rot), status: STATUS_FILTRO_LABEL[st] ?? st,
+      nf: numeroCurtoDoDocCpr(rot), status: posicaoDoStatusNoCiclo(st),
+      /* FIN-ORDENAR-TODAS-01 — Safra/Faz. pelo código mostrado; Forma pela ordem do catálogo (a efetiva, a mesma da coluna) */
+      safra: codigoDaSafra(l.safra_id).replace('—', ''), faz: codigoDaFazenda(l.fazenda_id).replace('—', ''),
+      forma: posicaoDaFormaNoCatalogo((() => { const r = prontoDoBanco?.get(l.id); return (r ? formaEfetivaDaLinha(r) : null) ?? l.forma_pagamento ?? null; })()),
       valor: (ehReceber(l) ? 1 : -1) * Math.abs(Number(l.valor ?? 0)),
       ...(aprovacao.ligado ? { aprovacao: chipDaAprovacao(aprovacao.estados.get(l.id)).texto.replace('—', ''), lancado: textoLancado(l.id) } : {}),
     };
@@ -2033,11 +2036,11 @@ export function ContasPagarReceberTab({ onIntensiveToggle, onAbrirFinanciamento,
                 {cabecalhoOrdenavel('descricao', ESTICA_DESCRICAO)}
                 {cabecalhoOrdenavel('fornecedor', ESTICA_FORNECEDOR)}
                 {cabecalhoOrdenavel('subcentro', ESTICA_SUBCENTRO)}
-                {regua.safra > 0 && <span style={larg(regua.safra)}>Safra</span>}
-                {regua.faz > 0 && <span style={larg(regua.faz)}>Faz.</span>}
+                {regua.safra > 0 && cabecalhoOrdenavel('safra', larg(regua.safra))}
+                {regua.faz > 0 && cabecalhoOrdenavel('faz', larg(regua.faz))}
                 {regua.banco > 0 && cabecalhoOrdenavel('banco', larg(regua.banco))}
                 {cabecalhoOrdenavel('nf', larg(regua.nf))}
-                <span style={larg(regua.forma)} title="A forma de pagamento e o ponto do pronto para pagar (verde pronto · âmbar falta algo · vermelho falta e vence em até 2 dias · cinza previsão)">Forma</span>
+                {cabecalhoOrdenavel('forma', larg(regua.forma))}
                 {cabecalhoOrdenavel('status', larg(regua.status), 'center')}
                 {regua.aprov != null && cabecalhoOrdenavel('aprovacao', larg(regua.aprov), 'center')}
                 {regua.lancado != null && cabecalhoOrdenavel('lancado', larg(regua.lancado))}
