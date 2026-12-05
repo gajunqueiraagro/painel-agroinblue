@@ -1864,7 +1864,7 @@ export function NotaFiscalDialog({
                             <td className={cn(TD9, SEP)} data-testid="nota-ja-lancada-acao">{acaoDaLinhaUI(x, parecida)}</td>
                             <td className={TD9} title={`${l && l.id === partindoDe ? 'este lançamento · ' : ''}${efeito.texto}${efeito.cadeado ? ' · valor, data e conta não mudam' : ''}${l ? ` · documento hoje: ${l.temEstaNota ? 'com esta nota' : (l.documentos ?? 0) > 0 ? `${l.documentos} ${l.documentos === 1 ? 'arquivo' : 'arquivos'} · sem esta nota` : 'sem a nota'}` : ''}`} data-testid="nota-ja-lancada-efeito">
                               <span className="flex min-w-0 items-center gap-1">
-                                <span className="min-w-0 truncate">{l && l.id === partindoDe ? `este lançamento · ${efeito.curto}` : efeito.curto}</span>
+                                <span className="min-w-0 truncate" title={l && l.id === partindoDe ? `este lançamento · ${efeito.curto}` : efeito.curto}>{l && l.id === partindoDe ? `este lançamento · ${efeito.curto}` : efeito.curto}</span>
                                 {efeito.cadeado && <Lock className="h-2.5 w-2.5 shrink-0 text-muted-foreground" aria-label="valor, data e conta não mudam" data-testid="nota-ja-lancada-cadeado" />}
                               </span></td>
                           </tr>
