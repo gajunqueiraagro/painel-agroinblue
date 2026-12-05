@@ -219,7 +219,8 @@ export const vencimentoEstimado = (declarados: ReadonlyMap<string, string | null
 export interface EstadoDoChipExatas { buscou: boolean; buscando: boolean; feitos: number; total: number; exatas: number }
 export function textoDoChipExatas(e: EstadoDoChipExatas): { texto: string; podeBuscar: boolean } {
   if (!e.buscou) return { texto: '—', podeBuscar: e.total > 0 };
-  if (e.buscando) return { texto: `${e.exatas}… ${e.feitos}/${e.total}`, podeBuscar: false };
+  /* CONC-EXATA-PROGRESSO-01 (Chat 10:49): buscando, o chip diz só o progresso ("Exatas · 73/160") — o que já achou fica no modal Etapas */
+  if (e.buscando) return { texto: `· ${e.feitos}/${e.total}`, podeBuscar: false };
   return { texto: String(e.exatas), podeBuscar: false };
 }
 

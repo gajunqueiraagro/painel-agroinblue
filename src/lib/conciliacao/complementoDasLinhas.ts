@@ -19,6 +19,8 @@ export interface ComplementoDaLinha {
   /** CONC-CASAR-1X1-TABELA-01 (Gabriel 19/11 07:23) — o Plano (subcentro) e a Atividade (escopo do plano) do lançamento, para o Casar */
   subcentro: string | null;
   escopoNegocio: string | null;
+  /** CASAR-MODAL-REGUA-01 v3 — a competência do lançamento (a 1ª coluna do 1º andar do Casar) */
+  competencia?: string | null;
   /** CONC-EXATA-NAO-SUGERE (Chat 01/12 11:40/11:43) — os documentos da linha pela MESMA fonte da coluna Doc. da lista de Lançamentos
       (`vw_lancamento_documentos`: os dele E os ligados, a NF da compra nas N parcelas); `docDaLinha` escolhe o rótulo. Leitura que falha = [] */
   documentos: DocumentoDaLinha[];
@@ -32,7 +34,7 @@ export async function lerComplementoDasLinhas(clienteId: string, ids: readonly s
   try {
     // eslint-disable-next-line @typescript-eslint/no-explicit-any -- idioma documentado: a coluna `tipo_documento` não está no tipo gerado
     const { data, error } = await (supabase as any).from('financeiro_lancamentos_v2')
-      .select('id, data_pagamento, fazenda_id, tipo_documento, numero_documento, subcentro, escopo_negocio')
+      .select('id, data_pagamento, data_competencia, fazenda_id, tipo_documento, numero_documento, subcentro, escopo_negocio')
       .eq('cliente_id', clienteId).in('id', unicos);
     if (error || !Array.isArray(data)) { console.error('[complementoDasLinhas]', error); return null; }
     const idsDasFazendas = [...new Set(data.map((r) => texto(r?.fazenda_id)).filter((x): x is string => !!x))];
@@ -58,7 +60,7 @@ export async function lerComplementoDasLinhas(clienteId: string, ids: readonly s
       const f = fazendaId ? fazendas.get(fazendaId) : undefined;
       m.set(id, { dataPagamento: texto(r.data_pagamento), fazendaId, fazendaCodigo: f?.codigo ?? null, fazendaNome: f?.nome ?? null,
         tipoDocumento: texto(r.tipo_documento), numeroDocumento: texto(r.numero_documento),
-        subcentro: texto(r.subcentro), escopoNegocio: texto(r.escopo_negocio), documentos: docs.get(id) ?? [] });
+        subcentro: texto(r.subcentro), escopoNegocio: texto(r.escopo_negocio), competencia: texto(r.data_competencia), documentos: docs.get(id) ?? [] });
     }
     return m;
   } catch (e) { console.error('[complementoDasLinhas]', e); return null; }
