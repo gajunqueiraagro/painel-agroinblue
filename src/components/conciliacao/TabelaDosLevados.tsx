@@ -54,11 +54,11 @@ export function nomeNoBancoDaLinha(fornecedor: string | null | undefined, histor
   if (!fornecedor?.trim()) return 'sem';
   return nomeNoBanco(fornecedor, historico) ? 'confere' : 'difere';
 }
-/* 1º andar (e o extrato na mesma grade): Comp. 72 · Venc. 72 · Pgto. 72 · Descrição (o resto) · NF 86 · Valor 84 · Status 96 · Aplicar 136
+/* 1º andar (e o extrato na mesma grade): Comp. 72 · Venc. 72 · Pgto. 72 · Descrição (o resto) · NF 86 · Valor 90 (o pior caso −99.999.999,99 pede 89: achado do gate do Code 6, 05/12 09:51) · Status 96 · Aplicar 136
    (campo 92 + gesto 16 + ✕ 16 + recuos); 2º andar: Fornecedor (metade do resto) · Nome no banco 104 · Fazenda 64 · Atividade 96 · Plano (o resto) */
 export const LARGURA_MINIMA_DAS_COLUNAS_EXTRAS = 1100;
-const ANDAR_1_LARGO: readonly (number | null)[] = [72, 72, 72, null, 86, 84, 96, 136];
-const ANDAR_1_ESTREITO: readonly (number | null)[] = [72, null, 86, 84, 96, 136];
+const ANDAR_1_LARGO: readonly (number | null)[] = [72, 72, 72, null, 86, 90, 96, 136];
+const ANDAR_1_ESTREITO: readonly (number | null)[] = [72, null, 86, 90, 96, 136];
 const ANDAR_2: readonly (number | null)[] = [null, 104, 64, 96, null];
 const PALETA: Record<string, { texto: string } | undefined> = {
   previsto: STATUS_PALETA.previsto, programado: STATUS_PALETA.programado, agendado: STATUS_PALETA.agendado,
