@@ -1325,7 +1325,7 @@ if (tela === 'mesclar') {
             nome_confere: false, substituido_em: null, pdf_path: 'p', representado: null, contas: [
               { banco: '341', agencia: '0471', conta: '12345-6', tipo: 'cc', nome: 'Itaú Santa Rita Conta Movimento Sintética' },
               { banco: '001', agencia: '2301', conta: '7788-9', tipo: 'cc', nome: 'BB Custeio Sintético' }] },
-          { id: 'ta-2', canal: 'link', criado_em: '2026-12-04T18:00:00Z', expira_em: '2099-12-11T18:00:00Z', aberto_em: '2026-12-04T18:30:00Z', aberturas: 2, assinado_em: null,
+          { id: 'ta-2', canal: 'link', criado_em: '2026-12-04T18:00:00Z', expira_em: '2026-12-11T18:00:00Z', aberto_em: '2026-12-04T18:30:00Z', aberturas: 2, assinado_em: null,
             nome_confere: null, substituido_em: null, contas: [{}], pdf_path: null },
           { id: 'ta-3', canal: 'presencial', criado_em: '2026-12-04T17:00:00Z', expira_em: '2026-12-11T17:00:00Z', aberto_em: null, aberturas: 0, assinado_em: null,
             nome_confere: null, substituido_em: '2026-12-04T18:00:00Z', contas: [{}], pdf_path: null }])
@@ -1383,8 +1383,47 @@ if (tela === 'mesclar') {
         ? { data: { ok: false, frase: 'A TecnoSpeed recusou a conta (HTTP 422: Conta já cadastrada). Nada foi gravado aqui.' }, error: null }
       : { data: null, error: { message: 'sem função na bancada' } }),
   };
+  /* OF-TELA-ORDEM-01 — `&of=ordem&passo=1|2|3pj|4|5`: o modal ÚNICO da TecnoSpeed no PIOR CASO (SINTÉTICO): 2 titulares (PF de nome longo e PJ
+     com representante e SEM bairro), 10 contas correntes da PF com nomes e fazendas longos + 2 da PJ; cada `passo` é um estado do fluxo */
+  if (q.get('of') === 'ordem') {
+    const passo = q.get('passo') ?? '1';
+    const PF = { id: 'tit-pf', nome: 'Rita de Cássia Albuquerque Sintética de Oliveira Junqueira', documento: '52998224725', endereco: 'Rodovia MS-040, km 128, Retiro São Sebastião',
+      numero: 's/n', bairro: 'Zona Rural', municipio: 'Santa Rita do Pardo', uf: 'MS', cep: '79690000', cod_municipio_ibge: '5007554', ativo: true };
+    const PJ = { id: 'tit-pj', nome: 'Agropecuária Santa Rita do Pardo Comércio e Participações Ltda', documento: '12345678000195', endereco: 'Rodovia MS-040, km 130', numero: '10',
+      bairro: null, municipio: 'Santa Rita do Pardo', uf: 'MS', cep: '79690000', cod_municipio_ibge: '5007554', rep_nome: 'Rita de Cássia Albuquerque S. de O. Junqueira',
+      rep_cpf: '52998224725', rep_cargo: 'sócia-administradora', ativo: true };
+    const NOMES: Array<[string, string, string, string, string]> = [
+      ['Itaú Personnalité · Movimento Custeio Safra 2026/27', 'Itaú', '0471', '12345', '6'], ['Banco do Brasil · Crédito Rural Pronamp Investimento', 'BB', '2301-7', '77889', '0'],
+      ['Bradesco Agronegócio · Folha de Pagamento dos Retiros', 'Bradesco', '3390-2', '0098765', '4'], ['BTG Pactual Empresas · Conta Corrente Operacional', 'BTG', '0001', '1234567', '8'],
+      ['Itaú Unibanco · Conta Corrente Máquinas e Implementos', 'Itaú', '0471', '67890', '1'], ['Banco do Brasil · Conta Corrente Arrendamento de Pastos', 'BB', '2301-7', '55443', '2'],
+      ['Bradesco Agro · Recebimento de Venda de Gado Gordo', 'Bradesco', '4471', '13000456', '7'], ['Itaú Personnalité · Conta Rural Corrente Geral', 'Itaú', '0574', '00012345', '0'],
+      ['BTG Pactual · Insumos Defensivos e Fertilizantes', 'BTG', '0001', '9876543', '3'], ['Banco do Brasil · Conta Corrente Seguro Rural e Proagro', 'BB', '2301-7', '99887', '6'],
+    ];
+    const contasOF = [...NOMES.map(([nome, banco, agencia, numero, dig], i) => ({ id: `o${i + 1}`, nome_conta: nome, nome_exibicao: null, tipo_conta: 'cc', banco, agencia, numero_conta: numero,
+      conta_digito: dig, titular_documento: '52998224725', fazenda_id: `f${(i % 3) + 1}`, ativa: true, codigo_conta: `${101 + i}` })),
+      { id: 'o11', nome_conta: 'Itaú Empresas · Conta Movimento da Agropecuária', nome_exibicao: null, tipo_conta: 'cc', banco: 'Itaú', agencia: '0471', numero_conta: '44556', conta_digito: '1', titular_documento: '12345678000195', fazenda_id: 'f1', ativa: true, codigo_conta: '111' },
+      { id: 'o12', nome_conta: 'Banco do Brasil · Conta Empresa Agropecuária', nome_exibicao: null, tipo_conta: 'cc', banco: 'BB', agencia: '2301-7', numero_conta: '33221', conta_digito: '9', titular_documento: '12345678000195', fazenda_id: 'f2', ativa: true, codigo_conta: '112' }];
+    g.__fazendaBancada = { fazendas: [{ id: 'f1', nome: 'Fazenda Santa Rita do Pardo – Retiro São Sebastião', cliente_id: 'cli' }, { id: 'f2', nome: 'Fazenda Santa Rita – Sede', cliente_id: 'cli' },
+      { id: 'f3', nome: 'Fazenda Boa Esperança do Rio Pardo', cliente_id: 'cli' }], fazendaAtual: null, isGlobal: true, fazendaId: '__global__' };
+    const deTodas = contasOF.slice(0, 10).map(c => ({ conta_bancaria_id: c.id }));
+    const assinado = (titular: string, contas: Array<{ conta_bancaria_id: string }>) => ({ id: `ta-${titular}`, titular_id: titular, canal: 'link', criado_em: '2026-12-05T09:52:00Z', expira_em: '2026-12-12T09:52:00Z',
+      aberto_em: '2026-12-05T09:58:00Z', aberturas: 1, assinado_em: '2026-12-05T10:05:00Z', nome_confere: true, substituido_em: null, contas, pdf_path: 'p' });
+    const termos = passo === '1' ? [] : passo === '2' ? [
+      { id: 'ta-a', titular_id: 'tit-pf', canal: 'link', criado_em: '2026-12-05T09:52:00Z', expira_em: '2026-12-12T09:52:00Z', aberto_em: '2026-12-05T09:58:00Z', aberturas: 1, assinado_em: null, nome_confere: null, substituido_em: null, contas: deTodas, pdf_path: null },
+      { id: 'ta-b', titular_id: 'tit-pf', canal: 'presencial', criado_em: '2026-12-04T22:10:00Z', expira_em: '2026-12-11T22:10:00Z', aberto_em: null, aberturas: 0, assinado_em: null, nome_confere: null, substituido_em: '2026-12-05T09:52:00Z', contas: deTodas.slice(0, 8), pdf_path: null },
+      { id: 'ta-c', titular_id: 'tit-pf', canal: 'link', criado_em: '2026-11-20T21:40:00Z', expira_em: '2026-11-27T21:40:00Z', aberto_em: null, aberturas: 0, assinado_em: null, nome_confere: null, substituido_em: null, contas: deTodas.slice(0, 5), pdf_path: null }]
+      : passo === '3pj' ? [assinado('tit-pj', [{ conta_bancaria_id: 'o11' }, { conta_bancaria_id: 'o12' }])] : [assinado('tit-pf', deTodas)];
+    const pagadoresOF = passo === '4' || passo === '5' ? [{ id: 'pag-o', titular_id: 'tit-pf', ambiente: 'homologacao', nome: PF.nome, documento_tipo: 'cpf', documento_final4: '4725',
+      payer_cadastrado_em: '2026-12-05T10:20:00Z', operational_cadastrada_em: passo === '5' ? '2026-12-05T10:31:00Z' : null }] : [];
+    const ESTADOS = ['ATIVO', 'PENDENTE_ATIVACAO', 'PENDENTE_ATIVACAO', 'ATIVO', null, 'ATIVO', 'PENDENTE_ATIVACAO', 'ATIVO', null, 'REJEITADO'];
+    const permitidasOF = passo === '5' ? contasOF.slice(0, 10).flatMap((c, i) => (ESTADOS[i] ? [{ id: `pm-${c.id}`, conta_bancaria_id: c.id, status_of: ESTADOS[i], status_em: '2026-12-05T10:58:00Z', tipo: 'BANK', provedor: 'tecnospeed', ativo: true }] : [])) : [];
+    const OD: Record<string, unknown[]> = { fiscal_titulares: passo === '3pj' ? [PJ, PF] : [PF, PJ], financeiro_contas_bancarias: contasOF, openfinance_termo_assinaturas: termos,
+      openfinance_pagadores: pagadoresOF, openfinance_contas_permitidas: permitidasOF };
+    const base = g.__bancoBancada;
+    g.__bancoBancada = { ...base, from: (t: string, e: any) => (t in OD ? (t === 'financeiro_contas_bancarias' && e?.in?.id ? contasOF.filter(c => e.in.id.includes(c.id)) : OD[t]) : base.from(t, e)) };
+  }
   montar(<div className="h-full"><FinV2ContasTab /></div>);
-  if (q.get('of') === 'lista' || q.get('of') === 'tecnospeed') setTimeout(() => { const b = document.querySelector('[data-testid="openfinance-selo"]'); if (b instanceof HTMLElement) b.click(); }, 600);
+  if (q.get('of') === 'lista' || q.get('of') === 'tecnospeed' || q.get('of') === 'ordem') setTimeout(() => { const b = document.querySelector('[data-testid="openfinance-selo"]'); if (b instanceof HTMLElement) b.click(); }, 600);
   if (q.get('of') === 'tecnospeed') setTimeout(() => {
     const b = document.querySelector('[data-testid="openfinance-provedor-tecnospeed"]');   /* F5b: a aba da casa (o rótulo vem 2x: a cópia em negrito) */
     if (b instanceof HTMLElement) b.click();

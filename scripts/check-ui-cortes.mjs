@@ -2154,22 +2154,18 @@ const CENARIOS = [
   { nome: 'contas-of-link', url: 'tela=contas&barra=32&n=longo&of=link', tamanhos: TAMANHOS_DO_CONTRATO },
   /* CONTAS-BANCARIAS-LISTA-01: abaixo de ~900 px a coluna Open Finance sai da lista (o Nome nunca abaixo de 160 px) — o "Conectar" da linha
      só existe de 1000 px para cima */
-  { nome: 'contas-of-conectar', url: 'tela=contas&barra=32&of=conectar', tamanhos: TAMANHOS_DO_CONTRATO.filter(([w]) => w >= 1000), regiao: '[data-testid="openfinance-conectar-linha"]',
-    antes: async (p) => { await p.locator('[data-testid="openfinance-termo-aceito"]').waitFor(); await p.waitForTimeout(300); } },
   /* OPENFINANCE-PRONTO-NJ-01 (1)+(7) — "Bancos conectados" como a Pluggy vê: nome, Empresa, os 4 estados e a frase inteira das que não completaram */
   /* OF-TERMO-01 — a página do TITULAR (sem login; celular 390×844 e computador) e o passo "Termo" na aba TecnoSpeed (com e sem o produtor ligado).
      EXCEÇÃO DECLARADA (Chat 04/12 "exceção ok — só a página pública /termo/<token> (celular, produtor)"): a página pública mede pela RÉGUA DO
      TOQUE (MOBILE-01: texto ≤ 16, rótulo ≤ 13, título ≤ 20, alvo ≥ 44px) — é o mock aprovado 13:43, para o produtor no celular, fora do sistema.
-     O passo "Termo" DENTRO do sistema segue a régua normal (as cenas contas-of-tecnospeed-termo, sem exceção). */
+     O passo "Termo" DENTRO do sistema segue a régua normal (as cenas contas-of-ordem-*, sem exceção). */
   { nome: 'termo-of', url: 'tela=termo-of', tamanhos: [[390, 844], [750, 483], [1000, 600], [1168, 700], [1440, 800]], reguaDoToque: true },
   { nome: 'termo-of-assinado', url: 'tela=termo-of&estado=assinado', tamanhos: [[390, 844], [1168, 700]], reguaDoToque: true },
-  { nome: 'contas-of-tecnospeed-termo', url: 'tela=contas&barra=32&of=tecnospeed', tamanhos: TAMANHOS_DO_CONTRATO.filter(([w]) => w >= 1000), regiao: '[data-testid="termo-do-of"]' },
-  /* OF-TERMO-01 (Chat 18:26) — SEM PAGADOR (a Santa Rita): o produtor se escolhe direto; o termo vem antes do pagador */
-  { nome: 'contas-of-tecnospeed-termo-sem-pagador', url: 'tela=contas&barra=32&of=tecnospeed&termo=sem-pagador', tamanhos: TAMANHOS_DO_CONTRATO.filter(([w]) => w >= 1000), regiao: '[data-testid="termo-do-of"]' },
-  { nome: 'contas-of-tecnospeed-termo-sem', url: 'tela=contas&barra=32&of=tecnospeed&termo=sem', tamanhos: TAMANHOS_DO_CONTRATO.filter(([w]) => w >= 1000), regiao: '[data-testid="termo-do-of"]' },
-  { nome: 'contas-of-lista', url: 'tela=contas&barra=32&of=lista', tamanhos: TAMANHOS_DO_CONTRATO, regiao: '[data-testid="openfinance-desconectar-dialogo"]',
-    visivelNaTela: { sels: ['[data-testid="openfinance-conexao-frase"]'], inteirosEm: ['[data-testid="openfinance-conexoes"]'] },
-    antes: async (p) => { await p.locator('[data-testid="openfinance-conexao"]').first().waitFor(); await p.waitForTimeout(300); } },
+  /* OF-TELA-ORDEM-01 + OF-PLUGGY-SAIR-01 — o modal ÚNICO "Bancos conectados · TecnoSpeed" (TAMANHO FIXO) no PIOR CASO: 2 titulares, 10 contas de
+     nomes longos; um estado por passo (1 contas · 2 termo aberto + histórico · 3 PJ sem bairro · 4 chave · 5 contas no banco com os 4 estados) */
+  ...['1', '2', '3pj', '4', '5'].map((passo) => ({ nome: `contas-of-ordem-${passo}`, url: `tela=contas&barra=32&of=ordem&passo=${passo}`,
+    tamanhos: [...TAMANHOS_DO_CONTRATO.filter(([w]) => w >= 1000), [1168, 657], [1366, 768]], regiao: '[data-testid="openfinance-modal"]',
+    antes: async (p) => { await p.locator('[data-testid="of-passo-5"]').waitFor(); await p.waitForTimeout(400); } })),
   { nome: 'contas-inativas', url: 'tela=contas&barra=32&n=longo', tamanhos: TAMANHOS_DO_CONTRATO, antes: clicar('[data-testid="mostrar-inativas"]') },
   ...['dados', 'gerente', 'saldo', 'importacao'].map((aba) => ({ nome: `contas-editar-${aba}`, url: `tela=contas&barra=32&v=editar&aba=${aba}`,
     tamanhos: TAMANHOS_DO_CONTRATO, regiao: '[data-testid="modal-conta-bancaria"]' })),

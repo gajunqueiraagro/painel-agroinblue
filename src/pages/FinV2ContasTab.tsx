@@ -30,7 +30,7 @@ import { OpenFinanceDoAdmin, SeloOpenFinance, usePodeOpenFinance, usePodeConecta
 import { MOTIVO_SO_PROPRIETARIO } from '@/lib/openfinance/openfinanceTela';
 import { useEstadoTecnoSpeedAoAbrir } from '@/hooks/useEstadoTecnoSpeedAoAbrir';
 import { useOpenFinanceDasContas } from '@/hooks/useOpenFinanceDasContas';
-import { bancoDaConta, bancosConectados, estadoNaLinha, finaisDaConta, textoDoEstado, type EstadoNaLinha } from '@/lib/openfinance/openfinanceNaLinha';
+import { bancosConectados, estadoNaLinha, textoDoEstado, type EstadoNaLinha } from '@/lib/openfinance/openfinanceNaLinha';
 import {
   agenciaNaLista, bancoNaLista, colunasDaListaEscondidas, contaNaLista, faixasDaLista, filtrarContas, LARGURAS_DA_LISTA, nomeDaConta,
   resumoDoCadastro, rodapeDosTipos, situacaoNaLista,
@@ -137,8 +137,8 @@ export function FinV2ContasTab() {
     ? estadoNaLinha(c, { bancos, ...of.dados, agoraIso: new Date().toISOString() }) : null);
   /* OF DUAS VERDADES (Chat 04/12 10:49): o selo do topo conta pela MESMA regra das linhas (a TecnoSpeed pendente não conta como conectada) */
   const nConectados = of.dados && clienteId ? bancosConectados(of.dados.permitidas, contas.map(c => ({ contaId: c.id, estado: estadoDa(c) }))) : null;
-  const pedirConectar = (c: ContaBancariaCadastro) => setPedidoOF({ tipo: 'conectar',
-    banco: bancoDaConta(c, bancos)?.nome_curto ?? (c.banco ?? 'banco'), contaNome: nomeDaConta(c), finais: finaisDaConta(c) });
+  /* OF-TELA-ORDEM-01: o "Conectar" da linha abre o modal único da TecnoSpeed com o titular DESTA conta e ela marcada */
+  const pedirConectar = (c: ContaBancariaCadastro) => setPedidoOF({ tipo: 'conectar', contaId: c.id });
 
   return (
     <div className="flex h-full min-h-0 w-full flex-col gap-1.5 px-3 pb-2.5 pt-2" data-testid="tela-contas-bancarias">
@@ -207,7 +207,7 @@ export function FinV2ContasTab() {
                       <td className={cn(TD, 'tabular-nums', ct === '—' && CINZA)}>{ct}</td>
                       {mostraFazenda && <td className={cn(TD, 'max-w-0 truncate')} title={fazendaNome(c.fazenda_id)}>{fazendaNome(c.fazenda_id) || '—'}</td>}
                       {mostraOF && <CelulaOpenFinance estado={estadoDa(c)} erro={of.erro} conecta={conectaOF} onConectar={() => pedirConectar(c)}
-                        onReconectar={(itemId) => setPedidoOF({ tipo: 'reconectar', itemId })} />}
+                        onReconectar={() => setPedidoOF({ tipo: 'lista' })} />}
                       <td className={TD} data-testid="celula-situacao">
                         <span className={cn('inline-block rounded px-1.5 text-[9.5px] font-semibold leading-[15px]',
                           st.ativa ? 'bg-emerald-50 text-emerald-700 dark:bg-emerald-950 dark:text-emerald-300' : 'bg-muted text-muted-foreground')}>

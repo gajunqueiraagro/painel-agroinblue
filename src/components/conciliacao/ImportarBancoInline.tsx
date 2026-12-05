@@ -17,12 +17,10 @@ import CusteioTxtImportTab from '@/v2/pages/CusteioTxtImportTab';
 import { AtualizarLucroRuralDialog } from '@/components/lucroRural/AtualizarLucroRuralDialog';
 import { DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuTrigger } from '@/components/ui/dropdown-menu';
 import { decodeTxtParcial } from '@/v2/lib/custeio/parseCusteioTxt';
-import { TrazerDoBanco, useContaLigadaAoBanco } from './TrazerDoBanco';
+import { useContaLigadaAoBanco } from './TrazerDoBanco';
 import { TrazerDaTecnoSpeed } from './TrazerDaTecnoSpeed';
-import { ConferirComOBanco } from './ConferirComOBanco';
 import { OpenFinanceDoAdmin, type PedidoOpenFinance } from '@/components/financeiro-v2/OpenFinanceDoAdmin';
-import { ITEM_BANCOS, ITEM_CONFERIR } from '@/lib/openfinance/trazerDoBanco';
-import type { ItemDoBanco } from '@/lib/openfinance/extratoDoBanco';
+import { ITEM_BANCOS } from '@/lib/openfinance/trazerDoBanco';
 import { guardarOriginalDaImportacao } from '@/hooks/useArquivosDoMes';
 import { useCliente } from '@/contexts/ClienteContext';
 
@@ -96,10 +94,9 @@ export function ImportarBancoInline({ contas, contaId, onContaChange, onImportad
   /* OPENFINANCE-P3b — a prévia que veio do BANCO ("Buscar do banco"), não de um arquivo: o nome do lote e a frase do corte. */
   const [origemBanco, setOrigemBanco] = useState<{ nome: string; corte: string } | null>(null);
   /* OF-TRAZER-DO-BANCO-01 — a conta ligada ao Open Finance (só o admin no piloto), o "Conferir um período" e os "Bancos conectados" do ⋯ */
-  const { ligada, itemId, provedor, permitidaId } = useContaLigadaAoBanco(contaId);
-  const [pedidoConferir, setPedidoConferir] = useState(0);
+  /* OF-PLUGGY-SAIR-01 (D1 sim, Gabriel 05/12): só a TecnoSpeed — o "Trazer do banco" e o "Conferir um período" da Pluggy saíram (o histórico fica) */
+  const { ligada, provedor, permitidaId } = useContaLigadaAoBanco(contaId);
   const [pedidoOF, setPedidoOF] = useState<PedidoOpenFinance | null>(null);
-  const [situacaoDaConferencia, setSituacaoDaConferencia] = useState<ItemDoBanco | null>(null);
   const [gravando, setGravando] = useState(false);
   /* PR-CONC-IMPORT-BANCO-01B — o RESULTADO da gravação, escrito ao lado do botão (UX-TOAST-01), não em toast: o erro no
      rodapé da prévia, junto do "Importar N" (a prévia fica, para tentar de novo); o sucesso na linha do "Escolher
@@ -295,12 +292,9 @@ export function ImportarBancoInline({ contas, contaId, onContaChange, onImportad
                 title="Mais: Atualizar do Lucro Rural" aria-label="Mais ações do Importar banco">⋯</Button>
             </DropdownMenuTrigger>
             <DropdownMenuContent align="end" className="w-[300px]">
-              {/* OF-TRAZER-DO-BANCO-01 — o que saiu da linha: conferir um período (só leitura) e os bancos conectados (reconectar, escolher contas) */}
+              {/* OF-TRAZER-DO-BANCO-01 / OF-PLUGGY-SAIR-01 — o que saiu da linha: os bancos conectados (o modal único da TecnoSpeed) */}
               {ligada && contaId && (
                 <>
-                  <DropdownMenuItem onSelect={() => setPedidoConferir((n) => n + 1)} data-testid="menu-conferir-periodo" className="flex-col items-start gap-0">
-                    <span>{ITEM_CONFERIR.titulo}</span><span className="text-[9.5px] text-muted-foreground">{ITEM_CONFERIR.sub}</span>
-                  </DropdownMenuItem>
                   <DropdownMenuItem onSelect={() => setPedidoOF({ tipo: 'lista' })} data-testid="menu-bancos-conectados" className="flex-col items-start gap-0">
                     <span>{ITEM_BANCOS.titulo}</span><span className="text-[9.5px] text-muted-foreground">{ITEM_BANCOS.sub}</span>
                   </DropdownMenuItem>
@@ -313,7 +307,6 @@ export function ImportarBancoInline({ contas, contaId, onContaChange, onImportad
           {lrAberto && <AtualizarLucroRuralDialog open onOpenChange={setLrAberto} />}
           {ligada && contaId && clienteAtual?.id && (
             <>
-              <ConferirComOBanco clienteId={clienteAtual.id} contaId={contaId} pedido={pedidoConferir} aoFrase={setResultado} aoSituacao={setSituacaoDaConferencia} />
               <OpenFinanceDoAdmin clienteId={clienteAtual.id} pedido={pedidoOF} onFechar={() => setPedidoOF(null)} />
             </>
           )}
@@ -342,16 +335,6 @@ export function ImportarBancoInline({ contas, contaId, onContaChange, onImportad
                 previa={origemBanco && preview ? { movimentos: preview.movimentos, novosParaSalvar: preview.novosParaSalvar } : null}
                 gravando={gravando} erroDaGravacao={origemBanco && resultado?.tipo === 'erro' ? resultado.texto : null}
                 aoFonte={doBanco} aoGravar={importar} aoCancelar={() => { setResultado(null); cancelar(); }} />
-            </span>
-          )}
-          {contaId && ligada && provedor !== 'tecnospeed' && (
-            <span className="flex shrink-0 items-center gap-2">
-              <TrazerDoBanco contaId={contaId} contaNome={contas.find((c) => c.id === contaId)?.label ?? ''} itemId={itemId}
-                desabilitado={loading || (!!preview && !origemBanco)}
-                previa={origemBanco && preview ? { movimentos: preview.movimentos, novosParaSalvar: preview.novosParaSalvar } : null}
-                gravando={gravando} erroDaGravacao={origemBanco && resultado?.tipo === 'erro' ? resultado.texto : null}
-                aoFonte={doBanco} aoGravar={importar} aoCancelar={() => { setResultado(null); cancelar(); }} aoFrase={setResultado}
-                aoReconectar={(id) => setPedidoOF({ tipo: 'reconectar', itemId: id })} situacaoExterna={situacaoDaConferencia} />
             </span>
           )}
         </div>
