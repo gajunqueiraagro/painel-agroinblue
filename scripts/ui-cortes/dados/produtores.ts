@@ -15,7 +15,7 @@ export const FAZENDAS_PRODUTORES = [
 
 const PROD = titularDaLinha({
   id: 't1', nome: 'Produtora Sintética Exemplo de Oliveira Campos', documento: '52998224725', documento_formatado: '529.982.247-25', tipo: 'PF', papel: 'produtor',
-  cnpj_produtor: null, nascimento: '1960-05-20', email_fiscal: 'contador@exemplo.com.br', endereco: 'Rodovia Exemplo, km 100, zona rural', municipio: 'Campo Grande',
+  cnpj_produtor: null, nascimento: '1960-05-20', email_fiscal: 'contador@exemplo.com.br', endereco: 'Rodovia Exemplo, km 100', numero: 's/n', bairro: null, municipio: 'Campo Grande',
   uf: 'MS', cep: '79000000', regime_ir: 'pf_atividade_rural', ativo: true,
   ies: [{ uf: 'MS', ie: '281234567', fazenda_id: 'fPUR' }, { uf: 'MT', ie: '131234567', fazenda_id: null }],
   fazendas: [
@@ -25,7 +25,8 @@ const PROD = titularDaLinha({
   ],
   condicao_ibs: { condicao: 'nao_contribuinte', desde: '2026-01-01', motivo: 'receita de 2024 abaixo do limite' },
   grupo: [{ empresa_id: 't3', empresa: 'Agropecuária Exemplo Ltda', participacao: 30, atividade: 'agropecuária', entra_no_limite: true }],
-  contas: [{ conta_id: 'c1', conta: 'CC Pureza' }, { conta_id: 'c2', conta: 'CC Retiro' }], acordos: 4, pendencias: [],
+  /* PRODUTORES-TELA-02: o bairro falta (o caso da Santa Rita) — o campo âmbar e o 'cadastro incompleto: bairro' */
+  contas: [{ conta_id: 'c1', conta: 'CC Pureza' }, { conta_id: 'c2', conta: 'CC Retiro' }], acordos: 4, pendencias: ['Endereço sem bairro'],
 });
 const TERC = titularDaLinha({
   id: 't2', nome: 'Terceiro Exemplo', documento: '12345678909', documento_formatado: '123.456.789-09', tipo: 'PF', papel: 'terceiro', ativo: true,
@@ -38,7 +39,8 @@ const PJ = titularDaLinha({
   id: 't3', nome: 'Agropecuária Exemplo Ltda', documento: '12ABC34501DE35', documento_formatado: '12.ABC.345/01DE-35', tipo: 'PJ', papel: 'produtor', ativo: true,
   regime_ir: 'pj_presumido', email_fiscal: 'fiscal@exemplo.com.br', ies: [], fazendas: [], grupo: [], contas: [], acordos: 0,
   condicao_ibs: { condicao: 'optante', desde: '2026-07-01', motivo: 'opção pelo regime regular' },
-  pendencias: ['Sem inscrição estadual', 'Endereço fiscal incompleto', 'Sem fazenda'],
+  /* pior caso do cabeçalho: muitas pendências ('IE · logradouro · número +6') */
+  pendencias: ['Sem inscrição estadual', 'Endereço sem logradouro', 'Endereço sem número (use s/n)', 'Endereço sem bairro', 'Endereço sem município', 'Endereço sem UF', 'Endereço sem CEP', 'Sem fazenda'],
 });
 const INATIVO = titularDaLinha({
   id: 't4', nome: 'Produtor Antigo Exemplo', documento: '11144477735', documento_formatado: '111.444.777-35', tipo: 'PF', papel: 'produtor', ativo: false,

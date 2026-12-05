@@ -57,7 +57,7 @@ import { ConfirmarAlvoDialog, MinicardDoAlvo, type LidoDaLinha, type OpcoesDoCon
 import { documentoDaLinha, oQueFaltou } from '@/lib/financeiro/boleto/documentoLido';
 import { lerAlvos } from '@/lib/financeiro/boleto/vincularApi';
 import {
-  ABAS_DA_CAIXA_V2, ROTULO_DA_ACAO, boletoJaLigado, contarAResolver, nomeDoRemetente, tituloDaAcao, virouDaEntrada,
+  ABAS_DA_CAIXA_V2, ROTULO_DA_ACAO, boletoJaLigado, contarAResolver, nomeDoRemetente, rotuloDaAcaoNaLinha, tituloDaAcao, virouDaEntrada,
   type AbaDaCaixaV2, type Acao, type GrupoDaCaixa, type LinhaDaCaixa, type ResumoDaNota,
 } from '@/lib/financeiro/boleto/caixaPorEmail';
 
@@ -97,7 +97,9 @@ const BOTAO_X = cn(BOTAO, 'border-border bg-card text-muted-foreground hover:bg-
 const COLS_A_RESOLVER = [72, 106, 40, 100, 76, 86, null, 300] as const;
 /** Chat 11:03 (3): dois botões com o MESMO verbo confundem — o sugerido (o ligar ao alvo que a linha já mostra) é "Ligar a este" e o
  *  modal de escolher é "Escolher outro…" (o rótulo do leitor fica; a tela troca só estes) */
-const rotuloNaCaixa = (a: Acao): string => (a === 'vincular_boleto' || a === 'vincular_nota' ? 'Ligar a este' : ROTULO_DA_ACAO[a]);
+/* CAIXA-BOLETO-CRIA-01 D2 — o achado LONGE troca os rótulos da linha ("Ligar e mover para dd/mm", "Criar mesmo assim"): `rotuloDaAcaoNaLinha` */
+const rotuloNaCaixa = (a: Acao, l: LinhaDaCaixa): string =>
+  rotuloDaAcaoNaLinha(a, l) ?? (a === 'vincular_boleto' || a === 'vincular_nota' ? 'Ligar a este' : ROTULO_DA_ACAO[a]);
 const ROTULO_ESCOLHER_OUTRO = 'Escolher outro…';
 
 /** CAIXA-VINCULAR-01: o arquivo anexado a um lançamento (Resolvidos) */
@@ -179,7 +181,8 @@ function AcoesDaLinha({ l, ocupado, sugestoes, aoAgir, aoTentarSenha, vinculo, a
 }) {
   if (l.acoes.includes('senha')) return <CelulaDaSenha nome={l.arquivo} sugestoes={sugestoes} aoTentar={aoTentarSenha} />;
   const candidatos = l.previa?.ok === true && !(l.previa.jaExiste && l.previa.situacao.lancamentos.length) ? l.previa.candidatos : [];
-  const podeVincular = !!aoVincular && podeVincularALinha(l);
+  /* CAIXA-BOLETO-CRIA-01 (o mock aprovado 17:41): a linha com "Criar" mostra só os seus 3 botões — o "Escolher outro…" não entra (não cabe nos 300 px) */
+  const podeVincular = !!aoVincular && podeVincularALinha(l) && !l.acoes.includes('criar_boleto');
   const unica = podeVincular && !l.rateio && !temVinculoDoBanco(l) ? vinculo?.unica ?? null : null;
   const anexarTitulo = unica ? `anexa ao lançamento ${fraseDaSugestao(unica).titulo} e vai para Resolvidos (desfaz em Resolvidos)` : '';
   /* o alvo de cada botão de ligar (o minicard e a confirmação leem estes ids) */
@@ -206,12 +209,12 @@ function AcoesDaLinha({ l, ocupado, sugestoes, aoAgir, aoTentarSenha, vinculo, a
         if (vincularAntes) {
           const ignorar = (
             <button key={a} type="button" className={cls} disabled={ocupado} title={tituloDaAcao(a, l)} data-testid={`acao-${a}`}
-              onClick={() => aoAgir(a)}>{rotuloNaCaixa(a)}</button>
+              onClick={() => aoAgir(a)}>{rotuloNaCaixa(a, l)}</button>
           );
           if (i === 0) return [ignorar, vincularAntes];
           return [vincularAntes, (
             <button key={a} type="button" className={cls} disabled={ocupado} title={tituloDaAcao(a, l)} data-testid={`acao-${a}`}
-              onClick={() => aoAgir(a)}>{rotuloNaCaixa(a)}</button>
+              onClick={() => aoAgir(a)}>{rotuloNaCaixa(a, l)}</button>
           )];
         }
         if (a === 'vincular_boleto' && candidatos.length > 1) {
@@ -237,7 +240,7 @@ function AcoesDaLinha({ l, ocupado, sugestoes, aoAgir, aoTentarSenha, vinculo, a
         return comCard(ids, (
           <button key={a} type="button" className={cls} disabled={ocupado} title={ids.length ? undefined : tituloDaAcao(a, l)} data-testid={`acao-${a}`}
             onClick={() => aoAgir(a, a === 'vincular_boleto' ? ids : undefined)}>
-            {rotuloNaCaixa(a)}
+            {rotuloNaCaixa(a, l)}
           </button>
         ));
       })}
@@ -481,7 +484,7 @@ function LinhaIgnorada({ tipo, arquivo, de, chegou, motivo, em, ocupado, selecio
 const motivoSugerido = (ls: readonly LinhaDaCaixa[]): MotivoDeIgnorar | null =>
   ls.every((l) => l.antigo) ? 'antigo' : ls.every((l) => l.tipo === 'nada' || l.tipo === 'sem_anexo' || l.tipo === 'gmail') ? 'nao_e_documento' : null;
 
-export function CaixaDeBoletosDialog({ clienteId, clienteNome, aoFechar, api, parcela, ler, lerImagem, entrada, hoje, aoLancarNota, folha, intervaloMs, vincular, aoAbrirLancamento, arquivosIniciais }: {
+export function CaixaDeBoletosDialog({ clienteId, clienteNome, aoFechar, api, parcela, ler, lerImagem, entrada, hoje, aoLancarNota, folha, intervaloMs, vincular, aoAbrirLancamento, arquivosIniciais, aoCriarLancamento, ligarAoAbrir, aoLigado }: {
   clienteId: string; clienteNome?: string | null; aoFechar: () => void;
   /** a bancada sintética injeta a API e o leitor; a tela de verdade usa os do banco e do pdfjs */
   api?: CaixaApi; parcela?: ParcelaApi; ler?: LerArquivoDaCaixa; entrada?: EntradaEmailApi; hoje?: string;
@@ -499,6 +502,13 @@ export function CaixaDeBoletosDialog({ clienteId, clienteNome, aoFechar, api, pa
   aoAbrirLancamento?: (id: string) => void;
   /** FOLHA-FONTE-UNICA-01: o "Arrastar" da Folha do mês abre a Caixa com os arquivos — o MESMO caminho (entrada arrastada, leitor, pacote) */
   arquivosIniciais?: readonly File[];
+  /** CAIXA-BOLETO-CRIA-01 D1 — "Criar lançamento": a tela de Lançamentos abre o Novo pré-preenchido pelo boleto (a linha vai junto). Sem ele, o boleto
+   *  só se guarda/liga daqui. */
+  aoCriarLancamento?: (l: LinhaDaCaixa) => void;
+  /** CAIXA-BOLETO-CRIA-01 D1 — a Caixa reabre depois do Novo salvo e LIGA o boleto da linha ao lançamento criado (o mesmo `vincularBoleto` de hoje:
+   *  entra na caixa, liga, programa pelo documento, anexa o PDF); `aoLigado` avisa a tela que já ligou. */
+  ligarAoAbrir?: { chave: string; lancamentoId: string } | null;
+  aoLigado?: () => void;
 }) {
   const caixa = useCaixaDeBoletos(clienteId, { api, parcela, ler, lerImagem, entrada, hoje, podeLancar: !!aoLancarNota, intervaloMs, vinculo: vincular?.vinculo });
   const recebeuIniciais = useRef(false);
@@ -536,6 +546,29 @@ export function CaixaDeBoletosDialog({ clienteId, clienteNome, aoFechar, api, pa
       nomeDoArquivo: l.arquivo }, executar });
 
   const linhas = useMemo(() => caixa.grupos.flatMap((g) => g.linhas), [caixa.grupos]);
+  /* CAIXA-BOLETO-CRIA-01 D1 — voltou do Novo salvo: liga o boleto da linha ao lançamento criado, pelo `vincularBoleto` de hoje (entra na caixa, liga,
+     programa pelo documento, anexa o PDF), depois que a prévia do banco da linha chegou; a linha sumiu (outra pessoa resolveu) = a frase do caminho */
+  const ligando = useRef<string | null>(null);
+  useEffect(() => {
+    if (!ligarAoAbrir || ligando.current === ligarAoAbrir.lancamentoId) return;
+    const l = linhas.find((x) => x.chave === ligarAoAbrir.chave && !!x.boleto);
+    if (!l || !l.previa || l.previa.ok !== true) return;
+    ligando.current = ligarAoAbrir.lancamentoId;
+    void caixa.vincularBoleto(l, [ligarAoAbrir.lancamentoId]).then((r) => {
+      setFrase(r ?? 'Lançamento criado e boleto ligado: programado pelo documento (vencimento, valor, forma Boleto e linha digitável).');
+      aoLigado?.();
+    });
+  }, [ligarAoAbrir, linhas, caixa, aoLigado]);
+  useEffect(() => {
+    if (!ligarAoAbrir) return;
+    const t = setTimeout(() => {
+      if (ligando.current === ligarAoAbrir.lancamentoId) return;
+      ligando.current = ligarAoAbrir.lancamentoId;
+      setFrase('O lançamento foi criado, mas não achei o boleto na Caixa para ligar: use "Escolher outro…" na linha dele.');
+      aoLigado?.();
+    }, 20_000);
+    return () => clearTimeout(t);
+  }, [ligarAoAbrir, aoLigado]);
   const vinculos = useSugestoesDeVinculo(clienteId, linhas, caixa.beneficiarioDaFonte, vincular?.perto ?? lancamentosPerto);
   const linhaSel = linhas.find((l) => l.chave === selecionada) ?? null;
   /** Os arquivos de uma linha (os que têm arquivo guardado), na ordem das fontes: o PDF já vem à frente (`linhasDasFontes`) e é ele
@@ -620,6 +653,11 @@ export function CaixaDeBoletosDialog({ clienteId, clienteNome, aoFechar, api, pa
       const arquivo = fonte ? await caixa.arquivoDe(fonte) : null;
       if (!arquivo || !l.resumo) { setFrase('Não consegui abrir o arquivo do resumo.'); return; }
       setResumoAberto({ linha: l, entrada: { clienteId, bytes: await arquivo.arrayBuffer(), nomeDoArquivo: arquivo.name, resumo: l.resumo } });
+      return;
+    }
+    if (a === 'criar_boleto') {
+      if (!aoCriarLancamento) { setFrase('Crie o lançamento pela tela de Lançamentos e ligue o boleto depois.'); return; }
+      aoCriarLancamento(l);
       return;
     }
     if (a === 'lancar_nota') {

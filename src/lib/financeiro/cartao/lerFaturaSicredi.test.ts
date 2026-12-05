@@ -46,6 +46,13 @@ describe('o leitor da fatura Sicredi', () => {
     expect(f.somaConfere).toBe(true);
     expect(f.avisos).toEqual([]);
   });
+  it('S6 CARTAO-FATURA-05: a anuidade de cada cartão vem no bloco do titular com o final NA LINHA DE BAIXO — esse final manda', () => {
+    const f = lerFaturaSicredi([...FATURA.slice(0, 20), 'Anuidade Diferenc 06/12', '25/set 03:00 | R$ 20,00', '5678', ...FATURA.slice(20)]);
+    const an = f.linhas.filter((l) => l.tipo === 'anuidade').map((l) => [l.valorCent, l.finalCartao]);
+    expect(an).toEqual([[4000, '1234'], [2000, '5678']]);
+    /* e a linha comum seguinte segue com o final do bloco */
+    expect(f.linhas.find((l) => l.descricao === 'Provedor Exemplo de Internet')?.finalCartao).toBe('1234');
+  });
   it('S2 a fonte que troca o ponto do milhar por "!": vale como ponto; o total do resumo ilegível cede ao do cabeçalho', () => {
     const f = lerFaturaSicredi(FATURA.map((l) => l.replace('Total desta Fatura | 1.234,56', 'Total desta Fatura | !234,56')
       .replace('R$ 1.234,56', 'R$ 1!234,56').replace('-R$ 1.000,00', '-R$ 1!000,00')));

@@ -26,9 +26,14 @@ describe('pagamento x status — a regra', () => {
   it('realizado -> previsto/programado/agendado ZERA o pagamento', () => {
     for (const s of ['previsto', 'programado', 'agendado']) expect(pagamentoAoTrocarStatus(s, '2026-09-04', false)).toBe('');
   });
-  it('voltar para realizado não inventa data, e realizado mantém a que tem', () => {
+  it('CARTAO-REGRA-01 (Gabriel 02/12 08:14): entrar em realizado traz o VENCIMENTO para confirmar; nunca troca a data já digitada', () => {
+    expect(pagamentoAoTrocarStatus('realizado', '', false, '2026-10-10')).toBe('2026-10-10');
+    expect(pagamentoAoTrocarStatus('conciliado', '', false, '2026-10-10')).toBe('2026-10-10');
+    expect(pagamentoAoTrocarStatus('realizado', '2026-09-04', false, '2026-10-10')).toBe('2026-09-04');
+    /* sem vencimento não inventa data */
     expect(pagamentoAoTrocarStatus('realizado', '', false)).toBe('');
-    expect(pagamentoAoTrocarStatus('realizado', '2026-09-04', false)).toBe('2026-09-04');
+    /* sair do realizado segue zerando, mesmo com a sugestão */
+    expect(pagamentoAoTrocarStatus('previsto', '2026-10-10', false, '2026-10-10')).toBe('');
   });
   it('pagamento TRAVADO pelo extrato não zera ao trocar o status', () => {
     expect(pagamentoAoTrocarStatus('previsto', '2026-09-04', true)).toBe('2026-09-04');
@@ -52,7 +57,7 @@ describe('LancamentoV2Dialog — a regra está ligada (fonte)', () => {
     /* FIN-CONCILIADO-NAO-REBAIXA-01: casado com o extrato e realizado, o status fica em leitura */
     /* OC-CC-MODAL-FINANCEIRO-01: e pela trava de `lockedFields` ('status_transacao'), que so' o modo OC passa */
     expect(dialogo).toContain("<Select value={statusTransacao} onValueChange={handleStatusChange} disabled={travaCasado.status || travado('status_transacao') || undefined}>");
-    expect(dialogo).toContain('setDataPagamento(atual => pagamentoAoTrocarStatus(v, atual, pagamentoTravado));');
+    expect(dialogo).toContain('setDataPagamento(atual => pagamentoAoTrocarStatus(v, atual, pagamentoTravado, dataVencimento));');
     expect(dialogo).toContain('data_pagamento: pagamentoParaGravar(statusPersistido, dataPagamento, pagamentoTravado),');
     expect(dialogo).toContain("const pagamentoTravado = lockedFields?.includes('data_pagamento') ?? false;");
   });

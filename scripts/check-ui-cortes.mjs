@@ -1603,7 +1603,7 @@ const CENARIOS = [
     const seq = (...f) => async (p) => { for (const x of f) await x(p); };
     const clicar = (sel) => async (p) => { await p.locator(sel).first().click(); await p.waitForTimeout(600); };
     return [
-      { nome: 'produtores', url: URL, tamanhos: T },
+      { nome: 'produtores', url: URL, tamanhos: [...T, [1168, 657]] },
       { nome: 'produtores-fazendas', url: URL, tamanhos: T, antes: aba('Fazendas') },
       { nome: 'produtores-fiscal', url: URL, tamanhos: T, antes: aba('Fiscal') },
       { nome: 'produtores-contas', url: URL, tamanhos: T, antes: aba('Contas') },
@@ -1621,6 +1621,9 @@ const CENARIOS = [
       { nome: 'produtores-terceiro', url: URL, tamanhos: T, antes: seq(titular('Terceiro Exemplo'), aba('Fazendas')) },
       { nome: 'produtores-pj', url: URL, tamanhos: T, antes: titular('Agropecuária Exemplo') },
       { nome: 'produtores-novo', url: URL, tamanhos: T, antes: clicar('[data-testid="produtores-novo"]') },
+      /* CADASTROS-PADRAO-01 — a ficha abre em VER (produtores, produtores-pj); o formulário segue medido em EDITAR (&modo=editar), PF e PJ */
+      { nome: 'produtores-editar', url: `${URL}&modo=editar`, tamanhos: [...T, [1168, 657]] },
+      { nome: 'produtores-pj-editar', url: `${URL}&modo=editar`, tamanhos: T, antes: titular('Agropecuária Exemplo') },
       { nome: 'produtores-composicao', url: URL, tamanhos: T, regiao: '[role="dialog"]',
         antes: seq(aba('Fazendas'), clicar('[data-testid="produtor-fazenda"] button[title="editar a composição desta fazenda"]')) },
       { nome: 'produtores-acordo', url: URL, tamanhos: T, regiao: '[role="dialog"]', antes: seq(aba('Fazendas'), clicar('[data-testid="produtor-acordo-novo"]')) },
@@ -1748,6 +1751,11 @@ const CENARIOS = [
     const R = '[data-testid="caixa-de-boletos"]';
     return [
       { nome: 'caixa-boletos', url: URL, tamanhos: T, regiao: R, antes: pronto },
+      /* CAIXA-BOLETO-CRIA-01 — a busca leva às linhas novas: o achado LONGE ("Ligar e mover para 14/12" · "Criar mesmo assim") e o sem par ("Criar lançamento") */
+      { nome: 'caixa-boletos-criar', url: URL, tamanhos: T, regiao: R, antes: async (p) => { await pronto(p);
+        await p.locator('[data-testid="caixa-busca"]').fill('Fornecedor B'); await p.waitForTimeout(500); } },
+      { nome: 'caixa-boletos-longe', url: URL, tamanhos: T, regiao: R, antes: async (p) => { await pronto(p);
+        await p.locator('[data-testid="caixa-busca"]').fill('Seguradora'); await p.waitForTimeout(500); } },
       { nome: 'caixa-boletos-arrastados', url: URL, tamanhos: T, regiao: R, antes: soltar },
       { nome: 'caixa-boletos-senha-aberta', url: URL, tamanhos: T, regiao: R, antes: async (p) => {
         await pronto(p); await p.locator('[data-testid="sugestao-de-senha"]').first().click(); await p.waitForTimeout(700); } },
@@ -2239,6 +2247,9 @@ const CENARIOS = [
       semRolagem: { dentro: '[role="dialog"]' } },
     { nome: `criar-do-${o}-Pagamento-longo`, url: `tela=lancamento&m=novo&v=${o}&ref=longo`, tamanhos: TAMANHOS_DO_CONSORCIO, antes: clicarTexto('Pagamento') }]),
   { nome: 'lancamento-novo-Geral-7', url: 'tela=lancamento&m=novo', tamanhos: TAMANHOS_DO_CONSORCIO },
+  /* CAIXA-BOLETO-CRIA-01 — o Novo aberto pelo "Criar lançamento" da Caixa (Programado, Boleto, competência = vencimento, o fornecedor pelo CNPJ) */
+  ...['Geral', 'Pagamento'].map((aba) => ({ nome: `lancamento-boleto-${aba}`, url: 'tela=lancamento&m=novo&v=boleto', tamanhos: [...TAMANHOS_DO_CONSORCIO, [1168, 657]],
+    antes: clicarTexto(aba) })),
   /* CARTAO-LANCAMENTO-01 — a compra à vista no cartão (o vencimento da fatura com 💳, a frase embaixo da conta, a forma "auto" e o resumo);
      `&dias=sem`: sem dia digitado, a frase mais longa ("sugerido pelas faturas; sem dia de fechamento") */
   ...['', '&dias=sem'].flatMap((d) => ['Geral', 'Pagamento'].map((aba) => ({ nome: `lancamento-cartao${d ? '-sem-dias' : ''}-${aba}`,
@@ -2346,6 +2357,14 @@ const CENARIOS = [
   { nome: 'lancamento-parcela-solta', url: 'tela=lancamento&m=editar&v=salsolta', tamanhos: TAMANHOS_DO_P104, semRolarNoLugar: '[data-testid="parcela-solta"]',
     antes: async (p) => { await clicarTexto('Pagamento')(p); await p.locator('[data-testid="parcela-solta-frase"]').waitFor(); await p.waitForTimeout(600); } },
   { nome: 'lancamento-parcelar-pago', url: 'tela=lancamento&m=editar&v=salpago', tamanhos: TAMANHOS_DO_CONTRATO, antes: clicarTexto('Pagamento') },
+  /* PARCELAR-PAGO-02 — o PAGO parcela (o botão não apaga mais): o Valor com o total da compra (4 × 3.284,88), aberto em 4 (a 1ª = o pagamento,
+     "paga dd/mm/aaaa" na Situação) e a confirmação ("este, paga" + a linha do pagamento que fica) */
+  { nome: 'lancamento-parcelar-pago-aberto', url: 'tela=lancamento&m=editar&v=salpago', tamanhos: TAMANHOS_DO_P104, semRolarNoLugar: '[data-testid="parcelar-este"]',
+    antes: async (p) => { await p.locator('input[tabindex="10"]').first().fill('13.139,52'); await p.waitForTimeout(300); await parcelarEm4(p);
+      await p.locator('[data-testid="parcelar-este-primeira-paga"]').waitFor(); await p.waitForTimeout(300); } },
+  { nome: 'lancamento-parcelar-pago-confirmar', url: 'tela=lancamento&m=editar&v=salpago', tamanhos: TAMANHOS_DO_CONTRATO, regiao: '[role="alertdialog"]',
+    antes: async (p) => { await p.locator('input[tabindex="10"]').first().fill('13.139,52'); await p.waitForTimeout(300); await parcelarEm4(p);
+      await p.locator('[data-testid="parcelar-este-confirmar"]:not([disabled])').click(); await p.locator('[data-testid="parcelar-este-pago-fica"]').waitFor(); await p.waitForTimeout(400); } },
   /* P74b — a parcela no Editar: o bloco "Parcelamento" com "Voltar para à vista" (pronto e apagado com a frase) e a confirmação antes → depois */
   /* P163-2 (NOTA-ABAS-PREVIA-01) — a nota JÁ LANÇADA em abas, cada aba nos sete tamanhos (a "No sistema hoje" é a que abre: `nota-pdf-<v>` acima);
      abaixo de 1000px também a aba "Arquivo" (ver a nota). Só rolam por dentro as tabelas (a do sistema, a da prévia, a dos itens). */
@@ -2999,7 +3018,8 @@ const CENARIOS = [
   /* CARTAO-FATURA-IMPORT-01 (mock 23/11 13:38, vista 1) — o PDF da fatura solto no painel do CARTÃO → "Ler a fatura" → a prévia (grupos +
      "o que o sistema vai fazer"); `&v=fatura`: linhas sintéticas com nomes compridos (pior caso) e um lançamento em cada grupo */
   /* CARTAO-FATURA-03 (mock aprovado 30/11) — a TABELA ÚNICA: Todas (padrão), o chip "+ lançar", o "⇄ mover", "encargos" e a busca digitada */
-  ...[['', null], ['-lancar', 'lancar'], ['-mover', 'mover'], ['-encargos', 'encargos'], ['-busca', 'busca']].map(([n, grupo]) => ({
+  /* gate 03/12: o v4 (mock aprovado 02/12 09:31) trocou os grupos pelos chips da AÇÃO — mover/encargos não existem mais */
+  ...[['', null], ['-lancar', 'lancar'], ['-conta', 'conta'], ['-pago', 'pago'], ['-busca', 'busca']].map(([n, grupo]) => ({
     nome: `conciliacao-painel-cartao-fatura${n}`, url: 'tela=conciliacao&admin=1&v=fatura', tamanhos: [[1000, 600], [1280, 720], [1440, 800], [1920, 1080]],
     /* CARTAO-FATURA-04: a fatura é um MODAL por cima do painel — mede-se o modal */ regiao: '[data-testid="fatura-previa"]',
     antes: async (p) => { const lapis = p.locator('[data-testid="linha-saldo-conta"][data-conta="car"] [data-testid="botao-lapis"]');

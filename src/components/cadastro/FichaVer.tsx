@@ -35,10 +35,14 @@ export function itensVisiveis(itens: readonly ItemDaFicha[]): ItemDaFicha[] {
   return itens.filter(i => i.conteudo != null || (i.valor ?? '').trim() !== '' || i.falta);
 }
 
-export function SecaoDaFicha({ titulo, dica, itens, colunas = 4, testId, children }: {
+export function SecaoDaFicha({ titulo, dica, itens, colunas = 4, testId, children, vazia }: {
   titulo: string; dica?: string; itens?: readonly ItemDaFicha[]; colunas?: 2 | 3 | 4; testId?: string; children?: ReactNode;
+  /** a seção que aparece SEMPRE: sem nada a mostrar, esta frase (cinza) no lugar dos campos */
+  vazia?: string;
 }) {
   const vis = itens ? itensVisiveis(itens) : [];
+  /* seção sem nada a mostrar (todo opcional vazio, nada falta) não é desenhada: nada de título sozinho */
+  if (itens && vis.length === 0 && !children && !vazia) return null;
   return (
     <section className="border-b border-border/70 pb-1.5 last:border-b-0" data-testid={testId}>
       <h3 className="flex h-[20px] items-center gap-2 text-[10px] font-semibold text-foreground">
@@ -49,6 +53,7 @@ export function SecaoDaFicha({ titulo, dica, itens, colunas = 4, testId, childre
           {vis.map(i => <ItemVer key={i.rotulo} item={i} />)}
         </dl>
       )}
+      {vis.length === 0 && vazia && <p className="text-[10px] leading-[16px] text-muted-foreground" data-testid={testId ? `${testId}-vazia` : undefined}>{vazia}</p>}
       {children}
     </section>
   );
@@ -69,9 +74,13 @@ export function ItemVer({ item }: { item: ItemDaFicha }) {
 }
 
 /** a linha do topo: "falta: final do cartão · conta que paga a fatura" — uma linha só, laranja; nada falta = não desenha */
-export function LinhaDoQueFalta({ faltas, prefixo = 'falta', testId = 'ficha-falta' }: { faltas: readonly string[]; prefixo?: string; testId?: string }) {
-  if (faltas.length === 0) return null;
-  const texto = `${prefixo}: ${faltas.join(' · ')}`;
+export function LinhaDoQueFalta({ faltas, prefixo = 'falta', testId = 'ficha-falta', texto: pronto }: {
+  faltas: readonly string[]; prefixo?: string; testId?: string;
+  /** a linha já montada por quem sabe agrupar (ex.: "falta para o Open Finance: … · a nota: …" do Produtor); vazia = não desenha */
+  texto?: string;
+}) {
+  if (pronto !== undefined ? !pronto : faltas.length === 0) return null;
+  const texto = pronto ?? `${prefixo}: ${faltas.join(' · ')}`;
   return (
     <div className="flex h-[20px] shrink-0 items-center bg-orange-50 px-3 text-[10px] text-orange-800 dark:bg-orange-950/40 dark:text-orange-300" data-testid={testId}>
       <span className="min-w-0 flex-1 whitespace-nowrap" title={texto}>{texto}</span>

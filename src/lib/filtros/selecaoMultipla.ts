@@ -94,3 +94,27 @@ export function naOrdemDaFoto<T extends { value: string }>(opcoes: readonly T[],
     return a.i - b.i;
   }).map((x) => x.o);
 }
+
+/**
+ * FIN-FILTROS-03 (3) — a ESCOLHA MÚLTIPLA nos filtros de texto/id (lote 115700): o estado da tela continua UM texto (os filtros salvos, a URL e
+ * a conferência P94 seguem iguais); com 2+ escolhidos, eles vão juntos separados pelo U+001F (NUNCA a vírgula: 5 subcentros do plano têm
+ * vírgula no nome). Um escolhido = o próprio valor de sempre; nenhum = '__all__'.
+ */
+export const SEP_LISTA = '\u001f';
+export function listaDoValor(v: string | null | undefined): string[] {
+  if (!v || v === TODOS) return [];
+  return [...new Set(v.split(SEP_LISTA).filter((x) => x !== '' && x !== TODOS))];
+}
+export function valorDaLista(itens: readonly string[]): string {
+  const l = [...new Set(itens.filter((x) => x !== '' && x !== TODOS))];
+  return l.length ? l.join(SEP_LISTA) : TODOS;
+}
+/** o valor tem 2 ou mais escolhidos (vai como lista ao banco) */
+export const ehLista = (v: string | null | undefined): boolean => !!v && v.includes(SEP_LISTA);
+/** o valor ÚNICO (para quem só sabe de um: o ponto de vista da conta, o celular); com lista = "todos" */
+export const unicoOuTodos = (v: string): string => (ehLista(v) ? TODOS : v);
+/** o item casa com o filtro (vazio/todos = casa sempre) */
+export const casaComOValor = (filtro: string, item: string | null | undefined): boolean => {
+  const l = listaDoValor(filtro);
+  return l.length === 0 || (item != null && l.includes(item));
+};
