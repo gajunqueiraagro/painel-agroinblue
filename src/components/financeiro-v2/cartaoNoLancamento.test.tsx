@@ -139,7 +139,7 @@ describe('CARTAO-LANCAMENTO-01 — o Novo lançamento numa conta de cartão', ()
   it('C4 vindo do extrato (sem parcelamento): o vencimento não é sugerido, mas a forma é a do cartão (D1)', async () => {
     await abrir({ prefill: PREFILL, ocultarParcelamento: true });
     expect(cartaoNoBanco.diasDoCartao).not.toHaveBeenCalled();
-    expect(pagamentoNoResumo()).toMatchObject({ Forma: 'Cartão de crédito', 'Venc.': '—' });
+    expect(pagamentoNoResumo()).toMatchObject({ Forma: 'Cartão de crédito', 'Venc.': 'falta' }); /* SUGESTAO-CNPJ-FAZENDA-01: vencimento vazio = pendência no Resumo */
     expect(screen.queryByTestId('frase-da-fatura')).toBeNull();
   });
 
@@ -154,7 +154,7 @@ describe('CARTAO-LANCAMENTO-01 — o Novo lançamento numa conta de cartão', ()
     };
     await abrir({ lancamento: LANC });
     expect(cartaoNoBanco.diasDoCartao).not.toHaveBeenCalled();
-    expect(pagamentoNoResumo()).toMatchObject({ Forma: 'Cartão de crédito', 'Venc.': '—' });
+    expect(pagamentoNoResumo()).toMatchObject({ Forma: 'Cartão de crédito', 'Venc.': 'falta' }); /* SUGESTAO-CNPJ-FAZENDA-01: vencimento vazio = pendência no Resumo */
   });
 
   it('C5 o operador NÃO troca a forma numa conta de cartão: o campo é travado (D1)', async () => {
