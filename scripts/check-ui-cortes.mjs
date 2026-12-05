@@ -2353,6 +2353,14 @@ const CENARIOS = [
   { nome: 'lancamento-parcela-solta', url: 'tela=lancamento&m=editar&v=salsolta', tamanhos: TAMANHOS_DO_P104, semRolarNoLugar: '[data-testid="parcela-solta"]',
     antes: async (p) => { await clicarTexto('Pagamento')(p); await p.locator('[data-testid="parcela-solta-frase"]').waitFor(); await p.waitForTimeout(600); } },
   { nome: 'lancamento-parcelar-pago', url: 'tela=lancamento&m=editar&v=salpago', tamanhos: TAMANHOS_DO_CONTRATO, antes: clicarTexto('Pagamento') },
+  /* PARCELAR-PAGO-02 — o PAGO parcela (o botão não apaga mais): o Valor com o total da compra (4 × 3.284,88), aberto em 4 (a 1ª = o pagamento,
+     "paga dd/mm/aaaa" na Situação) e a confirmação ("este, paga" + a linha do pagamento que fica) */
+  { nome: 'lancamento-parcelar-pago-aberto', url: 'tela=lancamento&m=editar&v=salpago', tamanhos: TAMANHOS_DO_P104, semRolarNoLugar: '[data-testid="parcelar-este"]',
+    antes: async (p) => { await p.locator('input[tabindex="10"]').first().fill('13.139,52'); await p.waitForTimeout(300); await parcelarEm4(p);
+      await p.locator('[data-testid="parcelar-este-primeira-paga"]').waitFor(); await p.waitForTimeout(300); } },
+  { nome: 'lancamento-parcelar-pago-confirmar', url: 'tela=lancamento&m=editar&v=salpago', tamanhos: TAMANHOS_DO_CONTRATO, regiao: '[role="alertdialog"]',
+    antes: async (p) => { await p.locator('input[tabindex="10"]').first().fill('13.139,52'); await p.waitForTimeout(300); await parcelarEm4(p);
+      await p.locator('[data-testid="parcelar-este-confirmar"]:not([disabled])').click(); await p.locator('[data-testid="parcelar-este-pago-fica"]').waitFor(); await p.waitForTimeout(400); } },
   /* P74b — a parcela no Editar: o bloco "Parcelamento" com "Voltar para à vista" (pronto e apagado com a frase) e a confirmação antes → depois */
   /* P163-2 (NOTA-ABAS-PREVIA-01) — a nota JÁ LANÇADA em abas, cada aba nos sete tamanhos (a "No sistema hoje" é a que abre: `nota-pdf-<v>` acima);
      abaixo de 1000px também a aba "Arquivo" (ver a nota). Só rolam por dentro as tabelas (a do sistema, a da prévia, a dos itens). */
