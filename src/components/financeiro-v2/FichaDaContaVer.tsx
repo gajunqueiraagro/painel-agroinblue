@@ -6,18 +6,16 @@
  */
 import { SecaoDaFicha, type ItemDaFicha } from '@/components/cadastro/FichaVer';
 import { formatIsoToBr } from '@/components/ui/date-picker';
-import { formatarDocumento, soDigitos } from '@/lib/fornecedores/fornecedorTexto';
+import { formatarDocumento } from '@/lib/fornecedores/fornecedorTexto';
 import {
-  brl, diaDoCampo, ROTULO_FIM_DE_SEMANA, ROTULO_FORMA_FATURA, type CampoQueFalta, type FormularioConta,
+  brl, diaDoCampo, documentoMascarado, ROTULO_FIM_DE_SEMANA, ROTULO_FORMA_FATURA, type CampoQueFalta, type FormularioConta,
 } from '@/lib/financeiro/contasBancarias';
 
 export type AbaDaFichaVer = 'dados' | 'gerente' | 'saldo' | 'importacao';
 
-/** CPF: só o miolo (***.214.004-**); CNPJ e o resto como a tela escreve */
+/** CONTAS-TITULAR-COLUNA-01: a MESMA máscara da lista e do Exportar (`documentoMascarado`); documento de outro tamanho, como a tela escreve */
 export function documentoNaFicha(doc: string): string {
-  const d = soDigitos(doc);
-  if (d.length === 11) return `***.${d.slice(3, 6)}.${d.slice(6, 9)}-**`;
-  return formatarDocumento(doc);
+  return documentoMascarado(doc) || formatarDocumento(doc);
 }
 
 export const finalNaFicha = (f: string): string => (f.trim() ? `•••• ${f.trim()}` : '');
