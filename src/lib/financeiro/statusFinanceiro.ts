@@ -200,8 +200,16 @@ export function statusTemPagamento(status: string | null | undefined): boolean {
  * O pagamento DEPOIS DE TROCAR O STATUS — PR-FIN-V2-STATUS-PGTO-01. Sair do realizado zera; voltar
  * a ele não inventa data (a validação cobra). Pagamento travado pelo extrato fica: é o do banco.
  */
-export function pagamentoAoTrocarStatus(novoStatus: string, pagamentoAtual: string, travado: boolean): string {
-  return statusTemPagamento(novoStatus) || travado ? pagamentoAtual : '';
+/**
+ * CARTAO-REGRA-01 (Gabriel 02/12 08:14, print do Fio Eletroplástico no Ourocard: "Data de pagamento obrigatória" ao marcar Realizado) —
+ * ao ENTRAR em realizado/conciliado com o campo vazio, a data já vem PREENCHIDA para confirmar: a `sugestao` (o VENCIMENTO do
+ * lançamento; no cartão ele é o da fatura, a regra fixa). Nunca sobrescreve uma data já digitada; a travada pelo extrato fica.
+ * Sair do realizado segue zerando (PR-FIN-V2-STATUS-PGTO-01).
+ */
+export function pagamentoAoTrocarStatus(novoStatus: string, pagamentoAtual: string, travado: boolean, sugestao = ''): string {
+  if (travado) return pagamentoAtual;
+  if (!statusTemPagamento(novoStatus)) return '';
+  return pagamentoAtual || sugestao;
 }
 
 /** O pagamento que VAI AO BANCO: nulo fora de realizado/conciliado, salvo o travado pelo extrato. */

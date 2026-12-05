@@ -212,3 +212,14 @@ export function periodoCurto(de: string | null, ate: string | null): string {
   if (a[2] !== b[2]) return `${a[3]}/${a[2]}–${fim}`;
   return `${a[3]}–${fim}`;
 }
+
+/**
+ * CARTAO-FATURA-05 (Gabriel 02/12 07:20: "temos a fatura anexada, mas tenho que BAIXAR e REIMPORTAR para ler — não pode") — a fatura
+ * que JÁ ESTÁ no sistema para o cartão/mês: o PDF anexado (com o arquivo no bucket), o que se diz fatura primeiro, o mais novo depois.
+ * Nunca pedir de novo um arquivo que o sistema já tem: o painel oferece "Ler a fatura anexada" antes do arrastar.
+ */
+export function faturaAnexada(arquivos: readonly ArquivoDoMes[]): ArquivoDoMes | null {
+  const pdfs = arquivos.filter((a) => a.origem === 'comprovante' && a.formato === 'PDF' && a.caminho && a.podeVer);
+  const pareceFatura = (a: ArquivoDoMes) => Number(/fatura/i.test(a.nome));
+  return [...pdfs].sort((a, b) => pareceFatura(b) - pareceFatura(a) || (b.enviadoEm ?? '').localeCompare(a.enviadoEm ?? ''))[0] ?? null;
+}
