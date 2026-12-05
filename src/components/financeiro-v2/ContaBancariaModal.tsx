@@ -45,6 +45,7 @@ import { anexarSaldoDocumento, cancelarSaldoDocumento, useSaldoDocumentos } from
 import { invalidarDono } from '@/hooks/useResumoConciliacao';
 import { avisarContaBancariaMudou } from '@/lib/financeiro/canalContasBancarias';
 import { diasDoCartao } from '@/lib/financeiro/diasDoCartao';
+import { fraseDoErroDaConta } from '@/lib/financeiro/fraseDoErroDaConta';
 import { diaDoVencimentoDoCartao, explicacaoDaFatura } from '@/lib/financeiro/pagamentoNoCartao';
 import { hojeLocal } from '@/lib/datas/hojeLocal';
 import {
@@ -277,7 +278,7 @@ export function ContaBancariaModal({ aberto, onFechar, clienteId, clienteNome, c
       if (Object.keys(diff).length > 0) {
         // eslint-disable-next-line @typescript-eslint/no-explicit-any -- idioma documentado: o `.rpc` do repo
         const { data, error } = await (supabase as any).rpc('fn_conta_bancaria_salvar', { p_cliente_id: clienteId, p_conta_id: contaId, p_dados: diff });
-        if (error) { setErro(error.message || 'Não foi possível salvar a conta.'); return; }
+        if (error) { setErro(fraseDoErroDaConta(error, 'salvar conta')); return; }
         contaId = (data as { id?: string } | null)?.id ?? contaId;
       }
       /* o titular, pelo dono do banco (depois da conta existir): criar o terceiro, se for "outro titular", e vincular */
@@ -287,12 +288,12 @@ export function ContaBancariaModal({ aberto, onFechar, clienteId, clienteNome, c
           // eslint-disable-next-line @typescript-eslint/no-explicit-any -- idioma documentado: o `.rpc` do repo
           const t = await (supabase as any).rpc('fn_fiscal_titular_gravar', { p_cliente_id: clienteId, p_titular_id: null,
             p_dados: { nome: planoTitular.nome, documento: planoTitular.documento, papel: 'terceiro' }, p_simular: false });
-          if (t.error) { setErro(`Conta salva, mas o titular não: ${t.error.message}`); return; }
+          if (t.error) { setErro(`Conta salva, mas o titular não: ${fraseDoErroDaConta(t.error, 'titular da conta')}`); return; }
           titularId = (t.data as { titular_id?: string } | null)?.titular_id ?? null;
         }
         // eslint-disable-next-line @typescript-eslint/no-explicit-any -- idioma documentado: o `.rpc` do repo
         const v = await (supabase as any).rpc('fn_fiscal_conta_titular_gravar', { p_conta_id: contaId, p_titular_id: titularId, p_simular: false });
-        if (v.error) { setErro(`Conta salva, mas o titular não: ${v.error.message}`); return; }
+        if (v.error) { setErro(`Conta salva, mas o titular não: ${fraseDoErroDaConta(v.error, 'titular da conta')}`); return; }
         void qc.invalidateQueries({ queryKey: ['pessoas-do-cliente', clienteId] });
       }
       const mes = (diff.mes_inicio as string | undefined) ?? conta?.mes_inicio ?? null;

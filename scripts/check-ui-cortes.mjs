@@ -2189,6 +2189,11 @@ const CENARIOS = [
       await p.locator('[data-testid="campo-inativa-desde-frase"]', { hasText: v === 'ok' ? 'Confere' : 'mova-os' }).waitFor({ state: 'attached' });
       await p.waitForTimeout(300);
     } })),
+  /* CONTAS-TITULAR-COLUNA-01 — a coluna Titular com as 23 contas no desenho da Santa Rita (nomes longos, 2 titulares, vazios = "falta"),
+     e o filtro múltiplo "Titular" aberto; 0 corte e 0 rolagem lateral */
+  { nome: 'contas-titular', url: 'tela=contas&barra=32&n=sr', tamanhos: [...TAMANHOS_DO_CONTRATO, [1168, 657], [1366, 768]] },
+  { nome: 'contas-titular-filtro', url: 'tela=contas&barra=32&n=sr', tamanhos: [[1168, 657], [1366, 768]],
+    regiao: '[data-testid="filtro-titular-painel"]', antes: clicar('[data-testid="filtro-titular-gatilho"]') },
   /* CADASTROS-PADRAO-01 — o modo VER (ficha de banco) nas mesmas abas; o cartão com o final '•••• 3146' e a conta que paga */
   ...['dados', 'gerente', 'saldo', 'importacao'].map((aba) => ({ nome: `contas-ver-${aba}`, url: `tela=contas&barra=32&v=ver&aba=${aba}`,
     tamanhos: TAMANHOS_DO_CONTRATO, regiao: '[data-testid="modal-conta-bancaria"]' })),
@@ -2644,6 +2649,8 @@ const CENARIOS = [
   ...['', 'vazio', 'falha'].map((x) => ({ nome: `resolver-vencidos${x ? `-${x}` : ''}`, url: `tela=resolver-vencidos&v=${x}`, tamanhos: TAMANHOS_DO_CONSORCIO })),
   /* LANC-DUPLICATA-01 — o Juntar (fica UM): a prévia, com vínculos do extrato e a recusa do banco; o diálogo tem altura fixa e só o par rola */
   ...['', 'vinculos', 'recusa'].map((x) => ({ nome: `juntar-lancamentos${x ? `-${x}` : ''}`, url: `tela=juntar-lancamentos&v=${x}`, tamanhos: TAMANHOS_DO_CONSORCIO })),
+  /* RECORRENCIA-MODAL-02 — o modal Nova/Editar recorrência (mock v1 aprovado): nada corta, o corpo e o Resumo não rolam a 1168 */
+  ...['', 'editar'].map((x) => ({ nome: `recorrencia-modal${x ? `-${x}` : ''}`, url: `tela=recorrencia-modal&v=${x}`, tamanhos: [[1126, 579], [1168, 760], [1366, 768], [1440, 800]], regiao: '[role="dialog"]' })),
   /* AUDITORIA-ABA-01 — a tabela única de auditoria (a aba do lançamento): sublinhas por campo, o agrupado do minuto, textos longos e o vazio */
   ...['', 'vazio'].map((x) => ({ nome: `tabela-auditoria${x ? `-${x}` : ''}`, url: `tela=tabela-auditoria&v=${x}`, tamanhos: TAMANHOS_DO_CONSORCIO })),
   /* AUDITORIA-CENTRAL-01 — a Central de Auditoria: 40 eventos longos (o agrupado do minuto, o cancelar com motivo comprido), o vazio e o detalhe aberto */

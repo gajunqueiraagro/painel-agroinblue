@@ -1296,7 +1296,8 @@ if (tela === 'mesclar') {
 } else if (tela === 'contas') {
   /* CAD-CONTAS-BANCARIAS-01 — Financeiro › Contas bancárias: a lista (`&n=longo` = o pior caso), o modal da conta (`&v=editar&aba=dados|gerente|
      saldo|importacao`, aberto pela 1ª linha) e a nova conta (`&v=nova`). SINTÉTICO (`dados/contas.ts`). */
-  const listaBase = q.get('n') === 'longo' ? CONTAS_BANC.CONTAS_LONGAS : CONTAS_BANC.CONTAS;
+  /* CONTAS-TITULAR-COLUNA-01 — `&n=sr`: as 23 contas no desenho da Santa Rita (SINTÉTICAS; 2 titulares + vazios) */
+  const listaBase = q.get('n') === 'sr' ? CONTAS_BANC.CONTAS_SR : q.get('n') === 'longo' ? CONTAS_BANC.CONTAS_LONGAS : CONTAS_BANC.CONTAS;
   /* CARTAO-LANCAMENTO-01 — `&cartao=1`: o cartão SINTÉTICO (k9) com os dias digitados (fecha 3, vence 10) — o modal abre nele */
   /* CONTAS-CADASTRO-02 — o pior caso do cartão: o final, o limite máximo, a conta que paga de nome mais longo (k7), como paga e o fim de semana */
   const lista = q.get('cartao') === '1' ? listaBase.map((c: any) => (c.id === 'k9' ? { ...c, dia_fechamento: 3, dia_vencimento: 10, cartao_final: '3146',
@@ -1605,6 +1606,31 @@ if (tela === 'mesclar') {
     rpc: (fn: string) => fn === 'fn_recorrencias_a_gerar' ? REC.A_GERAR : null,
   };
   montar(<div className="h-full"><V2Recorrencias /></div>);
+} else if (tela === 'recorrencia-modal') {
+  /* RECORRENCIA-MODAL-02 — o modal Nova/Editar recorrência (mock v1 aprovado), dado SINTÉTICO e longo: `v=` '' nova · `editar` com 3 meses
+     já gerados (jan–mar: 2 realizados e 1 programado) — a régua os pinta de verde e a frase diz o que fica */
+  const montarRec = async () => {
+    const { RecorrenciaDialog } = await import('@/components/recorrencias/RecorrenciaDialog');
+    const FORMAS = [['pix', 'PIX', 'Pix', 1], ['boleto', 'Boleto', 'Bol', 2], ['cartao_credito', 'Cartão de crédito', 'Cartão', 3], ['debito_automatico', 'Débito automático', 'DA', 4],
+      ['debito_conta', 'Débito em conta', 'Déb.', 5], ['transferencia', 'Transferência', 'TED', 6], ['dinheiro', 'Dinheiro', 'Din.', 7], ['cheque', 'Cheque', 'Chq.', 8], ['outro', 'Outro', 'Outro', 9]]
+      .map(([codigo, nome, sigla, ordem]) => ({ codigo, nome, sigla, ordem, ativo: true }));
+    g.__bancoBancada = {
+      from: (t: string, e: any) => t === 'financeiro_formas_pagamento' ? FORMAS.map((f) => ({ ...f, cor: '#64748b', tpag_nfe: [], grafias: [] }))
+        : t === 'financeiro_lancamentos_v2' && e?.eq?.recorrencia_id ? [{ data_competencia: '2027-01-01', status_transacao: 'realizado' }, { data_competencia: '2027-02-01', status_transacao: 'realizado' },
+          { data_competencia: '2027-03-01', status_transacao: 'programado' }]
+        : t === 'financeiro_safras' ? [{ data_fim: '2027-06-30' }] : [],
+      rpc: () => null,
+    };
+    const ed: import('@/hooks/useRecorrencias').Recorrencia | null = v === 'editar' ? {
+      id: 'rec-sint', descricao: 'Internet fibra 300 MB da sede e dos retiros (contrato de 24 meses com reajuste anual em janeiro)', favorecidoId: null, favorecidoNome: null,
+      contaBancariaId: '', subcentro: 'Telefonia e Internet', safraId: null, formaPagamento: 'Débito automático', observacao: 'Contrato 24 meses, reajuste em janeiro.',
+      valorBase: -389.9, tipoOperacao: '2-Saídas', diaVencimento: 10, dataInicio: '2027-01-01', primeiroVencimento: '2027-02-10', dataFim: '2027-12-31', ativo: true,
+      ultimoLancamentoGerado: '2027-03-01', fazendaId: '', valorAConfirmar: false, folha: false, tipoDocumento: 'Fatura', semFim: false, proximaCompetencia: '2027-04-01',
+      situacao: 'ativa', gerados: 3,
+    } : null;
+    montar(<RecorrenciaDialog recorrencia={ed} clienteId="cli" aoFechar={() => {}} aoSalvar={() => {}} />);
+  };
+  void montarRec();
 } else if (tela === 'mapa-geo') {
   const UNIDADE = q.get('unidade') === '1';   // MAPA-PIQUETES-03
   /* MAPA-EDITAR-POLIGONO-03: `&laco=1` — o polígono aberto na edição chega com a linha cruzando ela mesma (uma "gravata" na caixa dele),
