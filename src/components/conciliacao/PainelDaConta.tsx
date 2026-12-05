@@ -104,8 +104,12 @@ export function PainelDaConta(props: PainelDaContaProps) {
   const [ligadaOF, setLigadaOF] = useState(false);
   const { importacoes, recarregar: releImportacoes } = useImportacoesDaConta(aberto ? clienteId : null, aberto ? conta?.id ?? null : null);
   const doMes = useMemo(() => importacoesDoMes(importacoes, anoMes).ativas, [importacoes, anoMes]);
-  const arquivos = useMemo(() => (conta ? arquivosDoMes({ comprovantes: comprovantes ?? [], importacoesDoMes: doMes, contaId: conta.id, anoMes }) : []),
-    [comprovantes, doMes, conta, anoMes]);
+  /* CONCILIA-FOCO-RECARREGA-01 (Gabriel 05/12 07:20): a tela entrega a `conta` como objeto NOVO a cada pintura (o foco da janela relê o dono →
+     pinta de novo). Tudo aqui depende do ID da conta, nunca da identidade do objeto: senão os arquivos se refazem, o "Ver" baixa o PDF de novo
+     e o leitor do navegador recarrega (perde o zoom e a página). */
+  const contaIdDoPainel = conta?.id ?? null;
+  const arquivos = useMemo(() => (contaIdDoPainel ? arquivosDoMes({ comprovantes: comprovantes ?? [], importacoesDoMes: doMes, contaId: contaIdDoPainel, anoMes }) : []),
+    [comprovantes, doMes, contaIdDoPainel, anoMes]);
   const fonte = fonteDaConta(ligadaOF, null);
   const tipo = tipoDoPainel(conta?.tipoConta);
   const saldos = saldosDaLinha(linha);
@@ -123,13 +127,13 @@ export function PainelDaConta(props: PainelDaContaProps) {
   useEffect(() => { if (aberto) setDireita({ k: 'passo', id: passoInicial(passos) }); // eslint-disable-line react-hooks/exhaustive-deps
   }, [aberto, conta?.id, anoMes]);
   useEffect(() => {
-    if (!aberto || !conta || !clienteId) return;
+    if (!aberto || !contaIdDoPainel || !clienteId) return;
     let vivo = true;
     // eslint-disable-next-line @typescript-eslint/no-explicit-any -- tabela do Open Finance fora dos tipos gerados
-    void (supabase as any).from('openfinance_contas_permitidas').select('id').eq('cliente_id', clienteId).eq('conta_bancaria_id', conta.id).eq('ativo', true).limit(1)
+    void (supabase as any).from('openfinance_contas_permitidas').select('id').eq('cliente_id', clienteId).eq('conta_bancaria_id', contaIdDoPainel).eq('ativo', true).limit(1)
       .then((r: { data: unknown[] | null }) => { if (vivo) setLigadaOF((r.data ?? []).length > 0); });
     return () => { vivo = false; };
-  }, [aberto, conta, clienteId]);
+  }, [aberto, contaIdDoPainel, clienteId]);
 
   if (!conta) return null;
   const mesTxt = `${anoMes.slice(5)}/${anoMes.slice(0, 4)}`;
@@ -699,13 +703,16 @@ function VerArquivo({ a, clienteId, aoVoltar, aoDesfazer }: { a: ArquivoDoMes; c
   const [url, setUrl] = useState<string | null>(null);
   const [movs, setMovs] = useState<MovimentoDoArquivo[] | null>(null);
   const [falhou, setFalhou] = useState(false);
+  /* CONCILIA-FOCO-RECARREGA-01: lê o arquivo UMA vez por arquivo (origem · id · caminho · formato), nunca pela identidade do `a` — a lista se
+     refaz a cada pintura da tela e os bytes novos recarregavam o leitor do PDF (zoom e página voltavam ao início ao trocar de aba e voltar) */
+  const { origem, id, caminho, formato } = a;
   useEffect(() => {
     let vivo = true;
-    if (a.origem === 'importacao') void lerMovimentosDaImportacao(clienteId, a.id).then((m) => { if (vivo) { if (m) setMovs(m); else setFalhou(true); } });
-    else if (a.caminho && a.formato === 'PDF') void bytesDoComprovante(a.caminho).then((b) => { if (vivo) { if (b) setBytes(b); else setFalhou(true); } });
-    else if (a.caminho) void urlAssinadaSaldoDocumento(a.caminho).then((u) => { if (vivo) { if (u) setUrl(u); else setFalhou(true); } });
+    if (origem === 'importacao') void lerMovimentosDaImportacao(clienteId, id).then((m) => { if (vivo) { if (m) setMovs(m); else setFalhou(true); } });
+    else if (caminho && formato === 'PDF') void bytesDoComprovante(caminho).then((b) => { if (vivo) { if (b) setBytes(b); else setFalhou(true); } });
+    else if (caminho) void urlAssinadaSaldoDocumento(caminho).then((u) => { if (vivo) { if (u) setUrl(u); else setFalhou(true); } });
     return () => { vivo = false; };
-  }, [a, clienteId]);
+  }, [origem, id, caminho, formato, clienteId]);
   return (
     <>
       <div className="flex items-center justify-between gap-2 border-b border-[#e3e8ef] px-4">
