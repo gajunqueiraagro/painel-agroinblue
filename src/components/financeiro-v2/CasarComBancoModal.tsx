@@ -398,6 +398,7 @@ export function CasarComBancoModal({ open, onClose, extrato: extratoDaProp, inic
     const travado = travadoNaNf(l);
     return { ...l, numero_documento: l.numero_documento || nfLida.get(l.lancamento_id) || null,
       fazendaCodigo: c?.fazendaCodigo ?? null, fazendaNome: c?.fazendaNome ?? null, escopoNegocio: c?.escopoNegocio ?? null, subcentro: c?.subcentro ?? null,
+      competencia: c?.competencia ?? null, data_pagamento: c?.dataPagamento ?? null,
       travadoNaNf: travado, vencEstimado: vencimentoEstimado(declarados, l.lancamento_id),
       ...(travado ? { valorTexto: paraCampo(l.valor_assinado) } : {}) };
   }).map((l) => (parcelaPos && respPos?.ok && respPos.juroReal != null && l.lancamento_id === respPos.jurosId
@@ -489,6 +490,10 @@ export function CasarComBancoModal({ open, onClose, extrato: extratoDaProp, inic
               return f ? (
                 <div className="flex h-[18px] items-center gap-1 px-1 text-[10.5px] whitespace-nowrap text-[#2d5fb8]" data-testid="casar-faixa-pagamento">
                   <span aria-hidden>ⓘ</span><span data-testid="casar-faixa-pagamento-texto">{f.texto}</span>
+                  {/* CASAR-MODAL-REGUA-01 v3 (ajuste 15:52): a coluna Status mostra o de HOJE; o que muda ao casar fica só nesta linha */}
+                  {extrato.data && levados.some((l) => !['realizado', 'conciliado'].includes((l.status_transacao ?? '').trim().toLowerCase())) && (
+                    <span className="text-muted-foreground" data-testid="casar-faixa-vira-realizado">
+                      · ao casar, vira Realizado em {extrato.data.slice(8, 10)}/{extrato.data.slice(5, 7)}/{extrato.data.slice(0, 4)}</span>)}
                 </div>
               ) : null;
             })()}
