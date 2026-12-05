@@ -1138,7 +1138,7 @@ describe('P96a + P128b — juntar as soltas e completar pela prévia campo a cam
       .toEqual(['Compra cantina sintetica', 'Sicredi Lavoura', 'Benefícios sinteticos', '1.966,56', 'programada']);
     expect(consultas.comoEstaoHoje.mock.calls.at(-1)?.[1]).toEqual(['gulart-1']);
     expect((await naAbaParcelas()) && screen.getAllByTestId('nota-ja-lancada-linha')).toHaveLength(1);
-    expect(screen.getByTestId('nota-ja-lancada-col-acao').style.width).toBe('74px');   // sem a linha à vista, a coluna Ação de sempre
+    expect(screen.getByTestId('nota-ja-lancada-col-acao').style.width).toBe('66px');   // sem a linha à vista, a coluna Ação de sempre (NOTA-ETAPA1-CANDIDATOS-01: 74 → 66, cabe a 1168)
     expect(screen.queryByTestId('nota-caminhos')).toBeNull();
     await esperarOAplicar((b) => expect(b).toBeEnabled());
     expect(botaoAplicar().textContent).toBe('Aplicar: vincular 1');
@@ -1146,6 +1146,28 @@ describe('P96a + P128b — juntar as soltas e completar pela prévia campo a cam
     await waitFor(() => expect(props.onCriado).toHaveBeenCalled());
     expect(pedidoGravado().pedido.map((x) => x.id)).toEqual(['gulart-1']);
     expect(screen.queryByRole('dialog', { name: /O que a nota muda/ })).toBeNull();
+  });
+  /* NOTA-ETAPA1-CANDIDATOS-01 (Gabriel 12:48, NF 86.106: "2 sugestões e só UMA opção de vincular — vai vincular a qual?"; mock aprovado 13:34) —
+     1 duplicata × 2 lançamentos de MESMO valor = rádio por linha; a duplicata pré-escolhe o casado; o rodapé diz QUAL; trocar o rádio grava o outro */
+  it('ETAPA1-CANDIDATOS rádio por linha: o casado vem escolhido, o rodapé diz qual; escolher o outro troca e o Aplicar liga SÓ ele', async () => {
+    const A = jaLancado(1, '2026-10-20', 'realizado', { id: 'cand-a', descricao: 'Pagamento sintetico A', valorCent: 196656, financiamentoId: null,
+      por: ['numero'], parcelas: [], competencia: '2026-10-20' });
+    const B = jaLancado(1, '2026-11-25', 'realizado', { id: 'cand-b', descricao: 'Pagamento sintetico B', valorCent: 196656, financiamentoId: null,
+      por: ['janela'], parcelas: [], competencia: '2026-11-25' });
+    consultas.notaJaLancada.mockResolvedValue({ ok: true, valor: [B, A] });
+    const { comoGravadores } = gravadoresFalsos();
+    const props = await abrir(montarNota({ fornecedores: [FORN], umaParcela: true }), { g: comoGravadores, gj: falsos().gj });
+    const radios = await screen.findAllByTestId('nota-rec-radio');
+    expect(radios.map((r) => r.getAttribute('aria-checked'))).toEqual(['true', 'false']);
+    expect(screen.getByTestId('nota-escolha-frase').textContent).toMatch(/ao lançamento de 20\/10\/2026 · 1\.966,56 · o de 25\/11\/2026 fica como está/);
+    fireEvent.click(radios[1]);
+    await waitFor(() => expect(screen.getAllByTestId('nota-rec-radio').map((r) => r.getAttribute('aria-checked'))).toEqual(['false', 'true']));
+    expect(screen.getByTestId('nota-escolha-frase').textContent).toMatch(/ao lançamento de 25\/11\/2026 · 1\.966,56 · o de 20\/10\/2026 fica como está/);
+    await naAbaParcelas();
+    await esperarOAplicar((b) => expect(b).toBeEnabled());
+    fireEvent.click(botaoAplicar(true));
+    await waitFor(() => expect(props.onCriado).toHaveBeenCalled());
+    expect(pedidoGravado().pedido.map((x) => x.id)).toEqual(['cand-b']);
   });
   /* Ajuste 7 (29/10 14:02) — ver a nota: "Abrir" (o visualizador em tela cheia, com a barra do mock), clicar na miniatura também, e "Nova aba" */
   it('G3 "Abrir" e a miniatura abrem o visualizador (−/+, largura, página, girar, n/N, nova aba); "Nova aba" abre o arquivo', async () => {
@@ -1597,7 +1619,7 @@ describe('NOTA-PAGA-A-VISTA-01 — a nota inteira paga à vista num lançamento'
     expect(screen.queryByTestId('nota-juntar-frase')).toBeNull();
     expect(screen.getByTestId('nota-nao-junta').textContent).toBe('não junta (1 parcela)');
     /* o "Pago à vista" inteiro: a coluna Ação mais larga só quando há a linha à vista (as outras notas seguem com 74) */
-    expect(screen.getByTestId('nota-ja-lancada-col-acao').style.width).toBe('92px');
+    expect(screen.getByTestId('nota-ja-lancada-col-acao').style.width).toBe('88px');   // NOTA-ETAPA1-CANDIDATOS-01: 92 → 88 (o "Pago à vista" inteiro; o gate de cortes mede)
     expect(linhas[0].querySelector('[data-testid="nota-ja-lancada-efeito"]')?.getAttribute('title')).toContain('recebe a nota e o PDF · valor, vencimento e pagamento não mudam');
     await completarPelaPrevia();
     await waitFor(() => expect(props.onCriado).toHaveBeenCalled());

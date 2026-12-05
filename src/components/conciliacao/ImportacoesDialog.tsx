@@ -1,3 +1,4 @@
+import { PecaDoCarregando } from '@/components/marca/LogoAgroinblue';
 import { Dialog, DialogContent, DialogDescription, DialogHeader, DialogTitle } from '@/components/ui/dialog';
 import { Button } from '@/components/ui/button';
 import { FileText, Undo2 } from 'lucide-react';
@@ -73,7 +74,7 @@ export function ImportacoesDialog({
             o assunto e qual e a nota de rodape. */}
         <div className="min-h-0 flex-1 overflow-y-auto">
           {carregando ? (
-            <p className="px-4 py-8 text-center text-xs text-muted-foreground">Carregando…</p>
+            <div className="flex justify-center px-4 py-8" data-testid="importacoes-carregando"><PecaDoCarregando frase="Carregando…" /></div>
           ) : importacoes.length === 0 ? (
             <p className="px-4 py-8 text-center text-xs text-muted-foreground">
               Nenhuma importação com movimento neste mês.

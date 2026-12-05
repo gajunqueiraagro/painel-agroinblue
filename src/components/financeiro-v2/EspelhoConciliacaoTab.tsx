@@ -68,6 +68,7 @@ import { useFornecedoresDoHistorico } from '@/hooks/useFornecedoresDoHistorico';
 import { SugestoesCasarModal, type Marcado } from '@/components/financeiro-v2/SugestoesCasarModal';
 import type { CandidatoConciliacao } from '@/hooks/useConciliacaoDoMes';
 import { MOTOR_DA_MESA_AO_ABRIR_ATE, useMotorAmpliadoDaMesa } from '@/hooks/useMotorAmpliadoDaMesa';
+import { PecaDoCarregando } from '@/components/marca/LogoAgroinblue';
 import { estadoDaLinhaSemPar, textoDoChipExatas, paresDasExatasMarcadas, type EstadoDaLinhaSemPar, type RespostaDoAmpliado } from '@/lib/conciliacao/motorAmpliado';
 import { EstadoDoSemPar } from '@/components/conciliacao/EstadoDoSemPar';
 import { nomeDoHistorico, documentoDoHistorico } from '@/lib/conciliacao/nomeDoHistorico';
@@ -156,7 +157,8 @@ export function AbaSistemaReal({ linha, onAbrir, modo = 'aba' }: {
   linha: LinhaResumo | null; onAbrir?: (lancamentoId: string) => void; modo?: 'aba' | 'grande';
 }) {
   if (!linha) {
-    return <div className="min-h-0 flex-1 border-t px-3.5 py-6 text-center text-[10px] text-muted-foreground">Carregando o resumo do mês…</div>;
+    /* UI-CARREGANDO-ICONE (Gabriel 02/12 14:00): a peça animada da marca, nunca o texto sozinho */
+    return <div className="flex min-h-0 flex-1 justify-center border-t px-3.5 py-6" data-testid="sistema-carregando"><PecaDoCarregando frase="Carregando o resumo do mês…" /></div>;
   }
   const dias = porDia(linha.linhas_sistema ?? [], (l) => (l.data ?? '').slice(0, 10), (l) => l.valor);
   const proprio = saldosDaLinha(linha);
@@ -2441,7 +2443,7 @@ export function EspelhoConciliacaoTab({ clienteId, contaId, ano, mes, mostrarCan
     );
   }
   if (!data) {
-    return <div className="px-3 py-6 text-center text-[10px] text-muted-foreground">Carregando o espelho…</div>;
+    return <div className="flex justify-center px-3 py-6" data-testid="espelho-carregando"><PecaDoCarregando frase="Carregando o espelho…" /></div>;
   }
 
   const inicial = data.saldos.inicial ?? 0;
