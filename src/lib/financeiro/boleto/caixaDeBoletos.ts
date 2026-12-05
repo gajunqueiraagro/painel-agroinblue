@@ -68,7 +68,15 @@ export function seloDoAchado(candidatos: CandidatoDoBoleto[]): Selo {
   if (!c) return { texto: 'sem par', tom: 'cinza' };
   if (c.tipo === 'exato') return candidatos.length > 1 ? { texto: `${candidatos.length} exatos · escolha`, tom: 'ambar' } : { texto: 'exato', tom: 'ok' };
   if (c.tipo === 'soma') return { texto: `soma de ${c.lancamentos.length}`, tom: 'azul' };
+  /* CAIXA-BOLETO-CRIA-01 D2 — o mesmo CNPJ e valor, longe do vencimento: âmbar (é ele? "Ligar e mover") */
+  if (c.tipo === 'longe') return { texto: 'mesmo valor', tom: 'ambar' };
   return { texto: 'por nome · confira', tom: 'cinza' };
+}
+/** CAIXA-BOLETO-CRIA-01 D2 — " (11 dias antes)" / " (3 dias depois)"; sem dias = vazio. PURO. */
+export function fraseDosDias(dias: number | null): string {
+  if (dias == null || dias === 0) return '';
+  const n = Math.abs(dias);
+  return ` (${n} ${n === 1 ? 'dia' : 'dias'} ${dias < 0 ? 'antes' : 'depois'})`;
 }
 /** O texto do achado ao lado do selo: o(s) lançamento(s) do 1º candidato, com a situação à vista. */
 export function textoDoAchado(candidatos: CandidatoDoBoleto[]): string {
@@ -76,6 +84,7 @@ export function textoDoAchado(candidatos: CandidatoDoBoleto[]): string {
   if (!c) return 'nenhuma parcela em aberto do mesmo CNPJ e valor perto do vencimento';
   if (c.tipo === 'soma') return c.lancamentos.map((l) => `${l.descricao ?? '—'} (${valorBR(l.valor)})`).join(' + ');
   const l = c.lancamentos[0];
+  if (c.tipo === 'longe' && l) return `${(ROTULO_DO_STATUS[l.status ?? ''] ?? l.status ?? 'aberto').toLowerCase()} ${dataBR(l.vencimento)}${fraseDosDias(c.dias ?? null)}`;
   return l ? `${l.descricao ?? '—'} · ${dataBR(l.vencimento)} · ${situacaoAVista(l)}` : '—';
 }
 

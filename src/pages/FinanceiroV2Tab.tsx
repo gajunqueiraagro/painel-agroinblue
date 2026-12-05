@@ -107,6 +107,7 @@ import { Camada, useCamadas } from '@/components/ui/camadas';
 import { buscarNaReceitaPelaChave } from '@/lib/fiscal/danfeDasNotasGuardadas';
 import { chaveDoNomeDoXml, pedemAcao, type AbaDaReceita } from '@/lib/fiscal/notasDaReceita';
 import { CaixaDeBoletosDialog } from '@/components/financeiro-v2/CaixaDeBoletosDialog';
+import { prefillDoBoleto } from '@/lib/financeiro/boleto/caixaPorEmail';
 import { contarBoletosQuePedemAcao } from '@/lib/financeiro/boleto/caixaApi';
 import { NotaFiscalDialog, type NotaParaLancar } from '@/components/financeiro-v2/NotaFiscalDialog';
 import { prefillDaNota, type DoXml } from '@/lib/financeiro/nfePrefill';
@@ -809,6 +810,12 @@ export function FinanceiroV2Tab({ onBack, filtroAnoInicial, filtroMesInicial, on
   const voltarParaCaixa = useRef(false);
   /* CAIXA-VINCULAR-01 (Gabriel 09:04): o lançamento aberto pelo "No sistema" da Caixa — ao fechar, a Caixa volta */
   const caixaDepoisDoLancamento = useRef(false);
+  /* CAIXA-BOLETO-CRIA-01 D1 — o "Criar lançamento" da Caixa: a linha do boleto (a chave) enquanto o Novo está aberto, o id criado ao salvar e,
+     ao fechar o Novo, a Caixa reabre e LIGA o boleto ao criado (`ligarAoAbrir`) */
+  const boletoDoNovo = useRef<string | null>(null);
+  const criadoDoBoleto = useRef<string | null>(null);
+  const [ligarBoletoAoAbrir, setLigarBoletoAoAbrir] = useState<{ chave: string; lancamentoId: string } | null>(null);
+  const [novoPeloBoleto, setNovoPeloBoleto] = useState(false);
   const notasPedemAcao = receita.data ? pedemAcao(receita.data.lista) : null;
   /* NOTAS-RECEITA-CARD-SEMPRE-01 — o card da Receita nunca some: o estado (certificado, busca, pausa) pela regra única */
   const estadoReceita = useEstadoDaReceita(clienteAtual?.id ?? null, receita.isError ? 0 : notasPedemAcao);
@@ -3650,6 +3657,12 @@ export function FinanceiroV2Tab({ onBack, filtroAnoInicial, filtroMesInicial, on
           const idAberto = editingLanc?.id ?? null;
           setDialogOpen(false); setEditingLanc(null); setPrefillDuplicar(null); setPrefillXml(null); setLinhaXmlAberta(null); setAbaDoLancamento(undefined); onCloseDialog?.();
           if (caixaDepoisDoLancamento.current) { caixaDepoisDoLancamento.current = false; setCaixaAberta(true); }
+          if (boletoDoNovo.current) {
+            const chave = boletoDoNovo.current; const criado = criadoDoBoleto.current;
+            boletoDoNovo.current = null; criadoDoBoleto.current = null; setNovoPeloBoleto(false);
+            if (criado) setLigarBoletoAoAbrir({ chave, lancamentoId: criado });
+            setCaixaAberta(true);
+          }
           const salvou = salvouPorCimaDaRegra.current;
           if (camadas.aberta('lanc')) { camadas.fechar('lanc', salvou ? 'salvou' : 'fechou', idAberto); salvouPorCimaDaRegra.current = false; }
           if (lancSobreANota.current) {
@@ -3663,9 +3676,12 @@ export function FinanceiroV2Tab({ onBack, filtroAnoInicial, filtroMesInicial, on
         onSave={async (form, id, onErroDeCampo) => {
           const r = await handleSave(form, id, onErroDeCampo);
           if (r !== false && camadas.aberta('lanc')) salvouPorCimaDaRegra.current = true;
+          /* CAIXA-BOLETO-CRIA-01 D1 — o Novo aberto pelo boleto devolveu o id (documentosAntesDeSalvar): a Caixa liga ao fechar */
+          if (boletoDoNovo.current && !id && typeof r === 'string') criadoDoBoleto.current = r;
           return r;
         }}
         onLancamentoCriado={() => { if (linhaXmlAberta) setLinhasXmlLancadas(antes => new Set([...antes, linhaXmlAberta])); }}
+        doBoleto={novoPeloBoleto}
         documentosAntesDeSalvar
         onDelete={handleDelete}
         /* PARC-CADEIA-01 — "Abrir o contrato" do aviso de parcela: só para quem acessa Financiamentos; os filtros ativos
@@ -3703,7 +3719,11 @@ export function FinanceiroV2Tab({ onBack, filtroAnoInicial, filtroMesInicial, on
           /* BOLETO D3d (D3) — "Lançar nota": a MESMA prévia do "+ Da nota", com o arquivo que chegou por e-mail */
           aoLancarNota={(arquivo) => { setCaixaAberta(false); voltarParaCaixa.current = true; setXmlDaReceita([arquivo]); setXmlAberto(true); }}
           /* CAIXA-VINCULAR-01 (Gabriel 09:04): o "No sistema" abre o lançamento; ao fechar ele, a Caixa volta */
-          aoAbrirLancamento={async (id) => { const obj = await hook.buscarLancamentoPorId(id); if (obj) { setCaixaAberta(false); caixaDepoisDoLancamento.current = true; openEdit(obj); } }} />
+          aoAbrirLancamento={async (id) => { const obj = await hook.buscarLancamentoPorId(id); if (obj) { setCaixaAberta(false); caixaDepoisDoLancamento.current = true; openEdit(obj); } }}
+          /* CAIXA-BOLETO-CRIA-01 D1 — "Criar lançamento": o Novo de verdade pré-preenchido pelo boleto (a porta da nota); ao salvar, a Caixa liga o boleto */
+          aoCriarLancamento={(l) => { setCaixaAberta(false); boletoDoNovo.current = l.chave; criadoDoBoleto.current = null; setNovoPeloBoleto(true);
+            setEditingLanc(null); setPrefillDuplicar(null); setPrefillXml(prefillDoBoleto(l, hook.fornecedores)); setDialogOpen(true); }}
+          ligarAoAbrir={ligarBoletoAoAbrir} aoLigado={() => setLigarBoletoAoAbrir(null)} />
       )}
       {/* NOTA-ABRIR-RAPIDO-01 — enquanto "Abrindo a nota…" está na tela, o "Da nota fiscal" lê por baixo, INVISÍVEL (a camada coberta da casa) */}
       <Camada coberta={abrindoNota}>

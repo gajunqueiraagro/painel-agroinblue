@@ -32,6 +32,10 @@ const BOLETOS: Record<string, Caso[]> = {
   'boleto_insumos.pdf': [{ linha: L('4'), valor: 2410, venc: '2026-12-20', benef: 'Fornecedor D', doc: null,
     banco: { candidatos: [{ tipo: 'por_nome', soma: 2410, lancamentos: [lanc('d1', 'Fornecedor D · insumos', 2410, { vencimento: '2026-12-18' })] },
       { tipo: 'por_nome', soma: 2410, lancamentos: [lanc('d2', 'Fornecedor D · sementes', 2410, { vencimento: '2026-12-22' })] }] } }],
+  /* CAIXA-BOLETO-CRIA-01 D2 — o caso Allianz SINTÉTICO: o mesmo CNPJ e valor programado 11 dias antes (fora dos ±5) = 'longe': "Ligar e mover para
+     14/12" + "Criar mesmo assim" */
+  'boleto-seguro-sintetico.pdf': [{ linha: L('5'), valor: 6317.76, venc: '2026-12-14', benef: 'Seguradora Sintética S.A.', doc: '44555666000181',
+    banco: { candidatos: [{ tipo: 'longe', soma: 6317.76, dias: -11, lancamentos: [lanc('s1', 'Seguro sintético da caminhonete', 6317.76, { vencimento: '2026-12-03' })] }] } }],
   'boleto com nome de arquivo muito comprido que não cabe na coluna 2026-12.pdf': [{ linha: L('6'), valor: 9999999.99, venc: '2026-12-31',
     benef: 'Fornecedor B Nutrição Animal e Comércio de Rações do Centro-Oeste Ltda', doc: '55666777000145', banco: { candidatos: [] } }],
   /* "BOLETOS SUBSTITUÍDOS" (sintético): antigos de 2025, um PDF com 2 fichas (D7) */
@@ -134,6 +138,7 @@ const TODAS = [
   email('e10', 'm4', { recebido_em: '2026-11-16T22:00:00Z', assunto: 'Boletos de dezembro', arquivo_nome: 'boleto-escaneado.pdf' }),
   email('e11', 'm4', { recebido_em: '2026-11-16T22:00:00Z', assunto: 'Boletos de dezembro', arquivo_nome: 'boleto_insumos.pdf' }),
   email('e12', 'm4', { recebido_em: '2026-11-16T22:00:00Z', assunto: 'Boletos de dezembro', arquivo_nome: 'boleto-condominio.pdf' }),
+  email('e16', 'm4', { recebido_em: '2026-11-16T22:00:00Z', assunto: 'Boletos de dezembro', arquivo_nome: 'boleto-seguro-sintetico.pdf' }),
   /* 5 · sem anexo, recusado, a confirmação do Gmail */
   email('e13', 'm5', { ...semArquivo, arquivo_nome: null, estado: 'sem_anexo', motivo: 'chegou sem PDF nem XML', assunto: 'Segue o link do boleto', recebido_em: '2026-11-16T10:00:00Z' }),
   email('e14', 'm6', { ...semArquivo, arquivo_nome: 'planilha.zip', estado: 'recusado', motivo: 'arquivo de 14 MB: acima do limite de 10 MB', recebido_em: '2026-11-16T09:00:00Z' }),
