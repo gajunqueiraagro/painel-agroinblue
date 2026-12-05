@@ -2902,22 +2902,13 @@ const CENARIOS = [
       }
       await p.waitForTimeout(300);
     } })),
-  /* OF-CONFERIR-CASAMENTO-01 (Gabriel 17/11 09:04) — o "Conferir com o banco": até 90vh, uma rolagem só (o corpo), cabeçalhos presos, as
-     duas datas da "outra data" em colunas próprias, nada cortado */
-  { nome: 'importar-banco-conferir', url: 'tela=importar-banco&v=conferir', tamanhos: [[1000, 600], [1280, 720], [1440, 800], [1920, 1080]],
-    regiao: '[data-testid="openfinance-conferencia"]',
-    visivelNaTela: { sels: ['[data-testid="openfinance-conferencia-frase"]', '[data-testid="openfinance-outra-data"]'], inteirosEm: ['[data-testid="openfinance-conferencia"]'] },
-    /* OF-TRAZER-DO-BANCO-01: o "Conferir um período com o banco" mora no ⋯ */
-    antes: async (p) => {
-      await p.locator('[data-testid="openfinance-trazer-do-banco"]').waitFor();
-      await p.locator('[data-testid="menu-importar-banco"]').click(); await p.locator('[data-testid="menu-conferir-periodo"]').click();
-      await p.locator('[data-testid="openfinance-outra-data"]').waitFor(); await p.waitForTimeout(400);
-    } },
+  /* OF-PLUGGY-SAIR-01 (05/12): a cena importar-banco-conferir saiu — o "Conferir um período com o banco" era só da Pluggy e saiu da tela */
   /* OF-IMPORTAR-BANCO-QUEBROU-01 (Gabriel 17/11 08:51) — a linha do Importar banco com a conta LIGADA ao Open Finance (Buscar/Conferir
      do banco): numa linha de 28px, as pílulas na horizontal, nenhum botão fora da faixa; a recusa da borda numa linha própria, inteira, na
      janela. A bancada não tinha a linha (o "Buscar do banco" estourou e o gate não viu). */
-  ...[['importar-banco', 'tela=importar-banco', null], ['importar-banco-sem', 'tela=importar-banco&v=sem', null],
-      ['importar-banco-erro', 'tela=importar-banco', 'erro']].map(([nome, url, estado]) => ({ nome, url,
+  /* OF-PLUGGY-SAIR-01 (05/12): a conta ligada é da TecnoSpeed (o "Trazer do banco" dela na linha); a importar-banco-erro saiu (a recusa vinha do
+     "Conferir um período" da Pluggy, que saiu da tela; a frase da linha segue para a gravação que falha) */
+  ...[['importar-banco', 'tela=importar-banco', null], ['importar-banco-sem', 'tela=importar-banco&v=sem', null]].map(([nome, url, estado]) => ({ nome, url,
     tamanhos: [[1000, 600], [1280, 720], [1440, 800], [1920, 1080]], regiao: '[data-testid="importar-banco-cena"]',
     botoesDentro: '[data-testid="linha-importar-banco"]',
     /* CONC-PAINEL-ARQUIVOS-01 (D3) — o "Atualizar do Lucro Rural" saiu da linha; a porta é o ⋯ (que também tem de caber na faixa) */
@@ -2926,7 +2917,7 @@ const CENARIOS = [
     antes: async (p) => {
       await p.locator('[data-testid="linha-importar-banco"]').waitFor();
       /* OF-TRAZER-DO-BANCO-01: a linha do Open Finance + "Trazer do banco"; a recusa da borda (o "Conferir um período", pelo ⋯) na linha 2 */
-      if (url.endsWith('importar-banco')) { await p.locator('[data-testid="openfinance-trazer-do-banco"]').waitFor(); await p.locator('[data-testid="openfinance-banco-atualizado"]', { hasText: 'banco atualizado' }).waitFor(); }
+      if (url.endsWith('importar-banco')) await p.locator('[data-testid="trazer-tecnospeed"]').waitFor();
       if (estado) {
         await p.locator('[data-testid="menu-importar-banco"]').click(); await p.locator('[data-testid="menu-conferir-periodo"]').click();
         await p.locator('[data-testid="resultado-busca-erro"]').waitFor();

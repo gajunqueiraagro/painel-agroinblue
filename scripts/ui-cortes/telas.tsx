@@ -2535,7 +2535,8 @@ if (tela === 'mesclar') {
   /* OF-TRAZER-DO-BANCO-01: a linha mostra a situação (o 'situacao' da borda: atualizado agora) e o "Trazer do banco"; o "Conferir um
      período" e os "Bancos conectados" moram no ⋯ (o gate abre o menu e clica) */
   g.__bancoBancada = {
-    from: (t: string) => t === 'openfinance_contas_permitidas' ? (v === 'sem' ? [] : [{ id: 'perm-1', item_id: 'item-sintetico' }])
+    /* OF-PLUGGY-SAIR-01: a conta ligada é da TecnoSpeed (só ela conta como ligada) */
+    from: (t: string) => t === 'openfinance_contas_permitidas' ? (v === 'sem' ? [] : [{ id: 'perm-1', item_id: 'chave-sintetica', provedor: 'tecnospeed', tipo: 'BANK', conta_bancaria_id: 'itau', ativo: true }])
       : t === 'extrato_bancario_v2' ? (v === 'conferir' ? SISTEMA : [{ data_movimento: '2031-10-13' }]) : [],
     funcao: (nome: string, op: any) => nome !== 'openfinance-extrato' ? { data: null, error: { message: 'sem função na bancada' } }
       : op?.body?.acao === 'situacao'

@@ -229,11 +229,11 @@ const montarBanco = (contaId: string) => {
   render(<ImportarBancoInline contas={[{ id: 'bradesco', label: 'Bradesco' }]} contaId={contaId} onContaChange={() => {}} />);
   return screen.getByTestId('area-importar-banco');
 };
-describe('Importar Banco — a área no lugar do botão, nos mesmos 28px', () => {
-  it('com conta: convida numa linha curta (os formatos estão nas pílulas) e tem 28px', () => {
+describe('Importar Banco — a área no lugar do botão, na altura da régua (24px; REGUA-UNICA-01, OF-PLUGGY-SAIR-01 tocou a tela)', () => {
+  it('com conta: convida numa linha curta (os formatos estão nas pílulas) e tem 24px', () => {
     const area = montarBanco('bradesco');
     expect(area.textContent).toBe('Clique ou arraste o arquivo');
-    expect(area.className).toContain('h-7');
+    expect(area.className).toContain('h-[24px]');
     expect((area.querySelector('input[type="file"]') as HTMLInputElement).accept).toContain('.ofx');
   });
   it('sem conta: apagada, com "Escolha a conta primeiro", e soltar não lê nada', () => {

@@ -215,7 +215,8 @@ export function ImportarBancoInline({ contas, contaId, onContaChange, onImportad
           id: c.id, nome_conta: c.label, nome_exibicao: null, tipo_conta: c.tipo_conta ?? null,
         }))}
         placeholder="Conta"
-        className="h-7 text-xs"
+        /* REGUA-UNICA-01 (a tela foi tocada pelo OF-PLUGGY-SAIR-01): controle 24 / texto 10 */
+        className="h-[24px] text-[10px]"
       />
     </div>
   );
@@ -261,7 +262,7 @@ export function ImportarBancoInline({ contas, contaId, onContaChange, onImportad
               a linha. Sem limite de tamanho, como sempre. Os formatos estão nas pílulas ao lado.
               ⚠ A FRASE DO DETECTOR É LONGA (pede ~620px) e a área tem 232: a área diz só "Arquivo recusado" e a frase INTEIRA
               vai para a linha 2 (Gabriel, 05/10; OF-IMPORTAR-BANCO-QUEBROU-01). */}
-          <AreaDeArquivo regra={REGRA_DO_IMPORTAR_BANCO} className="h-7 w-[232px] shrink-0" testId="area-importar-banco"
+          <AreaDeArquivo regra={REGRA_DO_IMPORTAR_BANCO} className="h-[24px] w-[232px] shrink-0 text-[10px]" testId="area-importar-banco"
             detalhe="" motivoExterno={recusaDoArquivo ? ARQUIVO_RECUSADO : null}
             desabilitado={!contaId || loading} motivoDesabilitado={contaId ? 'Lendo o arquivo…' : 'Escolha a conta primeiro'}
             onArquivos={([a]) => { if (a) void escolher(a); }} />
@@ -288,7 +289,7 @@ export function ImportarBancoInline({ contas, contaId, onContaChange, onImportad
               `AtualizarLucroRuralDialog` (FIN-LR-SYNC-01 passo b) é este menu ⋯, em lugar reservado (28px, shrink-0). */}
           <DropdownMenu>
             <DropdownMenuTrigger asChild>
-              <Button type="button" variant="outline" size="sm" className="h-7 w-7 shrink-0 p-0 text-[13px]" data-testid="menu-importar-banco"
+              <Button type="button" variant="outline" size="sm" className="h-[24px] w-[24px] shrink-0 p-0 text-[10px]" data-testid="menu-importar-banco"
                 title="Mais: Atualizar do Lucro Rural" aria-label="Mais ações do Importar banco">⋯</Button>
             </DropdownMenuTrigger>
             <DropdownMenuContent align="end" className="w-[300px]">
