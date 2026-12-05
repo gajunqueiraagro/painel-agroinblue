@@ -304,7 +304,7 @@ describe('a tela só renderiza o dono (lido da fonte)', () => {
     /* CPR-REGUA-01 (UI-FONTES-REGUA-01): o valor do cartão a 15 (era 12); o gate de tela mede o pior valor a 1.126 */
     expect(tela).toMatch(/data-valor-do-cartao\n\s+className=\{cn\('whitespace-nowrap text-\[15px\] font-semibold leading-\[20px\] tabular-nums', classeValor\)\}/);
     /* UI-CLEAN-01 (8, D2, Gabriel 15:42): os cartões numa LINHA de 26px (o mesmo CardResumo, `emLinha`) */
-    expect(tela).toContain('flex h-[26px] items-stretch overflow-hidden whitespace-nowrap rounded-md border border-border bg-card');
+    expect(tela).toContain('flex min-h-[26px] flex-wrap items-stretch whitespace-nowrap rounded-md border border-border bg-card'); /* quebra, nunca corta (gate 05/12) */
     /* rótulos curtos, que não cortam; o período fica só na barra 1 e o nome completo no `title` */
     for (const r of ['rotulo="Vencidos"', 'rotulo="A pagar"', 'rotulo="A receber"', 'rotulo="Mínimo"']) expect(tela, r).toContain(r);
     expect(tela).not.toMatch(/rotulo="(A pagar no período|A receber no período|Saldo do período|Saldo em caixa)"/);

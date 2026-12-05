@@ -1826,7 +1826,8 @@ export function ContasPagarReceberTab({ onIntensiveToggle, onAbrirFinanciamento,
             dependem da visão nem do segmento. ZERO É R$ 0,00, nunca "—". */}
         {/* UI-CLEAN-01 (8, D2) — os cinco cartões viram UMA linha de 26px: os mesmos números do dono (`recorte`, `serie`, `caixa`), os mesmos
             títulos; cada valor no seu lugar, nenhum some. Os vencidos (o cartão + a faixa vermelha de antes) vão para a ponta, com os botões. */}
-        <div className="flex h-[26px] items-stretch overflow-hidden whitespace-nowrap rounded-md border border-border bg-card" data-testid="cpr-cartoes">
+        {/* gate da madrugada (Code 6): a 750/814 a linha cortava ("R$ 290.000,00", "Resolver ▸") — agora ela QUEBRA em linhas de 24px, nunca corta (a 1168 é uma linha só) */}
+        <div className="flex min-h-[26px] flex-wrap items-stretch whitespace-nowrap rounded-md border border-border bg-card" data-testid="cpr-cartoes">
           <CardResumo emLinha
             testId="cpr-card-receber"
             rotulo="A receber"
@@ -1878,7 +1879,7 @@ export function ContasPagarReceberTab({ onIntensiveToggle, onAbrirFinanciamento,
           />
           {/* os VENCIDOS na ponta (CPR-LAYOUT-03: fora da tabela): o cartão de sempre + "Resolver ▸" e "Ver e confirmar ▸" quando o
               período contém hoje (a faixa vermelha de 30px de antes, com a frase inteira no title) */}
-          <div className="ml-auto flex flex-none items-center gap-1 border-l border-l-destructive/30 bg-destructive/5 pr-1" data-testid="cpr-faixa-vencidos"
+          <div className="ml-auto flex h-[24px] flex-none items-center gap-1 border-l border-l-destructive/30 bg-destructive/5 pr-1" data-testid="cpr-faixa-vencidos"
             title={faixaDosVencidos ? `${contas(faixaDosVencidos.contas)} vencida${faixaDosVencidos.contas === 1 ? '' : 's'} em aberto: a pagar ${formatMoeda(faixaDosVencidos.pagar)}${faixaDosVencidos.receber > 0 ? ` · a receber ${formatMoeda(faixaDosVencidos.receber)}` : ''} · contam no saldo de hoje${faixaDosVencidos.foraDoExtrato > 0 ? ` · ${faixaDosVencidos.foraDoExtrato} não apareceram no extrato já conciliado` : ''}` : undefined}>
             <CardResumo emLinha
               testId="cpr-card-vencidos"
@@ -2149,7 +2150,7 @@ function CardResumo({ rotulo, contagem, classeContagem, titulo, valor, classeVal
   emLinha?: boolean;
 }) {
   if (emLinha) return (
-    <div data-testid={testId} className="flex flex-none items-center gap-1 border-r border-border px-2 text-[10px] leading-[14px] last:border-r-0" title={titulo ?? rotulo}>
+    <div data-testid={testId} className="flex h-[24px] flex-none items-center gap-1 border-r border-border px-2 text-[10px] leading-[14px] last:border-r-0" title={titulo ?? rotulo}>
       <span className="text-muted-foreground" data-testid={testId ? `${testId}-rotulo` : undefined}>{rotulo}</span>
       {contagem && <span className={cn('whitespace-pre tabular-nums text-muted-foreground', classeContagem)} data-testid={testId ? `${testId}-contagem` : undefined}>{contagem}</span>}
       <span data-testid={testId ? `${testId}-valor` : undefined} data-valor-do-cartao className={cn('text-[11px] font-semibold tabular-nums', classeValor)}>{valor}</span>
